@@ -153,7 +153,7 @@ get and Pi does not. How they start, which providers keep your plugins and how p
   to a provider you added.
 
 The only requests YellowCode makes on its own are for updates and mods. It reads `release/channels.json` from the repo
-on GitHub when it starts, if the last check was 20 hours ago or more, and every 20 hours after, and downloads a new
+on GitHub when it starts, if the last check was an hour ago or more, and every hour after, and downloads a new
 version from GitHub, or runs your package manager, which downloads it from npm. `YELLOWCODE_DISABLE_AUTOUPDATE=1` turns
 off this update check only. YellowCode also fetches the [mod list](mods.md) from GitHub at most once a day and updates
 listed mods in the background. When a mod is installed or updated, its code comes from GitHub and its dependencies, if

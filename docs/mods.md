@@ -66,7 +66,8 @@ loads again on the next start, or when you reload it with `Ctrl+R`.
 | At start              | `! Mod <id> did not load · /mods`              |
 | While YellowCode runs | `! Mod <id> failed and was turned off · /mods` |
 
-If a mod keeps YellowCode from starting, run `yellowcode --no-mods` and turn it off in `/mods`.
+If a mod keeps YellowCode from starting, run `yellowcode --no-mods`. That run loads no mods, so `/mods` lists none:
+remove the mod with `yellowcode mod remove <id>`, or move its folder out of the mods folder, then start normally.
 
 ## Examples
 

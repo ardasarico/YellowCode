@@ -40,28 +40,28 @@ yellowcode mcp <command>
 
 ## Keys
 
-| Key                          | What it does                                                                  |
-| ---------------------------- | ----------------------------------------------------------------------------- |
-| Enter / Shift+Enter          | Send / new line                                                               |
-| Esc                          | Stop the agent's turn or a running `!` command, or close what is open         |
-| Esc twice on an empty prompt | Open the timeline to rewind, once the agent is done                           |
-| Ctrl+C                       | Stop the running turn or `!` command. Otherwise clear the prompt; twice quits |
-| ↑ / ↓ on an empty prompt     | Your earlier messages                                                         |
-| Tab                          | Move between the prompt and the chat                                          |
-| Enter in the chat            | Open or fold the selected item                                                |
-| PageUp / PageDown            | Scroll the chat a page                                                        |
-| End                          | Jump to the bottom of the chat                                                |
-| Shift+Tab                    | Switch to your agent's next permission mode                                   |
-| Shift+← / Shift+→            | Previous or next favorite model. See [Models](#models)                        |
-| Shift+↑ / Shift+↓            | More or less effort                                                           |
-| Ctrl+P                       | Open the [command palette](#command-palette)                                  |
-| Ctrl+T                       | Show the agents, subagents and shells running in the background               |
-| Ctrl+B                       | Send the command or agent that is running to the background                   |
-| Ctrl+Enter / Cmd+Enter       | Send now: the agent reads it at once, its commands go on in the background    |
-| Ctrl+O                       | After `/report`, open the report it copied                                    |
-| Ctrl+]                       | Leave a [mod pane](mods.md) that has the focus                                |
-| F3                           | Show or hide the sidebar                                                      |
-| F4                           | Turn ultracode on or off (Claude Code only)                                   |
+| Key                          | What it does                                                                           |
+| ---------------------------- | -------------------------------------------------------------------------------------- |
+| Enter / Shift+Enter          | Send / new line                                                                        |
+| Esc                          | Stop the agent's turn or a running `!` command, or close what is open                  |
+| Esc twice on an empty prompt | Open the timeline to rewind, once the agent is done                                    |
+| Ctrl+C                       | Stop the running turn or `!` command. Otherwise clear the prompt; twice quits          |
+| ↑ / ↓ on an empty prompt     | Your earlier messages                                                                  |
+| Tab                          | Move between the prompt and the chat                                                   |
+| Enter in the chat            | Open or fold the selected item                                                         |
+| PageUp / PageDown            | Scroll the chat a page                                                                 |
+| End                          | Jump to the bottom of the chat                                                         |
+| Shift+Tab                    | Switch to your agent's next permission mode                                            |
+| Shift+← / Shift+→            | Previous or next favorite model. See [Models](#models)                                 |
+| Shift+↑ / Shift+↓            | More or less effort                                                                    |
+| Ctrl+P                       | Open the [command palette](#command-palette)                                           |
+| Ctrl+T                       | Show the agents, subagents and shells running in the background                        |
+| Ctrl+B                       | Send the command or agent that is running to the background (Claude Code and opencode) |
+| Ctrl+Enter / Cmd+Enter       | Send now: the agent reads it at once, its commands go on in the background             |
+| Ctrl+O                       | After `/report`, open the report it copied                                             |
+| Ctrl+]                       | Leave a [mod pane](mods.md) that has the focus                                         |
+| F3                           | Show or hide the sidebar                                                               |
+| F4                           | Turn ultracode on or off (Claude Code only)                                            |
 
 On the welcome screen, ↓ moves into your recent sessions and Enter opens one.
 
@@ -118,7 +118,7 @@ cannot change files: Claude Code, opencode and Pi get no tools, and Codex reads 
 Other commands go to your agent. YellowCode handles a few itself, such as `/effort`, `/context` and `/plan`, and
 `/usage` with Claude Code. It leaves out the few of Claude Code's that only work in its own screen. Each of YellowCode's
 own commands hides a command of the same name your agent may have. `/model [name]` and `/effort [level]` take an
-argument. With Claude Code, `/reload-skills` reloads its skills.
+argument. With Claude Code and Codex, `/reload-skills` reloads the skills.
 
 ## Providers
 
@@ -341,7 +341,7 @@ opencode's own service for opencode and `~/.pi/agent` for Pi. `/resume` lists th
 ## Updating and uninstalling
 
 YellowCode updates itself in the background, however you installed it. At start it checks for a new version if the last
-check was 20 hours ago or more, and then every 20 hours while it runs. It installs what it finds, and the new version
+check was an hour ago or more, and then every hour while it runs. It installs what it finds, and the new version
 runs from the next start. When an update cannot be installed, for example because npm's global folder needs `sudo`, a
 note in the bottom right shows the command to run by hand until the update goes through. Click the note to copy the
 command.
