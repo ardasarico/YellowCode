@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.8.0
+
+### Added
+
+- The Keys tab of `/settings` changes the keys. Enter on a row and then a key sets it, Del leaves the action without
+  a key, and Ctrl+R brings the defaults back. The hints and the command palette show the keys you set.
+- Ctrl+S shows or hides the sidebar, Ctrl+G leaves a mod pane, Ctrl+J starts a new line and Alt+Enter sends now. The
+  earlier keys still work.
+- In a terminal with the kitty keyboard protocol, keys work on a layout without Latin letters, by their place on the
+  keyboard.
+- `YELLOWCODE_RECORDING=1` hides the key hints and the version, for a screen recording.
+- A mod's key can use `cmd`.
+
+### Fixed
+
+- An update no longer installs a version that is already installed.
+
 ## 0.7.1
 
 ### Fixed
