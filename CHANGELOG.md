@@ -12,6 +12,8 @@
   keyboard.
 - `YELLOWCODE_RECORDING=1` hides the key hints and the version, for a screen recording.
 - A mod's key can use `cmd`.
+- `yellowcode theme add <id>` adds a theme from the new theme list, which starts with `opencode` and `cursor`.
+  `yellowcode theme list` shows the list.
 
 ### Fixed
 

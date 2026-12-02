@@ -12,6 +12,19 @@ The built-in themes are files in the same format, in this repo's [`themes/`](../
 quickest way to start. Give your copy a new file name: a file named like a built-in theme, such as `dusk.json` or
 `terminal.json`, shows as a broken row ("a built-in theme has this name") and cannot be picked.
 
+## Themes from the list
+
+The theme list is [`themes.json`](../themes.json) in this repo, and the themes it names are in
+[`official/themes/`](../official/themes).
+
+| Command                     | What it does                                                              |
+| --------------------------- | ------------------------------------------------------------------------- |
+| `yellowcode theme add <id>` | Downloads a listed theme into your themes folder. Run it again to update. |
+| `yellowcode theme list`     | Lists the themes on the list, and says which ones you have added.         |
+
+A listed theme is checked against the format below before it is saved. The list is read from GitHub only when you run
+one of these commands.
+
 ## The format
 
 ```json

@@ -2,9 +2,9 @@ import { expect, test } from "bun:test"
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { basename, join } from "node:path"
-import { z } from "zod"
 import { parseJson } from "../json.ts"
 import { BUILT_IN_THEMES } from "./built-in.ts"
+import { ThemeList } from "./list.ts"
 import { readThemes, themeEntry } from "./theme-file.ts"
 
 const dusk = readThemes(mkdtempSync(join(tmpdir(), "yellowcode-themes-"))).find(
@@ -58,9 +58,7 @@ test("every theme in themes.json is a valid theme that no built-in one hides", (
     if (!json.ok) throw new Error(`${file} is not valid JSON`)
     return json.value
   }
-  const list = z
-    .object({ themes: z.array(z.object({ id: z.string(), name: z.string(), author: z.string(), file: z.string() })) })
-    .parse(read("themes.json"))
+  const list = ThemeList.parse(read("themes.json"))
   for (const { id, name, file } of list.themes) {
     const entry = themeEntry(id, read(file), "user")
     expect([id, entry.problem, entry.name]).toEqual([basename(file, ".json"), null, name])

@@ -118,6 +118,7 @@ import { defaultChannel } from "./update/method.ts"
 import { startUpdater } from "./update/updater.ts"
 import { MOD_USAGE, runModCommand } from "./mods/install/cli.ts"
 import { MCP_USAGE, runMcpCommand } from "./mcp/cli.ts"
+import { runThemeCommand, THEME_USAGE } from "./theme/cli.ts"
 import {
   hiddenPrompts,
   keptReplies,
@@ -165,6 +166,7 @@ const USAGE = [
   "       yellowcode --version",
   "       yellowcode --help",
   MOD_USAGE,
+  THEME_USAGE,
   MCP_USAGE,
   UPDATE_USAGE,
   "       yellowcode --replay <file.jsonl> [--speed <number|instant>] [--titles] [--sessions <folder>] [--skip-terminal-check] [--no-mods]",
@@ -201,8 +203,9 @@ function readArgs() {
 function tellMoved(): void {
   for (const line of movedLines.splice(0)) process.stderr.write(`${line}\n`)
 }
-if (["mod", "mcp", "update", "providers"].includes(process.argv[2] ?? "")) tellMoved()
+if (["mod", "theme", "mcp", "update", "providers"].includes(process.argv[2] ?? "")) tellMoved()
 if (process.argv[2] === "mcp") process.exit(runMcpCommand(process.argv.slice(3)))
+if (process.argv[2] === "theme") process.exit(await runThemeCommand(process.argv.slice(3)))
 if (process.argv[2] === "update") process.exit(await runUpdateCommand(process.argv.slice(3)))
 if (process.argv[2] === MEMORY_COMMAND) process.exit(await runMemoryServer(process.argv[3]))
 const KNOWN_AGENTS = [

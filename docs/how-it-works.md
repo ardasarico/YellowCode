@@ -157,7 +157,8 @@ on GitHub when it starts, if the last check was an hour ago or more, and every h
 version from GitHub, or runs your package manager, which downloads it from npm. `YELLOWCODE_DISABLE_AUTOUPDATE=1` turns
 off this update check only. YellowCode also fetches the [mod list](mods.md) from GitHub at most once a day and updates
 listed mods in the background. When a mod is installed or updated, its code comes from GitHub and its dependencies, if
-it has any, from npm. Mods are code you chose to run, so they can do more. See [Mods](mods.md).
+it has any, from npm. `yellowcode theme` reads the theme list and the theme you add from GitHub, only when you run it.
+Mods are code you chose to run, so they can do more. See [Mods](mods.md).
 
 ## What it keeps on your machine
 

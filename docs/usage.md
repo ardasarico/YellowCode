@@ -22,6 +22,7 @@ yellowcode --version
 yellowcode --help
 yellowcode update [<version>]
 yellowcode mod <command>
+yellowcode theme <command>
 yellowcode mcp <command>
 ```
 
@@ -37,6 +38,7 @@ yellowcode mcp <command>
 - `yellowcode update` installs the newest version now, or the one you name. See
   [Updating and uninstalling](#updating-and-uninstalling).
 - `yellowcode mod` installs and manages mods. See [Mods](mods.md).
+- `yellowcode theme` adds a theme from the theme list. See [Themes](themes.md#themes-from-the-list).
 - `yellowcode mcp` adds, lists and removes the MCP servers every provider gets. See
   [Shared MCP servers](#shared-mcp-servers).
 
