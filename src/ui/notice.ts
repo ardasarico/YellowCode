@@ -77,6 +77,7 @@ export const updateSpan = (state: UpdateState): Span => ({
 })
 
 const SIDEBAR_HINT = "F3 sidebar"
+export const recording = process.env["YELLOWCODE_RECORDING"] === "1"
 const WARN_AT = 0.85
 
 const LIMIT_NAMES: Record<string, string> = {
@@ -145,5 +146,5 @@ export function noticeFor(state: NoticeState): Notice {
       : state.interruptible
         ? `esc interrupt · ${keys}`
         : keys
-  return { left: leftSpans(state), right: state.asking ? [] : [{ text: hints, fg: theme.muted }] }
+  return { left: leftSpans(state), right: state.asking || recording ? [] : [{ text: hints, fg: theme.muted }] }
 }

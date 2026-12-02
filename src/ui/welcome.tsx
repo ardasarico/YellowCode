@@ -5,7 +5,7 @@ import { yellow } from "../theme/brand.ts"
 import { theme } from "../theme/theme.ts"
 import { mix } from "./color.ts"
 import { cut, cutPath } from "./format.ts"
-import type { Span } from "./notice.ts"
+import { recording, type Span } from "./notice.ts"
 import { blank, onBackground, trackImage } from "./images.ts"
 import { InputBlock, type InputBlockProps } from "./input-block.tsx"
 import { blinkFrame, CAT, CAT_PALETTE, swayFrame } from "./mascot.ts"
@@ -89,11 +89,11 @@ const fit = (text: string, room: number) => (room > 0 ? cut(text, room) : "")
 // The notice is cut first and kept, on the right before the version; the path is cut from its start to what is left,
 // and the version goes once the path would lose its last folder.
 function bottomRow(workspace: Workspace, notice: string, room: number) {
-  const version = `v${workspace.version}`
+  const version = recording ? "" : `v${workspace.version}`
   const branch = workspace.branch ? `${" ".repeat(BOTTOM_GAP)}${workspace.branch}` : ""
   const shownNotice = fit(notice, room)
   const left = room - (shownNotice ? Bun.stringWidth(shownNotice) + BOTTOM_GAP : 0)
-  const versionRoom = Bun.stringWidth(version) + BOTTOM_GAP
+  const versionRoom = version ? Bun.stringWidth(version) + BOTTOM_GAP : 0
   const shortest = Math.min(Bun.stringWidth(workspace.cwd), Bun.stringWidth(`…/${workspace.cwd.split("/").pop()}`))
   const withVersion = shortest + Bun.stringWidth(branch) + versionRoom <= left
   const pathRoom = (withVersion ? left - versionRoom : left) - Bun.stringWidth(branch)

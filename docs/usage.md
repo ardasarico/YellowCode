@@ -32,6 +32,8 @@ yellowcode mcp <command>
 - `--version` prints the versions of YellowCode, its mod API and all four providers, or `not found` for one that is
   not installed.
 - `--help` prints these options.
+- `YELLOWCODE_RECORDING=1` hides the key hints above the prompt and the version on the welcome screen, for a screen
+  recording.
 - `yellowcode update` installs the newest version now, or the one you name. See
   [Updating and uninstalling](#updating-and-uninstalling).
 - `yellowcode mod` installs and manages mods. See [Mods](mods.md).
