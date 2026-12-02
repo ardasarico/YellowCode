@@ -2,6 +2,7 @@ import { type BoxRenderable, type KeyBinding, type RGBA, TextAttributes } from "
 import { type Accessor, onCleanup, onMount, Show } from "solid-js"
 import { readClipboard } from "../input/clipboard.ts"
 import { loadImage } from "../input/image-file.ts"
+import { bindingsOf, hinted, keyHint } from "../keys/keymap.ts"
 import type { Draft } from "../input/draft.ts"
 import type { InputProvider } from "../input/provider.ts"
 import type { ModeRow } from "../agent/lists.ts"
@@ -16,12 +17,12 @@ import { filledPadding, SuggestionList } from "./suggestion-list.tsx"
 import { useTicker } from "./ticker.ts"
 import { InputEdge, UltracodeWord } from "./ultracode.tsx"
 
-export const PROMPT_KEY_BINDINGS: KeyBinding[] = [
+// The textarea's own keys stay where no action takes them.
+export const promptKeyBindings = (): KeyBinding[] => [
   { name: "return", action: "submit" },
-  { name: "return", shift: true, action: "newline" },
-  { name: "_", ctrl: true, action: "undo" },
-  { name: "z", ctrl: true, action: "undo" },
-  { name: "z", ctrl: true, shift: true, action: "redo" },
+  ...(["newline", "undo", "redo"] as const).flatMap((action) =>
+    bindingsOf(action).map((binding) => Object.assign({ action }, binding)),
+  ),
 ]
 
 export type InputBlockProps = {
@@ -67,12 +68,12 @@ export function modeWord(mode: string | null, modes: ModeRow[]): { text: string;
 
 export const TILE_PADDING = 3
 
-export const UNFOLD_HINT = "ctrl+x unfold"
+export const unfoldHint = () => hinted("unfold", "unfold")[0] ?? ""
 
 export function UnfoldHint() {
   return (
     <text wrapMode="none">
-      <span style={{ fg: theme.text }}>{"ctrl+x"}</span>
+      <span style={{ fg: theme.text }}>{keyHint("unfold")}</span>
       <span style={{ fg: theme.muted }}>{" unfold"}</span>
     </text>
   )
@@ -120,7 +121,8 @@ export function InputBlock(props: InputBlockProps) {
   const prefixWidth = () => (props.shell ? 2 : 0) + (props.messageTo ? props.messageTo.name.length + 2 : 0)
   const unfold = () =>
     completion.unfoldable() &&
-    Bun.stringWidth(modelLabel()) + 2 + UNFOLD_HINT.length + rightWidth() <= props.width - 2 * TILE_PADDING
+    unfoldHint() !== "" &&
+    Bun.stringWidth(modelLabel()) + 2 + unfoldHint().length + rightWidth() <= props.width - 2 * TILE_PADDING
 
   return (
     <box ref={(element) => (block = element)} flexDirection="column" flexShrink={0} width={props.width}>
@@ -164,7 +166,7 @@ export function InputBlock(props: InputBlockProps) {
               syntaxStyle={syntaxStyle()}
               minHeight={1}
               maxHeight={6}
-              keyBindings={PROMPT_KEY_BINDINGS}
+              keyBindings={promptKeyBindings()}
               onSubmit={() => completion.submit()}
               onPaste={completion.paste}
               onContentChange={completion.refresh}

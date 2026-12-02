@@ -13,6 +13,7 @@ import { fitKeyHints, pageWindow } from "./fit.ts"
 import { typingGuard } from "./typing.ts"
 import { answerPaste } from "./pasted-image.ts"
 import type { AskViewProps } from "./ask-surface.tsx"
+import { hinted } from "../../keys/keymap.ts"
 
 const HINTS: [string, string][] = [
   ["←→", "question"],
@@ -22,11 +23,11 @@ const HINTS: [string, string][] = [
   ["n", "note"],
   ["esc", "back to chat"],
 ]
-const NOTE_HINTS = "enter save · ctrl+v image · esc drop"
-const OWN_HINTS = "↑ back · enter select · ctrl+v image · esc back to chat"
+const noteHints = () => ["enter save", ...hinted("paste", "image"), "esc drop"].join(" · ")
+const ownHints = () => ["↑ back", "enter select", ...hinted("paste", "image"), "esc back to chat"].join(" · ")
 const SUBMIT_HINTS = "←→ question · ↓ note · enter submit · esc back to chat"
 const SHORT_SUBMIT_HINTS = "←→ · ↓ · enter · esc"
-const EXTRA_HINTS = "↑ back · enter submit · ctrl+v image · esc back to chat"
+const extraHints = () => ["↑ back", "enter submit", ...hinted("paste", "image"), "esc back to chat"].join(" · ")
 const SHORT_TEXT_HINTS = "↑ · enter · esc"
 
 // Only the keys that act here: ←→ needs pages, or moves between designs in a gallery that is the only page;
@@ -486,11 +487,11 @@ export function QuestionAsk(props: AskViewProps & { pages: QuestionPage[] }) {
       <box flexDirection="row" justifyContent="flex-end" flexShrink={0}>
         <text fg={theme.faint} flexShrink={1}>
           {noting()
-            ? NOTE_HINTS
+            ? noteHints()
             : onOwnRow()
-              ? fitKeyHints(OWN_HINTS, SHORT_TEXT_HINTS, props.width)
+              ? fitKeyHints(ownHints(), SHORT_TEXT_HINTS, props.width)
               : onExtraRow()
-                ? fitKeyHints(EXTRA_HINTS, SHORT_TEXT_HINTS, props.width)
+                ? fitKeyHints(extraHints(), SHORT_TEXT_HINTS, props.width)
                 : question()
                   ? questionHints(paged(), props.width, question()?.multi ?? false, canEnlarge(), gallery())
                   : fitKeyHints(SUBMIT_HINTS, SHORT_SUBMIT_HINTS, props.width)}

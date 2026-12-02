@@ -1,3 +1,4 @@
+import { changed, type KeyAction, keyHint } from "../keys/keymap.ts"
 import { NativeImage, RGBA } from "@opentui/core"
 import { Index, Match, Show, Switch } from "solid-js"
 import type { SessionEntry } from "../agent/sessions.ts"
@@ -26,18 +27,23 @@ const BLOCK_WIDTH = 74
 const TICK_MS = 50
 export const RECENT_ROWS = 3
 const WORDMARK = wordmark()
-const HINTS: [string, string][] = [
+// Both directions on one hint while the two actions keep their default keys, else the key of the first.
+function pair(first: KeyAction, second: KeyAction, both: string, word: string): [string, string][] {
+  const key = changed(first) || changed(second) ? keyHint(first) : both
+  return key === null ? [] : [[key, word]]
+}
+const hintList = (): [string, string][] => [
   ["/", "commands"],
   ["↓", "recent"],
-  ["⇧+↑↓", "effort"],
-  ["⇧+←→", "model"],
+  ...pair("effort-up", "effort-down", "⇧+↑↓", "effort"),
+  ...pair("model-next", "model-previous", "⇧+←→", "model"),
 ]
 
 const HINT_GAP = "   "
 
 // The hints stay on one row; the ones that do not fit drop from the end.
 function hintParts(recent: boolean, room: number) {
-  const hints: [string, string][] = HINTS.filter(([key]) => recent || key !== "↓")
+  const hints = hintList().filter(([key]) => recent || key !== "↓")
   const width = (count: number) =>
     hints.slice(0, count).reduce((sum, [key, label]) => sum + Bun.stringWidth(`${key} ${label}`), 0) +
     HINT_GAP.length * Math.max(0, count - 1)

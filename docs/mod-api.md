@@ -351,24 +351,25 @@ A name that YellowCode, the agent or a mod loaded earlier already uses is left o
 The two shortcuts below use the `pane` and `save` of the [pane example](#panes).
 
 ```tsx
-mod.keys.add({ key: "ctrl+g", run: () => (pane.focused() ? pane.hide() : pane.focus()) })
+mod.keys.add({ key: "ctrl+y", run: () => (pane.focused() ? pane.hide() : pane.focus()) })
 mod.keys.add({ key: "ctrl+l", when: "pane", run: () => save("") })
 ```
 
-`key` is modifiers and a key joined by `+`, like `"ctrl+g"`, `"ctrl+shift+k"` or `"alt+n"`. The modifiers are `ctrl`,
-`shift` and `alt` (`meta` and `option` mean the same as `alt`). An unknown modifier or a missing key throws.
+`key` is modifiers and a key joined by `+`, like `"ctrl+y"`, `"ctrl+shift+k"` or `"alt+n"`. The modifiers are `ctrl`,
+`shift`, `alt` (`meta` and `option` mean the same) and `cmd` (or `super`). An unknown modifier or a missing key throws.
 
 A key of one character with no `ctrl` or `alt`, like `"g"`, is allowed but takes that character everywhere, the prompt
-included; `/mods` warns about it. Ctrl+] always leaves a focused pane, so it cannot be a mod's key there.
+included; `/mods` warns about it. The key that leaves a focused pane, Ctrl+G unless the user
+changed it, cannot be a mod's key there.
 
 A key with `when: "always"`, the default, works anywhere but in a dialog, also while a pane has the focus. A key with
 `when: "pane"` works only while one of the mod's own panes has the focus. Pick keys YellowCode does not use: a mod's key
-can shadow one of the app's.
+can shadow one of the app's, and the Keys tab of `/settings` marks such a key.
 
 ## Panes
 
 A pane sits under the chat or to its right, and stays while the user works in the chat. This one is a scratch pad the
-user types into, opened and closed with Ctrl+G:
+user types into, opened and closed with Ctrl+Y:
 
 ```tsx
 import { createSignal } from "solid-js"
@@ -398,7 +399,7 @@ export default defineMod({
       },
     })
 
-    mod.keys.add({ key: "ctrl+g", run: () => pane.toggle() })
+    mod.keys.add({ key: "ctrl+y", run: () => pane.toggle() })
     mod.keys.add({ key: "ctrl+l", when: "pane", run: () => save("") })
   },
 })
@@ -414,7 +415,7 @@ click in the pane also gives it the focus. `title` is optional and names the pan
 
 `view` gets the room inside the pane (`width`, `height`), whether it has the focus, and `onKey`, which returns a
 function that removes the handler. While the pane has the focus every key goes to the `onKey` handler, Esc and Ctrl+C
-included, except the mods' shortcuts and Ctrl+], which leaves the pane for the chat. Text the user pastes goes to the
+included, except the mods' shortcuts and Ctrl+G, which leaves the pane for the chat. Text the user pastes goes to the
 `onPaste` handler instead of the prompt. While the pane has the focus, keys never answer a question the agent asks; the
 user leaves the pane first. The view is built again each time the pane is shown: keep state that must survive outside
 the view, as the scratch text is here.

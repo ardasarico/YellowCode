@@ -75,7 +75,7 @@ export type ModPaneViewProps = {
   width: number
   height: number
   focused: boolean
-  // While the pane has the focus, every key but the mods' shortcuts and ctrl+] (which leaves the pane) comes here, ctrl+c
+  // While the pane has the focus, every key but the mods' shortcuts and ctrl+g (which leaves the pane) comes here, ctrl+c
   // and Esc included. The last handler given wins; the returned function removes it.
   onKey: (handler: (key: KeyEvent) => void) => Dispose
   // Text the user pastes while the pane has the focus. The last handler given wins; without one a paste is dropped.

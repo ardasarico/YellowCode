@@ -9,10 +9,11 @@ import { hasShared, mcpEntries } from "../mcp/servers.ts"
 import { type AgentSettings, ConfigTab } from "./config-tab.tsx"
 import type { AgentOption } from "./options.ts"
 import { mods } from "../../mods/mods.ts"
+import { KeysTab } from "./keys-tab.tsx"
 import { ModsTab } from "./mods-tab.tsx"
 import { type ListFact, type StatusFacts, type StatusList, StatusTab } from "./status-tab.tsx"
 
-export type SettingsTab = "status" | "config" | "mods"
+export type SettingsTab = "status" | "config" | "keys" | "mods"
 
 const counted = (count: number, word: string) => (count > 0 ? [`${count} ${word}`] : [])
 
@@ -110,6 +111,7 @@ export function SettingsDialog(props: {
         />
       ),
     },
+    { id: "keys", label: "Keys", render: (api) => <KeysTab api={api} /> },
     {
       id: "mods",
       label: "Mods",

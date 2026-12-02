@@ -4,6 +4,7 @@ import type { RGBA } from "@opentui/core"
 import type { ModNotice } from "../mods/mods.ts"
 import type { SessionStatus, Usage, Window } from "../session/types.ts"
 import { theme } from "../theme/theme.ts"
+import { hinted } from "../keys/keymap.ts"
 import { formatUntil } from "./format.ts"
 
 export type Span = { text: string; fg: RGBA; bold?: boolean }
@@ -76,7 +77,6 @@ export const updateSpan = (state: UpdateState): Span => ({
   fg: state.status === "failed" ? theme.warning : theme.muted,
 })
 
-const SIDEBAR_HINT = "F3 sidebar"
 export const recording = process.env["YELLOWCODE_RECORDING"] === "1"
 const WARN_AT = 0.85
 
@@ -136,15 +136,19 @@ function leftSpans(state: NoticeState): Span[] {
 
 export function noticeFor(state: NoticeState): Notice {
   const ended = state.replay === null && state.readOnly === null && state.status === "ended"
-  // With the agent gone F4 has nothing to change.
-  const fkeys = state.extraEffort && !ended ? `${SIDEBAR_HINT} · F4 ${state.extraEffort}` : SIDEBAR_HINT
-  const keys = !ended && state.modes ? `${state.planHint ?? "shift+tab mode"} · ${fkeys}` : fkeys
-  const hints = state.sendNow
-    ? "ctrl+enter sends the queued message now"
-    : state.backgroundable
-      ? "ctrl+b runs it in the background"
-      : state.interruptible
-        ? `esc interrupt · ${keys}`
-        : keys
+  // With the agent gone the ultracode key has nothing to change.
+  const keys = [
+    ...(ended || !state.modes ? [] : state.planHint ? [state.planHint] : hinted("mode", "mode")),
+    ...hinted("sidebar", "sidebar"),
+    ...(state.extraEffort && !ended ? hinted("ultracode", state.extraEffort) : []),
+  ]
+  const [sendNow] = hinted("send-now", "sends the queued message now")
+  const [background] = hinted("background", "runs it in the background")
+  const hints =
+    state.sendNow && sendNow
+      ? sendNow
+      : state.backgroundable && background
+        ? background
+        : [...(state.interruptible ? ["esc interrupt"] : []), ...keys].join(" · ")
   return { left: leftSpans(state), right: state.asking || recording ? [] : [{ text: hints, fg: theme.muted }] }
 }

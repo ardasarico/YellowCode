@@ -3,6 +3,7 @@ import { type Command, matchCommands } from "../../input/commands.ts"
 import type { PickerModel } from "../../models/picker.ts"
 import { formatAgo, NO_PROMPT } from "../format.ts"
 import type { SessionList } from "../resume/rows.ts"
+import { type KeyAction, keyHint } from "../../keys/keymap.ts"
 import type { SettingDefinition } from "../settings/options.ts"
 
 export type PaletteKind = "command" | "action" | "model" | "session" | "setting"
@@ -33,14 +34,15 @@ export type PaletteRow = {
 // `match` is the typed run inside the name, or inside the alias on an alias row.
 export type RankedRow = { row: PaletteRow; match: { start: number; end: number } | null; alias?: string }
 
-const ACTIONS: { action: ActionId; name: string; description: string; shortcut: string }[] = [
-  { action: "sidebar", name: "Toggle sidebar", description: "Show or hide the sidebar", shortcut: "f3" },
-  { action: "ultracode", name: "Toggle ultracode", description: "Turn ultracode on or off", shortcut: "f4" },
-  { action: "agents", name: "Agent panel", description: "Agents and shells in the background", shortcut: "ctrl+t" },
-  { action: "mode", name: "Next permission mode", description: "", shortcut: "shift+tab" },
-  { action: "effort-up", name: "More effort", description: "", shortcut: "shift+↑" },
-  { action: "effort-down", name: "Less effort", description: "", shortcut: "shift+↓" },
-  { action: "background", name: "Send to background", description: "What is running now", shortcut: "ctrl+b" },
+// Each is also the id of the key action that runs it.
+const ACTIONS: { action: ActionId & KeyAction; name: string; description: string }[] = [
+  { action: "sidebar", name: "Toggle sidebar", description: "Show or hide the sidebar" },
+  { action: "ultracode", name: "Toggle ultracode", description: "Turn ultracode on or off" },
+  { action: "agents", name: "Agent panel", description: "Agents and shells in the background" },
+  { action: "mode", name: "Next permission mode", description: "" },
+  { action: "effort-up", name: "More effort", description: "" },
+  { action: "effort-down", name: "Less effort", description: "" },
+  { action: "background", name: "Send to background", description: "What is running now" },
 ]
 
 const RECENT_SESSIONS = 10
@@ -80,15 +82,13 @@ export function paletteRows(source: PaletteSource): PaletteRow[] {
   const listed = source.commands.filter((command) => command.builtin !== undefined)
   return [
     ...own.map(commandRow),
-    ...ACTIONS.filter(({ action }) => source.actions[action]).map(
-      ({ action, name, description, shortcut }): PaletteRow => ({
-        id: `action:${action}`,
-        name,
-        description,
-        shortcut,
-        target: { kind: "action", action },
-      }),
-    ),
+    ...ACTIONS.filter(({ action }) => source.actions[action]).map(({ action, name, description }): PaletteRow => ({
+      id: `action:${action}`,
+      name,
+      description,
+      shortcut: keyHint(action) ?? undefined,
+      target: { kind: "action", action },
+    })),
     ...listed.toSorted((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)).map(commandRow),
     ...source.models.map(({ model, provider, current }): PaletteRow => ({
       id: `model:${model.provider}:${model.id}`,

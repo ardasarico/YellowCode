@@ -11,6 +11,7 @@ import type { AskViewProps } from "./ask-surface.tsx"
 import { cutStep, fitKeyHints, LABEL_EXTRA, matrixColumns, stackSteps, STEP_EXTRA, wrapRows } from "./fit.ts"
 import { typingGuard } from "./typing.ts"
 import { answerPaste } from "./pasted-image.ts"
+import { hinted } from "../../keys/keymap.ts"
 
 const MATRIX_PAGE = 8
 // When a step would be cut beside the labels, each row's steps go in full on the rows under its label, six rows
@@ -19,7 +20,7 @@ const STACKED_PAGE = 6
 const STEPS_INDENT = 4
 const HINTS = "↑↓ row · ←→ move · space pick · enter pick and next · n note · esc back to chat"
 const SHORT_HINTS = "↑↓ · ←→ · space · enter · n · esc"
-const NOTE_HINTS = "enter save · ctrl+v image · esc drop"
+const noteHints = () => ["enter save", ...hinted("paste", "image"), "esc drop"].join(" · ")
 const NOTE_GAP = 2
 const ROW_GAP = 1
 
@@ -298,7 +299,7 @@ export function MatrixAsk(props: AskViewProps & { matrix: Matrix }) {
       </AskScroll>
       <box flexDirection="row" justifyContent="flex-end" flexShrink={0} marginTop={1}>
         <text fg={theme.faint} flexShrink={1}>
-          {noting() ? NOTE_HINTS : fitKeyHints(HINTS, SHORT_HINTS, props.width)}
+          {noting() ? noteHints() : fitKeyHints(HINTS, SHORT_HINTS, props.width)}
         </text>
       </box>
       <Rule width={props.width} />

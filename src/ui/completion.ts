@@ -14,6 +14,7 @@ import {
 import { historyStep } from "../input/history.ts"
 import type { InputProvider } from "../input/provider.ts"
 import { log } from "../log/log.ts"
+import { pressed } from "../keys/keymap.ts"
 import type { PromptImage } from "../agent/agent.ts"
 import {
   argumentToken,
@@ -432,7 +433,7 @@ export function useCompletion(options: CompletionOptions) {
     if (!options.focused()) return
     // ↑ in the textarea moves the cursor without a cursor change event.
     sampleCursor()
-    if (key.name === "return" && (key.ctrl || key.super) && !key.shift) {
+    if (pressed("send-now", key)) {
       key.preventDefault()
       close()
       submit(true)

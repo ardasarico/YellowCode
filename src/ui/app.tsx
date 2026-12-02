@@ -134,7 +134,8 @@ import {
   SIDEBAR_MIN_WIDTH,
   sidebarShown,
 } from "./layout.ts"
-import { matches } from "../mods/keys.ts"
+import { matches, nameByPosition } from "../keys/keys.ts"
+import { hinted, keyHint, pressed } from "../keys/keymap.ts"
 import { clearModNotice, modNotice } from "../mods/mods.ts"
 import {
   beforeSend,
@@ -188,7 +189,7 @@ const QUIT_WINDOW = 2000
 const PREVIEW_MS = 1000
 const NOTE_MS = 4000
 const TOAST_MS = 1500
-const REPORT_COPIED = "Copied the report · ctrl+o view"
+const REPORT_COPIED = "Copied the report"
 const namesWithCount = (names: string[]) => (names.length > 0 ? `${names.join(", ")} (${names.length})` : null)
 
 // A bare /rename takes up the title the agent sets this soon after.
@@ -1493,7 +1494,7 @@ export function App(props: AppProps) {
     })
     const copied = await copyText(text)
     copiedReport = copied ? text : ""
-    waitNotice(copied ? REPORT_COPIED : "Could not copy the report")
+    waitNotice(copied ? [REPORT_COPIED, ...hinted("report", "view")].join(" · ") : "Could not copy the report")
   }
   const busy = () =>
     props.rewind !== undefined && props.replay === null && !props.readOnly && props.session.status === "running"
@@ -1684,18 +1685,21 @@ export function App(props: AppProps) {
   useKeyboard((key) => {
     // Only two Escapes in a row open the rewind; any other key in between starts over.
     if (key.name !== "escape") setRewindArmed(false)
+    // A focused mod pane gets what was typed, so only a key with a modifier is renamed for it.
+    if (key.ctrl || key.meta || key.super || focusedPane() === null || dialog()) nameByPosition(key)
     if (heldKey(key)) {
       key.preventDefault()
       key.stopPropagation()
       return
     }
     // A focused mod pane takes every key but the shortcuts mods registered, even while the agent asks something: keys
-    // typed for the pane must not answer the ask. Ctrl+], a click on the chat or the pane's own key leaves it.
+    // typed for the pane must not answer the ask. The leave-pane key, a click on the chat or the pane's own key
+    // leaves it.
     const pane = focusedPane()
     if (pane !== null && !dialog()) {
       key.preventDefault()
       key.stopPropagation()
-      if (key.ctrl && key.name === "]") {
+      if (pressed("leave-pane", key)) {
         setFocusedPane(null)
         return
       }
@@ -1732,7 +1736,7 @@ export function App(props: AppProps) {
       pressQuit()
       return
     }
-    if (key.ctrl && key.name === "b" && foreground().length > 0) {
+    if (pressed("background", key) && foreground().length > 0) {
       key.preventDefault()
       key.stopPropagation()
       sendToBackground()
@@ -1746,20 +1750,20 @@ export function App(props: AppProps) {
       modKey.run()
       return
     }
-    if (key.ctrl && key.name === "o" && copiedReport && rewindNote() === REPORT_COPIED) {
+    if (pressed("report", key) && copiedReport && rewindNote()?.startsWith(REPORT_COPIED)) {
       key.preventDefault()
       key.stopPropagation()
       setDialog({ name: "code", refs: [{ path: "report.md", text: copiedReport }], ids: [], index: 0 })
       return
     }
-    if (key.ctrl && key.name === "t") {
+    if (pressed("agents", key)) {
       key.preventDefault()
       key.stopPropagation()
       // The welcome screen has no agent view.
       if (!pending() && !welcome()) toggleAgentView()
       return
     }
-    if (key.ctrl && key.name === "p" && !pending() && agentView() === null) {
+    if (pressed("palette", key) && !pending() && agentView() === null) {
       key.preventDefault()
       key.stopPropagation()
       openPalette()
@@ -1781,7 +1785,8 @@ export function App(props: AppProps) {
       }
       return
     }
-    if (key.name === "f3") {
+    if (pressed("sidebar", key)) {
+      key.preventDefault()
       key.stopPropagation()
       if (!welcome()) toggleSidebar()
       return
@@ -1858,48 +1863,51 @@ export function App(props: AppProps) {
       return
     }
     // With the agent gone there is nothing to change.
-    const knob = (key.shift && ["up", "down", "left", "right"].includes(key.name)) || key.name === "f4"
-    if (knob && ended()) {
+    const effort = pressed("effort-up", key) ? 1 : pressed("effort-down", key) ? -1 : null
+    const model = pressed("model-next", key) ? 1 : pressed("model-previous", key) ? -1 : null
+    const ultracode = pressed("ultracode", key)
+    if ((effort !== null || model !== null || ultracode) && ended()) {
       key.preventDefault()
       return
     }
     // A saved conversation goes to no agent, so its model and ultracode stay as they are.
-    if (props.readOnly && ((key.shift && (key.name === "left" || key.name === "right")) || key.name === "f4")) {
+    if (props.readOnly && (model !== null || ultracode)) {
       key.preventDefault()
       return
     }
-    if (key.shift && (key.name === "up" || key.name === "down")) {
+    if (effort !== null) {
       key.preventDefault()
-      moveEffort(key.name === "up" ? 1 : -1)
+      moveEffort(effort)
       return
     }
-    if (key.shift && (key.name === "left" || key.name === "right")) {
+    if (model !== null) {
       key.preventDefault()
-      stepModel(key.name === "right" ? 1 : -1)
+      stepModel(model)
       return
     }
-    if (key.name === "f4") {
+    if (ultracode) {
+      key.preventDefault()
       if (!props.caps.extraEffort) return waitNotice(`Not available with ${props.agent.name}`)
       switchUltracode()
       return
     }
-    if ((key.name === "pageup" || key.name === "pagedown") && !welcome() && scroll) {
+    const page = pressed("page-up", key) ? -1 : pressed("page-down", key) ? 1 : null
+    if (page !== null && !welcome() && scroll) {
       key.preventDefault()
-      const page = Math.max(1, scroll.viewport.height - 2)
-      scroll.scrollBy({ x: 0, y: key.name === "pageup" ? -page : page })
+      scroll.scrollBy({ x: 0, y: page * Math.max(1, scroll.viewport.height - 2) })
       return
     }
-    if (key.name === "end" && !welcome() && !scrollState().atBottom) {
+    if (pressed("bottom", key) && !welcome() && !scrollState().atBottom) {
       key.preventDefault()
       jumpDown()
       return
     }
-    if (key.name === "tab" && key.shift) {
+    if (pressed("mode", key)) {
       key.preventDefault()
       toNextMode()
       return
     }
-    if (key.name === "tab") {
+    if (pressed("focus", key)) {
       if (listOpen() || welcome()) return
       key.preventDefault()
       const next = focus() === "input" ? "chat" : "input"
@@ -1970,7 +1978,8 @@ export function App(props: AppProps) {
     const current = props.session.permissionMode
     if (modes.find((mode) => mode.id === current)?.kind !== "plan") return null
     const start = modes.find((mode) => mode.id === nextMode(modes, current))
-    return start?.kind === "auto" ? `shift+tab ${start.label} to start` : null
+    const key = keyHint("mode")
+    return start?.kind === "auto" && key !== null ? `${key} ${start.label} to start` : null
   }
 
   const submit = ({ text, images, draft, now = false }: Submission): boolean => {

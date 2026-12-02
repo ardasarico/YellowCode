@@ -25,7 +25,7 @@ import type {
   ModToolCall,
   ModWrap,
 } from "./api.ts"
-import { type KeyBinding, parseKey } from "./keys.ts"
+import { type KeyBinding, parseKey } from "../keys/keys.ts"
 import { readAppValue, writeAppValue } from "./storage.ts"
 
 // What every running mod added, so the app can show and run it and /mods can count it.

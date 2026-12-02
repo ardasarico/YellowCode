@@ -1,7 +1,7 @@
 import { createSignal } from "solid-js"
 import { log } from "../log/log.ts"
 import type { ModSettings, ModStorage, ModSettingDefinition, ModSettingDefinitions, ModSettingValue } from "./api.ts"
-import { parseKey } from "./keys.ts"
+import { parseKey } from "../keys/keys.ts"
 import { guarded } from "./registry.ts"
 import { readAppValue, writeAppValue } from "./storage.ts"
 

@@ -17,7 +17,7 @@ import { useCompletion } from "./completion.ts"
 import { ContextRing } from "./figures.tsx"
 import { cut, formatTokens, modelName } from "./format.ts"
 import { ImageStrip } from "./image-strip.tsx"
-import { type InputBlockProps, modeWord, PROMPT_KEY_BINDINGS, UNFOLD_HINT, UnfoldHint } from "./input-block.tsx"
+import { type InputBlockProps, modeWord, promptKeyBindings, unfoldHint, UnfoldHint } from "./input-block.tsx"
 import { levelColor } from "./meters.tsx"
 import { type NewLines, NewLinesPill } from "./new-lines-pill.tsx"
 import type { Notice, Span } from "./notice.ts"
@@ -215,7 +215,7 @@ function PromptInput(
           syntaxStyle={syntaxStyle()}
           minHeight={1}
           maxHeight={6}
-          keyBindings={PROMPT_KEY_BINDINGS}
+          keyBindings={promptKeyBindings()}
           onSubmit={() => completion.submit()}
           onPaste={completion.paste}
           onContentChange={completion.refresh}
@@ -301,10 +301,10 @@ function InfoLineBase(props: StatusLineProps) {
     return text && leftWidth() + Bun.stringWidth(text) + HINT_ROOM <= props.width ? text : null
   }
   const unfold = () => {
-    if (props.asking || !props.unfoldable) return false
+    if (props.asking || !props.unfoldable || unfoldHint() === "") return false
     const shown = hint()
     const hintWidth = shown ? Bun.stringWidth(shown) + 2 : 0
-    return leftWidth() + hintWidth + UNFOLD_HINT.length + HINT_ROOM <= props.width
+    return leftWidth() + hintWidth + unfoldHint().length + HINT_ROOM <= props.width
   }
   return (
     <box flexDirection="row" justifyContent="space-between">

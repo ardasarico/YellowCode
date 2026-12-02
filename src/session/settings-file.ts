@@ -70,6 +70,8 @@ export type StoredSettings = {
   providerPlugins: "on" | "off"
   // "on": YellowCode's memory, with the providers' own off. "provider": theirs, without YellowCode's. "off": neither.
   memory: MemorySetting
+  // The keys the user gave an action, by its id (src/keys/keymap.ts); an action that is not here has its defaults.
+  keys: Record<string, string[]>
 }
 
 export const DEFAULT_SETTINGS: StoredSettings = {
@@ -91,6 +93,7 @@ export const DEFAULT_SETTINGS: StoredSettings = {
   ownMcpServers: "on",
   providerPlugins: "off",
   memory: "on",
+  keys: {},
 }
 
 // The providers an older file shows were used: those with an entry and the default agent it saved, in `known` order.
@@ -163,6 +166,7 @@ const OnOff = z.enum(["on", "off"])
 const Memory = z.enum(["on", "off", "provider"])
 const Providers = z.array(z.string()).min(1)
 const Keys = z.array(z.string()).default([])
+const Shortcuts = z.record(z.string(), z.array(z.string()))
 const Models = z.object({ favorites: Keys, hidden: Keys })
 const LastModel = z.object({
   provider: z.string(),
@@ -306,6 +310,7 @@ function readStored(stored: Record<string, unknown>) {
   read("ownMcpServers", OnOff)
   read("providerPlugins", OnOff)
   read("memory", Memory)
+  read("keys", Shortcuts)
   return { settings: { ...DEFAULT_SETTINGS, ...found }, found, invalid }
 }
 

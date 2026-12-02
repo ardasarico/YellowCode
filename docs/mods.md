@@ -56,7 +56,7 @@ them. A mod that names none was made for an older YellowCode and does not load u
 - `Ctrl+R` reloads it.
 - `Ctrl+O` opens its folder.
 
-In the chat, `Ctrl+]` leaves a mod pane that has focus.
+In the chat, `Ctrl+G` leaves a mod pane that has focus.
 
 When a mod fails, YellowCode turns it off, keeps going and says so under the prompt. `/mods` shows why. It
 loads again on the next start, or when you reload it with `Ctrl+R`.

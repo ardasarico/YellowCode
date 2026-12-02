@@ -44,7 +44,8 @@ yellowcode mcp <command>
 
 | Key                          | What it does                                                                           |
 | ---------------------------- | -------------------------------------------------------------------------------------- |
-| Enter / Shift+Enter          | Send / new line                                                                        |
+| Enter                        | Send                                                                                   |
+| Shift+Enter / Ctrl+J         | New line                                                                               |
 | Esc                          | Stop the agent's turn or a running `!` command, or close what is open                  |
 | Esc twice on an empty prompt | Open the timeline to rewind, once the agent is done                                    |
 | Ctrl+C                       | Stop the running turn or `!` command. Otherwise clear the prompt; twice quits          |
@@ -59,13 +60,27 @@ yellowcode mcp <command>
 | Ctrl+P                       | Open the [command palette](#command-palette)                                           |
 | Ctrl+T                       | Show the agents, subagents and shells running in the background                        |
 | Ctrl+B                       | Send the command or agent that is running to the background (Claude Code and opencode) |
-| Ctrl+Enter / Cmd+Enter       | Send now: the agent reads it at once, its commands go on in the background             |
+| Ctrl+Enter / Alt+Enter       | Send now: the agent reads it at once, its commands go on in the background             |
 | Ctrl+O                       | After `/report`, open the report it copied                                             |
-| Ctrl+]                       | Leave a [mod pane](mods.md) that has the focus                                         |
-| F3                           | Show or hide the sidebar                                                               |
+| Ctrl+G                       | Leave a [mod pane](mods.md) that has the focus                                         |
+| Ctrl+S / F3                  | Show or hide the sidebar                                                               |
 | F4                           | Turn ultracode on or off (Claude Code only)                                            |
 
 On the welcome screen, ↓ moves into your recent sessions and Enter opens one.
+
+### Your own keys
+
+The Keys tab of `/settings` lists the keys you can change: the ones above except Enter, Esc, Ctrl+C and the arrows,
+and the prompt's paste, unfold, undo and redo. Enter on a row and then a key gives the action that key, Del leaves it
+without one, and Ctrl+R brings its defaults back. A key needs Ctrl, Alt or Cmd, unless it is a function key, Tab,
+PageUp, PageDown, Home or End. A row turns yellow when its key also does something else. The hints and the command
+palette show the keys you set.
+
+Some keys depend on the terminal. Ctrl+Enter, Shift+Enter and Cmd reach YellowCode only in a terminal with the kitty
+keyboard protocol, such as kitty, Ghostty or WezTerm, so each has a second key that every terminal sends. With that
+protocol, keys also work on a layout without Latin letters, by their place on the keyboard.
+
+An action can have several keys in `~/.yellowcode/settings.json`, such as `"keys": { "sidebar": ["ctrl+s", "f3"] }`.
 
 ## Command palette
 
@@ -304,25 +319,25 @@ Memory in `/settings` says who remembers, from the next session on:
 Everything YellowCode writes is in one folder, `~/.yellowcode`. Set `YELLOWCODE_HOME` to an absolute path to keep it
 somewhere else.
 
-| In `~/.yellowcode`                         | Holds                                                                                                                                                      |
-| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `settings.json`                            | Your providers, favorite and hidden models and the model you used last. `settings.json.bak` is the backup of a settings file YellowCode could not read.    |
-| `state.json`                               | Screen state, such as the sidebar width.                                                                                                                   |
-| `mcp.json`                                 | Your [shared MCP servers](#shared-mcp-servers). A project's own are in its `.mcp.json`.                                                                    |
-| `mcp-trust.json`                           | Your yes or no to each project's `.mcp.json`, with a fingerprint of the servers it held then.                                                              |
-| `themes/`, `mods/`, `mod-data/`, `agents/` | Your themes, mods, mod data and agent files.                                                                                                               |
-| `models.json`                              | The models each provider listed last, with their names, effort levels and context windows.                                                                 |
-| `logs/yellowcode.log`                      | The log, or the folder in `YELLOWCODE_LOG_DIR`. `YELLOWCODE_DEBUG=1` adds debug lines, which can contain session text.                                     |
-| `sessions/`                                | One record and one socket for each open session, in a folder only you can read. A session removes its own when it closes.                                  |
-| `snapshots/`                               | Rewind snapshots: copies of files from your projects. Snapshots older than 30 days are deleted; with Claude Code, its `cleanupPeriodDays` is used instead. |
-| `memory/`                                  | Each project's [memory](#memory): one Markdown file for each entry, and `MEMORY.md`, their list.                                                           |
-| `pi-prompts/`                              | One small file per Pi session. Rewind snapshots are filed under a prompt id that Pi does not keep, so YellowCode saves it here.                            |
-| `pi-extensions/`                           | The extension that gives Pi the shared MCP servers. It holds no servers; they reach Pi in an environment variable.                                         |
-| `skills/`                                  | YellowCode's own skills: these docs and the Mod API, written again when they change.                                                                       |
-| `cache/`                                   | The mod list and the release list. Safe to delete; they are fetched again.                                                                                 |
-| `update-state.json`, `update-hold.json`    | The state of the last update.                                                                                                                              |
-| `versions/`, `install.json`                | The versions the install script put there, and its channel.                                                                                                |
-| `moved.json`                               | Says that the files of older versions were brought here, so it is not tried again.                                                                         |
+| In `~/.yellowcode`                         | Holds                                                                                                                                                              |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `settings.json`                            | Your providers, favorite and hidden models, the model you used last and your keys. `settings.json.bak` is the backup of a settings file YellowCode could not read. |
+| `state.json`                               | Screen state, such as the sidebar width.                                                                                                                           |
+| `mcp.json`                                 | Your [shared MCP servers](#shared-mcp-servers). A project's own are in its `.mcp.json`.                                                                            |
+| `mcp-trust.json`                           | Your yes or no to each project's `.mcp.json`, with a fingerprint of the servers it held then.                                                                      |
+| `themes/`, `mods/`, `mod-data/`, `agents/` | Your themes, mods, mod data and agent files.                                                                                                                       |
+| `models.json`                              | The models each provider listed last, with their names, effort levels and context windows.                                                                         |
+| `logs/yellowcode.log`                      | The log, or the folder in `YELLOWCODE_LOG_DIR`. `YELLOWCODE_DEBUG=1` adds debug lines, which can contain session text.                                             |
+| `sessions/`                                | One record and one socket for each open session, in a folder only you can read. A session removes its own when it closes.                                          |
+| `snapshots/`                               | Rewind snapshots: copies of files from your projects. Snapshots older than 30 days are deleted; with Claude Code, its `cleanupPeriodDays` is used instead.         |
+| `memory/`                                  | Each project's [memory](#memory): one Markdown file for each entry, and `MEMORY.md`, their list.                                                                   |
+| `pi-prompts/`                              | One small file per Pi session. Rewind snapshots are filed under a prompt id that Pi does not keep, so YellowCode saves it here.                                    |
+| `pi-extensions/`                           | The extension that gives Pi the shared MCP servers. It holds no servers; they reach Pi in an environment variable.                                                 |
+| `skills/`                                  | YellowCode's own skills: these docs and the Mod API, written again when they change.                                                                               |
+| `cache/`                                   | The mod list and the release list. Safe to delete; they are fetched again.                                                                                         |
+| `update-state.json`, `update-hold.json`    | The state of the last update.                                                                                                                                      |
+| `versions/`, `install.json`                | The versions the install script put there, and its channel.                                                                                                        |
+| `moved.json`                               | Says that the files of older versions were brought here, so it is not tried again.                                                                                 |
 
 Earlier versions kept these in `~/.config/yellowcode`, `~/.local/share/yellowcode` and `~/.cache/yellowcode` (or
 where `XDG_CONFIG_HOME`, `XDG_DATA_HOME` and `XDG_CACHE_HOME` pointed). The first start of this version moves them

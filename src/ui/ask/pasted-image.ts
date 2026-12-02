@@ -6,6 +6,7 @@ import type { PromptImage } from "../../agent/agent.ts"
 import type { Answers } from "../../agent/ask.ts"
 import { log } from "../../log/log.ts"
 import { readClipboard } from "../../input/clipboard.ts"
+import { pressed } from "../../keys/keymap.ts"
 
 let answersDir: string | undefined
 let saves = 0
@@ -34,12 +35,12 @@ async function pasted(): Promise<{ path: string } | { text: string } | null> {
   return path ? { path } : null
 }
 
-// Per ask: `take` handles a Ctrl+V meant for the focused answer field, where a picture lands as `[Image N]` and is
+// Per ask: `take` handles a paste key meant for the focused answer field, where a picture lands as `[Image N]` and is
 // true when the key is taken; `expand` gives each label its path back, `[Image N: path]`, for the agent to read.
 export function answerPaste() {
   const paths: string[] = []
   const take = (key: KeyEvent, field: InputRenderable | undefined): boolean => {
-    if (!field || !(key.ctrl || key.super) || key.name !== "v" || key.shift || key.meta) return false
+    if (!field || !pressed("paste", key)) return false
     key.preventDefault()
     void pasted().then((content) => {
       if (!content || field.isDestroyed) return

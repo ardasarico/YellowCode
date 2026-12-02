@@ -18,6 +18,7 @@ import {
 } from "../input/draft.ts"
 import { ClipboardToolMissing } from "../input/clipboard.ts"
 import { ImageTooLarge } from "../input/image-file.ts"
+import { pressed } from "../keys/keymap.ts"
 
 export type ChipsOptions = {
   area: Accessor<TextareaRenderable | undefined>
@@ -214,9 +215,7 @@ export function useChips(options: ChipsOptions) {
     const undo = pathUndo
     pathUndo = null
     const plain = !key.ctrl && !key.meta && !key.shift && !key.super
-    const undoKey =
-      (key.ctrl && !key.shift && (key.name === "_" || key.name === "-" || key.name === "z")) ||
-      (key.super && key.name === "z" && !key.shift)
+    const undoKey = pressed("undo", key)
     if (undoKey && unfolded !== null && area.plainText === unfolded) {
       unfolded = null
       key.preventDefault()
@@ -228,10 +227,10 @@ export function useChips(options: ChipsOptions) {
         key.preventDefault()
         replacePlaced(mark.start, mark.end, undo.text)
       }
-    } else if ((key.ctrl || key.super) && key.name === "v" && !key.shift && !key.meta) {
+    } else if (pressed("paste", key)) {
       key.preventDefault()
       void fromClipboard()
-    } else if (key.ctrl && key.name === "x" && !key.shift && !key.meta) {
+    } else if (pressed("unfold", key)) {
       const mark = foldedAtCursor()
       if (mark?.chip.kind === "text") {
         key.preventDefault()

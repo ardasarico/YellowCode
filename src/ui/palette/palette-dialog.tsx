@@ -1,6 +1,7 @@
 import { useKeyboard, useTerminalDimensions } from "@opentui/solid"
 import { createMemo, createSignal, Index, Show } from "solid-js"
 import { theme } from "../../theme/theme.ts"
+import { pressed } from "../../keys/keymap.ts"
 import { Frame } from "../dialog/frame.tsx"
 import { type DialogLine, scrollWindow } from "../dialog/list.ts"
 import { Footer, Line, onAccent, PAD_X, printable } from "../dialog/list-view.tsx"
@@ -94,7 +95,7 @@ export function PaletteDialog(props: { rows: PaletteRow[]; onRun: (row: PaletteR
   useKeyboard((key) => {
     key.stopPropagation()
     key.preventDefault()
-    if (key.name === "escape" || (key.ctrl && key.name === "p")) props.onClose()
+    if (key.name === "escape" || pressed("palette", key)) props.onClose()
     else if (key.name === "up") choose(Math.max(0, selected() - 1))
     else if (key.name === "down") choose(Math.min(ranked().length - 1, selected() + 1))
     else if (key.name === "return") {
