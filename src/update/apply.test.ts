@@ -1,9 +1,19 @@
 import { expect, test } from "bun:test"
 import { createHash } from "node:crypto"
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, symlinkSync, writeFileSync } from "node:fs"
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  renameSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { installScript, type ScriptPaths } from "./apply.ts"
+import { installScript, packageHas, type ScriptPaths } from "./apply.ts"
 import type { Release } from "./channels.ts"
 
 function setup() {
@@ -49,6 +59,18 @@ test("a script install moves the launcher to the new version and keeps the runni
   expect(readdirSync(join(home, "versions")).toSorted()).toEqual(["0.2.0", "0.3.0"])
 })
 
+test("a version already on disk is not replaced under the windows running it", async () => {
+  const { home, binDir, paths, release, url } = setup()
+  await installScript(release(url), paths)
+  const binary = join(home, "versions", "0.3.0", "yellowcode")
+  const before = statSync(binary).ino
+  symlinkSync(join(home, "versions", "0.2.0", "yellowcode"), join(binDir, "old"))
+  renameSync(join(binDir, "old"), join(binDir, "yellowcode"))
+  await installScript(release(url), paths)
+  expect(statSync(binary).ino).toBe(before)
+  expect(readlinkSync(join(binDir, "yellowcode"))).toBe(binary)
+})
+
 const failure = (promise: Promise<unknown>) =>
   promise.then(
     () => null,
@@ -62,4 +84,24 @@ test("a bad download leaves the installed version in place", async () => {
   expect(await failure(installScript(release(`file://${join(root, "missing.tar.gz")}`), paths))).not.toBeNull()
   expect(readlinkSync(join(binDir, "yellowcode"))).toBe(before)
   expect(readdirSync(join(home, "versions")).toSorted()).toEqual(["0.1.0", "0.2.0"])
+})
+
+test("a version the package manager already holds is found on disk", () => {
+  const root = mkdtempSync(join(tmpdir(), "yellowcode-packages-"))
+  const make = (folder: string, version?: string) => {
+    mkdirSync(join(root, folder, "bin"), { recursive: true })
+    if (version) writeFileSync(join(root, folder, "package.json"), JSON.stringify({ version }))
+    return join(root, folder, "bin", "yellowcode")
+  }
+  const npm = make("node_modules/@yellowcode/darwin-arm64", "0.3.0")
+  expect(packageHas("0.3.0", npm, "0.2.0")).toBe(true)
+  expect(packageHas("0.4.0", npm, "0.2.0")).toBe(false)
+  const brew = make("Cellar/yellowcode/0.2.0")
+  expect(packageHas("0.3.0", brew, "0.2.0")).toBe(false)
+  make("Cellar/yellowcode/0.3.0")
+  expect(packageHas("0.3.0", brew, "0.2.0")).toBe(true)
+  const pnpm = make(".pnpm/@yellowcode+darwin-arm64@0.2.0/node_modules/@yellowcode/darwin-arm64")
+  expect(packageHas("0.3.0", pnpm, "0.2.0")).toBe(false)
+  make(".pnpm/@yellowcode+darwin-arm64@0.3.0/node_modules/@yellowcode/darwin-arm64")
+  expect(packageHas("0.3.0", pnpm, "0.2.0")).toBe(true)
 })

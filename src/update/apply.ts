@@ -15,6 +15,7 @@ import {
 import { homedir } from "node:os"
 import { basename, dirname, join } from "node:path"
 import { z } from "zod"
+import { appVersion } from "../build-info.ts"
 import { parseJson } from "../json.ts"
 import { log } from "../log/log.ts"
 import type { Channel, Platform, Release } from "./channels.ts"
@@ -143,12 +144,14 @@ export function useInstalled(version: string, paths: ScriptPaths = scriptPaths()
 }
 
 // Unpacks the release next to the installed versions and moves the launcher link to it in one rename. The running
-// version and the new one stay; older ones go.
+// version and the new one stay; older ones go. A version already on disk is left as it is: other windows may be
+// running from it.
 export async function installScript(
   release: Target,
   paths: ScriptPaths = scriptPaths(),
   onProgress?: Progress,
 ): Promise<void> {
+  if (useInstalled(release.version, paths)) return
   const versions = join(paths.home, "versions")
   const temp = join(versions, `.tmp-${release.version}-${process.pid}`)
   const asset = release.assets[paths.platform]
@@ -195,6 +198,35 @@ function packageCommand(method: Method, version: string): string[] {
   return ["brew", "upgrade", FORMULA]
 }
 
+// Whether the package manager already holds `version`, so an old window does not install it a second time. pnpm and
+// Homebrew keep each version in a folder named after it; npm and bun replace the package in place.
+export function packageHas(version: string, binary: string, running = appVersion): boolean {
+  try {
+    const parts = binary.split("/")
+    const at = parts.findIndex((part) => part === running || part.endsWith(`@${running}`))
+    if (at !== -1) {
+      const named = parts[at]?.slice(0, -running.length) + version
+      return existsSync([...parts.slice(0, at), named].join("/"))
+    }
+    const json = parseJson(readFileSync(join(dirname(dirname(binary)), "package.json"), "utf8"))
+    return json.ok && Manifest.safeParse(json.value).data?.version === version
+  } catch {
+    return false
+  }
+}
+
+const Manifest = z.object({ version: z.string() })
+
+// The path as started follows a link to the package that is installed now; the resolved one names the version folder.
+function alreadyInstalled(version: string): boolean {
+  if (packageHas(version, process.execPath)) return true
+  try {
+    return packageHas(version, realpathSync(process.execPath))
+  } catch {
+    return false
+  }
+}
+
 export async function installPackage(method: Method, version: string): Promise<void> {
   const command = packageCommand(method, version)
   const child = Bun.spawn(command, { stdin: "ignore", stdout: "ignore", stderr: "pipe" })
@@ -218,7 +250,7 @@ export async function applyUpdate(
   let state: UpdateState
   try {
     if (method === "script") await installScript(release, undefined, onProgress)
-    else await installPackage(method, release.version)
+    else if (!alreadyInstalled(release.version)) await installPackage(method, release.version)
     state = { version: release.version, status: "ready", command }
     log.info(`update: ${release.version} installed with ${method}`)
   } catch (error) {

@@ -17,14 +17,21 @@ export const updateText = (state: UpdateState) =>
 // Homebrew has the stable formula only.
 export const channelFor = (method: Method, picked: Channel): Channel => (method === "brew" ? "stable" : picked)
 
+// A window started on the new version clears the saved state, so this one also remembers what it saw installed and
+// does not install it again.
+let installed: UpdateState | null = null
+
 export async function updateOnce(method: Method, channel: Channel): Promise<UpdateState | null> {
   const channels = await fetchChannels(channel)
   const release = channels ? pickUpdate(channels, channel, undefined, heldVersion()) : null
   if (channels) log.info(`update check (${channel}): ${release ? `${release.version} found` : "up to date"}`)
   if (!release) return null
+  if (installed?.version === release.version) return installed
   const saved = readState()
-  if (saved?.version === release.version && saved.status === "ready") return saved
-  return applyUpdate(release, method, channel)
+  const state =
+    saved?.version === release.version && saved.status === "ready" ? saved : await applyUpdate(release, method, channel)
+  if (state?.status === "ready") installed = state
+  return state
 }
 
 let checkNow: () => void = () => {}

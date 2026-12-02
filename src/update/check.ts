@@ -75,8 +75,9 @@ export async function fetchChannels(channel: Channel, now = Date.now()): Promise
   const file = cacheFile()
   try {
     mkdirSync(dirname(file), { recursive: true })
-    writeFileSync(`${file}.tmp`, JSON.stringify({ checkedAt: now, channel, text }))
-    renameSync(`${file}.tmp`, file)
+    const temp = `${file}.${process.pid}.tmp`
+    writeFileSync(temp, JSON.stringify({ checkedAt: now, channel, text }))
+    renameSync(temp, file)
   } catch (error) {
     log.warn("cannot cache the channel file", error)
   }
