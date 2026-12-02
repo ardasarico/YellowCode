@@ -1,0 +1,6 @@
+{
+  "themes": [
+    { "id": "opencode", "name": "opencode", "author": "ardasarico", "file": "official/themes/opencode.json" },
+    { "id": "cursor", "name": "Cursor", "author": "ardasarico", "file": "official/themes/cursor.json" }
+  ]
+}

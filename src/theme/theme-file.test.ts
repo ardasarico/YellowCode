@@ -1,9 +1,11 @@
 import { expect, test } from "bun:test"
-import { mkdtempSync, readdirSync, writeFileSync } from "node:fs"
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { basename, join } from "node:path"
+import { z } from "zod"
+import { parseJson } from "../json.ts"
 import { BUILT_IN_THEMES } from "./built-in.ts"
-import { readThemes } from "./theme-file.ts"
+import { readThemes, themeEntry } from "./theme-file.ts"
 
 const dusk = readThemes(mkdtempSync(join(tmpdir(), "yellowcode-themes-"))).find(
   (entry) => entry.id === "dusk",
@@ -47,4 +49,21 @@ test("a wrong kind of value is not called missing", () => {
 test("every file in themes/ is a built-in theme", () => {
   const files = readdirSync(join(import.meta.dir, "../../themes")).map((name) => basename(name, ".json"))
   expect(BUILT_IN_THEMES.map(({ id }) => id).toSorted()).toEqual(files.toSorted())
+})
+
+test("every theme in themes.json is a valid theme that no built-in one hides", () => {
+  const repo = join(import.meta.dir, "../..")
+  const read = (file: string) => {
+    const json = parseJson(readFileSync(join(repo, file), "utf8"))
+    if (!json.ok) throw new Error(`${file} is not valid JSON`)
+    return json.value
+  }
+  const list = z
+    .object({ themes: z.array(z.object({ id: z.string(), name: z.string(), author: z.string(), file: z.string() })) })
+    .parse(read("themes.json"))
+  for (const { id, name, file } of list.themes) {
+    const entry = themeEntry(id, read(file), "user")
+    expect([id, entry.problem, entry.name]).toEqual([basename(file, ".json"), null, name])
+    expect(BUILT_IN_THEMES.some((builtIn) => builtIn.id === id)).toBe(false)
+  }
 })

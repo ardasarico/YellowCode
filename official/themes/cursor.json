@@ -1,0 +1,53 @@
+{
+  "name": "Cursor",
+  "dark": {
+    "background": "#181818",
+    "text": "#e4e4e4",
+    "muted": "#636363",
+    "frame": "#363636",
+    "accent": "#88c0d0",
+    "warning": "#f1b467",
+    "error": "#e34671",
+    "band": "#141414",
+    "tile": "#262626",
+    "selection": "#262626",
+    "diffAdd": "#203428",
+    "diffDel": "#381322",
+    "diffAddText": "#70b489",
+    "diffDelText": "#fc6b83",
+    "agents": ["#82d2ce", "#aaa0fa", "#a8cc7c", "#f8c762", "#87c3ff"],
+    "syntax": {
+      "keyword": "#82d2ce",
+      "string": "#e394dc",
+      "number": "#f8c762",
+      "function": "#efb080",
+      "type": "#efb080",
+      "comment": "#636363"
+    }
+  },
+  "light": {
+    "background": "#fcfcfc",
+    "text": "#141414",
+    "muted": "#5f5f5f",
+    "frame": "#d9d9d9",
+    "accent": "#6f9ba6",
+    "warning": "#db704b",
+    "error": "#cf2d56",
+    "band": "#f3f3f3",
+    "tile": "#ededed",
+    "selection": "#ededed",
+    "diffAdd": "#e1eeea",
+    "diffDel": "#f8ecef",
+    "diffAddText": "#1f8a65",
+    "diffDelText": "#cf2d56",
+    "agents": ["#6f9ba6", "#6049b3", "#1f8a65", "#c08532", "#3c7cab"],
+    "syntax": {
+      "keyword": "#b3003f",
+      "string": "#9e94d5",
+      "number": "#b8448b",
+      "function": "#db704b",
+      "type": "#206595",
+      "comment": "#5f5f5f"
+    }
+  }
+}
