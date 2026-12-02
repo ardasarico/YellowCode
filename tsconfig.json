@@ -19,5 +19,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "mods", "tools", ".claude/hooks", ".claude/skills/probe-protocol"]
+  "include": ["src", "official", "examples", "tools", ".claude/hooks", ".claude/skills/probe-protocol"]
 }

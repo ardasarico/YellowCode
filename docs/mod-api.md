@@ -144,12 +144,12 @@ The snippets in this guide go inside `setup(mod)` of a `defineMod` call, as in t
 
 ## Examples to read
 
-The mods in this repo's `mods/` folder are complete examples:
+These mods in this repo are complete examples:
 
-- `mods/git`: a sidebar section with the changed files, refreshed on events, and a diff dialog on click that draws its
+- `official/mods/git`: a sidebar section with the changed files, refreshed on events, and a diff dialog on click that draws its
   own rows, takes notes on lines and puts them in the prompt.
-- `mods/csv`: a fence that draws `csv` and `tsv` blocks as tables.
-- `mods/terminal`: shells in a pane, settings, shortcuts read from settings, two tools for the agent and rows for them.
+- `examples/csv`: a fence that draws `csv` and `tsv` blocks as tables.
+- `official/mods/terminal`: shells in a pane, settings, shortcuts read from settings, two tools for the agent and rows for them.
 
 To try one, copy its folder into your mods folder.
 

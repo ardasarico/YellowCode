@@ -71,7 +71,8 @@ remove the mod with `yellowcode mod remove <id>`, or move its folder out of the 
 
 ## Examples
 
-This repo's [`mods/`](../mods) folder has three mods you can copy into your mods folder:
+This repo has three mods you can copy into your mods folder, the official ones in
+[`official/mods/`](../official/mods) and an example in [`examples/`](../examples):
 
 - `git`: the changed files in the sidebar, with a diff on click, and `/git` to pick one by keyboard. In a diff, `n`
   writes a note on a line and `s` puts every note in the prompt for the agent.

@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from "node:fs"
 import { join, relative } from "node:path"
 
 const DOCS = ["usage.md", "how-it-works.md", "agents.md", "mods.md", "themes.md"]
-const EXAMPLES = ["git", "csv", "terminal"]
+const EXAMPLES = { git: "official/mods/git", csv: "examples/csv", terminal: "official/mods/terminal" }
 
 function folder(path: string): string[] {
   return readdirSync(path, { withFileTypes: true }).flatMap((entry) =>
@@ -21,12 +21,9 @@ export function skillFiles(repo: string): Record<string, string> {
     "skills/yellowcode-mods/mod-api.md": read("docs/mod-api.md"),
   }
   for (const name of DOCS) files[`skills/yellowcode-docs/${name}`] = read(`docs/${name}`)
-  for (const mod of EXAMPLES)
-    for (const path of folder(join(repo, "mods", mod)))
+  for (const [mod, from] of Object.entries(EXAMPLES))
+    for (const path of folder(join(repo, from)))
       if (!path.endsWith(".test.ts"))
-        files[`skills/yellowcode-mods/examples/${mod}/${relative(join(repo, "mods", mod), path)}`] = readFileSync(
-          path,
-          "utf8",
-        )
+        files[`skills/yellowcode-mods/examples/${mod}/${relative(join(repo, from), path)}`] = readFileSync(path, "utf8")
   return files
 }
