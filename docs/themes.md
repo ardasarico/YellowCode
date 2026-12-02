@@ -22,8 +22,10 @@ The theme list is [`themes.json`](../themes.json) in this repo, and the themes i
 | `yellowcode theme add <id>` | Downloads a listed theme into your themes folder. Run it again to update. |
 | `yellowcode theme list`     | Lists the themes on the list, and says which ones you have added.         |
 
+`/theme` shows the listed themes you do not have under Available; Enter on one downloads it and switches to it.
+
 A listed theme is checked against the format below before it is saved. The list is read from GitHub only when you run
-one of these commands.
+one of these commands or open `/theme`.
 
 ## The format
 

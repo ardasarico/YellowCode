@@ -1,11 +1,47 @@
+import { createResource, createSignal } from "solid-js"
 import { settings } from "../../session/settings.ts"
-import { reloadThemes } from "../../theme/theme.ts"
+import { addTheme, fetchThemeList, type ListedTheme } from "../../theme/list.ts"
+import { reloadThemes, theme, themeEntries } from "../../theme/theme.ts"
 import { Dialog } from "../dialog/dialog.tsx"
+import type { DialogSection } from "../dialog/list.ts"
 import { optionSections, preview, THEME } from "./options.ts"
+
+const ADD = "add-"
 
 export function ThemeDialog(props: { onClose: () => void }) {
   // A theme file added since the last look shows up.
   reloadThemes()
+  // The themes on the list the user does not have yet; none while the list loads or cannot be read.
+  const [listed] = createResource(async () => {
+    const list = await fetchThemeList()
+    return list.ok ? list.value : []
+  })
+  const [problem, setProblem] = createSignal<{ id: string; text: string }>()
+  const available = (): ListedTheme[] => {
+    const have = new Set(themeEntries().map((entry) => entry.id))
+    return (listed() ?? []).filter((entry) => !have.has(entry.id))
+  }
+  const sections = (): DialogSection[] => {
+    const rows = available().map((entry) => ({
+      id: ADD + entry.id,
+      label: entry.name,
+      note: problem()?.id === entry.id ? problem()?.text : `by ${entry.author} · Enter adds it`,
+      labelColor: problem()?.id === entry.id ? theme.warning : undefined,
+    }))
+    return [...optionSections(THEME), ...(rows.length > 0 ? [{ title: "Available", rows }] : [])]
+  }
+  const add = async (id: string) => {
+    const entry = available().find((candidate) => candidate.id === id)
+    if (!entry) return
+    const added = await addTheme(entry)
+    if (!added.ok) {
+      setProblem({ id, text: added.problem })
+      return
+    }
+    reloadThemes()
+    THEME.set(id)
+    props.onClose()
+  }
   const close = () => {
     preview(settings.theme)
     props.onClose()
@@ -13,15 +49,19 @@ export function ThemeDialog(props: { onClose: () => void }) {
   return (
     <Dialog
       title="Theme"
-      sections={optionSections(THEME)}
+      sections={sections()}
       footer={[
         { action: "Choose", key: "enter", needsRow: true },
         { action: "Cancel", key: "esc" },
       ]}
       view="theme"
       initialSelected={settings.theme}
-      onSelect={(row) => preview(row.id)}
+      onSelect={(row) => preview(row.id.startsWith(ADD) ? settings.theme : row.id)}
       onEnter={(row) => {
+        if (row.id.startsWith(ADD)) {
+          void add(row.id.slice(ADD.length))
+          return
+        }
         THEME.set(row.id)
         props.onClose()
       }}

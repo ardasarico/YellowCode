@@ -1,7 +1,10 @@
 // The theme list, themes.json in this repo, and the themes it names. A theme is colors and no code, so the files are
 // read from main and checked with the theme format instead of being pinned to a commit like a mod.
+import { existsSync, mkdirSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
 import { z } from "zod"
 import { parseJson } from "../json.ts"
+import { homePath } from "../paths.ts"
 import { BUILT_IN_THEMES } from "./built-in.ts"
 import { themeEntry } from "./theme-file.ts"
 
@@ -43,12 +46,21 @@ export async function fetchThemeList(): Promise<Fetched<ListedTheme[]>> {
   return { ok: false, problem: `themes.json: ${issue?.path.join(".") || "list"}: ${issue?.message ?? "invalid"}` }
 }
 
-// The text of a listed theme's file, once it reads as a theme the user can pick.
-export async function fetchTheme(theme: ListedTheme): Promise<Fetched<string>> {
+// Saves a listed theme in the themes folder, once its file reads as a theme the user can pick.
+export async function addTheme(theme: ListedTheme, folder = homePath("themes")): Promise<Fetched<"added" | "updated">> {
   if (theme.id === "terminal" || BUILT_IN_THEMES.some(({ id }) => id === theme.id))
     return { ok: false, problem: `${theme.id} is a built-in theme` }
   const fetched = await fetchJson(raw(theme.file), theme.id)
   if (!fetched.ok) return fetched
   const { problem } = themeEntry(theme.id, fetched.value.value, "user")
-  return problem === null ? { ok: true, value: fetched.value.text } : { ok: false, problem: `${theme.id}: ${problem}` }
+  if (problem !== null) return { ok: false, problem: `${theme.id}: ${problem}` }
+  const path = join(folder, `${theme.id}.json`)
+  const had = existsSync(path)
+  try {
+    mkdirSync(folder, { recursive: true })
+    writeFileSync(path, fetched.value.text)
+  } catch (error) {
+    return { ok: false, problem: `${theme.id}: ${error instanceof Error ? error.message : String(error)}` }
+  }
+  return { ok: true, value: had ? "updated" : "added" }
 }

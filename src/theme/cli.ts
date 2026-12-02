@@ -1,8 +1,8 @@
-import { existsSync, mkdirSync, writeFileSync } from "node:fs"
+import { existsSync } from "node:fs"
 import { join } from "node:path"
 import { bold, dim, done, problem, say } from "../cli-style.ts"
 import { homePath } from "../paths.ts"
-import { fetchTheme, fetchThemeList } from "./list.ts"
+import { addTheme, fetchThemeList } from "./list.ts"
 
 export const THEME_USAGE = ["       yellowcode theme add <id>", "       yellowcode theme list"].join("\n")
 
@@ -16,13 +16,9 @@ async function add(id: string, folder: string): Promise<number> {
   if (!themes.ok) return fail(themes.problem)
   const theme = themes.value.find((entry) => entry.id === id)
   if (!theme) return fail(`${id} is not on the theme list; see yellowcode theme list`)
-  const file = await fetchTheme(theme)
-  if (!file.ok) return fail(file.problem)
-  const path = join(folder, `${id}.json`)
-  const had = existsSync(path)
-  mkdirSync(folder, { recursive: true })
-  writeFileSync(path, file.value)
-  done(`${had ? "Updated" : "Added"} ${bold(theme.name)}; pick it with /theme`)
+  const added = await addTheme(theme, folder)
+  if (!added.ok) return fail(added.problem)
+  done(`${added.value === "updated" ? "Updated" : "Added"} ${bold(theme.name)}; pick it with /theme`)
   return 0
 }
 
