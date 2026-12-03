@@ -14,6 +14,7 @@
 - A mod's key can use `cmd`.
 - `yellowcode theme add <id>` adds a theme from the new theme list, which starts with `opencode` and `cursor`.
   `yellowcode theme list` shows the list, and `/theme` offers its themes under Available.
+- The mod list starts with two mods, Git and Terminal. `/mods` shows them under Available, and Enter installs one.
 
 ### Fixed
 
