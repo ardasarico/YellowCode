@@ -5,9 +5,9 @@
       "name": "Git",
       "description": "The files changed in this session, in the sidebar and in /git, with notes on diff lines for the agent.",
       "repo": "ardasarico/yellowcode-git",
-      "version": "0.3.0",
-      "sha": "c1450fbe7f932f45901dcd7dbaafcec97b4e5678",
-      "treeHash": "sha256-3ZATdct1UPElEwwt7vIdWD8vEnidIchK0nw1oWx8Tac=",
+      "version": "0.3.1",
+      "sha": "aba763cf91f6e4874c610d67cb45e2504119b56a",
+      "treeHash": "sha256-eMFcN4JBxIKI0BDSwLPwHFxWlPWHqEih1hVx+skh/5s=",
       "api": "^0.2.2",
       "agents": "any"
     },
@@ -16,9 +16,9 @@
       "name": "Terminal",
       "description": "Your shells in a pane next to the chat.",
       "repo": "ardasarico/yellowcode-terminal",
-      "version": "0.1.0",
-      "sha": "d40c21cbc4bb3fd004aa7a2b5b6173816db65165",
-      "treeHash": "sha256-zPAXgUUq2yO3NxoHIU5ZK5vwkupzOQ94lsms0Cizrxk=",
+      "version": "0.1.1",
+      "sha": "b44ee8b4fbfd2a14102429e2b8f4883e0f0fd134",
+      "treeHash": "sha256-3AL/OpICxxjZoXBApUdJPEHyO0akNrsIz30bsDk6OEw=",
       "api": "^0.2",
       "agents": ["claude", "codex"]
     }

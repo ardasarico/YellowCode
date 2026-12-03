@@ -1,9 +1,10 @@
 {
   "id": "git",
   "name": "Git",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "The files changed in this session, in the sidebar and in /git, with notes on diff lines for the agent.",
   "api": "^0.2.2",
   "agents": "any",
-  "entry": "index.tsx"
+  "entry": "index.tsx",
+  "screenshots": ["screenshots/git-1.png", "screenshots/git-2.png"]
 }

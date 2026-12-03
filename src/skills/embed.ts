@@ -23,7 +23,7 @@ export function skillFiles(repo: string): Record<string, string> {
   for (const name of DOCS) files[`skills/yellowcode-docs/${name}`] = read(`docs/${name}`)
   for (const [mod, from] of Object.entries(EXAMPLES))
     for (const path of folder(join(repo, from)))
-      if (!path.endsWith(".test.ts"))
+      if (!path.endsWith(".test.ts") && !path.endsWith(".png"))
         files[`skills/yellowcode-mods/examples/${mod}/${relative(join(repo, from), path)}`] = readFileSync(path, "utf8")
   return files
 }
