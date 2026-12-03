@@ -1,24 +1,24 @@
 {
   "stable": {
-    "version": "0.7.1",
-    "commit": "25fbe49e22ee37c7cfed43002980bbe867d6aaf3",
-    "bundle": "14eacaaec148e4be6ec75a9d0894604646fd272a133cfe75273927bd02632ffb",
+    "version": "0.8.0",
+    "commit": "95903b08478da543fe5f32d844416f36b426467a",
+    "bundle": "5eaac2533b65a1ad1d5c8e813a7ef6e94568cbffd2dca34605bdddee1f4592b2",
     "assets": {
       "darwin-arm64": {
-        "url": "https://github.com/ardasarico/YellowCode/releases/download/v0.7.1/yellowcode-darwin-arm64.tar.gz",
-        "sha256": "63f82075c444c9aeceb534f04521e12c88aecae62d83e38eae6642b69b729465"
+        "url": "https://github.com/ardasarico/YellowCode/releases/download/v0.8.0/yellowcode-darwin-arm64.tar.gz",
+        "sha256": "8d17eb6f2fd3e7637bd83a8f4a5d23e61bd116b692aa0dc1f89dea50052ad09f"
       },
       "darwin-x64": {
-        "url": "https://github.com/ardasarico/YellowCode/releases/download/v0.7.1/yellowcode-darwin-x64.tar.gz",
-        "sha256": "c442abefe3c9c07d97c4ddc54c734731ff1cfa867b99a724733dcd15f268a72f"
+        "url": "https://github.com/ardasarico/YellowCode/releases/download/v0.8.0/yellowcode-darwin-x64.tar.gz",
+        "sha256": "b151eb9e858b98bcb0b3a2fdf9426c6830ce54ec61caaa3aad3b5d2008f26bf8"
       },
       "linux-x64": {
-        "url": "https://github.com/ardasarico/YellowCode/releases/download/v0.7.1/yellowcode-linux-x64.tar.gz",
-        "sha256": "689fa56dda6b50385da596f92afb708bb49550c062992ffcba431fcf2d3f7625"
+        "url": "https://github.com/ardasarico/YellowCode/releases/download/v0.8.0/yellowcode-linux-x64.tar.gz",
+        "sha256": "5c3163e34994124e92c2612f100cad0f7c0625de79eb2c91433252eff6b4790f"
       },
       "linux-arm64": {
-        "url": "https://github.com/ardasarico/YellowCode/releases/download/v0.7.1/yellowcode-linux-arm64.tar.gz",
-        "sha256": "5af977874961880d5f7647ee259e611254862d69e99181b5c98069e8959d3431"
+        "url": "https://github.com/ardasarico/YellowCode/releases/download/v0.8.0/yellowcode-linux-arm64.tar.gz",
+        "sha256": "b5bc8ea460cd18dc33293126e62cf90ce026808458db81f658d6b48b6123f7cc"
       }
     }
   },
