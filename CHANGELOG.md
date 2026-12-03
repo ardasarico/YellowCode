@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.1
+
+### Fixed
+
+- The npm packages of 0.8.0 were not all published. 0.8.1 is the same app, on npm too.
+
 ## 0.8.0
 
 ### Added
