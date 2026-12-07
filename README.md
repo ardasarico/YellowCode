@@ -119,4 +119,4 @@ on the code, see [Contributing](CONTRIBUTING.md).
 
 ## License
 
-[GPL-3.0](LICENSE).
+[GPL-3.0](LICENSE). Copyright (C) 2026 Arda Sarı.
