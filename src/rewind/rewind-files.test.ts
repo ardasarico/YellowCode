@@ -124,6 +124,37 @@ test("a rewind after one whose after-snapshot failed touches nothing", async () 
   expect(readFileSync(join(dir, "q.txt"), "utf8")).toBe("q1\n")
 })
 
+test("a file changed after the dialog opened stops the rewind until it is seen", async () => {
+  const { dir, snapshots, take, prompt } = await project("changed", { "p.txt": "base\n" })
+  await prompt("u1", () => writeFileSync(join(dir, "p.txt"), "claude\n"))
+  writeFileSync(join(dir, "p.txt"), "mine\n")
+  const session: Session = { ...createSession().state, items: ["a"], byId: { a: user("a", "u1") } }
+  const files = createFileRewind(captureOf(snapshots, take), dir)
+
+  expect(await files.rewind(session, "a", new Set())).toMatchObject({ kind: "changed", conflicts: ["p.txt"] })
+  expect(readFileSync(join(dir, "p.txt"), "utf8")).toBe("mine\n")
+  expect((await files.rewind(session, "a", new Set(["p.txt"]))).kind).toBe("done")
+  expect(readFileSync(join(dir, "p.txt"), "utf8")).toBe("base\n")
+})
+
+test("redo brings back the undone files but keeps one edited after the rewind", async () => {
+  const { dir, snapshots, take, prompt } = await project("redo", { "p.txt": "p0\n", "q.txt": "q0\n" })
+  await prompt("u1", () => {
+    writeFileSync(join(dir, "p.txt"), "p1\n")
+    writeFileSync(join(dir, "q.txt"), "q1\n")
+  })
+  const session: Session = { ...createSession().state, items: ["a"], byId: { a: user("a", "u1") } }
+  const files = createFileRewind(captureOf(snapshots, take), dir)
+
+  expect((await files.rewind(session, "a", new Set(["p.txt", "q.txt"]))).kind).toBe("done")
+  expect(readFileSync(join(dir, "p.txt"), "utf8")).toBe("p0\n")
+  writeFileSync(join(dir, "q.txt"), "mine\n")
+
+  expect(await files.redo(session)).toMatchObject({ kind: "done", paths: ["p.txt"], kept: ["q.txt"] })
+  expect(readFileSync(join(dir, "p.txt"), "utf8")).toBe("p1\n")
+  expect(readFileSync(join(dir, "q.txt"), "utf8")).toBe("mine\n")
+})
+
 test("untracked files over 10 MB the undone prompt made or deleted are named as kept", async () => {
   const { dir, snapshots, take, prompt } = await project("big", { "a.txt": "a\n" })
   const big = new Uint8Array(11 * 1024 * 1024)

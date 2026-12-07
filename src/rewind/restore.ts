@@ -25,9 +25,10 @@ import type { Change, Snapshots, Taken, TreeEntry } from "./snapshots.ts"
 // 3. A path the target holds as a symlink or gitlink is kept.
 // 4. An existing file must still be what the safety snapshot saw, or it changed just now and is kept.
 // 5. If the target has the path, its blob is written beside it and renamed over it; a missing blob keeps the file.
-// 6. If the target lacks the path, delete it only when the undone turns made it, git does not ignore it and it was not
-//    born before the target snapshot.
-// 7. A file kept by rule 6 is still deleted when its bytes were just restored at another path (a move or copy).
+// 6. If the target lacks the path, delete it only when the undone turns made it, git does not ignore it, its first
+//    reported Write or Edit was not an update and it was not born before the target snapshot.
+// 7. A file rule 6 keeps for the update or the birth time is still deleted when its bytes were just restored at
+//    another path (a move or copy). One the turns did not make, or one git ignores, is always kept.
 // 8. Folders are never removed, and no whole-tree git operation is used.
 // 9. A path the snapshots could not read is kept.
 

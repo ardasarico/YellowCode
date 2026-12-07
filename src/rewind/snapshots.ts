@@ -432,9 +432,12 @@ export async function openSnapshots(cwd: string, onOff?: (reason: string) => voi
     if (listing.code !== 0) throw failed("ls-files", listing)
     const copied: { path: string; sha: string }[] = []
     const unreadable: string[] = []
+    let checked = 0
     for (const line of fields(listing.stdout)) {
       const entry = /^(100644|100755) (\w+) 0\t([\s\S]*)$/.exec(line)
       if (!entry?.[2] || !entry[3]) continue
+      // A timer, not a microtask, lets keys and frames through in a large repository.
+      if (++checked % 1000 === 0) await new Promise((resolve) => setTimeout(resolve, 0))
       const full = join(root, entry[3])
       try {
         if (!lstatSync(full, { throwIfNoEntry: false })?.isFile()) continue
@@ -687,7 +690,7 @@ export async function openSnapshots(cwd: string, onOff?: (reason: string) => voi
           const [sha = "", type, size] = text(out.subarray(at, end)).split(" ")
           at = end + 1
           if (size === undefined || type === "missing") continue
-          found.set(sha, out.slice(at, at + Number(size)))
+          found.set(sha, out.subarray(at, at + Number(size)))
           at += Number(size) + 1
         }
         return found
