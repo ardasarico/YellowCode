@@ -67,7 +67,7 @@ export function ExportDialog(props: {
       onKey={(key) => {
         if (!naming()) return false
         if (key.name === "backspace") {
-          rename((text) => text.slice(0, -1))
+          rename((text) => Array.from(text).slice(0, -1).join(""))
           return true
         }
         if (printable(key)) {

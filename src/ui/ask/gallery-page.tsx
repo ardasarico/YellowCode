@@ -1,3 +1,4 @@
+import type { InputRenderable } from "@opentui/core"
 import { Index, Show } from "solid-js"
 import type { QuestionPage } from "../../agent/ask.ts"
 import { theme } from "../../theme/theme.ts"
@@ -18,6 +19,7 @@ export function GalleryPage(props: {
   noting: boolean
   draft: string
   onDraft: (text: string) => void
+  noteRef: (field: InputRenderable) => void
   onPick: (index: number) => void
   onOpen: (index: number) => void
 }) {
@@ -76,6 +78,7 @@ export function GalleryPage(props: {
               >
                 <box id="note" flexDirection="row">
                   <input
+                    ref={props.noteRef}
                     focused
                     flexGrow={1}
                     value={props.draft}

@@ -75,7 +75,11 @@ function sectionsOf(usage: UsageReport, limits: Session["usage"]["limits"], now:
   return [
     { title: "This session", rows: session },
     ...(models.length > 0 ? [{ title: "Models", rows: models }] : []),
-    ...(plan.length > 0 || usage.plan ? [{ title: usage.plan ? `Plan · ${usage.plan}` : "Plan", rows: plan }] : []),
+    ...(plan.length > 0
+      ? [{ title: usage.plan ? `Plan · ${usage.plan}` : "Plan", rows: plan }]
+      : usage.plan
+        ? [{ title: "Plan", rows: [line("plan", "Plan", usage.plan)] }]
+        : []),
   ]
 }
 

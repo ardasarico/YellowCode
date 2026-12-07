@@ -255,15 +255,19 @@ export function ConfigTab(props: {
       const open = list()
       const openAgent = agentList()
       if (openAgent) {
-        if (key.name === "up") setChosen(moveSelection(ids(), id, -1))
-        else if (key.name === "down") setChosen(moveSelection(ids(), id, 1))
-        else if (key.name === "return" && id) {
-          changeAgent(openAgent, id)
+        if (key.name === "return") {
+          if (id !== undefined) {
+            changeAgent(openAgent, id)
+            backAgent(openAgent)
+          }
+          return true
+        }
+        if (key.name === "escape" && !query()) {
           backAgent(openAgent)
-        } else if (key.name === "escape") backAgent(openAgent)
-        return true
+          return true
+        }
       }
-      const agentRow = id && !open ? agentFor(id) : undefined
+      const agentRow = id && !open && !openAgent ? agentFor(id) : undefined
       if (agentRow) {
         const file = fileOf(agentRow)
         if (file && key.name === "e" && !key.shift && printable(key) && !query()) {
@@ -286,7 +290,7 @@ export function ConfigTab(props: {
           return true
         }
       }
-      const setting = id && !open ? settingFor(id) : undefined
+      const setting = id && !open && !openAgent ? settingFor(id) : undefined
       if (key.name === "up") {
         if (id === undefined) props.api.toStrip()
         else setChosen(ids().indexOf(id) <= 0 ? undefined : moveSelection(ids(), id, -1))

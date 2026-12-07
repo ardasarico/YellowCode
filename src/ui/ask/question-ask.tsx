@@ -65,7 +65,7 @@ const chosenOf = (state: QuestionState, index: number) => (state.chosen[index] ?
 
 // A radio's marked option wins over the typed answer; a multi-select takes both.
 function partsFor(question: QuestionPage, state: QuestionState, index: number): string[] {
-  const own = state.own[index]?.trim() ?? ""
+  const own = question.custom ? (state.own[index]?.trim() ?? "") : ""
   const labels = chosenOf(state, index).map((option) => question.options[option]?.label ?? "")
   return (question.multi ? [...labels, own] : [labels[0] ?? own]).filter((part) => part !== "")
 }
@@ -103,7 +103,8 @@ function pictureRows(question: QuestionPage): number {
 // A radio shows the cursor before the letter and a ✓ after the label; a multi-select keeps its box.
 function marker(question: QuestionPage, index: number, on: boolean, focused: boolean): string {
   const lead = question.multi ? (on ? "■" : "□") : focused ? "❯" : " "
-  return `${lead} ${LETTERS[index] ?? ""}. `
+  const letter = LETTERS[index]
+  return `${lead} ${letter ? `${letter}. ` : "   "}`
 }
 
 function Rule(props: { width: number; color: typeof theme.frame }) {
@@ -172,7 +173,10 @@ export function QuestionAsk(props: AskViewProps & { pages: QuestionPage[] }) {
   const [draft, setDraft] = createSignal("")
   const question = () => questions()[state.page]
   const focus = () => state.focus[state.page] ?? 0
-  const onOwnRow = () => focus() === question()?.options.length
+  const onOwnRow = () => {
+    const current = question()
+    return current !== undefined && current.custom && focus() === current.options.length
+  }
   const onExtraRow = () => !question() && focus() === 1
   const scrollTarget = () => {
     if (noting()) return "note"
@@ -280,12 +284,13 @@ export function QuestionAsk(props: AskViewProps & { pages: QuestionPage[] }) {
       }
     }
     const current = question()
-    const last = current ? current.options.length : 1
+    const cards = Math.max(0, (current?.options.length ?? 1) - 1)
+    const last = current ? (current.custom ? current.options.length : cards) : 1
     const onText = onOwnRow() || onExtraRow()
     if (key.name === "escape") props.onAnswer({ type: "declined", chat: true })
     else if (gallery() && !paged() && !onText && (key.name === "left" || key.name === "right")) {
       const step = key.name === "left" ? -1 : 1
-      setState("focus", state.page, (card) => Math.min(last - 1, Math.max(0, card + step)))
+      setState("focus", state.page, (card) => Math.min(cards, Math.max(0, card + step)))
     } else if (paged() && !onText && (key.name === "left" || key.name === "right")) {
       const step = key.name === "left" ? -1 : 1
       setState("page", (page) => Math.min(questions().length, Math.max(0, page + step)))
@@ -383,6 +388,7 @@ export function QuestionAsk(props: AskViewProps & { pages: QuestionPage[] }) {
                       noting={noting()}
                       draft={draft()}
                       onDraft={setDraft}
+                      noteRef={(field) => (fields.note = field)}
                       onPick={(index) => {
                         if (index === focus()) return
                         if (noting()) saveNote()
@@ -464,22 +470,24 @@ export function QuestionAsk(props: AskViewProps & { pages: QuestionPage[] }) {
                   </Show>
                 </box>
               </Show>
-              <box id="own-row" flexDirection="row">
-                <text fg={theme.accent} flexShrink={0}>
-                  {onOwnRow() ? "❯ " : "  "}
-                </text>
-                <input
-                  ref={(field: InputRenderable) => (fields.own = field)}
-                  focused={onOwnRow()}
-                  flexGrow={1}
-                  value={state.own[state.page] ?? ""}
-                  onInput={typeOwn}
-                  placeholder="or type your own answer…"
-                  placeholderColor={theme.faint}
-                  textColor={theme.text}
-                  focusedTextColor={theme.text}
-                />
-              </box>
+              <Show when={current().custom}>
+                <box id="own-row" flexDirection="row">
+                  <text fg={theme.accent} flexShrink={0}>
+                    {onOwnRow() ? "❯ " : "  "}
+                  </text>
+                  <input
+                    ref={(field: InputRenderable) => (fields.own = field)}
+                    focused={onOwnRow()}
+                    flexGrow={1}
+                    value={state.own[state.page] ?? ""}
+                    onInput={typeOwn}
+                    placeholder="or type your own answer…"
+                    placeholderColor={theme.faint}
+                    textColor={theme.text}
+                    focusedTextColor={theme.text}
+                  />
+                </box>
+              </Show>
             </box>
           )}
         </Show>

@@ -89,10 +89,11 @@ export function cutPath(path: string, max: number): string {
 }
 
 export function modelName(id: string): string {
-  const match = /^claude-([a-z]+)-(\d+)-(\d+)(?:-\d{8})?(\[.+\])?$/.exec(id)
+  const match = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(\[.+\])?$/.exec(id)
   if (!match) return id
   const [, family = "", major, minor, suffix] = match
-  const name = `${family.charAt(0).toUpperCase()}${family.slice(1)} ${major}.${minor}`
+  const version = minor ? `${major}.${minor}` : major
+  const name = `${family.charAt(0).toUpperCase()}${family.slice(1)} ${version}`
   return suffix ? `${name} ${suffix}` : name
 }
 

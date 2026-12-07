@@ -1,4 +1,4 @@
-import { createResource, createSignal } from "solid-js"
+import { createResource, createSignal, onCleanup } from "solid-js"
 import { settings } from "../../session/settings.ts"
 import { addTheme, fetchThemeList, type ListedTheme } from "../../theme/list.ts"
 import { reloadThemes, theme, themeEntries } from "../../theme/theme.ts"
@@ -30,10 +30,18 @@ export function ThemeDialog(props: { onClose: () => void }) {
     }))
     return [...optionSections(THEME), ...(rows.length > 0 ? [{ title: "Available", rows }] : [])]
   }
+  let closed = false
+  let adding = false
+  onCleanup(() => {
+    closed = true
+  })
   const add = async (id: string) => {
     const entry = available().find((candidate) => candidate.id === id)
-    if (!entry) return
+    if (!entry || adding) return
+    adding = true
     const added = await addTheme(entry)
+    adding = false
+    if (closed) return
     if (!added.ok) {
       setProblem({ id, text: added.problem })
       return

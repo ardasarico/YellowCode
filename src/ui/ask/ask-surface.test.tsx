@@ -227,6 +227,33 @@ test("arrows on the own-answer row edit the text instead of switching question",
   setup.renderer.destroy()
 })
 
+test("a closed question offers no typed answer and the cursor stops on its last option", async () => {
+  const questions = { pages: [page("Where?", "Storage", ["JSON", "TOML"], { custom: false })] }
+  const sent: AskReply[] = []
+  const setup = await testRender(
+    () => (
+      <AskSurface
+        caps={CAPS}
+        agent="Claude"
+        ask={{ ...ask, toolName: "AskUserQuestion", toolKind: "question", options: [], questions }}
+        width={80}
+        onAnswer={(_, reply) => sent.push(reply)}
+      />
+    ),
+    { width: 80, height: 30 },
+  )
+  await setup.renderOnce()
+  expect(setup.captureCharFrame()).not.toContain("type your own answer")
+  setup.mockInput.pressArrow("down")
+  setup.mockInput.pressArrow("down")
+  setup.mockInput.pressEnter()
+  expect(sent[0]).toEqual({
+    type: "answers",
+    answers: { values: { "Where?": ["TOML"] }, fields: {}, notes: {}, note: "" },
+  })
+  setup.renderer.destroy()
+})
+
 test("Enter in a matrix picks the step and goes to the next open row, then sends", async () => {
   const matrix = { question: "Keep?", header: "File", rows: ["A", "B", "C"], scale: ["Yes", "No", "Unsure"] }
   const sent: AskReply[] = []

@@ -82,7 +82,7 @@ function SyntaxRows(props: { rows: DiffRow[]; filetype: string }) {
   )
 }
 
-// A new file shows its last lines; an edit shows its first ones.
+// A long diff shows its first rows until it is expanded.
 export function DiffView(props: { rows: DiffRow[]; tail: boolean; expanded: boolean; filetype?: string }) {
   const digits = () =>
     String(props.rows.reduce((most, row) => Math.max(most, row.kind === "gap" ? 0 : row.number), 0)).length

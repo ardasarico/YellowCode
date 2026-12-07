@@ -8,7 +8,9 @@ import { PermissionBand } from "./permission-band.tsx"
 import { QuestionAsk } from "./question-ask.tsx"
 import { noteAnswer } from "./typing.ts"
 
-// A view reads keys with its own useKeyboard. While it is open, App passes on every key except Ctrl+C and F3.
+// A view reads keys with its own useKeyboard. While it is open, App still takes Ctrl+C, the mods' shortcuts, the
+// background, agents and sidebar actions, Esc for an open sidebar overlay, and every key while a mod pane has the
+// focus; every other key reaches the view.
 // The surface passes on only the first reply per ask; `answered` turns true once it is out, and the view then ignores
 // keys.
 export type AskViewProps = {

@@ -262,8 +262,10 @@ function changeSetting(settings: SettingsHandle, key: string, step: 1 | -1): voi
     const next = definition.options[(index + step + definition.options.length) % definition.options.length]
     if (next !== undefined) settings.set(key, next.id)
   } else if (definition?.type === "boolean") settings.set(key, !value)
-  else if (definition?.type === "number")
-    settings.set(key, Math.min(definition.max, Math.max(definition.min, Number(value) + step * definition.step)))
+  else if (definition?.type === "number") {
+    const next = Number((Number(value) + step * definition.step).toPrecision(12))
+    settings.set(key, Math.min(definition.max, Math.max(definition.min, next)))
+  }
 }
 
 const FOOTER: FooterAction[] = [

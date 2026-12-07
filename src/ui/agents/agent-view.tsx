@@ -396,7 +396,9 @@ export function AgentView(props: {
           stop={(() => {
             const current = node()
             if (current?.kind === "child") return props.childActions !== undefined && stoppable(current)
-            return props.canStop && current !== undefined && stoppable(current)
+            return (
+              props.canStop && current !== undefined && stoppable(current) && taskIdOf(props.session, current) !== null
+            )
           })()}
           message={(() => {
             const current = node()

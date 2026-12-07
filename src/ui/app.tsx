@@ -515,10 +515,6 @@ export function App(props: AppProps) {
       .then((list) => setListed({ ...list, entries: list.entries.slice(0, RECENT_ROWS + 1) }))
       .catch((error: unknown) => log.warn("recent sessions failed to load", String(error)))
   onMount(() => void loadRecents())
-  const recentShown = () => welcome() && welcomeLayout(dimensions().width, dimensions().height, recents().length).recent
-  createEffect(() => {
-    if (!recentShown()) setRecent(null)
-  })
   const [sidebarWidth, setSidebarWidth] = createSignal(loadSidebarWidth())
   const [override, setOverride] = createSignal(overrideFor(settings.sidebar))
   createEffect(
@@ -647,7 +643,7 @@ export function App(props: AppProps) {
         () => called(),
       )
   // While the agent works, the title turns a quarter circle, so a window in the background shows it is busy.
-  const agentWorking = () => !props.readOnly && attentionState(props.session).state === "working"
+  const agentWorking = createMemo(() => !props.readOnly && attentionState(props.session).state === "working")
   const titleTick = useTicker(agentWorking, TITLE_SPIN_MS)
   createEffect(() => {
     const mark = agentWorking() ? `${TITLE_SPIN[titleTick() % TITLE_SPIN.length]} ` : flagged() ? "(!) " : ""
@@ -686,6 +682,12 @@ export function App(props: AppProps) {
     const size = pane ? paneSize(pane, dimensions().height - MIN_CHAT_ROWS - 1, PANE_MIN_HEIGHT) : 0
     return size > 0 ? size + 1 : 0
   }
+  const recentShown = () =>
+    welcome() &&
+    welcomeLayout(dimensions().width - rightWidth(), dimensions().height - bottomHeight(), recents().length).recent
+  createEffect(() => {
+    if (!recentShown()) setRecent(null)
+  })
   const chatWidth = () => besideSidebar() - rightWidth()
   createEffect(() => {
     const placed = new Set([
@@ -886,7 +888,6 @@ export function App(props: AppProps) {
 
   createEffect(() => renderer.setBackgroundColor(theme.canvas))
 
-  // A message's folds and references, worked out again only when its text or its open folds change.
   const imageCounts = createMemo(() =>
     imagesBefore(props.session.items, (id) => {
       const item = props.session.byId[id]
@@ -894,6 +895,8 @@ export function App(props: AppProps) {
     }),
   )
   const imagesOf = (id: string) => imageCounts().get(id) ?? 0
+  // A message's folds and references, worked out again only when its text, its open folds or the images before it
+  // change.
   const messageParts = new Map<string, { markdown: string; open: string; images: number; ids: string[] }>()
   const partsOf = (id: string, markdown: string) => {
     const open = Object.keys(expanded)
@@ -1417,6 +1420,7 @@ export function App(props: AppProps) {
   // Esc on an empty idle prompt arms the rewind; a second Esc within the window opens it.
   const [rewindArmed, setRewindArmed] = createSignal(false)
   let disarmRewind: ReturnType<typeof setTimeout> | undefined
+  // No rewind while a turn runs, one the agent started by itself included.
   const canRewind = () =>
     props.rewind !== undefined &&
     props.session.status !== "running" &&
@@ -1426,7 +1430,6 @@ export function App(props: AppProps) {
   let clearRewindNote: ReturnType<typeof setTimeout> | undefined
   onCleanup(() => clearTimeout(clearRewindNote))
   let previewing = false
-  // No rewind while a turn runs, one the agent started by itself included.
   const exportText = () =>
     conversationMarkdown(props.session, {
       title: title()?.title || "Conversation",
@@ -1545,14 +1548,17 @@ export function App(props: AppProps) {
   const [toast, setToast] = createSignal<string | null>(null)
   let clearToast: ReturnType<typeof setTimeout> | undefined
   onCleanup(() => clearTimeout(clearToast))
+  const showToast = (text: string) => {
+    setToast(text)
+    clearTimeout(clearToast)
+    clearToast = setTimeout(() => setToast(null), TOAST_MS)
+  }
   const copySelection = (selection: Selection) => {
     const text = selection.getSelectedText()
     if (!text.trim()) return
     void copyText(text).then((copied) => {
       if (!copied) return waitNotice("Could not copy the selection")
-      setToast("Copied")
-      clearTimeout(clearToast)
-      clearToast = setTimeout(() => setToast(null), TOAST_MS)
+      showToast("Copied")
     })
   }
   renderer.on(CliRenderEvents.SELECTION, copySelection)
@@ -1565,8 +1571,9 @@ export function App(props: AppProps) {
       if (!running) {
         if (!timelineWhileBusy) return
         timelineWhileBusy = false
+        const from = timelineFrom
         setDialog(null)
-        void openRewind()
+        void openRewind(from)
         return
       }
       setDialog(null)
@@ -1575,8 +1582,12 @@ export function App(props: AppProps) {
   )
   // Where the chat was when the timeline opened; Esc goes back there.
   let timelineFrom: number | null = null
-  const openTimeline = (extras: RewindExtras | null, late: Promise<RewindExtras | null> | null) => {
-    timelineFrom = scroll?.scrollTop ?? null
+  const openTimeline = (
+    extras: RewindExtras | null,
+    late: Promise<RewindExtras | null> | null,
+    from?: number | null,
+  ) => {
+    timelineFrom = from ?? scroll?.scrollTop ?? null
     setDialog({ name: "rewind", extras, late })
   }
   const closeTimeline = () => {
@@ -1585,7 +1596,7 @@ export function App(props: AppProps) {
     timelineFrom = null
     setDialog(null)
   }
-  const openRewind = async () => {
+  const openRewind = async (from?: number | null) => {
     setRewindArmed(false)
     const rewind = props.rewind
     const prompts = shownItems().some((id) => props.session.byId[id]?.kind === "user")
@@ -1594,7 +1605,7 @@ export function App(props: AppProps) {
     // While the agent works the list still opens; only rewinding waits.
     if (busy() || rewind.working?.() || !canRewind()) {
       timelineWhileBusy = busy()
-      return openTimeline(null, null)
+      return openTimeline(null, null, from)
     }
     previewing = true
     // The dialog opens on the newest prompt an earlier rewind did not hide.
@@ -1610,7 +1621,7 @@ export function App(props: AppProps) {
     })
     if (extras === undefined) log.warn("rewind preview too slow", { ms: PREVIEW_MS })
     // Something may have opened while the preview was worked out.
-    if (dialog() === null) openTimeline(extras ?? null, extras === undefined ? working : null)
+    if (dialog() === null) openTimeline(extras ?? null, extras === undefined ? working : null, from)
   }
   const pressEscape = () => {
     if (shellRunning()) {
@@ -2005,9 +2016,7 @@ export function App(props: AppProps) {
         return false
       }
       setMessageTo(null)
-      setToast(`Sent to ${child.name}`)
-      clearTimeout(clearToast)
-      clearToast = setTimeout(() => setToast(null), TOAST_MS)
+      showToast(`Sent to ${child.name}`)
       return true
     }
     if (!to && (shellMode() || command.startsWith("!"))) {
@@ -2155,7 +2164,7 @@ export function App(props: AppProps) {
         .modes()
         .find((mode) => mode.id === props.session.permissionMode && mode.kind !== "default")?.id
       if (planned !== null) planMode()
-      const index = userItems().length
+      const index = shownItems().filter((id) => props.session.byId[id]?.kind === "user").length
       // A message that cannot go out comes back to the prompt, unless something else was typed there meanwhile.
       const giveBack = () => setFill((previous) => ({ draft, seq: (previous?.seq ?? 0) + 1, ifEmpty: true }))
       const out: Message = to
@@ -2338,9 +2347,7 @@ export function App(props: AppProps) {
         onCopy={(text) =>
           void copyText(text).then((copied) => {
             if (!copied) return waitNotice("Could not copy the answer")
-            setToast("Copied")
-            clearTimeout(clearToast)
-            clearToast = setTimeout(() => setToast(null), TOAST_MS)
+            showToast("Copied")
           })
         }
         onClose={closeSide}
@@ -2371,7 +2378,7 @@ export function App(props: AppProps) {
   }
   const copyCommand = (command: string) =>
     void copyText(command).then((copied) => {
-      if (copied) setToast("Copied")
+      if (copied) showToast("Copied")
     })
   // A failed update's note copies its command when clicked.
   const copyUpdate = () => {
