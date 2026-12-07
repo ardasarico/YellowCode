@@ -468,7 +468,10 @@ export function startSharedMcp(deps: SharedDeps, servers: readonly McpLaunch[], 
         // oxlint-disable-next-line no-await-in-loop -- one server at a time
         const done = await call(transport, "DELETE", serverPath(name))
         if (done?.kind === "ok") list.delete(name)
-        else log.warn("opencode: a left MCP server was not removed", name)
+        else {
+          left.add(name)
+          log.warn("opencode: a left MCP server was not removed", name)
+        }
       }
       for (const name of sweep.reconnect) {
         // oxlint-disable-next-line no-await-in-loop -- one server at a time

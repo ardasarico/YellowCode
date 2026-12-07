@@ -63,21 +63,32 @@ async function held(file: string): Promise<boolean> {
 }
 
 // The client checks the service with fetch, and Bun's fetch sends even loopback requests through HTTP_PROXY, with the
-// password in the header. For the call only, loopback is added to NO_PROXY; the env is put back afterwards. A service
-// started meanwhile gets the user's own values (empty when unset, which proxies read the same way). Any other child
-// spawned during the call inherits the loopback entry, which only means it reaches loopback without the proxy.
+// password in the header. For the call only, loopback is added to NO_PROXY; the env is put back afterwards, once the
+// last of the calls that overlap ends. A service started meanwhile gets the user's own values (empty when unset, which
+// proxies read the same way). Any other child spawned during the call inherits the loopback entry, which only means
+// it reaches loopback without the proxy.
+let guards = 0
+let saved: { NO_PROXY: string | undefined; no_proxy: string | undefined } = { NO_PROXY: undefined, no_proxy: undefined }
+
 async function withoutLoopbackProxy<T>(run: (userEnv: Record<string, string>) => Promise<T>): Promise<T> {
-  const saved = { NO_PROXY: process.env["NO_PROXY"], no_proxy: process.env["no_proxy"] }
-  const current = saved.NO_PROXY ?? saved.no_proxy ?? ""
-  const value = [...current.split(",").filter((host) => host.trim() !== ""), ...LOOPBACK].join(",")
-  process.env["NO_PROXY"] = value
-  process.env["no_proxy"] = value
+  if (guards === 0) {
+    saved = { NO_PROXY: process.env["NO_PROXY"], no_proxy: process.env["no_proxy"] }
+    const current = saved.NO_PROXY ?? saved.no_proxy ?? ""
+    const value = [...current.split(",").filter((host) => host.trim() !== ""), ...LOOPBACK].join(",")
+    process.env["NO_PROXY"] = value
+    process.env["no_proxy"] = value
+  }
+  guards += 1
+  const user = saved
   try {
-    return await run({ NO_PROXY: saved.NO_PROXY ?? "", no_proxy: saved.no_proxy ?? "" })
+    return await run({ NO_PROXY: user.NO_PROXY ?? "", no_proxy: user.no_proxy ?? "" })
   } finally {
-    for (const [key, before] of Object.entries(saved)) {
-      if (before === undefined) delete process.env[key]
-      else process.env[key] = before
+    guards -= 1
+    if (guards === 0) {
+      for (const [key, before] of Object.entries(user)) {
+        if (before === undefined) delete process.env[key]
+        else process.env[key] = before
+      }
     }
   }
 }

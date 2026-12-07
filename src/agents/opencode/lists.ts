@@ -122,8 +122,6 @@ const STATES = new Map<string, McpState>(
   }),
 )
 
-// opencode says neither where a server is set up nor which tools it has. Its MCP tools show only inside `execute`
-// (Code Mode), so no call names a server.
 // The names of the folder's own servers before YellowCode handed any, and of those it handed.
 export type SharedMarks = { own: ReadonlySet<string>; handed: ReadonlySet<string> }
 
@@ -131,6 +129,8 @@ export type SharedMarks = { own: ReadonlySet<string>; handed: ReadonlySet<string
 const originOf = (name: string, marks: SharedMarks | undefined) =>
   !marks?.handed.has(name) ? null : marks.own.has(name) ? "shared, over opencode's own" : "shared"
 
+// opencode says neither where a server is set up nor which tools it has. Its MCP tools show only inside `execute`
+// (Code Mode), so no call names a server.
 export async function readMcp(transport: Transport, marks?: SharedMarks): Promise<McpServerRow[] | null> {
   const rows = await readAllowed(transport, "/api/mcp", "the MCP servers")
   if (!Array.isArray(rows)) return null

@@ -480,7 +480,7 @@ async function connect(options: StartOptions, deps: Deps): Promise<OpencodeAgent
         first.reject(error)
         if (ended || closed) return
         ended = true
-        out.push({ type: "ended", problem: GONE, at: lastAt })
+        out.push(...translator.gone(lastAt), { type: "ended", problem: GONE, at: lastAt })
       })
       .finally(settle)
     try {

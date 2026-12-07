@@ -21,7 +21,9 @@ export type Socket = {
 export type Transport = {
   request(req: Request): Promise<Reply>
   // One SSE stream of `GET /api/event`, each frame's JSON as is (text that is not JSON as a string). It ends when the
-  // stream closes or `signal` aborts, and throws when opencode sends its stream failure frame.
+  // stream closes or `signal` aborts. It throws when it cannot connect, the answer is not 200, the stream breaks or
+  // opencode sends its stream failure frame: all of those can be tried again. A frame over the line limit throws
+  // LineTooLong, which cannot.
   events(signal?: AbortSignal): AsyncIterable<unknown>
   // A client-mcp websocket: YellowCode hosts the MCP server `name` and opencode is its client. Resolves once open.
   socket(name: string): Promise<Socket>

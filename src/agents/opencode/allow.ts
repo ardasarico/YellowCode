@@ -149,11 +149,11 @@ export function allowlistFor(path: string): ((body: unknown, status: number) => 
   return (body, status) => (status >= 200 && status < 300 ? project(body) : failure.safeParse(body).data)
 }
 
-// The `data` of a GET answer (the answer itself where it is a bare list), kept through the allowlist; null, logged as
-// `what`, when opencode did not give it.
 // Paths that failed last time: a failure that repeats, such as the limits read after every turn, is logged once.
 const failing = new Set<string>()
 
+// The `data` of a GET answer (the answer itself where it is a bare list), kept through the allowlist; null, logged as
+// `what`, when opencode did not give it.
 export async function readAllowed(transport: Transport, path: string, what: string): Promise<unknown> {
   const reply = await transport.request({ method: "GET", path }).catch(() => null)
   const kept = reply ? { status: reply.status, body: allowlistFor(path)?.(reply.body, reply.status) } : null

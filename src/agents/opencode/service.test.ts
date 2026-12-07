@@ -89,6 +89,27 @@ test("a registered service that answers is used as it is, whatever its version",
   expect(process.env["no_proxy"]).toBeUndefined()
 })
 
+test("lookups that overlap keep loopback off the proxy until the last one ends", async () => {
+  const gate = Promise.withResolvers<void>()
+  let seen: string | undefined
+  const slow: ServiceClient = {
+    async discover() {
+      await gate.promise
+      seen = process.env["NO_PROXY"]
+      return ENDPOINT
+    },
+    ensure: () => Promise.resolve(ENDPOINT),
+  }
+  const first = findService("/bin/opencode", client([ENDPOINT]).fake, QUICK)
+  const second = findService("/bin/opencode", slow, QUICK)
+  await first
+  gate.resolve()
+  await second
+  expect(seen).toBe("example.com,127.0.0.1,localhost,::1")
+  expect(process.env["NO_PROXY"]).toBe("example.com")
+  expect(process.env["no_proxy"]).toBeUndefined()
+})
+
 test("with no service running, one is started at the default registration with the user's env", async () => {
   register(2 ** 22 + 12345, ENDPOINT.url)
   const { fake, ensured } = client([undefined])
