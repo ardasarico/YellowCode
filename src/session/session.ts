@@ -870,16 +870,21 @@ export function createSession(options?: { idPrefix?: string; starting?: boolean;
   // A tool of the ended turn that never got its result no longer runs, unless it goes on as a background task.
   function settleTurn(): void {
     for (const id of state.items.toReversed()) {
-      const item = state.byId[id]
-      if (item?.kind === "turn-end") return
-      if (item?.kind !== "tool" || item.status !== "running") continue
-      if (item.taskId && state.tasks[item.taskId]?.state === "running") continue
-      update(id, (tool) => {
-        if (tool.kind !== "tool") return
-        tool.status = "stopped"
-        if (tool.agent?.state === "running") tool.agent.state = "stopped"
-      })
+      if (state.byId[id]?.kind === "turn-end") return
+      settleTool(id)
     }
+  }
+
+  function settleTool(id: ItemId): void {
+    const item = state.byId[id]
+    if (item?.kind !== "tool" || item.status !== "running" || item.local) return
+    if (item.taskId && state.tasks[item.taskId]?.state === "running") return
+    update(id, (tool) => {
+      if (tool.kind !== "tool") return
+      tool.status = "stopped"
+      if (tool.agent?.state === "running") tool.agent.state = "stopped"
+    })
+    for (const child of item.children) settleTool(child)
   }
 
   function cutLastText(): void {
@@ -1373,7 +1378,8 @@ export function createSession(options?: { idPrefix?: string; starting?: boolean;
     flushText()
     for (const task of Object.values(state.tasks)) if (task.state === "running") finishTask(task.id, "stopped")
     for (const item of Object.values(state.byId)) {
-      if (item.kind !== "tool" || (item.status !== "running" && item.agent?.state !== "running")) continue
+      if (item.kind !== "tool" || item.local) continue
+      if (item.status !== "running" && item.agent?.state !== "running") continue
       update(item.id, (tool) => {
         if (tool.kind !== "tool") return
         if (tool.status === "running") tool.status = "stopped"
@@ -1495,8 +1501,9 @@ export function createSession(options?: { idPrefix?: string; starting?: boolean;
       const earlier = createSession({ idPrefix: `p${++prepends}-` })
       for (const event of events) earlier.event(event)
       // Only the first part read back ends where the conversation ended; work an earlier part leaves running goes on
-      // in the next.
-      if (prepends === 1) setState("unfinished", unfinishedCalls(earlier.state))
+      // in the next. A session read back to be looked at already holds its newest part and has ended, so a part
+      // prepended to it is never the conversation's end.
+      if (prepends === 1 && state.status !== "ended") setState("unfinished", unfinishedCalls(earlier.state))
       earlier.stopRunning()
       setState("byId", earlier.state.byId)
       setState("items", (ids) => [...earlier.state.items, ...ids])

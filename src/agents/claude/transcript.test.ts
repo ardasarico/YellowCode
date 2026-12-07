@@ -221,6 +221,7 @@ test("work with no recorded outcome shows as stopped, in the first part and in e
     ["Bash", "stopped", null],
     ["Agent", "done", "stopped"],
   ])
+  expect(session.state.unfinished).toEqual([])
 })
 
 test("a resumed session keeps the agents it left running in the panel, stopped; earlier parts add none", () => {

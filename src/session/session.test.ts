@@ -235,6 +235,20 @@ test("a result settles its tools without a result, but not background work", () 
   expect(session.state.byId["t2"]).toMatchObject({ status: "running" })
 })
 
+test("a result settles the steps under a stopped agent, but not a `!` command still running", () => {
+  const session = createSession()
+  const shell = session.startShell("sleep 30", false)
+  const lines = [
+    assistant("m1", { type: "tool_use", id: "a1", name: "Agent", input: { prompt: "look" } }),
+    assistant("m2", { type: "tool_use", id: "c1", name: "Bash", input: { command: "ls" } }, "a1"),
+    result,
+  ]
+  for (const line of lines) feedLine(session, "in", parse(JSON.stringify(line)), 0)
+  expect(session.state.byId["a1"]).toMatchObject({ status: "stopped" })
+  expect(session.state.byId["c1"]).toMatchObject({ status: "stopped" })
+  expect(session.state.byId[shell]).toMatchObject({ status: "running" })
+})
+
 test("ending the session stops anything still streaming", () => {
   const session = streamingText()
   endSession(session)
