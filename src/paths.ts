@@ -15,7 +15,7 @@ export const homePath = (...names: string[]): string => join(yellowcodeHome(), .
 // Files that can be deleted at any time; they are fetched again.
 export const cachePath = (name: string): string => homePath("cache", name)
 
-export const logDir = (): string => process.env["YELLOWCODE_LOG_DIR"] ?? homePath("logs")
+export const logDir = (): string => process.env["YELLOWCODE_LOG_DIR"] || homePath("logs")
 export const snapshotsRoot = (): string => process.env["YELLOWCODE_SNAPSHOT_DIR"] || homePath("snapshots")
 export const memoryRoot = (): string => homePath("memory")
 

@@ -24,9 +24,17 @@ export function runShell(command: string, cwd: string, onOutput: (output: string
   let output = ""
   const read = (async () => {
     const decoder = new TextDecoder()
-    for await (const chunk of proc.stdout) {
-      output = (output + decoder.decode(chunk, { stream: true })).slice(-KEEP_CHARS)
-      onOutput(output)
+    try {
+      for await (const chunk of proc.stdout) {
+        output = (output + decoder.decode(chunk, { stream: true })).slice(-KEEP_CHARS)
+        try {
+          onOutput(output)
+        } catch {
+          // The row misses one update; the command still ends with its output.
+        }
+      }
+    } catch {
+      // A failed read ends with the output so far.
     }
   })()
   const signal = (name: NodeJS.Signals) => {

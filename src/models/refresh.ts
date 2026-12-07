@@ -26,7 +26,7 @@ async function refresh(kind: Probed, cwd: string, file: string): Promise<boolean
   if (!found?.installed || found.blocked !== null) return false
   // A list with no models is asked for again: the provider may not have been ready when it was saved.
   const saved = readCatalog(file).providers[kind.id]
-  if (saved?.version === found.version && saved.groups.length > 0) return true
+  if (saved?.version === found.version && saved.groups.some((group) => group.models.length > 0)) return true
   let timer: ReturnType<typeof setTimeout> | undefined
   const late = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error("timed out")), PROBE_MS)

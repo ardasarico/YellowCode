@@ -1,7 +1,7 @@
 import { appVersion } from "../build-info.ts"
 import { loadSettings } from "../session/settings-file.ts"
 import { applyUpdate, holdBelow, installPackage, lock, type Target, useInstalled } from "./apply.ts"
-import type { Channel, Platform } from "./channels.ts"
+import { type Channel, type Platform, SEMVER } from "./channels.ts"
 import { fetchChannels, pickUpdate } from "./check.ts"
 import { defaultChannel, INSTALL_SCRIPT, installMethod, manualCommand, type Method } from "./method.ts"
 import { channelFor } from "./updater.ts"
@@ -107,7 +107,11 @@ export async function runUpdateCommand(args: string[]): Promise<number> {
       `Install it with: ${accent(`curl -fsSL ${INSTALL_SCRIPT} | bash`)}`,
     )
   }
-  if (args[0]) return switchTo(args[0].replace(/^v/, ""))
+  if (args[0]) {
+    const version = args[0].replace(/^v/, "")
+    if (!SEMVER.test(version)) return fail(`There is no release ${version}.`)
+    return switchTo(version)
+  }
   const channel = channelFor(method, loadSettings(undefined, false).settings.updates ?? defaultChannel())
   const channels = await fetchChannels(channel)
   if (!channels) return fail("Couldn't reach the release list. Check the connection and try again.")

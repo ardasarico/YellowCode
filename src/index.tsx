@@ -131,6 +131,7 @@ import {
 } from "./session/rewind.ts"
 import type { Ask } from "./session/types.ts"
 import { runShell, shellsText, type ShellRun } from "./source/shell-command.ts"
+import { spawnLimited } from "./spawn.ts"
 import { createCapture } from "./rewind/live-rewind.ts"
 import { pruneAtStart } from "./rewind/prune.ts"
 import { livePreview } from "./rewind/preview.ts"
@@ -333,6 +334,13 @@ function gitBranch(): string | null {
 const cwd = process.cwd()
 // The branch is read again after each turn and when the user comes back, since either may have switched it.
 const [branch, setBranch] = createSignal(gitBranch())
+let branchRead = 0
+async function refreshBranch(): Promise<void> {
+  const read = ++branchRead
+  const result = await spawnLimited(["git", "rev-parse", "--abbrev-ref", "HEAD"], { cwd, timeoutMs: 2000 })
+  if (read !== branchRead) return
+  setBranch(result?.code === 0 ? result.stdout.trim() || null : null)
+}
 const workspace = {
   cwd: tildePath(cwd),
   get branch() {
@@ -1224,7 +1232,7 @@ renderer.on(CliRenderEvents.THEME_MODE, () => void applyTerminal())
 renderer.on(CliRenderEvents.FOCUS, () => {
   renderer.clearPaletteCache()
   void applyTerminal()
-  setBranch(gitBranch())
+  void refreshBranch()
 })
 // OpenTUI catches a mouse handler's throw; one from a mod's own box turns that mod off.
 renderer.on(CliRenderEvents.HANDLER_ERROR, ({ error }: { error: unknown }) => {
@@ -1270,6 +1278,7 @@ async function quit(code = 0): Promise<void> {
 const QUIT_SIGNALS = ["SIGINT", "SIGTERM", "SIGQUIT", "SIGABRT", "SIGPIPE", "SIGBUS"] as const
 
 process.on("exit", () => {
+  shellRun?.stop()
   peers?.close()
   closeSource()
   stopOneShots()
@@ -1408,7 +1417,7 @@ createRoot(() => {
         if (turn !== null || before === null || before === undefined) return
         forgetFiles()
         forgetRefs()
-        setBranch(gitBranch())
+        void refreshBranch()
       },
     ),
   )

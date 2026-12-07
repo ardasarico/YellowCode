@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
 import {
+  chmodSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -9,6 +10,7 @@ import {
   readlinkSync,
   renameSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs"
 import { tmpdir } from "node:os"
@@ -154,6 +156,7 @@ test("YELLOWCODE_HOME set: nothing moves and no marker is written", () => {
   expect(existsSync(join(config, "settings.json"))).toBe(true)
   expect(existsSync(elsewhere)).toBe(false)
   expect(existsSync(join(home, ".yellowcode"))).toBe(false)
+  expect(moveHome({ env: { YELLOWCODE_HOME: "relative" }, home })?.moved).toBe(1)
 })
 
 test("links inside move as links; a linked old folder is left alone", () => {
@@ -220,6 +223,21 @@ test("a second process waits for the one that is moving, and takes over from a d
   writeFileSync(join(root, "move.lock"), String(dead))
   expect(moveHome({ env: {}, home, waitMs: 50 })?.moved).toBe(1)
   expect(existsSync(join(root, "move.lock"))).toBe(false)
+})
+
+test("a folder that cannot be written is given up on at once; an old lock with no pid is taken over", () => {
+  const locked = newHome()
+  mkdirSync(join(locked, ".yellowcode"))
+  chmodSync(join(locked, ".yellowcode"), 0o555)
+  expect(moveHome({ env: {}, home: locked, waitMs: 50 })).toBeNull()
+
+  const home = newHome()
+  const root = join(home, ".yellowcode")
+  put(join(home, ".config", "yellowcode", "settings.json"), "settings")
+  put(join(root, "move.lock"), "")
+  const old = new Date(Date.now() - 10_000)
+  utimesSync(join(root, "move.lock"), old, old)
+  expect(moveHome({ env: {}, home, waitMs: 50 })?.moved).toBe(1)
 })
 
 test("the folder and the sessions folder resolve from YELLOWCODE_HOME", () => {

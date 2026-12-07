@@ -26,8 +26,11 @@ const SHOWN: Record<string, string> = {
 }
 
 export function parseKey(text: string): KeyBinding | null {
-  const parts = text.trim().toLowerCase().split("+")
-  const name = parts.pop()
+  const lower = text.trim().toLowerCase()
+  const plus = lower === "+" || lower.endsWith("++")
+  const parts = (plus ? lower.slice(0, -1) : lower).split("+")
+  const last = parts.pop()
+  const name = plus ? "+" : last
   if (!name || parts.some((part) => !MODIFIERS.has(part))) return null
   return {
     name: NAMES[name] ?? name,

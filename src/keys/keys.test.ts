@@ -13,6 +13,8 @@ test("a binding matches only its own key and modifiers", () => {
   expect(matches(tab, key("1", true))).toBe(true)
   expect(matches(tab, key("1"))).toBe(false)
   expect(parseKey("hyper+x")).toBeNull()
+  expect(parseKey("ctrl++")).toMatchObject({ name: "+", ctrl: true })
+  expect(parseKey("ctrl+")).toBeNull()
 })
 
 test("cmd is its own modifier and a bare line feed is ctrl+j", () => {

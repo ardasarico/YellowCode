@@ -106,7 +106,12 @@ export function lock(): (() => void) | null {
   } catch {
     return null
   }
-  return () => rmSync(folder, { recursive: true, force: true })
+  let held = true
+  return () => {
+    if (!held) return
+    held = false
+    rmSync(folder, { recursive: true, force: true })
+  }
 }
 
 export function currentPlatform(): Platform {

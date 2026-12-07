@@ -4,7 +4,7 @@ import { parseJson } from "../json.ts"
 export const CHANNELS = ["stable", "beta"] as const
 export type Channel = (typeof CHANNELS)[number]
 
-const SEMVER = /^\d+\.\d+\.\d+(?:-beta\.\d+)?$/
+export const SEMVER = /^\d+\.\d+\.\d+(?:-beta\.\d+)?$/
 
 const asset = (protocol: RegExp) =>
   z.object({

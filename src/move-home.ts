@@ -135,27 +135,33 @@ function lock(root: string, waitMs: number): (() => void) | null {
     try {
       writeFileSync(file, String(process.pid), { flag: "wx" })
       return () => rmSync(file, { force: true })
-    } catch {
-      // Held by another process, or left by one that died.
+    } catch (error) {
+      // Held by another process, or left by one that died. Anything else (a read-only folder, a full disk) will not
+      // get better by waiting.
+      if (!(error instanceof Error && "code" in error && error.code === "EEXIST")) return null
     }
-    let owner = 0
+    let stale = false
     try {
-      owner = Number(readFileSync(file, "utf8"))
+      const owner = Number(readFileSync(file, "utf8"))
+      // A lock with no pid in it was left by a process that died while taking it.
+      stale = owner > 0 ? !alive(owner) : Date.now() - (stat(file)?.mtimeMs ?? Infinity) > 2000
     } catch {
-      continue
+      // Gone since the write was tried, or unreadable.
     }
     // Two processes that both take over a dead one's lock move side by side; every entry still goes over with one
     // rename that replaces nothing, so that is slower, not unsafe.
-    if (owner > 0 && !alive(owner)) rmSync(file, { force: true })
+    if (stale) rmSync(file, { force: true })
     else if (Date.now() > until) return null
     else Bun.sleepSync(25)
   }
 }
 
-// Null when there was nothing to do here: YELLOWCODE_HOME is set, the move ran before, or another process is at it.
+// Null when there was nothing to do here: YELLOWCODE_HOME is set to an absolute path, the move ran before, or another
+// process is at it.
 export function moveHome(options: Options = {}): Moved | null {
   const env = options.env ?? process.env
-  if (env["YELLOWCODE_HOME"]) return null
+  const set = env["YELLOWCODE_HOME"]
+  if (set && isAbsolute(set)) return null
   const home = options.home ?? homedir()
   const root = join(home, ".yellowcode")
   const marker = join(root, MARKER)
