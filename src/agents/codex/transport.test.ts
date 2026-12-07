@@ -27,6 +27,7 @@ test("requests pair with responses, server requests arrive, and an exit fails wh
   const pending = rpc.request("quit").catch((error: unknown) => String(error))
   expect(await pending).toContain("quit: codex app-server ended")
   await reading
+  expect(await rpc.request("echo").catch((error: unknown) => String(error))).toContain("echo: codex app-server ended")
   expect(seen).toEqual([{ type: "request", id: 7, method: "item/tool/call", params: {} }])
   expect(await rpc.exited).toEqual({ code: 3, signal: null })
 })

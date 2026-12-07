@@ -7,7 +7,7 @@ import type { Rpc } from "./transport.ts"
 import { page, resultOf, turn, type Turn } from "./wire/thread.ts"
 
 const PAGE = 20
-// A copy before a prompt looks this many turns back for it.
+// Looking for a prompt's turn reads at most this many pages.
 const MAX_PAGES = 50
 
 async function turnsPage(rpc: Rpc, threadId: string, cursor: string | null, size: number) {

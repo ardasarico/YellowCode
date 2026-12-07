@@ -115,15 +115,17 @@ export function stdioTransport(options: SpawnOptions): Transport & { pid: number
   void (async () => {
     const decoder = new TextDecoder()
     let buffer = ""
+    let scanned = 0
     for await (const chunk of child.stdout) {
       buffer += decoder.decode(chunk, { stream: true })
-      for (let end = buffer.indexOf("\n"); end >= 0; end = buffer.indexOf("\n")) {
+      for (let end = buffer.indexOf("\n", scanned); end >= 0; end = buffer.indexOf("\n")) {
         const line = buffer.slice(0, end).trim()
         buffer = buffer.slice(end + 1)
         if (line === "") continue
         const json = parseJson(line)
         lines.push(json.ok ? json.value : line)
       }
+      scanned = buffer.length
       if (buffer.length > LINE_LIMIT) {
         log.warn(`${name} wrote a line over the limit`, { limit: LINE_LIMIT })
         child.kill("SIGKILL")
@@ -175,6 +177,7 @@ export function rpcClient(transport: Transport): Rpc {
   const pending = new Map<RpcId, { method: string; resolve(value: unknown): void; reject(error: Error): void }>()
   const incoming = queue<Incoming>()
   const seen = new Set<string>()
+  let done = false
 
   void (async () => {
     for await (const raw of transport.messages) {
@@ -208,6 +211,7 @@ export function rpcClient(transport: Transport): Rpc {
         waiting.reject(new RpcError(waiting.method, message.error.code, message.error.message, message.error.data))
       else waiting.resolve(message.result)
     }
+    done = true
     for (const waiting of pending.values()) waiting.reject(new Error(`${waiting.method}: codex app-server ended`))
     pending.clear()
     incoming.end()
@@ -217,6 +221,7 @@ export function rpcClient(transport: Transport): Rpc {
 
   return {
     request(method, params) {
+      if (done) return Promise.reject(new Error(`${method}: codex app-server ended`))
       const own = next++
       let timer: ReturnType<typeof setTimeout> | undefined
       return new Promise((resolve, reject: (error: Error) => void) => {

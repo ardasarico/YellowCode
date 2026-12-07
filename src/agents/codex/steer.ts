@@ -16,6 +16,10 @@ type Waiting = {
   late: boolean
   // It left Codex's queue.
   left: boolean
+  // Its turn/steer is not answered yet.
+  flying: boolean
+  // The turn ended while it was flying; the value is whether our interrupt ended it.
+  ended: boolean | null
 }
 
 // app-server's words when the turn a steer names is not the one that runs, or none runs.
@@ -32,13 +36,15 @@ export type Delivery = {
   withdraw(prompt: PromptId): Promise<boolean>
   // The main thread's turn ended; `ours`: our interrupt ended it.
   turnEnded(ours: boolean, at: number): Promise<AgentEvent[]>
+  // The app-server is gone, and with it every prompt that waited.
+  gone(): void
 }
 
 export function createDelivery(deps: { rpc(): Rpc; thread(): string; running(): string | null }): Delivery {
   const own = new Map<PromptId, Waiting>()
 
   async function start(prompt: Prompt, input: unknown[], summary: string): Promise<void> {
-    own.set(prompt.id, { input, via: "start", late: deps.running() !== null, left: false })
+    own.set(prompt.id, { input, via: "start", late: deps.running() !== null, left: false, flying: false, ended: null })
     try {
       await deps.rpc().request("turn/start", {
         threadId: deps.thread(),
@@ -53,7 +59,7 @@ export function createDelivery(deps: { rpc(): Rpc; thread(): string; running(): 
   }
 
   async function queue(id: PromptId, input: unknown[]): Promise<void> {
-    own.set(id, { input, via: "queue", late: false, left: false })
+    own.set(id, { input, via: "queue", late: false, left: false, flying: false, ended: null })
     try {
       await deps.rpc().request("thread/queue/add", { threadId: deps.thread(), input, clientUserMessageId: id })
     } catch (error) {
@@ -65,7 +71,7 @@ export function createDelivery(deps: { rpc(): Rpc; thread(): string; running(): 
   // A turn that ended meanwhile leaves the prompt to start one of its own; one Codex cannot steer (a compaction)
   // leaves it to the queue.
   async function steer(prompt: Prompt, input: unknown[], summary: string, turn: string, again = true) {
-    own.set(prompt.id, { input, via: "steer", late: false, left: false })
+    own.set(prompt.id, { input, via: "steer", late: false, left: false, flying: true, ended: null })
     try {
       await deps.rpc().request("turn/steer", {
         threadId: deps.thread(),
@@ -82,6 +88,16 @@ export function createDelivery(deps: { rpc(): Rpc; thread(): string; running(): 
       log.info("codex: a steer was refused, so the prompt waits in the queue", error.message)
       return queue(prompt.id, input)
     }
+    const waiting = own.get(prompt.id)
+    if (!waiting || waiting.via !== "steer") return
+    waiting.flying = false
+    if (waiting.ended === null) return
+    own.delete(prompt.id)
+    if (waiting.ended) {
+      await queue(prompt.id, input)
+      return startQueue()
+    }
+    throw new Error("the turn ended before Codex took the prompt")
   }
 
   async function queued() {
@@ -151,6 +167,7 @@ export function createDelivery(deps: { rpc(): Rpc; thread(): string; running(): 
       const again: [PromptId, unknown[]][] = []
       for (const [id, waiting] of own) {
         if (waiting.via === "start") waiting.late = true
+        else if (waiting.via === "steer" && waiting.flying) waiting.ended = ours
         else if (waiting.via === "steer" && ours) again.push([id, waiting.input])
         else if (waiting.via === "steer" || waiting.left) dropped.push(id)
       }
@@ -163,6 +180,10 @@ export function createDelivery(deps: { rpc(): Rpc; thread(): string; running(): 
       }
       if (ours) await startQueue()
       return dropped.map((prompt) => ({ type: "user.dropped", prompt, at }))
+    },
+
+    gone() {
+      own.clear()
     },
   }
 }

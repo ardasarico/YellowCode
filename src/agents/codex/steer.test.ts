@@ -147,3 +147,26 @@ test("a steer refused because the turn ended starts a turn", async () => {
   await delivery.send(prompt("p1"), [], "none")
   expect(sent).toEqual(["turn/steer", "turn/start"])
 })
+
+test("a turn's end that comes before the steer's refusal does not drop the prompt", async () => {
+  const sent: string[] = []
+  const refuse = Promise.withResolvers<never>()
+  const rpc: Rpc = {
+    request(method) {
+      sent.push(method)
+      return method === "turn/steer" ? refuse.promise : Promise.resolve({})
+    },
+    notify() {},
+    respond() {},
+    fail() {},
+    incoming: (async function* () {})(),
+    exited: new Promise(() => {}),
+    close: () => Promise.resolve(),
+  }
+  const delivery = createDelivery({ rpc: () => rpc, thread: () => "thread", running: () => "turn" })
+  const sending = delivery.send(prompt("p1"), [], "none")
+  expect(await delivery.turnEnded(false, 0)).toEqual([])
+  refuse.reject(new RpcError("turn/steer", -32600, "no active turn to steer"))
+  await sending
+  expect(sent).toEqual(["turn/steer", "turn/start"])
+})

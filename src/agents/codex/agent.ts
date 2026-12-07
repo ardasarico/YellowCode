@@ -326,6 +326,7 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
   let lastAt = opened.thread.updatedAt * 1000
   let ended = false
   let closed = false
+  let closing: Promise<void> = Promise.resolve()
   let thinking = options.thinking
   // The thread's name as YellowCode last set it.
   let named = opened.thread.name ?? null
@@ -449,6 +450,7 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
     if (closed || own !== rpc) return
     ended = true
     asks.gone()
+    delivery.gone()
     tell(...translator.gone(lastAt), { type: "ended", problem: GONE, at: lastAt })
   }
 
@@ -458,7 +460,16 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
       if (closed || ended || own !== rpc) return
       ended = true
       asks.gone()
-      tell({ type: "ended", problem: GONE, at: lastAt })
+      delivery.gone()
+      closing = own.close()
+      // The failure may come from the translator itself; the chat still has to hear that the session ended.
+      let left: AgentEvent[] = []
+      try {
+        left = translator.gone(lastAt)
+      } catch (failure) {
+        log.error("codex: cannot settle the open steps", failure)
+      }
+      tell(...left, { type: "ended", problem: GONE, at: lastAt })
     })
 
   const info: SessionInfo = {
@@ -825,6 +836,7 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
     if (!ended || closed) return { ok: false, problem: "Codex is still running" }
     tell({ type: "starting", at: lastAt })
     try {
+      await closing
       const next = await connect(deps, options.cwd, true, options.skills)
       try {
         if (saved.mcpServers) options = { ...options, mcpServers: saved.mcpServers, ownMcp: saved.ownMcp }
@@ -835,6 +847,10 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
       } catch (error) {
         await next.rpc.close()
         throw error
+      }
+      if (closed) {
+        await next.rpc.close()
+        return { ok: false, problem: DOWN }
       }
       rpc = next.rpc
       version = next.version ?? version
