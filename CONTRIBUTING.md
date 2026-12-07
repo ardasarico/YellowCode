@@ -62,12 +62,12 @@ recorded session that shows them.
 
 Add a scenario in its folder and record it. Claude Code runs a live `claude` on your account. The others run your
 installed `codex`, `opencode` from `~/.opencode/bin`, or `pi`, in a throwaway home against a local stand-in for the
-model API, so they need no login and cost nothing. `--check` records again and compares the result with the committed
-one.
+model API, so they need no login and cost nothing. With Codex, opencode and Pi, `--check` records again and compares the
+result with the committed one.
 
-Tests compare replays of these recordings with the expected results in `fixtures/goldens/`. When a change alters them
-on purpose, run the tests with `UPDATE_GOLDENS=1` (Claude Code), `UPDATE_CODEX_GOLDENS=1` or `UPDATE_OPENCODE_GOLDENS=1`
-to write them again, and read the diff before you commit.
+Tests replay these recordings; for Claude Code, Codex and opencode they compare the result with the expected results in
+`fixtures/goldens/`. When a change alters them on purpose, run the tests with `UPDATE_GOLDENS=1` (Claude Code),
+`UPDATE_CODEX_GOLDENS=1` or `UPDATE_OPENCODE_GOLDENS=1` to write them again, and read the diff before you commit.
 
 ## Builds and releases
 

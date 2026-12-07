@@ -6,10 +6,13 @@ import { join, relative } from "node:path"
 const DOCS = ["usage.md", "how-it-works.md", "agents.md", "mods.md", "themes.md"]
 const EXAMPLES = { git: "official/mods/git", csv: "examples/csv", terminal: "official/mods/terminal" }
 
+const SOURCE = /\.(ts|tsx|json|md)$/
+
 function folder(path: string): string[] {
-  return readdirSync(path, { withFileTypes: true }).flatMap((entry) =>
-    entry.isDirectory() ? folder(join(path, entry.name)) : [join(path, entry.name)],
-  )
+  return readdirSync(path, { withFileTypes: true }).flatMap((entry) => {
+    if (entry.name.startsWith(".") || entry.name === "node_modules") return []
+    return entry.isDirectory() ? folder(join(path, entry.name)) : [join(path, entry.name)]
+  })
 }
 
 // The skills' files by their path in the skills folder.
@@ -23,7 +26,7 @@ export function skillFiles(repo: string): Record<string, string> {
   for (const name of DOCS) files[`skills/yellowcode-docs/${name}`] = read(`docs/${name}`)
   for (const [mod, from] of Object.entries(EXAMPLES))
     for (const path of folder(join(repo, from)))
-      if (!path.endsWith(".test.ts") && !path.endsWith(".png"))
+      if (SOURCE.test(path) && !/\.test\.tsx?$/.test(path))
         files[`skills/yellowcode-mods/examples/${mod}/${relative(join(repo, from), path)}`] = readFileSync(path, "utf8")
   return files
 }

@@ -1,4 +1,4 @@
-The opencode and cursor themes in themes/ take their colors from the themes of the same names in opencode
+The opencode and cursor themes in this folder take their colors from the themes of the same names in opencode
 (https://github.com/anomalyco/opencode), used under the MIT License below. YellowCode is not affiliated with opencode
 or with Cursor; each name says which look the theme follows.
 

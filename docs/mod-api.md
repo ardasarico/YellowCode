@@ -221,8 +221,9 @@ event or command, not in `setup`.
 
 ### Logging
 
-`mod.log.info`, `warn` and `error` write to YellowCode's log, `~/.yellowcode/logs/yellowcode.log` (or the folder in
-`$YELLOWCODE_LOG_DIR`), with the line prefixed `[mod <id>]`. An optional second argument is logged with it.
+`mod.log.info`, `warn` and `error` write to YellowCode's log, `~/.yellowcode/logs/yellowcode.log` (under
+`$YELLOWCODE_HOME` when that is set, or the folder in `$YELLOWCODE_LOG_DIR`), with the line prefixed `[mod <id>]`. An
+optional second argument is logged with it.
 
 ### Reloading
 
@@ -320,12 +321,14 @@ const greetings = Number(mod.storage.get("greetings") ?? 0) + 1
 mod.storage.set("greetings", greetings)
 ```
 
-The values live in `~/.yellowcode/mod-data/<id>.json` (`mod.storage.path`), outside the mod's folder, so
-replacing the folder with a new version keeps them. `get` returns `unknown`: check the value before you use it. Each
-`set` writes the file.
+The values live in `~/.yellowcode/mod-data/<id>.json` (under `$YELLOWCODE_HOME` when that is set; `mod.storage.path` is
+the real path), outside the mod's folder, so replacing the folder with a new version keeps them. `get` returns
+`unknown`: check the value before you use it. Each `set` writes the file.
 
 The same file holds the mod's setting values and the open or closed state of its sidebar sections, under keys starting
-with `__yellowcode.`; `mod.storage` refuses those keys. `set(key, undefined)` removes a key.
+with `__yellowcode.`; `mod.storage` refuses those keys. Do not use the plain keys `settings` and `sections` either:
+older versions kept the same data there, and the app still reads them and removes them when it saves.
+`set(key, undefined)` removes a key.
 
 ## Commands
 

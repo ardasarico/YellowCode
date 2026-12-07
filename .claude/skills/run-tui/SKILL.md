@@ -52,8 +52,8 @@ Pass `-L yc` to every `tmux` command below for such a session. The app logs
 (or `$YELLOWCODE_LOG_DIR`). After quitting, check that no claude is left:
 `pgrep -fl -- --input-format=stream-json`.
 
-With Codex or opencode, `ANTHROPIC_MODEL` does nothing; pick a cheap model in
-the app with `/model` instead.
+With Codex, opencode or Pi, `ANTHROPIC_MODEL` does nothing; pick a cheap model
+in the app with `/model` instead.
 
 - Codex: each session runs its own `codex app-server` in the working directory,
   with the user's `~/.codex`. After quitting, check that none is left:
@@ -61,10 +61,13 @@ the app with `/model` instead.
 - opencode: the app connects to the user's shared opencode service, or starts
   `opencode serve --service`, which keeps running after the app quits. Leave
   that service alone: other opencode windows use it.
+- Pi: each session runs its own `pi --mode rpc` in the working directory, with
+  the user's own pi files. After quitting, check that none is left:
+  `pgrep -fl -- '--mode rpc'`.
 
-For runs that must not touch the user's Codex or opencode files, use the
-recorders in `tools/codex/` and `tools/opencode/` instead; they run the agent
-in a throwaway home against a mock model API.
+For runs that must not touch the user's Codex, opencode or Pi files, use the
+recorders in `tools/codex/`, `tools/opencode/` and `tools/pi/` instead; they
+run the agent in a throwaway home against a mock model API.
 
 ## Wait for the screen
 

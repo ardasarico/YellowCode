@@ -122,8 +122,9 @@ get and Pi does not. How they start, which providers keep your plugins and how p
     own overrides each of the own one's fields. Of the own one, YellowCode keeps only the names of its fields and what
     program or URL it runs. Off switches Codex's own off the same way.
   - opencode gets them added to its running service for the folder, and Off disconnects its own there. Nothing is
-    written to disk. When the session closes, YellowCode takes back what no other session of it in the folder still
-    needs.
+    written to opencode's files. YellowCode keeps only the names of what it handed over or switched off, in
+    `~/.yellowcode/sessions/opencode-mcp/`, so a later session can take back what one that crashed left. When the
+    session closes, YellowCode takes back what no other session of it in the folder still needs.
   - Pi gets them through a small extension of YellowCode's, loaded with `-e`, which reads them from an environment
     variable of Pi's process. With Off, on Pi 1.4 and later, Pi starts with `--no-mcp`, and the extension stands in
     for Pi's own MCP extension, with none of Pi's own servers.
@@ -145,7 +146,8 @@ get and Pi does not. How they start, which providers keep your plugins and how p
 
 - Read your credentials or API keys. The values in a shared MCP server's `${VAR}` come from YellowCode's own
   environment and go only to the provider that runs the server.
-- Write your providers' files. With opencode, it does switch servers on and off inside opencode's running service for
+- Write your providers' files itself. A provider setting you change in the Config tab of `/settings` is saved by the
+  provider in its own config. With opencode, it does switch servers on and off inside opencode's running service for
   the folder, which your other opencode screens there see, until the service restarts or reloads the folder.
 - Talk to a model provider itself.
 - Send your prompts, files or sessions anywhere but to your agent. When your agent messages another open session, the
