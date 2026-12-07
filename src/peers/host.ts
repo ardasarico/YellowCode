@@ -99,7 +99,10 @@ export async function startPeers(cwd: string, start: PeerSelf, dir = defaultPeer
       if (self.status === "busy") starting = false
       if (was === "busy" && self.status === "idle") broadcastFrom = null
       // What waited for a session that has ended is not the new one's to run.
-      if (patch.session !== undefined) queue = queue.filter((message) => message.to === self.session)
+      if (patch.session !== undefined) {
+        queue = queue.filter((message) => message.to === self.session)
+        for (const [id, message] of held) if (message.to !== self.session) held.delete(id)
+      }
       drain()
     },
     sendWith(next) {

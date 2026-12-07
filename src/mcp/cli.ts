@@ -154,7 +154,7 @@ function remove(args: string[], cwd: string): number {
   const path = project ? findProjectFile(cwd) : globalFile()
   if (path === null) return fail("This project has no .mcp.json.")
   const before = readMcpFile(path)
-  if (!before.found || !(name in before.servers)) return fail(`${name} is not in ${tildePath(path)}.`)
+  if (!before.found || !Object.hasOwn(before.servers, name)) return fail(`${name} is not in ${tildePath(path)}.`)
   const wasTrusted = project && trustState(before) === "trusted"
   const written = writeServer(path, name, null)
   if (!written.ok) return fail(written.problem)
@@ -196,7 +196,7 @@ function list(cwd: string): number {
     : [[global, "global"]]
   const rows = files.flatMap(([file, scope]) =>
     Object.entries(file.servers).map(([name, entry]) =>
-      row(name, scope, entry, scope === "project" && name in global.servers),
+      row(name, scope, entry, scope === "project" && Object.hasOwn(global.servers, name)),
     ),
   )
   if (rows.length === 0) say("No MCP servers.")

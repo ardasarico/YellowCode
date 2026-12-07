@@ -207,6 +207,8 @@ export function createChildren(options: ChildrenOptions) {
   function fail({ child, run }: Entry, problem: string): void {
     if (child.state === "failed" || child.state === "stopped" || child.state === "closed") return
     const wasRunning = child.state === "running"
+    const lost = run.pending !== null
+    run.pending = null
     child.state = "failed"
     child.problem = problem
     child.endedAt = now()
@@ -219,6 +221,7 @@ export function createChildren(options: ChildrenOptions) {
         durationMs: child.endedAt - (child.startedAt ?? child.endedAt),
         error: problem,
       })
+    else if (lost) options.onResult(child, { text: "", files: [], durationMs: 0, error: problem })
     pump()
   }
 

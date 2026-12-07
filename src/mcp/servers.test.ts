@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs"
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { parseJson } from "../json.ts"
@@ -57,7 +57,9 @@ test("variables expand with defaults, and an unset one holds the entry back", ()
 
 test("a rewrite keeps the other keys and entries", () => {
   const path = file("w.json", { other: 1, mcpServers: { keep: { command: "x", note: "mine" } } })
+  chmodSync(path, 0o600)
   expect(writeServer(path, "new", { command: "y" })).toMatchObject({ ok: true, replaced: false })
+  expect(statSync(path).mode & 0o777).toBe(0o600)
   expect(writeServer(path, "new", { command: "z" })).toMatchObject({ ok: true, replaced: true })
   const text = readFileSync(path, "utf8")
   expect(parseJson(text)).toEqual({

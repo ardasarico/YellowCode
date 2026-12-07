@@ -260,6 +260,10 @@ test("a passed-on call runs past the claim timeout once claimed, and a session t
   expect(await relay(socket, { server: "x", caller: "s1", params: "hi" }, signal, 20)).toEqual({
     result: { said: "hi" },
   })
+  const long = "ş€".repeat(40_000)
+  expect(await relay(socket, { server: "x", caller: "s1", params: long }, signal, 20)).toEqual({
+    result: { said: long },
+  })
   expect(await relay(socket, { server: "x", caller: "s2", params: "hi" }, signal, 20)).toBeNull()
   inbox.close()
 })

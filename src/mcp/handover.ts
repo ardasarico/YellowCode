@@ -53,7 +53,7 @@ export function handover(shared: SharedList, ownOn: boolean, env: NodeJS.Process
       : []
   // Claude Code would run these by itself, so they are off there too, and the view says why.
   const rejected = (project?.names ?? [])
-    .filter((name) => !(name in (project?.servers ?? {})))
+    .filter((name) => !Object.hasOwn(project?.servers ?? {}, name))
     .map((name) => ({
       name: shownText(name),
       scope: "project" as const,

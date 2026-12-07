@@ -59,14 +59,15 @@ export function relay(
     if (signal.aborted) return resolve(null)
     signal.addEventListener("abort", stop)
     const connection = createConnection(socket)
+    connection.setEncoding("utf8")
     connection.setTimeout(claimMs, stop)
     connection.on("error", (error: NodeJS.ErrnoException) => {
       if (error.code === "ECONNREFUSED" || error.code === "ENOENT") forgetPeer(socket)
       finish(null)
     })
     connection.on("close", stop)
-    connection.on("data", (chunk: Buffer) => {
-      buffer += chunk.toString("utf8")
+    connection.on("data", (chunk: string) => {
+      buffer += chunk
       for (let end = buffer.indexOf("\n"); end >= 0; end = buffer.indexOf("\n")) {
         const json = parseJson(buffer.slice(0, end))
         buffer = buffer.slice(end + 1)

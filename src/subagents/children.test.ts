@@ -10,7 +10,7 @@ const ok = { ok: true as const, note: null }
 
 // Each started agent opens a turn per prompt and ends it only when the test says, after a write of `file`.
 function fakeLauncher() {
-  const started: { options: StartOptions; prompts: string[]; end(file?: string): void }[] = []
+  const started: { options: StartOptions; prompts: string[]; end(file?: string): void; die(): void }[] = []
   const launcher: Launcher = {
     id: "fake",
     name: "Fake",
@@ -73,6 +73,7 @@ function fakeLauncher() {
             at,
           })
         },
+        die: () => memory.push({ type: "ended", problem: { text: "gone", detail: [] }, at }),
       }
       started.push(entry)
       return {
@@ -191,6 +192,20 @@ test("a child that fails before its first turn reports its own time, and a rejec
   await tick()
   await tick()
   expect(states(children)).toEqual(["failed", "failed", "running"])
+})
+
+test("an idle child that dies with a message waiting says so", async () => {
+  const { children, started, request, results } = setup(1)
+  await children.spawn(request("a"))
+  await children.spawn(request("b"))
+  await tick()
+  started[0]?.end()
+  await tick()
+  await tick()
+  children.send("c1", "more")
+  started[0]?.die()
+  await tick()
+  expect(results[1]).toEqual({ text: "", files: [], durationMs: 0, error: "gone" })
 })
 
 test("a spawn waiting for the user's yes is refused once the session closes", async () => {

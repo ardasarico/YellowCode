@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   closeSync,
   constants,
   existsSync,
@@ -9,6 +10,7 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs"
 import { dirname, join } from "node:path"
@@ -267,7 +269,7 @@ export function writeServer(path: string, name: string, entry: Record<string, un
   const parsed = JsonObject.safeParse(listed)
   if (!parsed.success) return { ok: false, problem: `${path}: mcpServers is not an object; fix it first` }
   const servers = parsed.data
-  const replaced = name in servers
+  const replaced = Object.hasOwn(servers, name)
   if (entry === null) delete servers[name]
   else servers[name] = entry
   json["mcpServers"] = servers
@@ -275,7 +277,9 @@ export function writeServer(path: string, name: string, entry: Record<string, un
   const temp = `${target}.${process.pid}.tmp`
   try {
     mkdirSync(dirname(target), { recursive: true })
-    writeFileSync(temp, `${JSON.stringify(json, null, 2)}\n`)
+    const mode = statSync(target, { throwIfNoEntry: false })?.mode
+    writeFileSync(temp, `${JSON.stringify(json, null, 2)}\n`, mode === undefined ? undefined : { mode: mode & 0o777 })
+    if (mode !== undefined) chmodSync(temp, mode & 0o777)
     renameSync(temp, target)
     return { ok: true, replaced, fingerprint: fingerprintOf(servers) }
   } catch (error) {
