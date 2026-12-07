@@ -1,7 +1,7 @@
 // The npm packages and the Homebrew formula of a release, written from its built binaries and tarballs.
 import { chmodSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import packageJson from "../package.json"
+import { z } from "zod"
 import type { Platform, Release } from "../src/update/channels.ts"
 import { DIST, PLATFORMS } from "./build.ts"
 import { thirdPartyLicenses } from "./licenses.ts"
@@ -46,6 +46,10 @@ echo "YellowCode: @yellowcode/$platform is missing; reinstall with optional depe
 exit 1
 `
 
+const manifestDependencies = z.looseObject({
+  dependencies: z.looseObject({ "solid-js": z.string(), "@opentui/core": z.string(), "@opentui/solid": z.string() }),
+})
+
 const OS_CPU: Record<Platform, { os: string; cpu: string }> = {
   "darwin-arm64": { os: "darwin", cpu: "arm64" },
   "darwin-x64": { os: "darwin", cpu: "x64" },
@@ -67,7 +71,7 @@ function writePackage(folder: string, manifest: object, binary: { from?: string;
 const platformPackage = (platform: Platform) => `@yellowcode/${platform}`
 
 // One folder per package under dist/npm/, ready for npm pack or npm publish. The binaries are dist/yellowcode-<platform>.
-export function writeNpmPackages(version: string): string[] {
+export function writeNpmPackages(version: string, source: string = REPO): string[] {
   const root = join(DIST, "npm")
   rmSync(root, { recursive: true, force: true })
   const folders = PLATFORMS.map((platform) => {
@@ -103,7 +107,7 @@ export function writeNpmPackages(version: string): string[] {
     { text: SHIM },
   )
   writeFileSync(join(main, "README.md"), npmReadme(readFileSync(join(REPO, "README.md"), "utf8")) + packageList())
-  return [...folders, main, writeTypesPackage(root, version)]
+  return [...folders, main, writeTypesPackage(root, version, source)]
 }
 
 const npmLink = (name: string) => `- [${name}](https://www.npmjs.com/package/${name})`
@@ -133,8 +137,9 @@ gives a mod the API when it loads it. See [Setting up](https://github.com/${GITH
 `
 
 // Types only, for type-checking a mod. It brings the Solid and OpenTUI versions YellowCode runs, for their JSX types.
-function writeTypesPackage(root: string, version: string): string {
+function writeTypesPackage(root: string, version: string, source: string): string {
   const folder = join(root, "yellowcode-mod")
+  const { dependencies } = manifestDependencies.parse(JSON.parse(readFileSync(join(source, "package.json"), "utf8")))
   mkdirSync(folder, { recursive: true })
   const manifest = {
     name: "@yellowcode/mod",
@@ -145,14 +150,14 @@ function writeTypesPackage(root: string, version: string): string {
     exports: { ".": { types: "./index.d.ts" } },
     files: ["index.d.ts", "LICENSE"],
     dependencies: {
-      "solid-js": packageJson.dependencies["solid-js"],
-      "@opentui/core": packageJson.dependencies["@opentui/core"],
-      "@opentui/solid": packageJson.dependencies["@opentui/solid"],
+      "solid-js": dependencies["solid-js"],
+      "@opentui/core": dependencies["@opentui/core"],
+      "@opentui/solid": dependencies["@opentui/solid"],
     },
   }
   writeFileSync(join(folder, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`)
   writeFileSync(join(folder, "README.md"), TYPES_README)
-  cpSync(join(REPO, "types/mod.d.ts"), join(folder, "index.d.ts"))
+  cpSync(join(source, "types/mod.d.ts"), join(folder, "index.d.ts"))
   cpSync(LICENSE, join(folder, "LICENSE"))
   return folder
 }

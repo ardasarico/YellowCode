@@ -91,8 +91,7 @@ function checkRepo(branch: string, dryRun: boolean): void {
   if (!dryRun && git("status", "--porcelain")) fail("the working tree has changes; commit or stash them first")
   git("fetch", "origin", "--tags")
   if (git("rev-list", "--count", "HEAD..origin/main") !== "0") fail("main is behind origin/main; pull first")
-  if (branch !== "main" && git("rev-list", "--count", `${branch}..origin/${branch}`) !== "0")
-    fail(`${branch} is behind origin/${branch}`)
+  if (branch !== "main" && !git("branch", "-r", "--list", `origin/${branch}`)) fail(`origin has no branch ${branch}`)
 }
 
 // A detached checkout of a commit inside dist/, so main's files stay as they are until the release is confirmed.
@@ -169,16 +168,22 @@ function suggested(channels: Channels): string {
   return channels.beta ? base(channels.beta.version) : ""
 }
 
+// A plain stable release always takes the beta's version; only a hotfix (--from) chooses one.
+function checkStableVersion(channels: Channels): void {
+  if (channel !== "stable" || values.from || !values.version || !channels.beta) return
+  const expected = base(channels.beta.version)
+  if (values.version !== expected)
+    fail(`a stable release takes the beta's version, ${expected}; --version ${values.version} needs --from <branch>`)
+}
+
 // The release itself runs on GitHub from origin's code, so local commits must be pushed first.
 async function startWorkflow(): Promise<never> {
   if (git("branch", "--show-current") !== "main") fail("run it on main")
   git("fetch", "origin")
   if (git("rev-list", "--count", "origin/main..main") !== "0") fail("main has commits origin does not; push them first")
-  const inputs = [
-    `channel=${channel}`,
-    `version=${values.version ?? suggested(readChannels())}`,
-    `from=${values.from ?? ""}`,
-  ]
+  const channels = readChannels()
+  checkStableVersion(channels)
+  const inputs = [`channel=${channel}`, `version=${values.version ?? suggested(channels)}`, `from=${values.from ?? ""}`]
   const since = Date.now() - 60_000
   run(
     ["gh", "workflow", "run", "release.yml", "--repo", GITHUB, "--ref", "main", ...inputs.flatMap((i) => ["-f", i])],
@@ -251,6 +256,7 @@ if (!dryRun && !onGitHub) await startWorkflow()
 
 checkRepo(branch, dryRun)
 const channels = readChannels()
+checkStableVersion(channels)
 const steps: string[] = []
 let version: string
 let commit: string
@@ -301,7 +307,7 @@ const { files, assets } = await pack(version, channel, source)
 const tag = `v${version}`
 const release: Release = { version, commit, bundle, assets }
 const next: Channels = { ...channels, [channel]: release }
-const npmFolders = writeNpmPackages(version)
+const npmFolders = writeNpmPackages(version, source)
 const formulaFile = join(DIST, "brew", "yellowcode.rb")
 mkdirSync(join(DIST, "brew"), { recursive: true })
 writeFileSync(formulaFile, formula(release))
