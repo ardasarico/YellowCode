@@ -5,9 +5,10 @@
   </picture>
 </p>
 
-<p align="center">Keep your agents, change the screen.</p>
+<h3 align="center">Keep your agents, change the screen.</h3>
 
 <p align="center">
+  <a href="https://www.npmjs.com/package/yellowcode"><img src="https://img.shields.io/npm/v/yellowcode?label=npm&color=ffcc00" alt="npm version"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="License: GPL-3.0"></a>
   <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey" alt="Platform: macOS and Linux">
 </p>
@@ -20,9 +21,30 @@ YellowCode is a better terminal for Claude Code, Codex, opencode and Pi. It runs
 own accounts. Use one, or use them together: every model in one picker, with the same MCP servers and memory behind
 each.
 
+## What you get
+
 <p align="center">
-  <img src="assets/welcome.png" alt="YellowCode's welcome screen in a terminal" width="792">
+  <img src="assets/demo.gif" alt="A YellowCode session: a screenshot pasted into the prompt, an edit shown as a diff, an answer with a chart and a flowchart, a change rewound with its file, and the command palette">
 </p>
+
+With one agent:
+
+- **Paste images.** Paste a screenshot or an image file into the prompt and see it before you send.
+- **Images and diagrams in the chat.** Mermaid diagrams, charts and images are drawn, not printed as text.
+- **Rewind with your files.** Go back to an earlier message and the project goes back too, whoever changed the files.
+  `/redo` undoes it.
+- **A calmer chat.** When a turn is done, its tool calls fold into one line.
+- **A command palette.** Ctrl+P finds every command, model, session and setting.
+- **Mods.** Add your own commands, panes, sidebar sections and tools in TypeScript.
+
+With several:
+
+- **Every model in one picker.** `/model` lists the models of all your providers; pick another provider's and the chat
+  moves there.
+- **One set of MCP servers.** Add a server once with `yellowcode mcp add` and every provider gets it.
+- **One memory.** What the agent learns about your project stays when you switch models.
+- **Subagents on any provider.** Hand a task to a Codex model from a Claude Code session and get the answer back.
+- **Sessions that work together.** Your open sessions can send each other work, whichever provider each runs.
 
 ## Install
 
@@ -46,27 +68,6 @@ Then run `yellowcode` in your project.
 > [!TIP]
 > We recommend [Ghostty](https://ghostty.org). Images in the chat need a terminal that can draw them, such as Ghostty or
 > [kitty](https://sw.kovidgoyal.net/kitty/). Other terminals work too, just without images.
-
-## What you get
-
-With one agent:
-
-- **Paste images.** Paste a screenshot or an image file into the prompt and see it before you send.
-- **Images and diagrams in the chat.** Mermaid diagrams, charts and images are drawn, not printed as text.
-- **Rewind with your files.** Go back to an earlier message and the project goes back too, whoever changed the files.
-  `/redo` undoes it.
-- **A calmer chat.** When a turn is done, its tool calls fold into one line.
-- **A command palette.** Ctrl+P finds every command, model, session and setting.
-- **Mods.** Add your own commands, panes, sidebar sections and tools in TypeScript.
-
-With several:
-
-- **Every model in one picker.** `/model` lists the models of all your providers; pick another provider's and the chat
-  moves there.
-- **One set of MCP servers.** Add a server once with `yellowcode mcp add` and every provider gets it.
-- **One memory.** What the agent learns about your project stays when you switch models.
-- **Subagents on any provider.** Hand a task to a Codex model from a Claude Code session and get the answer back.
-- **Sessions that work together.** Your open sessions can send each other work, whichever provider each runs.
 
 ## Supported providers
 
