@@ -1,7 +1,7 @@
 import type { ToolKind } from "../agent/tools.ts"
 import { hiddenSpan } from "../session/rewind.ts"
 import { shownTools } from "../session/shells.ts"
-import { todoChange } from "../session/todos.ts"
+import { type TodoChange, todoChanges } from "../session/todos.ts"
 import { isBackgroundShell } from "../session/tool-summary.ts"
 import type { Ask, Item, ItemId, Session, ToolCall } from "../session/types.ts"
 
@@ -27,7 +27,7 @@ function rowKind(item: Exclude<Item, { kind: "turn-end" | "ask" }>): Exclude<Row
   return item.kind
 }
 
-export function buildRows(session: Session): Row[] {
+export function buildRows(session: Session, asks = asksByTool(session)): Row[] {
   const rows: Row[] = []
   let lastEnd: EndRow | null = null
   let carried: ItemId[] = []
@@ -48,6 +48,7 @@ export function buildRows(session: Session): Row[] {
 
   const span = hiddenSpan(session.items, session.rewound)
   let shown: Set<ItemId> | null = null
+  let changes: Map<ItemId, TodoChange> | null = null
   // Messages waiting for the agent stay below everything until it takes them in (see moveToEnd in the session).
   const waiting: ItemId[] = []
   for (const [index, id] of session.items.entries()) {
@@ -74,7 +75,7 @@ export function buildRows(session: Session): Row[] {
       continue
     }
     if ((item.kind === "text" || item.kind === "tool") && item.quiet && !(item.kind === "tool" && item.agent)) continue
-    if (item.kind === "tool" && item.toolKind === "todo" && !todoChange(session, id)) continue
+    if (item.kind === "tool" && item.toolKind === "todo" && !(changes ??= todoChanges(session)).has(id)) continue
 
     if (item.kind === "turn-end") {
       if (lastEnd && !final(lastEnd.id) && !final(id)) {
@@ -98,7 +99,7 @@ export function buildRows(session: Session): Row[] {
     }
     rows.push({ kind: rowKind(item), id })
   }
-  return [...fold(session, rows), ...waiting.map((id): Row => ({ kind: "user", id }))]
+  return [...fold(session, asks, rows), ...waiting.map((id): Row => ({ kind: "user", id }))]
 }
 
 const FOLDED_KINDS = new Set<ToolKind>(["shell", "read", "search"])
@@ -111,10 +112,7 @@ function foldable(session: Session, asks: Map<string, Ask>, tool: ToolCall): boo
   return !ask || ask.status === "allowed" || ask.status === "answered"
 }
 
-// Finished reads, searches and commands shrink to one line, and those in a row with only thoughts between them
-// share one once something else follows; until then each keeps its own line, so the work is seen going on. A
-// finished thought stays only right before the agent's reply.
-function asksByTool(session: Session): Map<string, Ask> {
+export function asksByTool(session: Session): Map<string, Ask> {
   const asks = new Map<string, Ask>()
   for (const id of session.items) {
     const item = session.byId[id]
@@ -123,11 +121,19 @@ function asksByTool(session: Session): Map<string, Ask> {
   return asks
 }
 
-function fold(session: Session, rows: Row[]): Row[] {
-  const asks = asksByTool(session)
+// Finished reads, searches and commands shrink to one line, and those in a row with only thoughts between them
+// share one once something else follows; until then each keeps its own line, so the work is seen going on. A
+// finished thought stays only right before the agent's reply.
+function fold(session: Session, asks: Map<string, Ask>, rows: Row[]): Row[] {
+  const foldedById = new Map<string, boolean>()
   const folded = (row: Row) => {
-    const item = session.byId[row.id]
-    return row.kind === "tool" && item?.kind === "tool" && foldable(session, asks, item)
+    if (row.kind !== "tool") return false
+    let value = foldedById.get(row.id)
+    if (value === undefined) {
+      const item = session.byId[row.id]
+      foldedById.set(row.id, (value = item?.kind === "tool" && foldable(session, asks, item)))
+    }
+    return value
   }
   const finishedThought = (row: Row) => {
     const item = session.byId[row.id]
@@ -181,10 +187,9 @@ const SHORTEST_RUN = 3
 // Once a turn has ended, three or more of its tool rows in a row become one. A call the user was asked about and
 // did not allow, a question, a plan, a `!` command and a background shell keep their own rows.
 // While a turn runs, only what came before its first item has ended.
-export function foldRuns(session: Session, rows: Row[]): Row[] {
+export function foldRuns(session: Session, rows: Row[], asks = asksByTool(session)): Row[] {
   const first = session.turnFrom === undefined ? session.items.length : session.items.indexOf(session.turnFrom)
   const ended = new Set(session.turn === null ? session.items : session.items.slice(0, Math.max(first, 0)))
-  const asks = asksByTool(session)
   const joins = (row: Row) => {
     if (row.kind === "group") return ended.has(row.members[0] ?? "")
     const tool = row.kind === "tool" || row.kind === "brief" ? session.byId[row.id] : undefined

@@ -14,6 +14,7 @@ import {
 import type { SettingChange } from "../agent/settings.ts"
 import type { Command } from "../input/commands.ts"
 import { settings } from "../session/settings.ts"
+import { type TodoChange, todoChanges } from "../session/todos.ts"
 import { shellNodeId } from "../session/shells.ts"
 import type { Ask, Item, Session } from "../session/types.ts"
 import { theme } from "../theme/theme.ts"
@@ -25,7 +26,7 @@ import { Markdown } from "./markdown/markdown.tsx"
 import { refTarget } from "./markdown/refs.ts"
 import { RewoundBand } from "./rewind/rewound-band.tsx"
 import { ShellEndRow } from "./shell-end-row.tsx"
-import { buildRows, foldRuns, REWOUND_ROW, type Row, RUN_SUFFIX } from "./structure.ts"
+import { asksByTool, buildRows, foldRuns, REWOUND_ROW, type Row, RUN_SUFFIX } from "./structure.ts"
 import { Divider, SystemRow } from "./system-row.tsx"
 import { ThinkingRow } from "./thinking.tsx"
 import { TodoRow } from "./todos/todo-row.tsx"
@@ -79,6 +80,7 @@ type RowProps = ChatProps & {
   row: Row
   ask: Ask | null
   askOf: (id: string) => Ask | null
+  todoChange: (id: string) => TodoChange | null
   previous: Row["kind"] | undefined
   agentIndex: number
   // The row belongs to an open run of a finished turn.
@@ -161,7 +163,9 @@ function RowView(props: RowProps) {
             )}
           </Match>
           <Match when={props.row.kind === "tool" && item("tool")?.toolKind === "todo" && item("tool")}>
-            {(tool) => <TodoRow session={props.session} item={tool()} selected={props.selected === tool().id} />}
+            {(tool) => (
+              <TodoRow change={props.todoChange(tool().id)} item={tool()} selected={props.selected === tool().id} />
+            )}
           </Match>
           <Match when={(props.row.kind === "tool" || props.row.kind === "brief") && item("tool")}>
             {(tool) => (
@@ -272,8 +276,9 @@ const rowKeys = (rows: Row[]) => rows.map((row) => `${row.kind} ${row.id}`)
 export function createRows(session: () => Session, expanded: Record<string, boolean>) {
   const built = createMemo((previous: Row[]) => {
     const old = new Map(previous.map((row) => [row.id, row]))
-    const rows = buildRows(session())
-    return (settings.finishedTurns === "fold" ? foldRuns(session(), rows) : rows).map((row) => {
+    const asks = asksByTool(session())
+    const rows = buildRows(session(), asks)
+    return (settings.finishedTurns === "fold" ? foldRuns(session(), rows, asks) : rows).map((row) => {
       const kept = old.get(row.id)
       if (!kept || kept.kind !== row.kind) return row
       if (kept.kind === "end" && row.kind === "end") return sameIds(kept.turnEnds, row.turnEnds) ? kept : row
@@ -351,6 +356,7 @@ export function ChatView(props: ChatViewProps) {
     }
     return asks
   })
+  const changes = createMemo(() => todoChanges(props.session))
   const waitingAgents = createMemo(
     () =>
       Object.values(props.session.tasks).filter(
@@ -525,6 +531,7 @@ export function ChatView(props: ChatViewProps) {
                   row={row()}
                   ask={ask()}
                   askOf={(tool) => askByTool().get(tool) ?? null}
+                  todoChange={(tool) => changes().get(tool) ?? null}
                   previous={previous()}
                   agentIndex={index()}
                   nested={nested().has(id)}

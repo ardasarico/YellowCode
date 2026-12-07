@@ -386,6 +386,7 @@ export function Sidebar(props: SidebarProps) {
     if (!entry) entries.set(section, (entry = { order: section.order ?? DEFAULT_SECTION_ORDER, section }))
     return entry
   }
+  const todos = createMemo(() => todoList(props.session))
   const body = createMemo(() =>
     [...builtins, ...zoneSections("body").map(entryOf)].toSorted((a, b) => a.order - b.order),
   )
@@ -448,8 +449,8 @@ export function Sidebar(props: SidebarProps) {
               "section" in entry ? (
                 <ModSection section={entry.section} width={inner()} above={SECTION_GAP} below={0} />
               ) : entry.builtin === "tasks" ? (
-                <Show when={todoList(props.session).length > 0}>
-                  <Tasks todos={todoList(props.session)} width={inner()} />
+                <Show when={todos().length > 0}>
+                  <Tasks todos={todos()} width={inner()} />
                 </Show>
               ) : (
                 <Show when={(props.servers ?? []).some((server) => server.state !== "off")}>

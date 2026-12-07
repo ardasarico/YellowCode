@@ -58,20 +58,33 @@ export type TodoChange =
   | { kind: "planned"; count: number }
   | { kind: "started" | "finished" | "added"; text: string; more: number }
 
-// What one call changed, for its line in the chat. Creations in a row read as one line on the last of them.
-export function todoChange(session: Session, id: ItemId): TodoChange | null {
+// What each call changed, for its line in the chat. Creations in a row read as one line on the last of them.
+export function todoChanges(session: Session): Map<ItemId, TodoChange> {
   const calls = mainTodoCalls(session)
-  const at = calls.findIndex((call) => call.id === id)
-  const call = calls[at]
-  if (!call || call.name === "TaskList" || call.name === "TaskGet") return null
-  const before = calls.slice(0, at).reduce(apply, [])
-  const after = apply(before, call)
-  if (call.name === "TaskCreate") {
-    if (calls[at + 1]?.name === "TaskCreate") return null
-    let first = at
-    while (calls[first - 1]?.name === "TaskCreate") first--
-    return { kind: "planned", count: at - first + 1 }
+  const changes = new Map<ItemId, TodoChange>()
+  let before: Todo[] = []
+  let created = 0
+  for (const [at, call] of calls.entries()) {
+    created = call.name === "TaskCreate" ? created + 1 : 0
+    const after = apply(before, call)
+    const change = changeOf(call, before, after, calls[at + 1], created)
+    if (change) changes.set(call.id, change)
+    before = after
   }
+  return changes
+}
+
+export const todoChange = (session: Session, id: ItemId): TodoChange | null => todoChanges(session).get(id) ?? null
+
+function changeOf(
+  call: ToolCall,
+  before: Todo[],
+  after: Todo[],
+  next: ToolCall | undefined,
+  created: number,
+): TodoChange | null {
+  if (call.name === "TaskList" || call.name === "TaskGet") return null
+  if (call.name === "TaskCreate") return next?.name === "TaskCreate" ? null : { kind: "planned", count: created }
   if (before.length === 0) return { kind: "planned", count: after.length }
   const was = new Map(before.map((todo) => [todo.id, todo.state]))
   const started = after.filter((todo) => todo.state === "active" && was.get(todo.id) !== "active")

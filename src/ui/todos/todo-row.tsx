@@ -1,6 +1,6 @@
 import { createSignal, Show } from "solid-js"
-import { type Todo, type TodoChange, todoChange } from "../../session/todos.ts"
-import type { Session, ToolCall } from "../../session/types.ts"
+import type { Todo, TodoChange } from "../../session/todos.ts"
+import type { ToolCall } from "../../session/types.ts"
 import { theme } from "../../theme/theme.ts"
 import { cut } from "../format.ts"
 
@@ -17,9 +17,8 @@ const changeMark = (change: Exclude<TodoChange, { kind: "planned" }>) =>
 const planned = (change: TodoChange) => (change.kind === "planned" ? change.count : 0)
 
 // One line per change to the agent's task list; the whole list is in the sidebar, and Enter opens it here too.
-export function TodoRow(props: { session: Session; item: ToolCall; selected: boolean }) {
+export function TodoRow(props: { change: TodoChange | null; item: ToolCall; selected: boolean }) {
   const [width, setWidth] = createSignal(0)
-  const change = () => todoChange(props.session, props.item.id)
   return (
     <box
       id={props.item.id}
@@ -28,7 +27,7 @@ export function TodoRow(props: { session: Session; item: ToolCall; selected: boo
         setWidth(this.width)
       }}
     >
-      <Show when={change()}>
+      <Show when={props.change}>
         {(now) => {
           const line = () => {
             const value = now()
