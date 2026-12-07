@@ -23,12 +23,19 @@ const SKIPPED = new Set(["space", "def"])
 // Reuses the previous Block object for every block whose source did not change,
 // so a streaming message only re-renders its last block.
 export function splitBlocks(markdown: string, previous: readonly Block[] = []): Block[] {
-  const tokens = lex(markdown).filter((token) => !SKIPPED.has(token.type))
-  return tokens.map((token, index) => {
-    const key = `${index}:${token.type}`
-    const old = previous[index]
-    return old && old.key === key && old.token.raw === token.raw ? old : { key, token }
-  })
+  const all = lex(markdown)
+  // A reference link resolves against definitions anywhere in the document, so they are part of its block's identity.
+  const defs = all
+    .filter((token) => token.type === "def")
+    .map((token) => token.raw)
+    .join("")
+  return all
+    .filter((token) => !SKIPPED.has(token.type))
+    .map((token, index) => {
+      const key = `${index}:${token.type}:${token.raw.includes("[") ? defs : ""}`
+      const old = previous[index]
+      return old && old.key === key && old.token.raw === token.raw ? old : { key, token }
+    })
 }
 
 // marked recurses once per nesting level, so thousands of nested quotes overflow the stack; that text is shown plain.

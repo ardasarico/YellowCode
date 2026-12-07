@@ -1,5 +1,5 @@
-import { render } from "grok-mermaid"
 import type { Tokens } from "marked"
+import { fenceFor } from "../../mods/registry.ts"
 import { diffRows, type DiffRow, unifiedHunks } from "../diff.ts"
 import { HEAD_LIMIT } from "../diff-view.tsx"
 import { is, lex } from "./blocks.ts"
@@ -8,6 +8,7 @@ import { calloutOf } from "./callout.ts"
 import { hasData, parseChart } from "./chart.ts"
 import { columnsOf } from "./columns.ts"
 import { type Entry, groupDetails, isDetails, nestedEntries } from "./details.ts"
+import { renderArt } from "./diagram.ts"
 import { parseGantt } from "./gantt.ts"
 import { rowCode } from "./row.ts"
 import { parseStats, statsCode } from "./stats.ts"
@@ -44,12 +45,19 @@ export function drawsMermaid(text: string): boolean {
     const chart = parseChart(text)
     const gantt = parseGantt(text)
     if (chart) return hasData(chart)
-    return gantt ? gantt.tasks.length > 0 : render(text) !== null
+    return gantt ? gantt.tasks.length > 0 : renderArt(text) !== null
   })
 }
 
+// A block a mod draws has no fold. The mod is asked last, so only blocks that would fold run its code.
 function foldable(entry: Entry): boolean {
   if (isDetails(entry)) return true
+  if (!foldsAsCode(entry)) return false
+  const code = is(entry, "code")
+  return !(code && fenceFor(code.lang ?? "", code.text))
+}
+
+function foldsAsCode(entry: Entry): boolean {
   const mermaid = mermaidOf(entry)
   if (mermaid && drawsMermaid(mermaid.text)) return true
   const diff = diffOf(entry)

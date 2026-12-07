@@ -32,6 +32,14 @@ test("streaming only ever changes the last block", () => {
   expect(previous.length).toBeGreaterThan(10)
 })
 
+test("a reference link is drawn once its definition streams in", () => {
+  const text = "see [a][1]\n\nmore\n\n"
+  const before = splitBlocks(text)
+  const [first, second] = splitBlocks(text + "[1]: https://x.dev\n", before)
+  expect(first?.token.type === "paragraph" && first.token.tokens?.some((token) => token.type === "link")).toBe(true)
+  expect(second).toBe(before[1])
+})
+
 test("columns keep their natural width when they fit", () => {
   expect(fitColumns([["a", "bb"], ["ccc"]], 20)).toEqual([2, 3])
 })
