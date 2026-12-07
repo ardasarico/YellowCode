@@ -2,9 +2,19 @@ export type Change = { letter: string; path: string; from: string | null; added:
 export type GitState = { branch: string; changes: Change[] }
 
 async function git(cwd: string, args: string[]): Promise<{ ok: boolean; out: string }> {
-  const child = Bun.spawn(["git", ...args], { cwd, stdout: "pipe", stderr: "ignore" })
-  const out = await new Response(child.stdout).text()
-  return { ok: (await child.exited) === 0, out }
+  try {
+    // Reading must not take the index lock the agent's own git commands need.
+    const child = Bun.spawn(["git", "--no-optional-locks", "-c", "diff.autoRefreshIndex=false", ...args], {
+      cwd,
+      stdout: "pipe",
+      stderr: "ignore",
+    })
+    const out = await new Response(child.stdout).text()
+    return { ok: (await child.exited) === 0, out }
+  } catch {
+    // Bun.spawn throws when git is not installed.
+    return { ok: false, out: "" }
+  }
 }
 
 // "## main...origin/main [ahead 1]", "## No commits yet on main" or "## HEAD (no branch)".

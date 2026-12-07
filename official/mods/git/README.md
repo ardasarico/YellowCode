@@ -1,7 +1,8 @@
 # Git
 
-A [YellowCode](https://github.com/ardasarico/YellowCode) mod. It lists the files changed in this session in the
-sidebar, under Changed files, and shows a file's diff on click. `/git` opens the same list for the keyboard.
+A [YellowCode](https://github.com/ardasarico/YellowCode) mod. It adds a Git section to the sidebar that lists the
+tracked files that differ from the last commit, and shows a file's diff on click. Untracked files are not listed until
+they are staged. `/git` opens the same list for the keyboard.
 
 In a diff, `n` writes a note on the selected line and `s` puts every note in the prompt, so you can tell the agent
 what to change line by line.

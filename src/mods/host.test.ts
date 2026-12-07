@@ -22,6 +22,7 @@ function writeMod(folder: string, id: string, api: string, source: string, agent
 }
 
 test("a throwing, incompatible or other agent's mod is marked and the others still load and dispose", async () => {
+  calls.length = 0
   const folder = join(mkdtempSync(join(tmpdir(), "yellowcode-mods-")), "mods")
   mkdirSync(folder, { recursive: true })
   linkRuntime(folder)

@@ -341,8 +341,9 @@ export type ModOverrides = {
 
 export type ModToolResult = string | { text: string; isError?: boolean }
 
-// A tool the agent can call, served as the MCP server mod-<mod id>. Calls go through the agent's permission prompt. An
-// agent that takes no tools from YellowCode gets none, and `tools.add` adds nothing there.
+// A tool the agent can call, served as the MCP server mod-<mod id>. Calls go through the agent's permission prompt. On
+// an agent that takes no tools from YellowCode, the first `tools.add` stops the whole mod; list the agents that take
+// tools in the manifest's `agents`.
 export type ModTool = {
   name: string
   description: string

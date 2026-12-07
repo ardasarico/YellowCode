@@ -20,13 +20,12 @@ import type {
   ModPaneOptions,
   ModSectionOptions,
   ModSession,
-  ModStorage,
   ModTool,
   ModToolCall,
   ModWrap,
 } from "./api.ts"
 import { type KeyBinding, parseKey } from "../keys/keys.ts"
-import { readAppValue, writeAppValue } from "./storage.ts"
+import { readAppValue, readFreshAppValue, writeAppValue, type AppStorage } from "./storage.ts"
 
 // What every running mod added, so the app can show and run it and /mods can count it.
 export type Owned<T> = T & { mod: string }
@@ -217,9 +216,10 @@ export { sections as modSections }
 const openStates = z.record(z.string(), z.boolean())
 
 // Whether a section is open is kept in its mod's data file, under "sections".
-export function addSection(mod: string, options: ModSectionOptions, storage: ModStorage): Dispose {
-  const stored = () => openStates.safeParse(readAppValue(storage, "sections")).data ?? {}
-  const [open, setOpenSignal] = createSignal(stored()[options.id] ?? true)
+export function addSection(mod: string, options: ModSectionOptions, storage: AppStorage): Dispose {
+  const [open, setOpenSignal] = createSignal(
+    (openStates.safeParse(readAppValue(storage, "sections")).data ?? {})[options.id] ?? true,
+  )
   const entry: RegisteredSection = {
     ...options,
     mod,
@@ -227,7 +227,10 @@ export function addSection(mod: string, options: ModSectionOptions, storage: Mod
     open,
     setOpen(value) {
       setOpenSignal(value)
-      writeAppValue(storage, "sections", { ...stored(), [options.id]: value })
+      writeAppValue(storage, "sections", {
+        ...openStates.safeParse(readFreshAppValue(storage, "sections")).data,
+        [options.id]: value,
+      })
     },
   }
   setSections((list) =>

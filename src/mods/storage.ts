@@ -26,15 +26,22 @@ function readValues(path: string): Record<string, unknown> {
   return {}
 }
 
-export function modStorage(id: string): ModStorage {
+// fresh reads the file again, so a value another running YellowCode saved is not written over.
+export type AppStorage = ModStorage & { fresh(key: string): unknown }
+
+export function modStorage(id: string): AppStorage {
   const path = homePath("mod-data", `${id}.json`)
   let values: Record<string, unknown> | null = null
   const current = () => (values ??= readValues(path))
   return {
     path,
     get: (key) => current()[key],
+    fresh(key) {
+      values = readValues(path)
+      return values[key]
+    },
     set(key, value) {
-      const next = { ...current(), [key]: value }
+      const next = { ...readValues(path), [key]: value }
       const temp = `${path}.${process.pid}.tmp`
       try {
         // A value JSON cannot hold throws here and is not kept.
@@ -57,6 +64,10 @@ const APP_PREFIX = "__yellowcode."
 export function readAppValue(storage: ModStorage, name: "settings" | "sections"): unknown {
   // Before 1.0 these lived under their plain names.
   return storage.get(`${APP_PREFIX}${name}`) ?? storage.get(name)
+}
+
+export function readFreshAppValue(storage: AppStorage, name: "settings" | "sections"): unknown {
+  return storage.fresh(`${APP_PREFIX}${name}`) ?? storage.get(name)
 }
 
 export function writeAppValue(storage: ModStorage, name: "settings" | "sections", value: unknown): void {
