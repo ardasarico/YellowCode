@@ -156,9 +156,11 @@ export function createTranslator(cwd: string, exists: (path: string) => boolean 
         ]
       if (part.type === "toolCall" && part.id && part.name && !tools.has(part.id)) {
         const { at: _, ...called } = calledOf(part.id, part.name, part.arguments, 0)
-        tools.set(part.id, { name: part.name, input: part.arguments, ended: false, args: "", created: null })
+        const started = call(part.id, part.name)
+        const known = tools.get(part.id)
+        if (known) known.input = part.arguments
         look(part.id, pathField(part.arguments))
-        return [call(part.id, part.name), called]
+        return [started, called]
       }
       return []
     })

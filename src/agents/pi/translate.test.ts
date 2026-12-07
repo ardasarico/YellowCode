@@ -1,12 +1,14 @@
 import { expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
+import { homedir } from "node:os"
 import { join } from "node:path"
 import type { Prompt } from "../../agent/agent.ts"
 import { createSession } from "../../session/session.ts"
 import { z } from "zod"
 import { readFixture } from "./fixture.ts"
+import { absolute } from "./tools.ts"
 import { createTranslator, type Via } from "./translate.ts"
-import { clearedQueue, event, response } from "./wire.ts"
+import { clearedQueue, event, forked, forkMessages, response, stateOf } from "./wire.ts"
 
 const ROOT = join(import.meta.dir, "..", "..", "..")
 const COMMANDS: Record<string, Via> = { prompt: "start", steer: "steer", follow_up: "queue" }
@@ -133,4 +135,44 @@ const writes = (exists: (path: string) => boolean) =>
 test("a write is a create only when its file was not there before the call", () => {
   expect(writes(() => false)).toEqual([["<root>/project/notes.md", "create"]])
   expect(writes((path) => path.endsWith("notes.md"))).toEqual([["<root>/project/notes.md", "update"]])
+})
+
+test("a write that comes whole with its message is still a file the call made", () => {
+  const translator = createTranslator("/project", () => false)
+  const call = { type: "toolCall", id: "call-1", name: "write", arguments: { path: "a.txt", content: "hi" } }
+  const lines = [
+    { type: "agent_start" },
+    { type: "message_start", message: { role: "assistant" } },
+    { type: "message_end", message: { role: "assistant", content: [call] } },
+    { type: "tool_execution_start", toolCallId: "call-1", toolName: "write", args: call.arguments },
+    { type: "tool_execution_end", toolCallId: "call-1", toolName: "write", result: { content: [] } },
+  ]
+  const ends = lines
+    .flatMap((line) => translator.event(event.parse(line), 0))
+    .flatMap((one) => (one.type === "tool.end" ? [one] : []))
+  expect(ends.map((end) => end.files.map((file) => [file.path, file.change]))).toEqual([[["/project/a.txt", "create"]]])
+})
+
+test("a path is resolved the way pi's tools resolve it", () => {
+  expect(absolute("~/notes.md", "/project")).toBe(join(homedir(), "notes.md"))
+  expect(absolute("@src/a.ts", "/project")).toBe("/project/src/a.ts")
+})
+
+test("two prompts are two turns", () => {
+  const { items } = played("two-turns")
+  expect(kinds(items).filter((kind) => kind === "user")).toHaveLength(2)
+  expect(kinds(items).filter((kind) => kind === "turn-end")).toHaveLength(2)
+})
+
+test("the replies a rewind's fork reads still parse, and the fork is a new session", () => {
+  const fixture = readFixture(readFileSync(join(ROOT, "fixtures", "pi", "fork.jsonl"), "utf8"))
+  const replies = fixture.lines.flatMap((line) => {
+    const reply = line.kind === "in" ? response.safeParse(line.msg) : null
+    return reply?.success ? [reply.data] : []
+  })
+  const of = (name: string) => replies.filter((reply) => reply.command === name).map((reply) => reply.data)
+  expect(forkMessages.parse(of("get_fork_messages")[0]).messages.map((one) => one.text)).toEqual(["ONE", "TWO"])
+  expect(forked.parse(of("fork")[0]).cancelled).toBe(false)
+  const sessions = of("get_state").map((data) => stateOf(data)?.sessionId)
+  expect(sessions).toEqual(["00000000-0000-7000-8000-000000000001", "00000000-0000-7000-8000-000000000002"])
 })

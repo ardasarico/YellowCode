@@ -262,6 +262,9 @@ function mcpLaunch(
 const entryOf = (map: Map<string, PromptId>, prompt: PromptId) =>
   [...map].find(([, known]) => known === prompt)?.[0] ?? null
 
+// Pi answers `off` alone for a model without thinking, which has no level to choose.
+const shown = (list: string[]) => (list.length === 1 && list[0] === "off" ? [] : list)
+
 const waitingVia = (prompt: Prompt): Via => (prompt.delivery === "queue" ? "queue" : "steer")
 
 async function start(options: StartOptions, deps: Deps): Promise<Agent> {
@@ -329,6 +332,12 @@ async function start(options: StartOptions, deps: Deps): Promise<Agent> {
       return prompt ? [[one.entryId, prompt]] : []
     })
     deps.prompts.add(session, pairs)
+  }
+
+  // A prompt YellowCode has no id of its own for goes by pi's entry id.
+  async function listedEntry(prompt: PromptId): Promise<string | null> {
+    const listed = forkMessages.safeParse(await pi.command("get_fork_messages").catch(() => null))
+    return listed.success && listed.data.messages.some((one) => one.entryId === prompt) ? prompt : null
   }
 
   // After a turn: what the session cost so far and how full the context is.
@@ -427,10 +436,7 @@ async function start(options: StartOptions, deps: Deps): Promise<Agent> {
       if (current.success && model)
         catalog = catalog.map((one) =>
           one.provider === model?.provider && one.id === model.id
-            ? {
-                ...one,
-                levels: current.data.levels.length === 1 && current.data.levels[0] === "off" ? [] : current.data.levels,
-              }
+            ? { ...one, levels: shown(current.data.levels) }
             : one,
         )
       tell({ type: "lists", lists: { models: modelGroups(catalog) }, at: now() })
@@ -441,7 +447,7 @@ async function start(options: StartOptions, deps: Deps): Promise<Agent> {
 
   // A session opened at a prompt is copied up to before it.
   if (options.resume?.fork && options.resume.at !== null) {
-    const entry = entryOf(deps.prompts.read(session), options.resume.at)
+    const entry = entryOf(deps.prompts.read(session), options.resume.at) ?? (await listedEntry(options.resume.at))
     const copied =
       entry === null ? null : forked.safeParse(await pi.command("fork", { entryId: entry }).catch(() => null))
     const reopened = copied?.success && !copied.data.cancelled ? stateOf(await pi.command("get_state")) : null
@@ -527,7 +533,7 @@ async function start(options: StartOptions, deps: Deps): Promise<Agent> {
     let entry = entryOf(deps.prompts.read(session), before)
     if (entry === null) {
       await learnEntries().catch(() => undefined)
-      entry = entryOf(deps.prompts.read(session), before)
+      entry = entryOf(deps.prompts.read(session), before) ?? (await listedEntry(before))
     }
     if (entry === null) return { ok: false, problem: "Pi has no record of that prompt to go back to" }
     pendingCut = entry
@@ -650,7 +656,7 @@ async function start(options: StartOptions, deps: Deps): Promise<Agent> {
       }
       const read = levels.safeParse(await pi.command("get_available_thinking_levels"))
       if (read.success && picked) {
-        catalog = catalog.map((one) => (one === picked ? { ...one, levels: read.data.levels } : one))
+        catalog = catalog.map((one) => (one === picked ? { ...one, levels: shown(read.data.levels) } : one))
         tell({ type: "lists", lists: { models: modelGroups(catalog) }, at: now() })
       }
       // The level the session had goes on with the new model, as it does with the other agents.
@@ -751,7 +757,7 @@ export function piKind(deps: Partial<Deps> = {}): AgentKind {
     caps: PI_CAPS,
     detect: () => merged.detect(),
     start: (options) => start(options, merged),
-    sessions: (cwd) => Promise.resolve(listSessions(cwd, merged.env)),
+    sessions: (cwd) => listSessions(cwd, merged.env),
     oneShot: answerOnce,
     async listModels(cwd) {
       await usable(merged)

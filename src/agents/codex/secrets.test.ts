@@ -4,17 +4,20 @@ import { homedir, userInfo } from "node:os"
 import { join } from "node:path"
 import { secretsIn } from "./fixture.ts"
 
-const DIR = join(import.meta.dir, "..", "..", "..", "fixtures", "codex")
+const FIXTURES = join(import.meta.dir, "..", "..", "..", "fixtures")
 const line = (value: unknown) => JSON.stringify({ kind: "in", t: 0, after: 0, msg: { id: 1, result: value } })
 
-test("no Codex fixture holds a secret, the home folder or the user's name", () => {
-  const files = readdirSync(DIR).filter((name) => name.endsWith(".jsonl"))
-  expect(files.length).toBeGreaterThan(0)
-  for (const name of files)
-    expect([name, secretsIn(readFileSync(join(DIR, name), "utf8"), [homedir(), userInfo().username])]).toEqual([
-      name,
-      [],
-    ])
+test("no Codex or pi fixture holds a secret, the home folder or the user's name", () => {
+  for (const agent of ["codex", "pi"]) {
+    const dir = join(FIXTURES, agent)
+    const files = readdirSync(dir).filter((name) => name.endsWith(".jsonl"))
+    expect(files.length).toBeGreaterThan(0)
+    for (const name of files)
+      expect([
+        `${agent}/${name}`,
+        secretsIn(readFileSync(join(dir, name), "utf8"), [homedir(), userInfo().username]),
+      ]).toEqual([`${agent}/${name}`, []])
+  }
 })
 
 test("the scan finds a planted email, token, provider setting or MCP secret", () => {

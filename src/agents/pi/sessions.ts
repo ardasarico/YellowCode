@@ -1,6 +1,7 @@
 // Pi's session files, read only: one JSON line per entry, a header first. Pi has no list command over RPC, so the
 // folder it keeps a project's sessions in is worked out the way pi does it.
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync } from "node:fs"
+import { stat } from "node:fs/promises"
 import { homedir } from "node:os"
 import { join, resolve } from "node:path"
 import { z } from "zod"
@@ -13,6 +14,9 @@ import { textOf } from "./tools.ts"
 
 export const agentDir = (env: Record<string, string | undefined> = process.env) =>
   env["PI_CODING_AGENT_DIR"] || join(homedir(), ".pi", "agent")
+
+const MAX_FILES = 200
+const HEAD_SIZE = 64 * 1024
 
 // Only `sessionDir` is read from pi's settings.
 const piSettings = z.looseObject({ sessionDir: z.string().optional() })
@@ -27,10 +31,19 @@ function settingsDir(agent: string): string | null {
   }
 }
 
+const home = (path: string) =>
+  path === "~" ? homedir() : path.startsWith("~/") ? join(homedir(), path.slice(2)) : path
+
+// The folder the user gave pi for every project's sessions, with `~` as pi reads it.
+const ownDir = (agent: string, env: Record<string, string | undefined>) => {
+  const own = env["PI_CODING_AGENT_SESSION_DIR"] || settingsDir(agent)
+  return own ? home(own) : null
+}
+
 // The folder a project's sessions are in; `shared` when other projects' sessions are in it too.
 export function sessionsDir(cwd: string, env: Record<string, string | undefined> = process.env) {
   const agent = agentDir(env)
-  const own = env["PI_CODING_AGENT_SESSION_DIR"] || settingsDir(agent)
+  const own = ownDir(agent, env)
   if (own) return { dir: own, shared: true }
   const safe = `--${resolve(cwd)
     .replace(/^[/\\]/, "")
@@ -50,12 +63,14 @@ export type Entry = z.output<typeof entry> & Record<string, unknown>
 export type SessionFile = { id: string; cwd: string; parent: string | null; entries: Entry[] }
 
 export function readSession(path: string): SessionFile | null {
-  let text: string
   try {
-    text = readFileSync(path, "utf8")
+    return parseSession(readFileSync(path, "utf8"))
   } catch {
     return null
   }
+}
+
+function parseSession(text: string): SessionFile | null {
   const rows = text.split("\n").flatMap((row) => {
     if (row.trim() === "") return []
     const json = parseJson(row)
@@ -120,36 +135,58 @@ const sessionFiles = (dir: string) => {
   }
 }
 
-// Every session of the folder that has a prompt, newest first.
-export function listSessions(cwd: string, env: Record<string, string | undefined> = process.env): SessionEntry[] {
-  const { dir, shared } = sessionsDir(cwd, env)
-  if (!existsSync(dir)) return []
-  return sessionFiles(dir)
-    .flatMap((name) => {
-      const path = join(dir, name)
-      const file = readSession(path)
-      if (!file || (shared && resolve(file.cwd) !== resolve(cwd))) return []
-      const listed = entryOf(file, statSync(path).mtimeMs)
-      return listed.firstPrompt === "" ? [] : [listed]
-    })
-    .toSorted((a, b) => b.modified - a.modified)
+// Whether the header line says the session is another folder's.
+async function elsewhere(path: string, cwd: string): Promise<boolean> {
+  const start = await Bun.file(path)
+    .slice(0, HEAD_SIZE)
+    .text()
+    .catch(() => "")
+  const json = parseJson(start.split("\n")[0] ?? "")
+  const head = json.ok ? header.safeParse(json.value) : null
+  return head?.success === true && resolve(head.data.cwd ?? "") !== resolve(cwd)
 }
 
-// The file of a session, by the id its name ends with.
-export function sessionPath(
+// The newest sessions of the folder that have a prompt, newest first.
+export async function listSessions(
   cwd: string,
-  id: string,
   env: Record<string, string | undefined> = process.env,
-): string | null {
-  const { dir } = sessionsDir(cwd, env)
-  const name = sessionFiles(dir).find((one) => one.endsWith(`_${id}.jsonl`))
-  return name ? join(dir, name) : null
+): Promise<SessionEntry[]> {
+  const { dir, shared } = sessionsDir(cwd, env)
+  if (!existsSync(dir)) return []
+  const found = await Promise.all(
+    sessionFiles(dir).map(async (name) => {
+      const path = join(dir, name)
+      const modified = await stat(path).then(
+        (file) => file.mtimeMs,
+        () => null,
+      )
+      return modified === null ? [] : [{ path, modified }]
+    }),
+  )
+  const listed: SessionEntry[] = []
+  let read = 0
+  // One file at a time, so other work runs between them.
+  /* oxlint-disable no-await-in-loop */
+  for (const { path, modified } of found.flat().toSorted((a, b) => b.modified - a.modified)) {
+    if (read === MAX_FILES) break
+    if (shared && (await elsewhere(path, cwd))) continue
+    read += 1
+    const text = await Bun.file(path)
+      .text()
+      .catch(() => null)
+    const file = text === null ? null : parseSession(text)
+    if (!file || (shared && resolve(file.cwd) !== resolve(cwd))) continue
+    const row = entryOf(file, modified)
+    if (row.firstPrompt !== "") listed.push(row)
+  }
+  /* oxlint-enable no-await-in-loop */
+  return listed
 }
 
 // The file of a session in any project's folder, for reading it by id alone.
 export function findSession(id: string, env: Record<string, string | undefined> = process.env): string | null {
   const agent = agentDir(env)
-  const own = env["PI_CODING_AGENT_SESSION_DIR"] || settingsDir(agent)
+  const own = ownDir(agent, env)
   const root = join(agent, "sessions")
   let dirs: string[] = own ? [own] : []
   try {

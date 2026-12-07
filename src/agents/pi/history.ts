@@ -17,14 +17,15 @@ export function historyEvents(entries: Entry[], prompts: Map<string, PromptId>, 
   const events: AgentEvent[] = []
   const calls = new Map<string, { name: string; input: unknown }>()
   let open = false
-  let turn: { input: number; output: number; tokens: number; error: string | null; start: number; last: number } = {
-    input: 0,
-    output: 0,
-    tokens: 0,
-    error: null,
-    start: 0,
-    last: 0,
-  }
+  let turn: {
+    input: number
+    output: number
+    tokens: number
+    error: string | null
+    interrupted: boolean
+    start: number
+    last: number
+  } = { input: 0, output: 0, tokens: 0, error: null, interrupted: false, start: 0, last: 0 }
   const push = (at: number, ...bare: Bare[]) => {
     for (const one of bare) events.push({ ...one, at })
   }
@@ -34,8 +35,8 @@ export function historyEvents(entries: Entry[], prompts: Map<string, PromptId>, 
     open = false
     push(turn.last, {
       type: "turn.end",
-      error: turn.error,
-      interrupted: false,
+      error: turn.interrupted ? null : turn.error,
+      interrupted: turn.interrupted,
       local: false,
       durationMs: Math.max(0, turn.last - turn.start),
       inputTokens: turn.input,
@@ -61,7 +62,7 @@ export function historyEvents(entries: Entry[], prompts: Map<string, PromptId>, 
     if (message.role === "user") {
       close()
       open = true
-      turn = { input: 0, output: 0, tokens: 0, error: null, start: at, last: at }
+      turn = { input: 0, output: 0, tokens: 0, error: null, interrupted: false, start: at, last: at }
       const text = parts.flatMap((part) => (part.type === "text" && part.text ? [part.text] : [])).join("\n")
       push(
         at,
@@ -87,6 +88,7 @@ export function historyEvents(entries: Entry[], prompts: Map<string, PromptId>, 
         turn.output += message.usage.output
         turn.tokens += message.usage.totalTokens
       }
+      turn.interrupted = message.stopReason === "aborted"
       if (message.stopReason === "error") turn.error = message.errorMessage ?? "pi stopped with an error"
       parts.forEach((part, index) => {
         const id = `pi-h-${entry.id}-${index}`

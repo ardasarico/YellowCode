@@ -1,5 +1,6 @@
 // Pi's tools as neutral calls: the kind, the row's name and summary, and what a finished call wrote, ran or found.
 // Built-in tools are read, bash, edit, write, grep, find and ls; any other is an extension's.
+import { homedir } from "node:os"
 import { isAbsolute, join } from "node:path"
 import type { AgentEvent } from "../../agent/events.ts"
 import type { ToolId } from "../../agent/ids.ts"
@@ -50,10 +51,19 @@ const short = (text: string) => {
   return line.length <= SUMMARY_LENGTH ? line : `${line.slice(0, SUMMARY_LENGTH - 1)}…`
 }
 
+// Pi's tools take `@file` and `~/file` too.
+const expanded = (path: string) => {
+  const bare = path.startsWith("@") ? path.slice(1) : path
+  if (bare === "~") return homedir()
+  return bare.startsWith("~/") ? join(homedir(), bare.slice(2)) : bare
+}
+
 // A recording's paths start with its `<root>` placeholder, which is not absolute, so a path already in the folder
 // stays as it is.
-export const absolute = (path: string, cwd: string) =>
-  isAbsolute(path) || cwd === "" || path.startsWith(`${cwd}/`) ? path : join(cwd, path)
+export const absolute = (path: string, cwd: string) => {
+  const real = expanded(path)
+  return isAbsolute(real) || cwd === "" || real.startsWith(`${cwd}/`) ? real : join(cwd, real)
+}
 
 function summaryOf(name: string, input: unknown): string {
   const command = field(input, "command")
