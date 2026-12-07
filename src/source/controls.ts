@@ -240,16 +240,17 @@ export function createControls(options: {
       flush()
     },
     setModel(value) {
-      if (!disposed && modelIdOf(provider.models(), value) !== known.model)
-        change("model", (id) => setModelRequest(id, value))
+      if (disposed) return
+      if (modelIdOf(provider.models(), value) === known.model && !pending.has("model")) return
+      change("model", (id) => setModelRequest(id, value))
     },
     setEffort(effort, ultracode) {
-      if (disposed || effort === known.effort) return
+      if (disposed || (effort === known.effort && !pending.has("effort"))) return
       const flags = { effortLevel: effort, ultracode }
       change("effort", (id) => applyFlagSettingsRequest(id, flags))
     },
     setUltracode(ultracode) {
-      if (disposed || ultracode === known.ultracode) return
+      if (disposed || (ultracode === known.ultracode && !pending.has("ultracode"))) return
       if (ultracode) ultracodeAsked = true
       change("ultracode", (id) => applyFlagSettingsRequest(id, { ultracode }))
     },

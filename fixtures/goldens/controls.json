@@ -37,24 +37,26 @@
     "problem": null
   },
   "ultracode off": {
-    "lines": [],
+    "lines": [
+      "{\"type\":\"control_request\",\"request_id\":\"ctl-8\",\"request\":{\"subtype\":\"apply_flag_settings\",\"settings\":{\"ultracode\":false}}}"
+    ],
     "problem": null
   },
   "session mode manual": {
     "lines": [
-      "{\"type\":\"control_request\",\"request_id\":\"ctl-8\",\"request\":{\"subtype\":\"set_permission_mode\",\"mode\":\"default\"}}"
+      "{\"type\":\"control_request\",\"request_id\":\"ctl-9\",\"request\":{\"subtype\":\"set_permission_mode\",\"mode\":\"default\"}}"
     ],
     "problem": null
   },
   "session mode plan": {
     "lines": [
-      "{\"type\":\"control_request\",\"request_id\":\"ctl-9\",\"request\":{\"subtype\":\"set_permission_mode\",\"mode\":\"plan\"}}"
+      "{\"type\":\"control_request\",\"request_id\":\"ctl-10\",\"request\":{\"subtype\":\"set_permission_mode\",\"mode\":\"plan\"}}"
     ],
     "problem": null
   },
   "saved mode acceptEdits": {
     "lines": [
-      "{\"type\":\"control_request\",\"request_id\":\"ctl-10\",\"request\":{\"subtype\":\"set_permission_mode\",\"mode\":\"acceptEdits\"}}"
+      "{\"type\":\"control_request\",\"request_id\":\"ctl-11\",\"request\":{\"subtype\":\"set_permission_mode\",\"mode\":\"acceptEdits\"}}"
     ],
     "problem": null
   },
@@ -64,26 +66,26 @@
   },
   "thinking hidden": {
     "lines": [
-      "{\"type\":\"control_request\",\"request_id\":\"ctl-11\",\"request\":{\"subtype\":\"set_max_thinking_tokens\",\"thinking_display\":\"omitted\"}}"
+      "{\"type\":\"control_request\",\"request_id\":\"ctl-12\",\"request\":{\"subtype\":\"set_max_thinking_tokens\",\"thinking_display\":\"omitted\"}}"
     ],
     "problem": null
   },
   "thinking summarized": {
     "lines": [
-      "{\"type\":\"control_request\",\"request_id\":\"ctl-12\",\"request\":{\"subtype\":\"set_max_thinking_tokens\",\"thinking_display\":\"summarized\"}}"
+      "{\"type\":\"control_request\",\"request_id\":\"ctl-13\",\"request\":{\"subtype\":\"set_max_thinking_tokens\",\"thinking_display\":\"summarized\"}}"
     ],
     "problem": null
   },
   "carry all": {
     "lines": [
-      "{\"type\":\"control_request\",\"request_id\":\"ctl-13\",\"request\":{\"subtype\":\"set_model\",\"model\":\"opus\"}}",
-      "{\"type\":\"control_request\",\"request_id\":\"ctl-14\",\"request\":{\"subtype\":\"apply_flag_settings\",\"settings\":{\"effortLevel\":\"high\",\"ultracode\":true}}}"
+      "{\"type\":\"control_request\",\"request_id\":\"ctl-14\",\"request\":{\"subtype\":\"set_model\",\"model\":\"opus\"}}",
+      "{\"type\":\"control_request\",\"request_id\":\"ctl-15\",\"request\":{\"subtype\":\"apply_flag_settings\",\"settings\":{\"effortLevel\":\"high\",\"ultracode\":true}}}"
     ],
     "problem": null
   },
   "carry ultracode only": {
     "lines": [
-      "{\"type\":\"control_request\",\"request_id\":\"ctl-15\",\"request\":{\"subtype\":\"apply_flag_settings\",\"settings\":{\"ultracode\":true}}}"
+      "{\"type\":\"control_request\",\"request_id\":\"ctl-16\",\"request\":{\"subtype\":\"apply_flag_settings\",\"settings\":{\"ultracode\":true}}}"
     ],
     "problem": null
   },

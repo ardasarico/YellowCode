@@ -13,8 +13,10 @@ export function stripShellContext(text: string): string {
   for (;;) {
     const trimmed = rest.trimEnd()
     if (!trimmed.endsWith("</bash-stderr>")) return rest
-    const start = trimmed.lastIndexOf("<bash-input>")
-    if (start < 0 || !SHELL_CONTEXT_BLOCK.test(trimmed.slice(start))) return rest
+    let start = trimmed.lastIndexOf("<bash-input>")
+    while (start >= 0 && !SHELL_CONTEXT_BLOCK.test(trimmed.slice(start)))
+      start = start === 0 ? -1 : trimmed.lastIndexOf("<bash-input>", start - 1)
+    if (start < 0) return rest
     rest = trimmed.slice(0, start).trimEnd()
   }
 }

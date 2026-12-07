@@ -73,6 +73,17 @@ test("a model change goes out once, and the refresh after it sends nothing more"
   ])
 })
 
+test("a model stepped there and back ends on the model it started on", async () => {
+  const { sent, controls, step } = start()
+  await later()
+  step()
+  controls.setModel("opus")
+  await later()
+  const lines = sent.filter((request) => request.subtype === "set_model").map(({ line }) => line)
+  expect(lines).toHaveLength(1)
+  expect(lines[0]).toContain('"opus"')
+})
+
 test("a refused model change shows claude's model again and says why", async () => {
   const { last, step } = start()
   await later()

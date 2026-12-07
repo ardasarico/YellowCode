@@ -69,8 +69,7 @@ import { historyPage, promptParent } from "./transcript.ts"
 import { type ClaudeReplay, claudeReplay } from "./replay.ts"
 import { endSession, interruptFailed, restartSession, showEarly } from "./translate.ts"
 
-// What index.tsx still reaches beyond the neutral Agent, as hooks an agent of another kind does not have; contract.md
-// gives the stage each of these goes in.
+// What index.tsx still reaches beyond the neutral Agent, as hooks an agent of another kind does not have.
 export type ClaudeHooks = {
   // The claude of the moment, compared by identity: a restart, a rewind's restart or another session changes it.
   readonly run: object
@@ -481,8 +480,7 @@ function startClaude(options: StartOptions, store: SessionStore, bridge: Bridge)
           return typeof days === "number" && days > 0 ? days : null
         }),
     goBack,
-    // The contract's pending cut is `goBack`'s until S5: index.tsx takes it before the prompt shows, so the send
-    // leaves it alone.
+    // The pending cut is `goBack`'s: index.tsx takes it before the prompt shows, so the send leaves it alone.
     send(prompt) {
       const live = current
       // A knob change still waiting goes first, so the message runs under it.

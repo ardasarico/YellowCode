@@ -124,7 +124,7 @@ function displayTitle(fields: TitleFields): string {
   return ""
 }
 
-export function sessionEntry(path: string, lines: HeadTail, modified: number): TranscriptEntry | null {
+export function sessionEntry(path: string, lines: HeadTail, modified: number): TranscriptEntry | "sidechain" | null {
   const head = parseLines(lines.head)
   let cwd: string | null = null
   let firstChain: Line | null = null
@@ -134,7 +134,7 @@ export function sessionEntry(path: string, lines: HeadTail, modified: number): T
     if (CHAIN_TYPES.has(line.type)) firstChain ??= line
     firstPrompt ??= promptOf(line)
   }
-  if (firstChain?.isSidechain) return null
+  if (firstChain?.isSidechain) return "sidechain"
 
   const fields: TitleFields = { customTitle: null, aiTitle: null, summary: null, firstPrompt, lastPrompt: null }
   let model: string | null = null
@@ -171,6 +171,7 @@ async function readEntry(path: string, size: number, modified: number): Promise<
     for (let headSize = PART_SIZE; ; headSize *= 4) {
       // oxlint-disable-next-line no-await-in-loop
       const entry = sessionEntry(path, await readHeadTail(path, size, headSize), modified)
+      if (entry === "sidechain") return null
       if (entry || readsWhole(size, headSize) || headSize >= HEAD_LIMIT) return entry
     }
   } catch {

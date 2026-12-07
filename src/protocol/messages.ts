@@ -469,9 +469,10 @@ export const questionAnswers = z.looseObject({
 // claude takes back one of its own requests, such as a permission ask; it needs no reply.
 const controlCancelRequest = z.looseObject({ type: z.literal("control_cancel_request"), request_id: z.string() })
 
-// `reason` says why not: stale_target (not the latest prompt), target_not_found, turn_running.
+// `cancelled` is false once claude has taken the message in.
 export const cancelQueuedReply = z.looseObject({ cancelled: z.boolean() })
 
+// `reason` says why not: stale_target (not the latest prompt), target_not_found, turn_running, commands_queued.
 export const rewindConversationReply = z.looseObject({
   rewound: z.boolean(),
   prefillText: z.string().nullable().optional(),
