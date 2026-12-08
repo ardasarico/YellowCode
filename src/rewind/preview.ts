@@ -197,6 +197,63 @@ export async function conflictsNow(
   return conflicts
 }
 
+const beforeOf = (segment: Segment, path: string) =>
+  segment.base?.paths.includes(path) ? segment.base.before : segment.before
+
+// Paths a rewind to the prompt would put back over a change made between two of the undone segments that changed
+// them, such as the user's own edit: each changing segment's before is held against the target the restore uses, or
+// what the changing segment before it left. A point that cannot tell skips the comparison.
+export async function changedBetween(
+  snapshots: Snapshots,
+  manifests: (Manifest | null)[],
+  prompt: number,
+): Promise<string[]> {
+  const segments = manifests.slice(prompt).flatMap((manifest) => manifest?.segments ?? [])
+  const first = manifests[prompt]?.segments[0]
+  const live = segments.find((segment) => segment.kind !== "imported")
+  const mixed = segments.some((segment) => segment.kind === "imported")
+  const changing = new Map<string, Segment[]>()
+  for (const segment of segments)
+    for (const { path } of segment.changes) changing.set(path, [...(changing.get(path) ?? []), segment])
+  // As restoreInput and mixedTarget pick it.
+  const targetOf = (from: Segment | undefined) =>
+    mixed ? (from?.kind === "imported" || !live ? from : live)?.before : first?.before
+
+  const reads = new Map<string, Set<string>>()
+  const need = (point: Taken | null | undefined, path: string) => {
+    if (point) reads.set(point.tree, (reads.get(point.tree) ?? new Set()).add(path))
+  }
+  for (const [path, list] of changing) {
+    need(targetOf(list[0]), path)
+    for (const segment of list) {
+      need(beforeOf(segment, path), path)
+      need(segment.after, path)
+    }
+  }
+  const read = [...reads].map(async ([tree, paths]) => [tree, await snapshots.entries(tree, [...paths])] as const)
+  const trees = new Map(await Promise.all(read))
+  // Null for no file, undefined when the point cannot tell.
+  const blob = (point: Taken | null | undefined, path: string) => {
+    if (!point || covers(point.unknown, path)) return undefined
+    const entry = trees.get(point.tree)?.get(path)
+    return entry && !BLOB_MODES.has(entry.mode) ? undefined : blobOf(entry)
+  }
+
+  const conflicts: string[] = []
+  for (const [path, list] of changing) {
+    let previous = blob(targetOf(list[0]), path)
+    for (const segment of list) {
+      const before = blob(beforeOf(segment, path), path)
+      if (previous !== undefined && before !== undefined && before !== previous) {
+        conflicts.push(path)
+        break
+      }
+      previous = segment.kind === "imported" ? segment.left?.[path] : blob(segment.after, path)
+    }
+  }
+  return conflicts
+}
+
 async function preview(
   snapshots: Snapshots,
   session: Session,
@@ -251,8 +308,13 @@ async function preview(
   // The tree stays in the store without the ref, and nothing prunes it while the dialog is open.
   await snapshots.drop(id)
   if (!safety) return extras
-  for (const path of await conflictsNow(snapshots, session, manifests, safety, pending))
-    extras.conflicts.push(shown(path))
+  // What changed between undone segments depends on the prompt, and the dialog lists ⚠ by path for all of them: only
+  // the selected prompt's go in, and Enter checks the prompt it rewinds to.
+  const [now, between] = await Promise.all([
+    conflictsNow(snapshots, session, manifests, safety, pending),
+    changedBetween(snapshots, manifests, selected),
+  ])
+  for (const path of new Set([...now, ...between])) extras.conflicts.push(shown(path))
 
   await outside(snapshots, manifests, extras, pending)
   // Each prompt's dry run, once; the dialog asks for the others while it is open.

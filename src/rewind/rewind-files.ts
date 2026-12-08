@@ -6,7 +6,7 @@ import type { ItemId, Session } from "../session/types.ts"
 import { covers, tildePath, writeJson } from "./common.ts"
 import { type Capture, type Point, promptManifests } from "./live-rewind.ts"
 import { type OutsideFile, restoreOutside } from "./outside.ts"
-import { chatPaths, conflictsNow, outsideFiles, type Pending, restoreInput } from "./preview.ts"
+import { chatPaths, changedBetween, conflictsNow, outsideFiles, type Pending, restoreInput } from "./preview.ts"
 import { applyRestore, createdIn, planRestore, type RestoreResult } from "./restore.ts"
 import type { Snapshots, Taken, TreeEntry } from "./snapshots.ts"
 
@@ -188,9 +188,11 @@ export function createFileRewind(capture: Capture | null, cwd: string): FileRewi
         // What the dialog showed may be out of date: a file changed after it opened is a new ⚠ first.
         const dry = await applyRestore(plan, { dryRun: true })
         const touched = new Set([...dry.restored, ...dry.deleted])
-        const conflicts = (await conflictsNow(snapshots, session, manifests, safety.taken, known))
-          .filter((path) => touched.has(path))
-          .map(shown)
+        const [now, edited] = await Promise.all([
+          conflictsNow(snapshots, session, manifests, safety.taken, known),
+          changedBetween(snapshots, manifests, at),
+        ])
+        const conflicts = [...new Set([...now, ...edited])].filter((path) => touched.has(path)).map(shown)
         if (conflicts.some((path) => !seen.has(path))) {
           capture.release(safety.point)
           const outsideDry = await restoreOutside(snapshots.store, outside.files, { dryRun: true })

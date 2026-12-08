@@ -137,6 +137,24 @@ test("a file changed after the dialog opened stops the rewind until it is seen",
   expect(readFileSync(join(dir, "p.txt"), "utf8")).toBe("base\n")
 })
 
+test("a file edited between two undone prompts is a conflict for the rewind over both only", async () => {
+  const { dir, snapshots, take, prompt } = await project("between", { "a.txt": "a0\n", "b.txt": "b0\n" })
+  await prompt("u1", () => writeFileSync(join(dir, "a.txt"), "a1\n"))
+  writeFileSync(join(dir, "b.txt"), "mine\n")
+  await prompt("u2", () => writeFileSync(join(dir, "b.txt"), "claude\n"))
+  const session: Session = {
+    ...createSession().state,
+    items: ["a", "b"],
+    byId: { a: user("a", "u1"), b: user("b", "u2") },
+  }
+  const files = createFileRewind(captureOf(snapshots, take), dir)
+
+  expect(await files.rewind(session, "a", new Set())).toMatchObject({ kind: "changed", conflicts: ["b.txt"] })
+  expect(readFileSync(join(dir, "b.txt"), "utf8")).toBe("claude\n")
+  expect((await files.rewind(session, "b", new Set())).kind).toBe("done")
+  expect(readFileSync(join(dir, "b.txt"), "utf8")).toBe("mine\n")
+})
+
 test("redo brings back the undone files but keeps one edited after the rewind", async () => {
   const { dir, snapshots, take, prompt } = await project("redo", { "p.txt": "p0\n", "q.txt": "q0\n" })
   await prompt("u1", () => {
