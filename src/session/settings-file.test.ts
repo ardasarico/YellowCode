@@ -9,6 +9,7 @@ import {
   loadSettings,
   modelKey,
   pickAgent,
+  saveChange,
   saveSettings,
   UNREADABLE_PROBLEM,
   usedProviders,
@@ -89,6 +90,27 @@ test("a bad field is reset, the other fields are kept and the file is not archiv
   expect(loaded.problem).toBe("settings.json: invalid theme, using the default")
   expect(loaded.backup).toBeNull()
   expect(existsSync(`${path}.bak`)).toBe(false)
+})
+
+test("what the file has that this version cannot read stays through other saves, until that setting is saved", () => {
+  const path = fileWith('{"theme":"no-such-theme","extra":1,"permissionMode":"plan"}')
+  const { settings } = loadSettings(path)
+  saveChange("sidebar", { ...settings, sidebar: "hidden" }, path)
+  expect(parseJson(readFileSync(path, "utf8"))).toMatchObject({
+    value: { theme: "no-such-theme", extra: 1, sidebar: "hidden", agents: { claude: { defaultMode: "plan" } } },
+  })
+  expect(readFileSync(path, "utf8")).not.toContain("permissionMode")
+  saveChange("theme", settings, path)
+  expect(parseJson(readFileSync(path, "utf8"))).toMatchObject({ value: { theme: "default-dark", extra: 1 } })
+})
+
+test("a save writes only its own setting over the file, so what another window saved since stays", () => {
+  const path = fileWith('{"sidebar":"hidden"}')
+  const first = loadSettings(path).settings
+  const second = loadSettings(path).settings
+  saveChange("theme", { ...first, theme: "dusk" }, path)
+  saveChange("editor", { ...second, editor: "zed" }, path)
+  expect(loadSettings(path).settings).toEqual({ ...DEFAULT_SETTINGS, sidebar: "hidden", theme: "dusk", editor: "zed" })
 })
 
 test("a file that cannot be read is reported and never saved over", () => {

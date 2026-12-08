@@ -140,6 +140,8 @@ export const startModeIn = (settings: StoredSettings, agent: AgentKindId): ModeI
 // those files are gone. Until each agent says its own modes, only Claude's entry is checked against mode names.
 const LEGACY_MODE = "permissionMode"
 const CLAUDE_ENTRY = "claude"
+// The keys of older files that are read but never saved.
+const OLD_KEYS = [LEGACY_MODE, "defaultAgent"]
 
 const Stored = z.record(z.string(), z.unknown())
 
@@ -233,7 +235,7 @@ function valueAt(text: string, key: string): unknown {
 
 function salvage(text: string): Record<string, unknown> {
   const stored: Record<string, unknown> = {}
-  for (const key of [...Object.keys(DEFAULT_SETTINGS), LEGACY_MODE, "defaultAgent"]) {
+  for (const key of [...Object.keys(DEFAULT_SETTINGS), ...OLD_KEYS]) {
     const match = new RegExp(`"${key}"\\s*:\\s*"([^"\\\\]*)"`).exec(text)
     const value = match ? match[1] : valueAt(text, key)
     if (value !== undefined) stored[key] = value
@@ -353,7 +355,12 @@ export function loadSettings(path = homePath("settings.json"), repair = true): L
     : { settings, problem: "settings.json is broken, cannot repair it", backup: null }
 }
 
-export function saveSettings(settings: Partial<StoredSettings>, path = homePath("settings.json")): boolean {
+// `kept` is written as it is and wins over `settings`.
+export function saveSettings(
+  settings: Partial<StoredSettings>,
+  path = homePath("settings.json"),
+  kept: Record<string, unknown> = {},
+): boolean {
   if (unreadable.has(path)) {
     setFailedSaves((count) => count + 1)
     return false
@@ -370,7 +377,7 @@ export function saveSettings(settings: Partial<StoredSettings>, path = homePath(
   try {
     mkdirSync(dirname(target), { recursive: true })
     const stored = Object.fromEntries(Object.entries(settings).filter(([key]) => key in DEFAULT_SETTINGS))
-    writeFileSync(temp, `${JSON.stringify(stored, null, 2)}\n`)
+    writeFileSync(temp, `${JSON.stringify({ ...stored, ...kept }, null, 2)}\n`)
     renameSync(temp, target)
     return true
   } catch (error) {
@@ -379,4 +386,29 @@ export function saveSettings(settings: Partial<StoredSettings>, path = homePath(
     setFailedSaves((count) => count + 1)
     return false
   }
+}
+
+// The file's top-level object, or null when the file is missing, cannot be read or is not a JSON object.
+function readObject(path: string): Record<string, unknown> | null {
+  try {
+    const parsed = parseJson(readFileSync(path, "utf8").replace(/^\uFEFF/, ""))
+    return parsed.ok ? asStored(parsed.value) : null
+  } catch {
+    return null
+  }
+}
+
+// Writes `key` over the file as it is now, so what another YellowCode saved since this one read the file stays. So
+// does what this version cannot read there, a key it does not know or a value that fails its check, unless it is `key`.
+// When the file is missing or cannot be read as JSON, all of `settings` is written.
+export function saveChange(
+  key: keyof StoredSettings,
+  settings: Partial<StoredSettings>,
+  path = homePath("settings.json"),
+): boolean {
+  const json = unreadable.has(path) ? null : readObject(path)
+  if (json === null) return saveSettings(settings, path)
+  const { settings: current, found } = readStored(json)
+  const kept = Object.entries(json).filter(([name]) => name !== key && !(name in found) && !OLD_KEYS.includes(name))
+  return saveSettings({ ...current, [key]: settings[key] }, path, Object.fromEntries(kept))
 }

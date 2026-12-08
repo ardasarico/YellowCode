@@ -6,7 +6,7 @@ import {
   DEFAULT_SETTINGS,
   type ModelMarks,
   modelKey,
-  saveSettings,
+  saveChange,
   startModeIn,
   type StoredSettings,
 } from "./settings-file.ts"
@@ -105,7 +105,7 @@ export function setSessionSettings(patch: Partial<SessionSettings>): void {
 
 export function setSetting<K extends keyof StoredSettings>(key: K, value: StoredSettings[K]): void {
   setSettings({ [key]: value })
-  saveSettings(settings)
+  saveChange(key, settings)
 }
 
 export function resetSetting(key: keyof StoredSettings): void {
@@ -122,14 +122,14 @@ export function setDefaultMode(agent: AgentKindId, mode: ModeId | null): void {
     setSettings({
       agents: { ...settings.agents, [agent]: { ...settings.agents[agent], defaultMode: mode ?? undefined } },
     })
-  saveSettings(settings)
+  saveChange("agents", settings)
 }
 
 // Whether the agent's one-time warning is still to show; asking marks it shown.
 export function firstWarning(agent: AgentKindId): boolean {
   if (settings.agents[agent]?.warned === true) return false
   setSettings({ agents: { ...settings.agents, [agent]: { ...settings.agents[agent], warned: true } } })
-  saveSettings(settings)
+  saveChange("agents", settings)
   return true
 }
 
@@ -138,7 +138,7 @@ export function firstReplaced(agent: AgentKindId, name: string): boolean {
   const told = settings.agents[agent]?.replacedTold ?? []
   if (told.includes(name)) return false
   setSettings({ agents: { ...settings.agents, [agent]: { ...settings.agents[agent], replacedTold: [...told, name] } } })
-  saveSettings(settings)
+  saveChange("agents", settings)
   return true
 }
 
@@ -149,7 +149,7 @@ export function firstUntrusted(agent: AgentKindId, folder: string): boolean {
   setSettings({
     agents: { ...settings.agents, [agent]: { ...settings.agents[agent], untrustedTold: [...told, folder] } },
   })
-  saveSettings(settings)
+  saveChange("agents", settings)
   return true
 }
 
@@ -189,7 +189,7 @@ function toggleMark(marks: keyof ModelMarks, provider: AgentKindId, ref: ModelRe
   const saved = settings.models[marks]
   const next = saved.includes(key) ? saved.filter((one) => one !== key) : [...saved, key]
   setSettings({ models: { ...settings.models, [marks]: next } })
-  saveSettings(settings)
+  saveChange("models", settings)
 }
 
 export const isFavorite = (provider: AgentKindId, ref: ModelRef): boolean => isMarked("favorites", provider, ref)
@@ -201,7 +201,7 @@ export function addProvider(provider: AgentKindId): void {
   const added = settings.providers ?? []
   if (added.includes(provider)) return
   setSettings({ providers: [...added, provider] })
-  saveSettings(settings)
+  saveChange("providers", settings)
 }
 
 // Why the provider stays, or null once it is removed. The one in use and the last one left stay.
@@ -211,7 +211,7 @@ export function removeProvider(provider: AgentKindId, inUse: AgentKindId): strin
   if (provider === inUse) return "cannot remove the provider in use"
   if (added.length === 1) return "cannot remove the last provider"
   setSettings({ providers: added.filter((one) => one !== provider) })
-  saveSettings(settings)
+  saveChange("providers", settings)
   return null
 }
 
@@ -222,7 +222,7 @@ export function keepLastModel(provider: AgentKindId, ref: ModelRef): void {
   if (ref.id === "" || !(settings.providers ?? []).includes(provider)) return
   if (last?.provider === provider && last.ref.provider === ref.provider && last.ref.id === ref.id) return
   setSettings({ lastModel: { provider, ref: { provider: ref.provider, id: ref.id } } })
-  saveSettings(settings)
+  saveChange("lastModel", settings)
 }
 
 // What the user sees for a mode: its label in the agent's list, or the id the agent reported.

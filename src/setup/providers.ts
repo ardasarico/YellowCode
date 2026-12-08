@@ -1,6 +1,6 @@
 import type { Detection } from "../agent/agent.ts"
 import type { AgentKindId } from "../agent/ids.ts"
-import { loadSettings, saveSettings, type StoredSettings, usedProviders } from "../session/settings-file.ts"
+import { loadSettings, saveChange, saveSettings, type StoredSettings, usedProviders } from "../session/settings-file.ts"
 import { askProviders, type ProviderRow } from "./providers-prompt.ts"
 
 export type KnownProvider = { id: AgentKindId; name: string; detect: () => Promise<Detection> }
@@ -75,7 +75,7 @@ export async function runProvidersCommand(known: KnownProvider[]): Promise<numbe
   if (!rows.some((row) => row.blocked === null)) exit(NO_PROVIDER)
   const picked = await askProviders(rows, added)
   if (picked === null) return 130
-  if (!saveSettings({ ...settings, providers: picked }))
+  if (!saveChange("providers", { ...settings, providers: picked }))
     exit("Could not save settings.json, so the providers did not change.")
   return 0
 }
