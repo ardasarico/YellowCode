@@ -72,7 +72,7 @@ or from a turn on that model that YellowCode has seen. A model with none of thes
 
 Your session gets tools to run subagents on the providers you added, which Claude Code, Codex and opencode sessions
 get and Pi does not. How they start, which providers keep your plugins and how permissions work are in
-[Subagents and sessions](agents.md#subagents).
+[Subagents and sessions](subagents.md#subagents).
 
 ## What YellowCode adds to your session
 
@@ -108,8 +108,8 @@ get and Pi does not. How they start, which providers keep your plugins and how p
 - The tool rows of a finished turn folded into one line, three or more in a row, which opens again with Enter or a
   click. Set Finished turns to Show tools in `/settings` to keep every row.
 - Three tools for your other open sessions, `list`, `send` and `broadcast`, given to the agent the same way as the mods'
-  tools. See [Sessions working together](agents.md#sessions-working-together). Pi does not get them.
-- Five tools to run [subagents](agents.md#subagents) on the providers you added. Pi does not get them.
+  tools. See [Sessions working together](subagents.md#sessions-working-together). Pi does not get them.
+- Five tools to run [subagents](subagents.md#subagents) on the providers you added. Pi does not get them.
 - The tools of the [mods](mods.md) you have turned on, and their MCP servers. Codex takes the tools when a session
   starts, so a change reaches it in the next session. Pi takes no tools from YellowCode. Codex, opencode and Pi take
   the mods' MCP servers when a session starts.

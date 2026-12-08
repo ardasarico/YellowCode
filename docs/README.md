@@ -3,7 +3,7 @@
 Start with [Usage](usage.md).
 
 - [Usage](usage.md): requirements, starting, keys, commands, models and the files YellowCode writes.
-- [Subagents and sessions](agents.md): subagents on any provider, agent files, and sessions working together.
+- [Subagents and sessions](subagents.md): subagents on any provider, agent files, and sessions working together.
 - [How it works](how-it-works.md): how YellowCode runs each provider, and what it adds to your session.
 - [Mods](mods.md): installing and managing mods.
 - [Mod API](mod-api.md): writing a mod in TypeScript.

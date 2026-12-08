@@ -7,7 +7,7 @@ The user runs you inside YellowCode. These files describe the installed version.
 
 - `usage.md`: starting, keys, the command palette, the prompt, commands, providers, models, shared MCP servers, providers' plugins and why they are off, skills on every provider, memory, files it writes, updating and uninstalling.
 - `how-it-works.md`: how each provider runs, what YellowCode adds to a session, what it never does, what it keeps.
-- `agents.md`: subagents on any provider, agent files, sessions working together.
+- `subagents.md`: subagents on any provider, agent files, sessions working together.
 - `mods.md`: installing, updating and managing mods. To write a mod, use the `yellowcode-mods` skill.
 - `themes.md`: theme files, their format, and why one does not load.
 

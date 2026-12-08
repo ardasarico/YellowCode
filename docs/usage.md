@@ -122,7 +122,7 @@ It does not open while the agent waits for your answer or another dialog is open
 | `/resume`      | Open an earlier session from this project                                       |
 | `/providers`   | Add or remove providers                                                         |
 | `/model`       | Pick a model of any provider you added                                          |
-| `/agents`      | Assign models to [subagents](agents.md#agent-files)                             |
+| `/agents`      | Assign models to [subagents](subagents.md#agent-files)                          |
 | `/memory`      | See and manage this project's [memory](#memory)                                 |
 | `/rename`      | Name the session, or let the agent name it (`/rename [name]`)                   |
 | `/export`      | Copy the conversation, or save it as Markdown (`/export [file]`)                |
@@ -268,7 +268,7 @@ What each provider does with them:
 | opencode    | Takes them when a session starts, and cannot connect to an SSE server. The servers it gets, and its own switched off, apply to the whole folder in opencode's running service, your other opencode screens there included, until it restarts or reloads the folder.                                                                                                                  |
 | Pi          | Takes them when a session starts, through a small extension YellowCode keeps in `~/.yellowcode/pi-extensions/`. It cannot connect to an SSE server. With the setting On, Pi's own server of the same name wins, and `/mcp` says so.                                                                                                                                                  |
 
-[Subagents](agents.md#subagents) get the shared servers when they keep the provider's own: on Codex and Pi, only with
+[Subagents](subagents.md#subagents) get the shared servers when they keep the provider's own: on Codex and Pi, only with
 `plugins: true`.
 
 ## Plugins
@@ -289,7 +289,7 @@ provider loads its plugins as it does by itself. It applies from the next sessio
 YellowCode has no list of plugins. Install, remove and update them in the provider's own CLI, such as `claude plugin`
 or `pi install`. One installed while a session runs is left off from the next session on.
 
-A [subagent](agents.md#subagents) on Claude Code follows the setting unless its file says `plugins: true`.
+A [subagent](subagents.md#subagents) on Claude Code follows the setting unless its file says `plugins: true`.
 
 ## Skills on every provider
 
@@ -339,7 +339,7 @@ Memory in `/settings` says who remembers, from the next session on:
 | Provider's own | Each provider keeps its own memory, as you have it set up. YellowCode's is not used. |
 | Off            | No memory, neither YellowCode's nor a provider's.                                    |
 
-[Subagents](agents.md#subagents) get no memory.
+[Subagents](subagents.md#subagents) get no memory.
 
 ## Notifications
 
