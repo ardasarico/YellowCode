@@ -2,6 +2,7 @@ import { expect, test } from "bun:test"
 import type { StartOptions } from "../../agent/agent.ts"
 import type { AgentEvent } from "../../agent/events.ts"
 import { opencodeKind, startOpencode, type Deps } from "./agent.ts"
+import { OPENCODE } from "./caps.ts"
 import type { Clock } from "./sse.ts"
 import type { Reply, Request, Transport } from "./transport.ts"
 
@@ -43,7 +44,7 @@ const ANSWERS: Record<string, unknown> = {
 
 // A service whose stream stays connected until `stop`, giving the frames `send` puts on it; after `stop`, nothing
 // answers.
-function service(): Transport & { asked: string[]; send(...frames: unknown[]): void; stop(): void } {
+function service(answers = ANSWERS): Transport & { asked: string[]; send(...frames: unknown[]): void; stop(): void } {
   const asked: string[] = []
   const stopped = Promise.withResolvers<void>()
   const queued: unknown[] = []
@@ -61,7 +62,7 @@ function service(): Transport & { asked: string[]; send(...frames: unknown[]): v
     },
     request(req: Request): Promise<Reply> {
       asked.push(`${req.method} ${req.path}`)
-      const body = ANSWERS[`${req.method} ${req.path}`]
+      const body = answers[`${req.method} ${req.path}`]
       if (gone || body === undefined) return Promise.reject(new Error("opencode: it failed to connect"))
       return Promise.resolve({ status: 200, body })
     },
@@ -259,4 +260,23 @@ test("a session opencode does not keep is deleted on close", async () => {
   const agent = await startOpencode({ ...OPTIONS, ephemeral: true }, deps([shared]).deps)
   await agent.close()
   expect(shared.asked).toContain("DELETE /api/session/ses_1")
+})
+
+test("a session opened again mid-turn tells its running turn and the permission it waits on", async () => {
+  const waiting = service({
+    ...ANSWERS,
+    "GET /api/session/active": { data: { ses_1: { type: "running" } } },
+    "GET /api/session/ses_1/permission": {
+      data: [{ id: "per_1", sessionID: "ses_1", action: "shell", resources: ["ls"] }],
+    },
+  })
+  const resume = { ref: { agent: OPENCODE, id: "ses_1" }, fork: false, at: null }
+  const agent = await startOpencode({ ...OPTIONS, resume }, deps([waiting]).deps)
+  await agent.close()
+  const told: string[] = []
+  for await (const event of agent.events) {
+    if (event.type === "ask.open") told.push(event.ask.id)
+    if (event.type === "turn.open") told.push(event.type)
+  }
+  expect(told).toEqual(["per_1", "turn.open"])
 })

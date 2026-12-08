@@ -264,6 +264,8 @@ async function connect(options: StartOptions, deps: Deps): Promise<OpencodeAgent
   let renamed = false
   let connects = 0
   let resyncing = false
+  // While a session opened again is read, each event waits for that and is then deduplicated as after a reconnect.
+  let holding: Promise<unknown> | null = null
   let lastAt = 0
   let waiters: { count: number; resolve: () => void }[] = []
   // Copies the service has finished, by session id, and the one `start` waits for.
@@ -391,6 +393,7 @@ async function connect(options: StartOptions, deps: Deps): Promise<OpencodeAgent
     let seq: number | null = null
     let opened = false
     for await (const item of eventStream(transport, signal, deps.clock)) {
+      if (holding) await holding
       if (item.type === "gone") {
         first.reject(new Error("opencode's service does not answer"))
         if (!opened || closed) return
@@ -566,7 +569,17 @@ async function connect(options: StartOptions, deps: Deps): Promise<OpencodeAgent
     })
     await addInstructions(transport, made.id, options)
     if (options.resume) await denyQuestions(transport, made)
-    if (options.resume) await attach(made)
+    // A session opened again may be mid-turn or wait on an ask, which only a catch-up reads; a new copy is neither.
+    if (options.resume) {
+      const fork = options.resume.fork
+      const read = attach(made).then(() => !fork && catchUp(lastAt))
+      holding = read.catch(() => null)
+      try {
+        if (await read) throw new Error(deleted || "opencode did not give the session")
+      } finally {
+        holding = null
+      }
+    }
     if (options.resume && wanted !== null && wanted !== made.agent) await setMode(wanted)
   } catch (error) {
     stream.abort()
