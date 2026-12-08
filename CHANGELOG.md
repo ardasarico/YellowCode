@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.8.2
+
+### Fixed
+
+- A long chat with many todo updates no longer slows down, and the sidebar no longer rescans the chat on each new item.
+- A rewind over several prompts stops and warns before it overwrites a file you edited by hand between them.
+- Two YellowCode windows no longer undo each other's settings or mod settings. A theme whose file is broken stays
+  chosen until you pick another.
+- Closing the terminal stops a running `!` command, and the end of a turn no longer marks one that still runs as stopped.
+- Resuming an opencode session that is still running shows its turn and the permission it waits on.
+- Pi: file changes are recorded for rewind when a tool call arrives whole, rewind works on sessions started in Pi itself,
+  and a session folder written with `~` is found.
+- Codex: a message sent as a turn ends is no longer reported as dropped while it runs, and a restart no longer leaves an
+  app-server behind.
+- Changing the model, effort or ultracode and back quickly leaves Claude Code on the value you picked last.
+- YellowCode no longer hangs at start when `~/.yellowcode` cannot be written.
+- The Git mod no longer holds git's index lock, which could make the agent's own git commands fail.
+- `yellowcode mcp add` and `remove` keep the file's permissions, and `yellowcode update` with an invalid version no
+  longer crashes after installing.
+- Reference-style links show as links when their definition comes later in the reply.
+- The "Copied" notice goes away again, and pasting into an option note works on a gallery question.
+- Text relayed between sessions no longer breaks characters that span two reads.
+
 ## 0.8.1
 
 ### Fixed
