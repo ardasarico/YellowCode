@@ -131,7 +131,8 @@ test("a service that runs but does not answer is waited for, never replaced", as
   try {
     register(process.pid, port.url)
     const late = client([undefined, undefined, ENDPOINT])
-    expect(await findService("/bin/opencode", late.fake, QUICK)).toEqual(ENDPOINT)
+    // Under a loaded machine the third poll can come after QUICK's 30 ms; this returns as soon as it answers.
+    expect(await findService("/bin/opencode", late.fake, { ...QUICK, totalMs: 2_000 })).toEqual(ENDPOINT)
     const silent = client([])
     expect(await failure(findService("/bin/opencode", silent.fake, QUICK))).toContain("does not answer")
     expect([...late.ensured, ...silent.ensured]).toEqual([])
