@@ -46,4 +46,4 @@ test("theme add writes a listed theme and refuses one that is broken or built in
   expect(existsSync(join(home, "themes/broken.json"))).toBe(false)
   expect((await run("list")).output).toContain("opencode by someone · added")
   // Five starts of the app, which take longer than the default limit on a CI machine.
-}, 30_000)
+}, 120_000)

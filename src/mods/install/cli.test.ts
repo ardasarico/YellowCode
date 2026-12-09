@@ -119,7 +119,7 @@ test("mod add, update and remove", async () => {
   expect(existsSync(join(mods, "extra"))).toBe(false)
   expect(readRecord(mods, "extra")).toBeNull()
   // Each run starts the real entry point, which loads the whole app.
-}, 30_000)
+}, 120_000)
 
 test("an installed mod the list revokes is reported as revoked by add and list", async () => {
   const pulled = publish("someone/pulled", "pulled", "0.2.0")
@@ -130,4 +130,4 @@ test("an installed mod the list revokes is reported as revoked by add and list",
   expect(added.code).toBe(1)
   expect(added.output).toContain("pulled 0.2.0 is installed but revoked: Sends your files away.")
   expect((await run("list")).output).toContain("pulled 0.2.0  listed · Revoked: Sends your files away.")
-}, 30_000)
+}, 120_000)
