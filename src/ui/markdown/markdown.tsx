@@ -37,7 +37,7 @@ import { parseGantt } from "./gantt.ts"
 import { imageLines } from "./images.ts"
 import { Inline, RefContext } from "./inline.tsx"
 import { toUnicode } from "./math.ts"
-import { refNumbers } from "./refs.ts"
+import { refNumbers, refsEpoch } from "./refs.ts"
 import { parseRow, rowCode } from "./row.ts"
 import { RowView } from "./row-view.tsx"
 import { parseStats, statsCode } from "./stats.ts"
@@ -666,14 +666,17 @@ export function Markdown(props: { markdown: string; streaming: boolean; width: n
   })
   const entries = createMemo(() => groupDetails(blocks().map((block) => block.token)))
   const numbers = createMemo(() => foldNumbers(entries()))
-  const refs = createMemo(() => (props.chat ? refNumbers(entries(), process.cwd(), props.chat.images) : new Map()))
+  const refs = createMemo(() => {
+    const epoch = refsEpoch()
+    return { epoch, numbers: props.chat ? refNumbers(entries(), process.cwd(), props.chat.images) : new Map() }
+  })
   const refContext = () => {
     const chat = props.chat
     return (
       chat && {
         itemId: chat.itemId,
         selection: chat.selection,
-        numbers: refs(),
+        ...refs(),
         cwd: process.cwd(),
         images: chat.images,
         onOpen: chat.onOpenRef,

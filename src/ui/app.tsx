@@ -122,7 +122,7 @@ import { openFile, openUrl } from "./dialog/open-file.ts"
 import { modelName, SAVED_NOTICE, windowTitle } from "./format.ts"
 import { hasImage, itemImages, labelId, labelTarget } from "./image-label.tsx"
 import { messageFolds } from "./markdown/folds.ts"
-import { imagesBefore, isImagePath, messageRefs, messageTargets, refId, refTarget } from "./markdown/refs.ts"
+import { imagesBefore, isImagePath, messageRefs, messageTargets, refId, refsEpoch, refTarget } from "./markdown/refs.ts"
 import {
   EDGE_GAP,
   MIN_CHAT_ROWS,
@@ -895,18 +895,21 @@ export function App(props: AppProps) {
     }),
   )
   const imagesOf = (id: string) => imageCounts().get(id) ?? 0
-  // A message's folds and references, worked out again only when its text, its open folds or the images before it
-  // change.
-  const messageParts = new Map<string, { markdown: string; open: string; images: number; ids: string[] }>()
+  // A message's folds and references, worked out again only when its text, its open folds, the images before it or
+  // the files its references may name change.
+  type Parts = { markdown: string; open: string; images: number; epoch: number; ids: string[] }
+  const messageParts = new Map<string, Parts>()
   const partsOf = (id: string, markdown: string) => {
     const open = Object.keys(expanded)
       .filter((key) => expanded[key] === true && key.startsWith(`${id}/fold/`))
       .join()
     const known = messageParts.get(id)
     const images = imagesOf(id)
-    if (known?.markdown === markdown && known.open === open && known.images === images) return known.ids
+    const epoch = refsEpoch()
+    if (known?.markdown === markdown && known.open === open && known.images === images && known.epoch === epoch)
+      return known.ids
     const ids = [...messageFolds(markdown, id, expanded), ...messageRefs(markdown, id, process.cwd(), images, expanded)]
-    messageParts.set(id, { markdown, open, images, ids })
+    messageParts.set(id, { markdown, open, images, epoch, ids })
     return ids
   }
   const shownItems = () => itemsShown(props.session.items, props.session.rewound)

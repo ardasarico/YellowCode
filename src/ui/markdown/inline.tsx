@@ -24,12 +24,13 @@ export type Refs = {
   itemId: string
   selection: string | null
   numbers: Map<Token, number>
+  epoch: number
   cwd: string
   images: number
   onOpen: (id: string) => void
 }
 
-type OwnRefs = Pick<Refs, "itemId" | "numbers" | "cwd" | "images">
+type OwnRefs = Pick<Refs, "itemId" | "numbers" | "epoch" | "cwd" | "images">
 
 export const RefContext = createContext<() => Refs | undefined>()
 
@@ -41,6 +42,8 @@ const sameRefs = (a: OwnRefs | undefined, b: OwnRefs | undefined) =>
     a.cwd === b.cwd &&
     a.images === b.images &&
     a.numbers.size === b.numbers.size &&
+    // One text can gain a reference after its first and keep that number; without references nothing can differ.
+    (a.epoch === b.epoch || a.numbers.size === 0) &&
     [...a.numbers].every(([token, number]) => b.numbers.get(token) === number))
 
 const withoutScheme = (url: string): string => url.replace(/^[a-z]+:\/\//i, "")
@@ -211,7 +214,7 @@ export function Inline(props: { tokens: readonly Token[]; fg?: RGBA; bold?: bool
         }
       }
       visit(props.tokens)
-      return { itemId: value.itemId, numbers, cwd: value.cwd, images: value.images }
+      return { itemId: value.itemId, numbers, epoch: value.epoch, cwd: value.cwd, images: value.images }
     },
     undefined,
     { equals: sameRefs },

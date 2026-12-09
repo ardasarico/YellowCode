@@ -2,6 +2,7 @@ import { closeSync, openSync, readSync, statSync } from "node:fs"
 import { homedir } from "node:os"
 import { resolve } from "node:path"
 import type { Token } from "marked"
+import { createSignal, untrack } from "solid-js"
 import { is } from "./blocks.ts"
 import { calloutOf } from "./callout.ts"
 import { columnsOf } from "./columns.ts"
@@ -25,10 +26,16 @@ export function refTarget(id: string): { itemId: string; index: number } | null 
 
 const readable = new Map<string, boolean>()
 
-// Paths that were missing are checked again, so a file made since becomes a link. One that was a link stays one, so
-// what is drawn and what can be selected agree; the file view says so when it is gone.
+// Goes up when missing paths are checked again: the references found before it are out of date.
+const [refsEpoch, setRefsEpoch] = createSignal(0)
+export { refsEpoch }
+
+// Paths that were missing are checked again, so a file made since becomes a link. One that was a link stays one. The
+// drawing and the selection both follow `refsEpoch`, so what is drawn and what can be selected agree; the file view
+// says so when a file is gone.
 export function forgetRefs(): void {
   for (const [path, found] of readable) if (!found) readable.delete(path)
+  setRefsEpoch((epoch) => epoch + 1)
 }
 
 // An image, or a text file small enough to preview: not a folder, not binary.
@@ -130,14 +137,15 @@ function findTargets(token: Token, cwd: string, images: number): RefTarget[] {
   return []
 }
 
-const targets = new WeakMap<Token, { cwd: string; images: number; targets: RefTarget[] }>()
+const targets = new WeakMap<Token, { cwd: string; images: number; epoch: number; targets: RefTarget[] }>()
 
 // Found once per token, as keyboard selection and streaming look at a whole message again each time.
 export function tokenTargets(token: Token, cwd: string, images: number): RefTarget[] {
+  const epoch = untrack(refsEpoch)
   const found = targets.get(token)
-  if (found?.cwd === cwd && found.images === images) return found.targets
+  if (found?.cwd === cwd && found.images === images && found.epoch === epoch) return found.targets
   const made = findTargets(token, cwd, images)
-  targets.set(token, { cwd, images, targets: made })
+  targets.set(token, { cwd, images, epoch, targets: made })
   return made
 }
 
