@@ -5,6 +5,8 @@
 // points the beta channel at it. stable: rebuilds the last beta's commit under the stable version,
 // checks that it holds the same code, and publishes it with its "## <version>" section of CHANGELOG.md as the notes.
 // --from <branch> releases a stable hotfix from that branch.
+// A release that stopped after its tag was pushed is finished by running the same command with the same --version:
+// each step that is already done is skipped, and the tag is never moved.
 import { createHash } from "node:crypto"
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join, resolve } from "node:path"
@@ -14,6 +16,17 @@ import { type Channels, parseChannels, type Platform, type Release } from "../sr
 import { build, bundleHash, DIST, PLATFORMS } from "./build.ts"
 import { thirdPartyLicenses } from "./licenses.ts"
 import { formula, writeNpmPackages } from "./packages.ts"
+import {
+  assetPlan,
+  betaTagProblem,
+  isPublished,
+  recordedProblem,
+  SUMS,
+  tagProblem,
+  tarball,
+  unfinishedBeta,
+  uploadedFiles,
+} from "./resume.ts"
 
 const REPO = resolve(import.meta.dir, "..")
 const GITHUB = "ardasarico/YellowCode"
@@ -39,6 +52,46 @@ function run(command: string[], cwd: string): string {
 function fail(message: string): never {
   console.error(`release: ${message}`)
   process.exit(1)
+}
+
+// A command whose failure is an answer, like asking for a release that may not exist.
+function attempt(command: string[]): { ok: boolean; out: string; error: string } {
+  const result = Bun.spawnSync(command, { cwd: REPO, stdout: "pipe", stderr: "pipe" })
+  return { ok: result.exitCode === 0, out: result.stdout.toString().trim(), error: result.stderr.toString() }
+}
+
+// The commit origin's tag is on, or null when origin has no such tag.
+function taggedCommit(tag: string): string | null {
+  const lines = git("ls-remote", "origin", `refs/tags/${tag}`, `refs/tags/${tag}^{}`).split("\n").filter(Boolean)
+  const line = lines.find((entry) => entry.endsWith("^{}")) ?? lines[0]
+  return line?.split("\t")[0] ?? null
+}
+
+// The sha256 of each file the GitHub release has, or null when there is no such release.
+function releasedFiles(tag: string): Record<string, string> | null {
+  const view = attempt(["gh", "release", "view", tag, "--repo", GITHUB, "--json", "isDraft,assets"])
+  if (!view.ok) return view.error.includes("release not found") ? null : fail(`gh release view failed:\n${view.error}`)
+  const result = uploadedFiles(tag, view.out)
+  return "problem" in result ? fail(result.problem) : result.files
+}
+
+function onNpm(name: string, version: string): boolean {
+  const view = attempt(["npm", "view", `${name}@${version}`, "version"])
+  if (!view.ok && !view.error.includes("E404")) fail(`npm view ${name}@${version} failed:\n${view.error}`)
+  return view.ok && isPublished(view.out, version)
+}
+
+// The formula the tap has now, or null when it has none.
+function tapFormula(): string | null {
+  const file = attempt([
+    "gh",
+    "api",
+    `repos/${TAP}/contents/Formula/yellowcode.rb`,
+    "-H",
+    "Accept: application/vnd.github.raw",
+  ])
+  if (!file.ok && !file.error.includes("404")) fail(`reading the formula of ${TAP} failed:\n${file.error}`)
+  return file.ok ? file.out : null
 }
 
 const base = (version: string) => version.replace(/-beta\.\d+$/, "")
@@ -107,7 +160,7 @@ async function pack(
   version: string,
   channel: string,
   source: string,
-): Promise<{ files: string[]; assets: Release["assets"] }> {
+): Promise<{ folder: string; assets: Release["assets"] }> {
   const folder = join(DIST, "release", `v${version}`)
   rmSync(folder, { recursive: true, force: true })
   mkdirSync(folder, { recursive: true })
@@ -118,7 +171,7 @@ async function pack(
     cpSync(join(DIST, `yellowcode-${platform}`), join(inner, "yellowcode"))
     cpSync(join(REPO, "LICENSE"), join(inner, "LICENSE"))
     writeFileSync(join(inner, LICENSES), thirdPartyLicenses(join(DIST, ".stage", platform)))
-    const name = `yellowcode-${platform}.tar.gz`
+    const name = tarball(platform)
     // No owner names or macOS attributes in the archive: it is public, and Linux tar warns about the attributes.
     run(
       [
@@ -155,22 +208,25 @@ async function pack(
     "linux-x64": asset("linux-x64"),
     "linux-arm64": asset("linux-arm64"),
   }
-  const names = PLATFORMS.map((platform) => `yellowcode-${platform}.tar.gz`)
-  const sums = PLATFORMS.map((platform, index) => `${assets[platform].sha256}  ${names[index]}`)
-  writeFileSync(join(folder, "SHA256SUMS"), `${sums.join("\n")}\n`)
-  return { files: [...names, "SHA256SUMS"].map((name) => join(folder, name)), assets }
+  return { folder, assets }
 }
 
 // The version a release gets when none is given, so the workflow's run shows it in its name.
 function suggested(channels: Channels): string {
-  if (channel === "beta") return nextBeta(packageJson.version, channels.stable)
+  const current = packageJson.version
+  if (channel === "beta")
+    return unfinishedBeta(current, channels.beta) && taggedCommit(`v${current}`)
+      ? current
+      : nextBeta(current, channels.stable)
   if (values.from) return channels.stable ? bump(channels.stable.version, "patch") : ""
   return channels.beta ? base(channels.beta.version) : ""
 }
 
-// A plain stable release always takes the beta's version; only a hotfix (--from) chooses one.
+// A plain stable release always takes the beta's version; only a hotfix (--from) chooses one. The version stable is
+// at already is a rerun of that release.
 function checkStableVersion(channels: Channels): void {
   if (channel !== "stable" || values.from || !values.version || !channels.beta) return
+  if (values.version === channels.stable?.version) return
   const expected = base(channels.beta.version)
   if (values.version !== expected)
     fail(`a stable release takes the beta's version, ${expected}; --version ${values.version} needs --from <branch>`)
@@ -259,38 +315,61 @@ const channels = readChannels()
 checkStableVersion(channels)
 const steps: string[] = []
 let version: string
-let commit: string
-let source: string
-
 if (channel === "beta") {
-  const current = packageJson.version
   version = chosen("Beta version", suggested(channels))
   if (!/^\d+\.\d+\.\d+-beta\.\d+$/.test(version)) fail(`${version} is not like 1.2.3-beta.4`)
-  if (channels.beta && !newer(version, channels.beta.version))
-    fail(`${version} is not newer than ${channels.beta.version}`)
+} else if (values.from) {
+  if (!channels.stable) fail("there is no stable release to fix")
+  version = chosen("Hotfix version", suggested(channels))
+} else if (values.version && values.version === channels.stable?.version) {
+  version = values.version
+} else {
+  if (!channels.beta) fail("there is no beta to make stable")
+  version = base(channels.beta.version)
+}
+const tag = `v${version}`
+
+// A rerun of a release that stopped halfway: origin has its tag already, and the channel may point at it too.
+const pointed = channels[channel]
+const recorded = pointed?.version === version ? pointed : null
+const tagged = taggedCommit(tag)
+if (pointed && !recorded && !newer(version, pointed.version)) fail(`${version} is not newer than ${pointed.version}`)
+if (recorded && !tagged) fail(`${CHANNELS_FILE} points ${channel} at ${tag}, but origin has no such tag`)
+
+// Only a new beta has no commit yet: the release makes it.
+const known =
+  recorded?.commit ??
+  (channel === "beta"
+    ? tagged
+    : values.from
+      ? git("rev-parse", `origin/${branch}`)
+      : (channels.beta?.commit ?? fail("there is no beta to make stable")))
+let commit: string
+let source: string
+if (known) {
+  const onMain = () => attempt(["git", "merge-base", "--is-ancestor", known, "origin/main"]).ok
+  const problem =
+    tagProblem(tag, tagged, known) ??
+    (channel === "beta" && !recorded ? betaTagProblem(tag, git("log", "-1", "--format=%s", known), onMain()) : null)
+  if (problem) fail(problem)
+  commit = known
+  source = checkout(commit)
+} else {
   source = checkout("HEAD")
   const manifest = join(source, "package.json")
-  writeFileSync(manifest, readFileSync(manifest, "utf8").replace(`"version": "${current}"`, `"version": "${version}"`))
+  const bumped = readFileSync(manifest, "utf8").replace(
+    `"version": "${packageJson.version}"`,
+    `"version": "${version}"`,
+  )
+  writeFileSync(manifest, bumped)
   run(["git", "commit", "-q", "-m", `release: v${version}`, "package.json"], source)
   commit = run(["git", "rev-parse", "HEAD"], source)
   steps.push(`fast-forward main to ${commit.slice(0, 7)} (release: v${version})`)
-} else {
-  if (values.from) {
-    if (!channels.stable) fail("there is no stable release to fix")
-    version = chosen("Hotfix version", suggested(channels))
-    commit = git("rev-parse", `origin/${branch}`)
-  } else {
-    if (!channels.beta) fail("there is no beta to make stable")
-    version = base(channels.beta.version)
-    commit = channels.beta.commit
-  }
-  if (channels.stable && !newer(version, channels.stable.version))
-    fail(`${version} is not newer than ${channels.stable.version}`)
-  source = checkout(commit)
 }
 
 const previous = [channels.beta, channels.stable]
   .filter((release) => release !== null)
+  .filter((release) => release.version !== version)
   .toSorted((a, b) => Bun.semver.order(b.version, a.version))[0]
 const notes =
   channel === "stable"
@@ -301,13 +380,21 @@ const notes =
 if (!notes) fail(`CHANGELOG.md has no "## ${version}" section; write the notes first`)
 
 const bundle = await bundleHash(source)
-if (channel === "stable" && !values.from && bundle !== channels.beta?.bundle)
+if (!recorded && channel === "stable" && !values.from && bundle !== channels.beta?.bundle)
   fail(`the rebuild of ${commit.slice(0, 7)} differs from the beta's code; nothing was published`)
-const { files, assets } = await pack(version, channel, source)
-const tag = `v${version}`
-const release: Release = { version, commit, bundle, assets }
+const { folder, assets: built } = await pack(version, channel, source)
+const uploaded = releasedFiles(tag)
+const plan = assetPlan(tag, built, uploaded ?? {})
+if ("problem" in plan) fail(plan.problem)
+const release: Release = { version, commit, bundle, assets: plan.assets }
+const mismatch = recorded ? recordedProblem(recorded, release) : null
+if (mismatch) fail(mismatch)
+const sums = PLATFORMS.map((platform) => `${release.assets[platform].sha256}  ${tarball(platform)}`)
+writeFileSync(join(folder, SUMS), `${sums.join("\n")}\n`)
+const files = [...PLATFORMS.map(tarball), SUMS].map((name) => join(folder, name))
+const missing = plan.upload.map((name) => join(folder, name))
 const next: Channels = { ...channels, [channel]: release }
-const npmFolders = writeNpmPackages(version, source)
+const npmPackages = writeNpmPackages(version, source)
 const formulaFile = join(DIST, "brew", "yellowcode.rb")
 mkdirSync(join(DIST, "brew"), { recursive: true })
 writeFileSync(formulaFile, formula(release))
@@ -317,29 +404,38 @@ const isPublic = run(["gh", "repo", "view", GITHUB, "--json", "visibility", "-q"
 // Homebrew waits until the tap repo exists; until then stable releases leave it out.
 const hasTap = Bun.spawnSync(["gh", "repo", "view", TAP], { stdout: "ignore", stderr: "ignore" }).exitCode === 0
 const npmTag = channel === "beta" ? "beta" : "latest"
+const unpublished = isPublic ? npmPackages.filter(({ name }) => !onNpm(name, version)) : []
+const toTap = channel === "stable" && hasTap && isPublic && tapFormula() !== formula(release).trim()
 
+const done = (step: string, isDone: boolean) => (isDone ? `${step}: already done` : step)
+const githubStep = `publish the GitHub ${channel === "beta" ? "prerelease" : "release"} ${tag} with ${files.length} files`
+const npmStep = `publish ${npmPackages.length} npm packages under the ${npmTag} tag`
 steps.push(
-  `tag ${tag} on ${commit.slice(0, 7)}`,
-  channel === "beta" ? "push main and the tag to origin" : "push the tag to origin",
-  `publish the GitHub ${channel === "beta" ? "prerelease" : "release"} ${tag} with ${files.length} files`,
-  `point ${channel} at ${tag} in ${CHANNELS_FILE}, commit and push it`,
-  isPublic
-    ? `publish ${npmFolders.length} npm packages under the ${npmTag} tag`
-    : `skip npm: the repo is private (packages are in dist/npm)`,
+  done(`tag ${tag} on ${commit.slice(0, 7)}`, tagged !== null),
+  done(channel === "beta" ? "push main and the tag to origin" : "push the tag to origin", tagged !== null),
+  uploaded && missing.length > 0
+    ? `${githubStep}: only ${plan.upload.join(", ")} are missing`
+    : done(githubStep, uploaded !== null),
+  done(`point ${channel} at ${tag} in ${CHANNELS_FILE}, commit and push it`, recorded !== null),
+  !isPublic
+    ? `skip npm: the repo is private (packages are in dist/npm)`
+    : unpublished.length > 0 && unpublished.length < npmPackages.length
+      ? `${npmStep}: only ${unpublished.map(({ name }) => name).join(", ")} are missing`
+      : done(npmStep, unpublished.length === 0),
   ...(channel === "stable"
     ? [
         !hasTap
           ? `skip Homebrew: ${TAP} does not exist`
           : isPublic
-            ? `update Formula/yellowcode.rb in ${TAP} and push it`
+            ? done(`update Formula/yellowcode.rb in ${TAP} and push it`, !toTap)
             : "skip Homebrew: the repo is private",
       ]
     : []),
 )
 const unpushed = git("log", "--oneline", `origin/main..${channel === "beta" ? commit : "HEAD"}`)
-console.log(`\n${channel} ${tag} from ${commit.slice(0, 7)}`)
+console.log(`\n${channel} ${tag} from ${commit.slice(0, 7)}${tagged ? ", a rerun: finished steps are skipped" : ""}`)
 for (const file of files) console.log(`  ${file.slice(REPO.length + 1)}`)
-for (const platform of PLATFORMS) console.log(`  ${assets[platform].sha256}  ${platform}`)
+for (const platform of PLATFORMS) console.log(`  ${release.assets[platform].sha256}  ${platform}`)
 if (unpushed) console.log(`\nThese commits on main reach origin too:\n${unpushed}`)
 console.log(`\nSteps:\n${steps.map((step, index) => `  ${index + 1}. ${step}`).join("\n")}\n`)
 
@@ -349,48 +445,40 @@ if (dryRun) {
   process.exit(0)
 }
 
-if (channel === "beta") git("merge", "--ff-only", "-q", commit)
-git("tag", tag, commit)
-git("push", "--atomic", "origin", ...(channel === "beta" ? ["main"] : []), tag)
-run(
-  [
-    "gh",
-    "release",
-    "create",
-    tag,
-    ...files,
-    "--repo",
-    GITHUB,
-    "--title",
-    tag,
-    "--notes",
-    notes,
-    ...(channel === "beta" ? ["--prerelease"] : ["--latest"]),
-  ],
-  REPO,
-)
-writeFileSync(join(REPO, CHANNELS_FILE), `${JSON.stringify(next, null, 2)}\n`)
-git("commit", "-q", "-m", `release: point ${channel} at ${tag}`, CHANNELS_FILE)
-git("push", "origin", "main")
-if (isPublic) {
-  // The platform packages go first, so the main package never points at a version that is not there yet.
-  // npm signs in through the workflow's identity (trusted publishing) and adds provenance.
-  for (const folder of npmFolders) {
-    const publish = Bun.spawnSync(["npm", "publish", "--access", "public", "--tag", npmTag], {
-      cwd: folder,
-      stdio: ["inherit", "inherit", "inherit"],
-    })
-    if (publish.exitCode !== 0) fail(`npm publish failed in ${folder}; publish the rest by hand`)
-  }
-  if (channel === "stable" && hasTap) {
-    const tap = join(DIST, ".tap")
-    rmSync(tap, { recursive: true, force: true })
-    run(["gh", "repo", "clone", TAP, tap, "--", "--depth", "1", "-q"], REPO)
-    mkdirSync(join(tap, "Formula"), { recursive: true })
-    cpSync(formulaFile, join(tap, "Formula", "yellowcode.rb"))
-    run(["git", "add", "Formula/yellowcode.rb"], tap)
-    run(["git", "commit", "-q", "-m", `yellowcode ${version}`], tap)
-    run(["git", "push", "-q", "origin", "HEAD"], tap)
-  }
+if (!tagged) {
+  if (channel === "beta") git("merge", "--ff-only", "-q", commit)
+  git("tag", tag, commit)
+  git("push", "--atomic", "origin", ...(channel === "beta" ? ["main"] : []), tag)
+}
+if (!uploaded) {
+  const kind = channel === "beta" ? "--prerelease" : "--latest"
+  run(["gh", "release", "create", tag, ...files, "--repo", GITHUB, "--title", tag, "--notes", notes, kind], REPO)
+} else if (missing.length > 0) {
+  run(["gh", "release", "upload", tag, ...missing, "--repo", GITHUB], REPO)
+}
+if (!recorded) {
+  writeFileSync(join(REPO, CHANNELS_FILE), `${JSON.stringify(next, null, 2)}\n`)
+  git("commit", "-q", "-m", `release: point ${channel} at ${tag}`, CHANNELS_FILE)
+  git("push", "origin", "main")
+}
+// The platform packages go first, so the main package never points at a version that is not there yet.
+// npm signs in through the workflow's identity (trusted publishing) and adds provenance.
+for (const { name, folder: cwd } of unpublished) {
+  const publish = Bun.spawnSync(["npm", "publish", "--access", "public", "--tag", npmTag], {
+    cwd,
+    stdio: ["inherit", "inherit", "inherit"],
+  })
+  if (publish.exitCode !== 0)
+    fail(`npm publish of ${name} failed; run the release again with --version ${version} to publish the rest`)
+}
+if (toTap) {
+  const tap = join(DIST, ".tap")
+  rmSync(tap, { recursive: true, force: true })
+  run(["gh", "repo", "clone", TAP, tap, "--", "--depth", "1", "-q"], REPO)
+  mkdirSync(join(tap, "Formula"), { recursive: true })
+  cpSync(formulaFile, join(tap, "Formula", "yellowcode.rb"))
+  run(["git", "add", "Formula/yellowcode.rb"], tap)
+  run(["git", "commit", "-q", "-m", `yellowcode ${version}`], tap)
+  run(["git", "push", "-q", "origin", "HEAD"], tap)
 }
 console.log(`Published ${tag}.`)

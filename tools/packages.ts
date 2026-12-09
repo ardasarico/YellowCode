@@ -70,8 +70,10 @@ function writePackage(folder: string, manifest: object, binary: { from?: string;
 // The binaries live in packages of the yellowcode npm organization, so no one else can take their names.
 const platformPackage = (platform: Platform) => `@yellowcode/${platform}`
 
+export type NpmPackage = { name: string; folder: string }
+
 // One folder per package under dist/npm/, ready for npm pack or npm publish. The binaries are dist/yellowcode-<platform>.
-export function writeNpmPackages(version: string, source: string = REPO): string[] {
+export function writeNpmPackages(version: string, source: string = REPO): NpmPackage[] {
   const root = join(DIST, "npm")
   rmSync(root, { recursive: true, force: true })
   const folders = PLATFORMS.map((platform) => {
@@ -91,7 +93,7 @@ export function writeNpmPackages(version: string, source: string = REPO): string
       join(folder, "README.md"),
       `# ${platformPackage(platform)}\n\nThe ${platform} binary of [YellowCode](https://github.com/${GITHUB}). Install \`yellowcode\` instead; it picks this package for you.\n`,
     )
-    return folder
+    return { name: platformPackage(platform), folder }
   })
   const main = join(root, "yellowcode")
   writePackage(
@@ -107,7 +109,7 @@ export function writeNpmPackages(version: string, source: string = REPO): string
     { text: SHIM },
   )
   writeFileSync(join(main, "README.md"), npmReadme(readFileSync(join(REPO, "README.md"), "utf8")) + packageList())
-  return [...folders, main, writeTypesPackage(root, version, source)]
+  return [...folders, { name: "yellowcode", folder: main }, writeTypesPackage(root, version, source)]
 }
 
 const npmLink = (name: string) => `- [${name}](https://www.npmjs.com/package/${name})`
@@ -137,12 +139,13 @@ gives a mod the API when it loads it. See [Setting up](https://github.com/${GITH
 `
 
 // Types only, for type-checking a mod. It brings the Solid and OpenTUI versions YellowCode runs, for their JSX types.
-function writeTypesPackage(root: string, version: string, source: string): string {
+function writeTypesPackage(root: string, version: string, source: string): NpmPackage {
   const folder = join(root, "yellowcode-mod")
   const { dependencies } = manifestDependencies.parse(JSON.parse(readFileSync(join(source, "package.json"), "utf8")))
   mkdirSync(folder, { recursive: true })
+  const name = "@yellowcode/mod"
   const manifest = {
-    name: "@yellowcode/mod",
+    name,
     version,
     ...COMMON,
     description: "Types of the YellowCode mod API",
@@ -159,7 +162,7 @@ function writeTypesPackage(root: string, version: string, source: string): strin
   writeFileSync(join(folder, "README.md"), TYPES_README)
   cpSync(join(source, "types/mod.d.ts"), join(folder, "index.d.ts"))
   cpSync(LICENSE, join(folder, "LICENSE"))
-  return folder
+  return { name, folder }
 }
 
 export function formula(release: Release): string {

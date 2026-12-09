@@ -1,0 +1,87 @@
+import { expect, test } from "bun:test"
+import type { Release } from "../src/update/channels.ts"
+import {
+  assetPlan,
+  betaTagProblem,
+  recordedProblem,
+  SUMS,
+  tagProblem,
+  unfinishedBeta,
+  uploadedFiles,
+} from "./resume.ts"
+
+const asset = (sha256: string) => ({ url: "https://example.com/file.tar.gz", sha256 })
+const release = (version: string, hash: string): Release => ({
+  version,
+  commit: "a".repeat(40),
+  bundle: "b".repeat(64),
+  assets: {
+    "darwin-arm64": asset(hash.repeat(64)),
+    "darwin-x64": asset(hash.repeat(64)),
+    "linux-x64": asset(hash.repeat(64)),
+    "linux-arm64": asset(hash.repeat(64)),
+  },
+})
+
+const view = (isDraft: boolean, state: string, digest: string | null) =>
+  uploadedFiles("v1.0.0", JSON.stringify({ isDraft, assets: [{ name: SUMS, state, digest }] }))
+
+test("a tag on another commit stops the release", () => {
+  expect(tagProblem("v1.0.0", null, "a".repeat(40))).toBeNull()
+  expect(tagProblem("v1.0.0", "a".repeat(40), "a".repeat(40))).toBeNull()
+  expect(tagProblem("v1.0.0", "c".repeat(40), "a".repeat(40))).toContain("never moved")
+})
+
+test("a beta rerun takes the tag's commit only when it is the release commit on main", () => {
+  expect(betaTagProblem("v1.0.0-beta.1", "release: v1.0.0-beta.1", true)).toBeNull()
+  expect(betaTagProblem("v1.0.0-beta.1", "fix: something", true)).toContain("not on its release commit")
+  expect(betaTagProblem("v1.0.0-beta.1", "release: v1.0.0-beta.1", false)).toContain("not on origin/main")
+})
+
+test("an unfinished beta is one package.json is ahead of the channel with", () => {
+  expect(unfinishedBeta("1.0.0-beta.2", release("1.0.0-beta.1", "1"))).toBe(true)
+  expect(unfinishedBeta("1.0.0-beta.1", release("1.0.0-beta.1", "1"))).toBe(false)
+  expect(unfinishedBeta("1.0.0-beta.1", null)).toBe(false)
+})
+
+test("uploaded files keep their hashes and only the missing ones are uploaded", () => {
+  const built = release("1.0.0", "1").assets
+  expect(assetPlan("v1.0.0", built, {})).toEqual({
+    assets: built,
+    upload: [
+      "yellowcode-darwin-arm64.tar.gz",
+      "yellowcode-darwin-x64.tar.gz",
+      "yellowcode-linux-x64.tar.gz",
+      "yellowcode-linux-arm64.tar.gz",
+      SUMS,
+    ],
+  })
+  const partly = assetPlan("v1.0.0", built, { "yellowcode-darwin-arm64.tar.gz": "2".repeat(64) })
+  if ("problem" in partly) throw new Error(partly.problem)
+  expect(partly.assets["darwin-arm64"].sha256).toBe("2".repeat(64))
+  expect(partly.assets["linux-x64"].sha256).toBe("1".repeat(64))
+  expect(partly.upload).toHaveLength(4)
+  expect(partly.upload).not.toContain("yellowcode-darwin-arm64.tar.gz")
+
+  const all = Object.fromEntries(
+    [...partly.upload, "yellowcode-darwin-arm64.tar.gz"].map((name) => [name, "2".repeat(64)]),
+  )
+  expect(assetPlan("v1.0.0", built, all)).toEqual({ assets: release("1.0.0", "2").assets, upload: [] })
+  expect(assetPlan("v1.0.0", built, { [SUMS]: "2".repeat(64) })).toHaveProperty("problem")
+})
+
+test("the state of a GitHub release is read from gh's JSON", () => {
+  expect(view(false, "uploaded", `sha256:${"3".repeat(64)}`)).toEqual({ files: { [SUMS]: "3".repeat(64) } })
+  expect(view(true, "uploaded", `sha256:${"3".repeat(64)}`)).toHaveProperty("problem")
+  expect(view(false, "starter", null)).toHaveProperty("problem")
+  expect(view(false, "uploaded", null)).toHaveProperty("problem")
+  expect(uploadedFiles("v1.0.0", "not json")).toHaveProperty("problem")
+})
+
+test("a rerun never changes the release channels.json records", () => {
+  const recorded = release("1.0.0", "1")
+  expect(recordedProblem(recorded, release("1.0.0", "1"))).toBeNull()
+  expect(recordedProblem(recorded, release("1.0.0", "2"))).toContain("other hashes")
+  expect(recordedProblem(recorded, { ...recorded, bundle: "c".repeat(64) })).toContain("differs")
+  expect(recordedProblem(recorded, { ...recorded, commit: "c".repeat(40) })).toContain("records")
+})
