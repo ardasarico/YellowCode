@@ -293,7 +293,15 @@ if (!process.stdin.isTTY || !process.stdout.isTTY) fail("yellowcode needs a term
 // OpenTUI drops whatever waits in the terminal when it starts, so keys typed while YellowCode starts are read here
 // and typed into the prompt once it shows.
 const earlyInput: Buffer[] = []
-const keepEarly = (chunk: Buffer) => earlyInput.push(chunk)
+const keepEarly = (chunk: Buffer) => {
+  // Raw mode keeps the terminal from turning Ctrl+C into a signal, so it is sent here, to the starting agents too.
+  if (chunk.includes(3)) {
+    process.stdin.setRawMode(false)
+    process.kill(0, "SIGINT")
+    return
+  }
+  earlyInput.push(chunk)
+}
 process.stdin.setRawMode(true)
 process.stdin.on("data", keepEarly)
 process.stdin.resume()
