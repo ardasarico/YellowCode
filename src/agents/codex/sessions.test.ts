@@ -216,6 +216,41 @@ test("a killed app-server ends the session, and a restart goes on with the same 
   golden("connect", store.state)
 })
 
+test("a restart tells the mode the reopened thread runs with and goes back to the one shown before", async () => {
+  const workspace =
+    '{"type":"workspaceWrite","writableRoots":[],"networkAccess":false,"excludeTmpdirEnvVar":false,"excludeSlashTmp":false},"activePermissionProfile":{"id":":workspace"'
+  const readOnly = '{"type":"readOnly","networkAccess":false},"activePermissionProfile":{"id":":read-only"'
+  // The recording with Read Only before the kill, and the switch back to it after the restart.
+  const rows = text("connect").split("\n")
+  const base = readFixture(
+    rows.map((row) => (row.includes('"c":1') ? row : row.replace(workspace, readOnly))).join("\n"),
+  )
+  const settings = base.lines.find(
+    (line) => line.kind === "in" && pick(line.msg, "method") === "thread/settings/updated",
+  )
+  if (settings?.kind !== "in") throw new Error("the recording has no settings")
+  const turn = base.lines.findIndex(
+    (line) => line.kind === "out" && line.c === 1 && pick(line.msg, "method") === "turn/start",
+  )
+  const params = { threadId: pick(pick(settings.msg, "params"), "threadId"), approvalPolicy: "on-request" }
+  const lines: FixtureLine[] = [
+    ...base.lines.slice(0, turn),
+    {
+      kind: "out",
+      c: 1,
+      n: 4,
+      t: 0,
+      msg: { id: 9, method: "thread/settings/update", params: { ...params, permissions: ":read-only" } },
+    },
+    { kind: "in", c: 1, t: 0, after: 5, msg: { id: 9, result: {} } },
+    { ...settings, c: 1 },
+    ...base.lines.slice(turn),
+  ]
+  const { events, transports } = await replayAgent((driver) => connect.run(driver), { ...base, lines })
+  expect(transports.map((transport) => transport.unused())).toEqual([[], []])
+  expect(events.flatMap((event) => (event.type === "mode" ? [event.mode] : []))).toEqual(["auto", "read-only"])
+})
+
 test("the adapter never names a sign-in, sign-out, token or feedback method", () => {
   const dir = import.meta.dir
   const sources = [

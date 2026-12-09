@@ -281,6 +281,27 @@ async function openThread(rpc: Rpc, options: StartOptions, mode: ModeId | null =
   return opened.value
 }
 
+// What a thread runs with, as the reply that opened it says. `effort` null is the model's own default.
+function runsWith(opened: Awaited<ReturnType<typeof openThread>>): {
+  access: Access
+  collaboration: string
+  provider: string
+  model: string
+  effort: string | null
+} {
+  return {
+    access: {
+      approval: opened.approvalPolicy,
+      sandbox: opened.sandbox,
+      profile: opened.activePermissionProfile?.id ?? null,
+    },
+    collaboration: opened.collaborationMode?.mode ?? "default",
+    provider: opened.modelProvider,
+    model: opened.model,
+    effort: opened.reasoningEffort ?? null,
+  }
+}
+
 // Images go as `data:` urls, which the echo of the prompt gives back.
 function inputOf(prompt: Prompt): unknown[] {
   const images = prompt.images.map((image) => ({
@@ -306,18 +327,8 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
   let session = opened.thread.id
   let legacy = opened.thread.historyMode === "legacy"
   const out = queue<AgentEvent>()
-  // What the thread runs with, as Codex last said. `effort` null is the model's own default.
-  const now: { access: Access; collaboration: string; provider: string; model: string; effort: string | null } = {
-    access: {
-      approval: opened.approvalPolicy,
-      sandbox: opened.sandbox,
-      profile: opened.activePermissionProfile?.id ?? null,
-    },
-    collaboration: opened.collaborationMode?.mode ?? "default",
-    provider: opened.modelProvider,
-    model: opened.model,
-    effort: opened.reasoningEffort ?? null,
-  }
+  // What the thread runs with, as Codex last said.
+  const now = runsWith(opened)
   const access = () => accessOf(now.access.approval, now.access.sandbox, now.access.profile)
   const mode = () => (now.collaboration === PLAN ? PLAN : access())
   // A finished plan goes on in the access it was made in.
@@ -831,16 +842,18 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
     }
   }
 
-  // The same thread goes on in a new app-server.
+  // The same thread goes on in a new app-server, in the mode it showed.
   async function restart(saved: RestartOptions): Promise<Outcome> {
     if (!ended || closed) return { ok: false, problem: "Codex is still running" }
     tell({ type: "starting", at: lastAt })
+    const wanted = mode()
     try {
       await closing
       const next = await connect(deps, options.cwd, true, options.skills)
+      let reopened
       try {
         if (saved.mcpServers) options = { ...options, mcpServers: saved.mcpServers, ownMcp: saved.ownMcp }
-        await openThread(next.rpc, {
+        reopened = await openThread(next.rpc, {
           ...options,
           resume: { ref: { agent: CODEX, id: session }, fork: false, at: null },
         })
@@ -855,8 +868,10 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
       rpc = next.rpc
       version = next.version ?? version
       ended = false
-      tell({ type: "ready", at: lastAt })
+      Object.assign(now, runsWith(reopened))
+      tell({ type: "ready", at: lastAt }, ...changes())
       follow(rpc)
+      if (wanted !== mode()) await setMode(wanted)
       return { ok: true, note: null }
     } catch (error) {
       const problem = problemOf(error)
