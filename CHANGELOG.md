@@ -22,6 +22,10 @@
 - Reference-style links show as links when their definition comes later in the reply.
 - The "Copied" notice goes away again, and pasting into an option note works on a gallery question.
 - Text relayed between sessions no longer breaks characters that span two reads.
+- Ctrl+C quits while YellowCode starts.
+- Codex: after a restart the session shows what Codex runs with, and a mode you chose, such as Read Only, is applied
+  again.
+- Enter on a file reference opens the file that is highlighted, also after a turn made a file the reply names.
 
 ## 0.8.1
 
