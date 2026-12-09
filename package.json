@@ -30,7 +30,8 @@
     "types:check": "bun tools/mod-types.ts --check",
     "mods:check": "bun tools/mods-check.ts",
     "mods:publish": "bun tools/publish-mod.ts",
-    "check": "bun run typecheck && bun run lint && bun run format:check && bun run types:check && bun run test",
+    "check:static": "bun run typecheck && bun run lint && bun run format:check && bun run types:check",
+    "check": "bun run check:static && bun run test",
     "build": "bun tools/build.ts",
     "build:check": "bun tools/build-check.ts",
     "release": "bun tools/release.ts"

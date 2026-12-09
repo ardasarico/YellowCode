@@ -33,5 +33,7 @@ jobs:
           bun-version: 1.4.3
       - run: git config --global user.name CI && git config --global user.email ci@example.com
       - run: bun install --frozen-lockfile
-      - run: bun run check
+      - run: bun run check:static
+      # One file at a time: on these runners --parallel is no faster and times CPU-heavy tests out.
+      - run: bun test
       - run: bun run build:check
