@@ -1,7 +1,7 @@
 import { useTerminalDimensions } from "@opentui/solid"
 import { createMemo, createSignal, onCleanup, onMount, untrack } from "solid-js"
 import { log } from "../../log/log.ts"
-import { type RewindPoint, type RewindRecheck, type Rewound, undone } from "../../session/rewind.ts"
+import { type RewindDry, type RewindPoint, type RewindRecheck, type Rewound, undone } from "../../session/rewind.ts"
 import { theme } from "../../theme/theme.ts"
 import { Dialog } from "../dialog/dialog.tsx"
 import { PAD_X } from "../dialog/list-view.tsx"
@@ -16,7 +16,7 @@ const flat = (text: string) => printable(text).replace(/\s+/g, " ").trim()
 export type RewindLook = {
   points: RewindPoint[]
   // Works out what a rewind to another prompt would restore; the dialog asks for every shown prompt in turn.
-  dryRun?: (prompt: number) => Promise<string[] | null>
+  dryRun?: (prompt: number) => Promise<RewindDry | null>
 }
 
 const restoresOf = (points: RewindPoint[]) =>
@@ -53,9 +53,9 @@ export function RewindDialog(
   // Prompts whose dry run has run; until then a live dialog shows no ⚠ for the prompt.
   const [done, setDone] = createSignal(new Set(untrack(restores).keys()))
   let dryRun = untrack(() => props.dryRun)
-  // ⚠ paths Enter found that the dry runs had not.
-  const [atEnter, setAtEnter] = createSignal(new Set<string>())
-  const files = createMemo(() => (index() < 0 ? [] : undone(points(), index(), restores().get(index()) ?? null)))
+  // ⚠ paths Enter found for a prompt that the dialog had not shown.
+  const [atEnter, setAtEnter] = createSignal(new Map<number, string[]>())
+  const files = createMemo(() => (index() < 0 ? [] : undone(points(), index(), restores().get(index())?.paths ?? null)))
 
   const work = { closed: false }
   onCleanup(() => {
@@ -118,7 +118,8 @@ export function RewindDialog(
   const conflictFiles = () => {
     const at = index()
     if (at < 0 || (dryRun && !done().has(at))) return []
-    return files().filter((file) => file.conflict || atEnter().has(file.path))
+    const own = new Set([...(restores().get(at)?.edited ?? []), ...(atEnter().get(at) ?? [])])
+    return files().filter((file) => file.conflict || own.has(file.path))
   }
 
   const summary = (): DialogText[] => {
@@ -196,8 +197,8 @@ export function RewindDialog(
       if (!answer) return props.onClose()
       // Enter checked the files itself.
       setUnchecked((previous) => new Set([...previous].filter((prompt) => prompt !== at)))
-      setRestores((previous) => new Map(previous).set(at, answer.paths))
-      setAtEnter((previous) => new Set([...previous, ...answer.conflicts]))
+      setRestores((previous) => new Map(previous).set(at, { paths: answer.paths, edited: [] }))
+      setAtEnter((previous) => new Map(previous).set(at, answer.conflicts))
     } finally {
       setWaiting(false)
       entering = false

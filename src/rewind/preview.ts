@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto"
 import { realpathSync } from "node:fs"
 import { join, relative } from "node:path"
 import { log } from "../log/log.ts"
-import type { RewindExtras, RewindPreview } from "../session/rewind.ts"
+import type { RewindDry, RewindExtras, RewindPreview } from "../session/rewind.ts"
 import type { Session } from "../session/types.ts"
 import { blobId, covers, inRoot, tildePath } from "./common.ts"
 import {
@@ -308,25 +308,23 @@ async function preview(
   // The tree stays in the store without the ref, and nothing prunes it while the dialog is open.
   await snapshots.drop(id)
   if (!safety) return extras
-  // What changed between undone segments depends on the prompt, and the dialog lists ⚠ by path for all of them: only
-  // the selected prompt's go in, and Enter checks the prompt it rewinds to.
-  const [now, between] = await Promise.all([
-    conflictsNow(snapshots, session, manifests, safety, pending),
-    changedBetween(snapshots, manifests, selected),
-  ])
-  for (const path of new Set([...now, ...between])) extras.conflicts.push(shown(path))
+  for (const path of await conflictsNow(snapshots, session, manifests, safety, pending))
+    extras.conflicts.push(shown(path))
 
   await outside(snapshots, manifests, extras, pending)
   // Each prompt's dry run, once; the dialog asks for the others while it is open.
-  const runs = new Map<number, Promise<string[] | null>>()
+  const runs = new Map<number, Promise<RewindDry | null>>()
   extras.dryRun = (prompt) => {
     let run = runs.get(prompt)
     if (!run) {
       run = dryRun(snapshots, manifests, safety, prompt).then(async (found) => {
         if (!found) return null
         const outsideDry = outsideFiles(manifests, prompt, pending).files
-        const files = await restoreOutside(snapshots.store, outsideDry, { dryRun: true })
-        return [...found.map(shown), ...files.restored, ...files.deleted]
+        const [files, edited] = await Promise.all([
+          restoreOutside(snapshots.store, outsideDry, { dryRun: true }),
+          changedBetween(snapshots, manifests, prompt),
+        ])
+        return { paths: [...found.map(shown), ...files.restored, ...files.deleted], edited: edited.map(shown) }
       })
       runs.set(prompt, run)
     }
@@ -334,7 +332,7 @@ async function preview(
   }
   // A failed one is left for the dialog, which asks again and says so.
   const first = await extras.dryRun(selected).catch(() => null)
-  if (first) extras.restores.push({ prompt: selected, paths: first })
+  if (first) extras.restores.push({ prompt: selected, ...first })
   return extras
 }
 

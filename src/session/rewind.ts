@@ -16,6 +16,10 @@ export type FileChange = {
 
 // `hidden` marks a prompt an earlier rewind hid: it cannot be picked again, but a rewind to an earlier prompt
 // undoes it too.
+// A rewind to a prompt, run dry: the paths it would restore or delete, and the ones of them it would put back over a
+// change made between the undone prompts, such as the user's own edit.
+export type RewindDry = { paths: string[]; edited: string[] }
+
 export type RewindPoint = {
   userId: ItemId
   text: string
@@ -32,7 +36,7 @@ export type RewindPoint = {
   // Background shells the prompt started that ran on after its turns.
   shells: string[]
   // What a rewind to this prompt would restore or delete, as a dry run found it; null until one did.
-  restores: string[] | null
+  restores: RewindDry | null
   // Files outside the project the prompt changed that a rewind leaves as they are.
   outside: string[]
 }
@@ -55,12 +59,12 @@ export type RewindExtras = {
   off?: string
   imported: number[]
   shells: { prompt: number; names: string[] }[]
-  restores: { prompt: number; paths: string[] }[]
+  restores: { prompt: number; paths: string[]; edited?: string[] }[]
   outside: { prompt: number; path: string }[]
   // Line counts of files the chat's calls wrote, for a call that reports no patch (a write over a whole file).
   counts?: { prompt: number; path: string; plus: number; minus: number }[]
   // Works out `restores` for another prompt while the dialog is open.
-  dryRun?: (prompt: number) => Promise<string[] | null>
+  dryRun?: (prompt: number) => Promise<RewindDry | null>
 }
 
 // Worked out each time the rewind dialog opens; `selected` is the prompt the dialog opens on.
@@ -152,6 +156,7 @@ export function rewindPoints(session: Session, extras: RewindExtras | null): Rew
   return points.map((point, at) => {
     const files = mergeChanges(point.changes)
     for (const file of files) file.conflict = conflicts.has(file.path)
+    const dry = extras?.restores.find((found) => found.prompt === at)
     return {
       userId: point.userId,
       text: point.text,
@@ -162,7 +167,7 @@ export function rewindPoints(session: Session, extras: RewindExtras | null): Rew
       imported: imported.has(at),
       tasks: tasks[at] ?? [],
       shells: (extras?.shells ?? []).filter((shell) => shell.prompt === at).flatMap((shell) => shell.names),
-      restores: extras?.restores.find((found) => found.prompt === at)?.paths ?? null,
+      restores: dry ? { paths: dry.paths, edited: dry.edited ?? [] } : null,
       outside: (extras?.outside ?? []).filter((file) => file.prompt === at).map((file) => file.path),
     }
   })

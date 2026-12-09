@@ -5,6 +5,7 @@ import { join } from "node:path"
 import { createSession } from "../session/session.ts"
 import type { Session, UserMessage } from "../session/types.ts"
 import type { Capture } from "./live-rewind.ts"
+import { livePreview } from "./preview.ts"
 import { createFileRewind } from "./rewind-files.ts"
 import { openSnapshots, type Snapshots } from "./snapshots.ts"
 
@@ -149,6 +150,10 @@ test("a file edited between two undone prompts is a conflict for the rewind over
   }
   const files = createFileRewind(captureOf(snapshots, take), dir)
 
+  const shown = await livePreview(captureOf(snapshots, take), dir)(session, 1)
+  expect(shown?.conflicts).toEqual([])
+  expect((await shown?.dryRun?.(0))?.edited).toEqual(["b.txt"])
+  expect((await shown?.dryRun?.(1))?.edited).toEqual([])
   expect(await files.rewind(session, "a", new Set())).toMatchObject({ kind: "changed", conflicts: ["b.txt"] })
   expect(readFileSync(join(dir, "b.txt"), "utf8")).toBe("claude\n")
   expect((await files.rewind(session, "b", new Set())).kind).toBe("done")
