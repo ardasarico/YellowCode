@@ -147,6 +147,7 @@ export function createStarter(deps: {
   // project was last used with, and the agent's own model unless the caller names one.
   function options(runner: Runner, resume: StartOptions["resume"]): StartOptions {
     refreshSettings()
+    // --model for the session of --continue or --resume, the first time it opens.
     const { asked } = deps
     const model = resume && asked.open && sameSession(resume.ref, asked.open.ref) ? asked.model : null
     if (model !== null) asked.model = null
