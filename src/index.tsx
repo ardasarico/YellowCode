@@ -166,7 +166,7 @@ import { deletedText } from "./ui/rewind/start-ask-dialog.tsx"
 import { editorOpen, setEditorHost } from "./input/editor.ts"
 import { watchImages } from "./ui/images.ts"
 import { TerminalCheck, terminalProblem } from "./ui/terminal-check.tsx"
-import { rememberTerminal, terminalKnown } from "./ui/ui-state.ts"
+import { justUpdated, rememberTerminal, terminalKnown } from "./ui/ui-state.ts"
 import { builtInSkills } from "./skills/skills.ts"
 
 function fail(message: string): never {
@@ -1484,6 +1484,8 @@ const [runningKind, setRunningKind] = createSignal(firstRunner.kind.id)
 // A mode picked after the agent last said which one it uses wins at a restart: the agent may never have applied it
 // (picked while it was down or restarting, Claude's bypassPermissions without the allow flag).
 let modePicked = false
+// Told on the home screen until the first message of this run.
+let updated = mode.kind === "live" && justUpdated(appVersion)
 createRoot(() => {
   createEffect(
     on(
@@ -1533,6 +1535,9 @@ createRoot(() => {
     ]
     if (mode.kind === "live" && windows.length > 0)
       seenLimits.set(live.runner.kind.id, { limits: { plan: null, windows }, at: Date.now() })
+  })
+  createEffect(() => {
+    if (hasMessage(chat().session.state)) updated = false
   })
   // A provider counts as used in the project from the first message to it.
   createEffect(() => {
@@ -2199,6 +2204,7 @@ function Main() {
               info={mode.kind === "live" ? infoReads : undefined}
               limits={mode.kind === "live" ? limitsSource : undefined}
               limitWait={mode.kind === "live" ? limitWait : undefined}
+              updated={updated}
               permissions={
                 mode.kind === "live"
                   ? {

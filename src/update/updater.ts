@@ -15,6 +15,10 @@ export function updateText(state: UpdateState): string {
   return `${state.version} ready · restart to use it`
 }
 
+const RELEASES = "github.com/ardasarico/YellowCode/releases"
+export const updatedText = (version: string) => `Updated to ${version} · ${RELEASES}`
+export const releasePage = (version: string) => `https://${RELEASES}/tag/v${version}`
+
 // Homebrew has the stable formula only.
 export const channelFor = (method: Method, picked: Channel): Channel => (method === "brew" ? "stable" : picked)
 

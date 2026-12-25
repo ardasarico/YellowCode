@@ -193,7 +193,7 @@ import { importOf } from "../memory/import.ts"
 import { folderOf } from "../trust/ask.ts"
 import { listMemories, MAX_MEMORIES, NEAR_FULL } from "../memory/store.ts"
 import { RECENT_ROWS, Welcome, welcomeLayout, type Workspace } from "./welcome.tsx"
-import { updateNotice, updateText } from "../update/updater.ts"
+import { releasePage, updatedText, updateNotice, updateText } from "../update/updater.ts"
 
 const QUIT_WINDOW = 2000
 // Past this the rewind dialog opens without what the snapshots know.
@@ -324,6 +324,8 @@ export type AppProps = {
   info?: Pick<Agent, "context" | "usage" | "settings">
   // Live only: what is left of the limits of every added provider.
   limits?: LimitsSource
+  // The first start after an update, until the first message.
+  updated?: boolean
   // Live only: the wait for a limit that cut a turn off, null while there is none.
   limitWait?: { waiting: () => { until: number } | null; cancel: () => void }
   // Live only: the rules the agent pushed (null until it does), for /permissions where caps.lists has "rules".
@@ -2564,7 +2566,8 @@ export function App(props: AppProps) {
     }
     if (live() && props.session.status === "starting") return startingNotice(props.agent.name)
     const update = updateNotice()
-    return update ? updateSpan(update) : null
+    if (update) return updateSpan(update)
+    return props.updated ? { text: updatedText(props.workspace.version), fg: theme.muted } : null
   }
   const openBackup = () => {
     const backup = props.settingsBackup
@@ -2582,6 +2585,8 @@ export function App(props: AppProps) {
   }
   const welcomeClick = () => {
     const update = updateNotice()
+    const { version } = props.workspace
+    if (props.updated && welcomeNotice()?.text === updatedText(version)) return () => void openUrl(releasePage(version))
     const shown = update && welcomeNotice()?.text === updateText(update)
     return shown ? copyUpdate() : openBackup()
   }

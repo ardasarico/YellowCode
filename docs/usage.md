@@ -543,6 +543,9 @@ note in the bottom right shows the command to run by hand until the update goes 
 command. Run with `npx`, `bunx` or `pnpm dlx`, YellowCode installs nothing: the note names the new version and the
 command that runs it.
 
+The first start on a new version says so in the same place, once, with the address of the release notes. Click it to
+open them.
+
 There are two channels: Stable and Beta. Pick one in `/settings` under Updates. Beta also gets every stable release.
 Moving back to Stable keeps the beta you have until a stable release is newer.
 
