@@ -46,7 +46,7 @@ export const userFiles = z.array(
 export const userPayload = z.looseObject({ text: z.string(), files: userFiles.optional() })
 
 const PARTS = ["text", "reasoning", "tool"] as const
-export const assistantPart = withUnknown(
+const assistantPart = withUnknown(
   z.discriminatedUnion("type", [
     z.looseObject({ type: z.literal("text"), text: z.string() }),
     z.looseObject({ type: z.literal("reasoning"), text: z.string() }),

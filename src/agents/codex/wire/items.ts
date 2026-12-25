@@ -7,7 +7,7 @@ const item = <T extends string, S extends z.ZodRawShape>(type: T, shape: S) =>
 
 const nullish = <T extends z.ZodType>(schema: T) => schema.nullable().optional()
 
-export const userInput = z.looseObject({
+const userInput = z.looseObject({
   type: z.string(),
   text: z.string().optional(),
   path: z.string().optional(),

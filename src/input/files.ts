@@ -12,7 +12,7 @@ let cached: Promise<FileEntry[]> | null = null
 
 // A folder outside git, breadth first, so the limit cuts off what lies deepest. The home folder and those above it are
 // not walked into: reading Documents or Desktop makes macOS ask for permission.
-export async function walkFiles(root: string, home = homedir()): Promise<string[]> {
+async function walkFiles(root: string, home = homedir()): Promise<string[]> {
   const shallow = `${home}${sep}`.startsWith(join(root, sep))
   const folders = [""]
   const files: string[] = []

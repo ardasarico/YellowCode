@@ -59,8 +59,7 @@ type Turn = {
   notice: string | null
 }
 
-export const partOf = (message: string, kind: "text" | "reasoning", ordinal: number): PartId =>
-  `${message}:${kind}:${ordinal}`
+const partOf = (message: string, kind: "text" | "reasoning", ordinal: number): PartId => `${message}:${kind}:${ordinal}`
 
 const DELETED = { text: "This session was deleted in opencode", detail: [] }
 

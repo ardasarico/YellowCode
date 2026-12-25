@@ -5,7 +5,7 @@ type Named = Pick<ModelRow, "ref" | "label">
 type Choice = { provider: { id: string }; row: Named }
 
 // The rows a name stands for: an id or a label, with or without the inner provider.
-export function rowsNamed<Row extends Named>(rows: Row[], name: string): Row[] {
+function rowsNamed<Row extends Named>(rows: Row[], name: string): Row[] {
   const wanted = name.trim().toLowerCase()
   const found = new Map<string, Row>()
   for (const row of rows) {

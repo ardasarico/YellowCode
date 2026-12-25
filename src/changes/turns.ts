@@ -308,7 +308,7 @@ function importedSides(segment: Segment, before: ReadonlyMap<string, Sides> | un
 }
 
 // The files whose last change was that the user put them back.
-export function putBackPaths(all: readonly Turn[]): Set<string> {
+function putBackPaths(all: readonly Turn[]): Set<string> {
   const found = new Set<string>()
   for (const segment of inOrder(all.flatMap((turn) => turn.segments)))
     for (const { path } of [...segment.changes, ...segment.outside])

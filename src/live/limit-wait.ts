@@ -19,7 +19,7 @@ const MOST_TRIES = 3
 export type LimitWait = { until: number }
 
 // When the limit that stopped a turn is free again; null while none is out, or the agent gave no time.
-export function limitReset({ warning, limits }: Usage): number | null {
+function limitReset({ warning, limits }: Usage): number | null {
   if (warning?.status === "rejected" && warning.resetsAt > 0) return warning.resetsAt
   const full = [limits.fiveHour, limits.week].flatMap((window) =>
     window && window.utilization >= 1 && window.resetsAt > 0 ? [window.resetsAt] : [],
@@ -36,7 +36,7 @@ function cutOff(session: Session): TurnEnd | null {
 }
 
 // The refused message again, or the word to go on when the turn had answered or used a tool.
-export function resumeWith(session: Session): Pick<Prompt, "text" | "images"> {
+function resumeWith(session: Session): Pick<Prompt, "text" | "images"> {
   const at = session.items.findLastIndex((id) => session.byId[id]?.kind === "user")
   const user = session.byId[session.items[at] ?? ""]
   const begun = session.items.slice(at + 1).some((id) => ["text", "tool"].includes(session.byId[id]?.kind ?? ""))

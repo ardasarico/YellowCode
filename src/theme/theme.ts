@@ -89,7 +89,7 @@ const FAINT_CONTRAST = 3.5
 const onLight = (color: string, background: string, text: string, least: number) =>
   isDark(background) ? color : readable(color, background, text, least)
 
-export function terminalTheme(terminal: Terminal): Theme {
+function terminalTheme(terminal: Terminal): Theme {
   const { tints, palette } = terminal
   const ansi = (index: number) => tone(RGBA.fromIndex(index, palette[index] ?? undefined))
   const tint = (key: keyof Tints) => {

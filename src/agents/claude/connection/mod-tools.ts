@@ -70,7 +70,7 @@ const configOf = (server: McpLaunch, folder: string) => {
 
 // The servers claude should have: the shared ones, our ask server, every running mod's tools and its manifest's
 // servers, and YellowCode's other client tool servers.
-export function modServerConfigs(
+function modServerConfigs(
   host: Pick<ModHost, "entries" | "servers">,
   tools: readonly ClientTool[],
   shared: readonly McpLaunch[] = [],

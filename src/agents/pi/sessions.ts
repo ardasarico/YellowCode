@@ -13,7 +13,7 @@ import { matchingLines } from "../shared/find-text.ts"
 import { PI } from "./caps.ts"
 import { textOf } from "./tools.ts"
 
-export const agentDir = (env: Record<string, string | undefined> = process.env) =>
+const agentDir = (env: Record<string, string | undefined> = process.env) =>
   env["PI_CODING_AGENT_DIR"] || join(homedir(), ".pi", "agent")
 
 const MAX_FILES = 1000
@@ -115,7 +115,7 @@ const textOfContent = (content: unknown): string => {
 const picture = z.looseObject({ type: z.literal("image") })
 const hasImage = (content: unknown) => Array.isArray(content) && content.some((part) => picture.safeParse(part).success)
 
-export function entryOf(file: SessionFile, modified: number): SessionEntry {
+function entryOf(file: SessionFile, modified: number): SessionEntry {
   const branch = branchOf(file.entries)
   const first = branch.find((one) => one.type === "message" && message.safeParse(one["message"]).data?.role === "user")
   const name = file.entries.findLast((one) => one.type === "session_info" && named.safeParse(one).success)

@@ -64,7 +64,7 @@ export const modelIdOf = (models: ModelRow[], value: string): string =>
   modelChoices(models).find((choice) => choice.ref.id === value)?.id ?? value
 
 // The listed row a model id is switched with; the inverse of modelIdOf.
-export const modelValueOf = (models: ModelRow[], id: string): string =>
+const modelValueOf = (models: ModelRow[], id: string): string =>
   modelChoices(models).find((choice) => choice.id === id)?.ref.id ?? id
 
 export const SEND_DELAY_MS = 300

@@ -129,7 +129,7 @@ export type Pending = {
 
 // The files outside the root the prompts from `prompt` on changed: each goes back to what it held before the first
 // of them, over what the last one left, or what an earlier rewind left. `kept` are the ones that cannot go back.
-export function outsideFiles(
+function outsideFiles(
   manifests: (Manifest | null)[],
   prompt: number,
   pending: Pending | null,
@@ -166,7 +166,7 @@ export function chatPaths(root: string, cwd: string): (path: string) => string {
 
 // Paths a user (or anyone) changed after the last segment that changed them, or after an earlier rewind put them
 // back, as the snapshot `safety` holds them now.
-export async function conflictsNow(
+async function conflictsNow(
   snapshots: Snapshots,
   session: Session,
   manifests: (Manifest | null)[],

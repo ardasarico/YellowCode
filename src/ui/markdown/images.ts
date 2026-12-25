@@ -51,7 +51,7 @@ function localImage(token: Token, cwd: string): ChatImage | null {
   return { name: basename(path), mediaType: MEDIA_TYPES[extname(path).toLowerCase()] ?? "", data: null, path }
 }
 
-export function tokenImages(tokens: Token[], cwd: string): ChatImage[] {
+function tokenImages(tokens: Token[], cwd: string): ChatImage[] {
   const images: ChatImage[] = []
   void marked.walkTokens(tokens, (token) => {
     const image = localImage(token, cwd)

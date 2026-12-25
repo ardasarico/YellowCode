@@ -27,7 +27,7 @@ export const realClock: Clock = {
     }),
 }
 
-export const backoff = (attempt: number) => Math.min(FIRST_MS * 2 ** attempt, MAX_MS)
+const backoff = (attempt: number) => Math.min(FIRST_MS * 2 ** attempt, MAX_MS)
 
 export type StreamItem = { type: "frame"; frame: unknown } | { type: "gone" }
 

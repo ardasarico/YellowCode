@@ -32,7 +32,7 @@ export function levelsOf(reasoning: boolean, map: Record<string, string | null> 
   return LEVELS.filter((level) => (map && level in map ? map[level] !== null : !OPT_IN.has(level)))
 }
 
-export function modelOf(value: unknown): PiModel | null {
+function modelOf(value: unknown): PiModel | null {
   const parsed = model.safeParse(value)
   if (!parsed.success) return null
   const { id, name, provider, reasoning, input, contextWindow, thinkingLevelMap } = parsed.data
@@ -51,7 +51,7 @@ export function readModels(data: unknown): PiModel[] {
   return parsed.success ? parsed.data.models.flatMap((one) => modelOf(one) ?? []) : []
 }
 
-export const effortRows = (levels: string[]): EffortRow[] => levels.map((level) => ({ id: level, label: level }))
+const effortRows = (levels: string[]): EffortRow[] => levels.map((level) => ({ id: level, label: level }))
 
 const rowOf = (one: PiModel): ModelRow => ({
   ref: { provider: one.provider, id: one.id },

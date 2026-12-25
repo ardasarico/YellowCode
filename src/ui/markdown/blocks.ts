@@ -2,10 +2,7 @@ import { Lexer, type Token } from "marked"
 
 export type Block = { key: string; token: Token }
 
-export function isType<T extends Token["type"]>(
-  token: { type: string },
-  type: T,
-): token is Extract<Token, { type: T }> {
+function isType<T extends Token["type"]>(token: { type: string }, type: T): token is Extract<Token, { type: T }> {
   return token.type === type
 }
 

@@ -23,7 +23,7 @@ const Last = z.object({ version: z.literal(1), provider: z.string().optional(), 
 type Last = Omit<z.infer<typeof Last>, "version">
 
 // Every worktree of a repository is one project, as for its memory.
-export const lastFile = (cwd: string): string => homePath("projects", `${projectFolder(memoryProject(cwd))}.json`)
+const lastFile = (cwd: string): string => homePath("projects", `${projectFolder(memoryProject(cwd))}.json`)
 
 function readLast(path: string): Last {
   try {

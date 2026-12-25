@@ -28,7 +28,7 @@ const WAITING: Record<Exclude<TrustState, "trusted">, string> = {
   folder: "off · you have not trusted this folder",
 }
 
-export function launchOf({ name, entry }: SharedServer): McpLaunch {
+function launchOf({ name, entry }: SharedServer): McpLaunch {
   if ("command" in entry)
     return {
       name,
@@ -86,9 +86,8 @@ export function handover(shared: SharedList, ownOn: boolean, env: NodeJS.Process
 // Linux takes at most 128 KB in one argument, and claude gets these names in one.
 const MAX_NAMES_CHARS = 32 * 1024
 
-export const UNREAD_NOTICE =
-  "A .mcp.json here could not be read, so Claude Code's own MCP servers are off in this session."
-export const TOO_MANY_NOTICE =
+const UNREAD_NOTICE = "A .mcp.json here could not be read, so Claude Code's own MCP servers are off in this session."
+const TOO_MANY_NOTICE =
   "The .mcp.json files here name too many servers, so Claude Code's own MCP servers are off in this session."
 
 function ownOf(on: boolean, names: string[] | null): OwnMcp {
@@ -99,7 +98,7 @@ function ownOf(on: boolean, names: string[] | null): OwnMcp {
 
 const ENTRY_RULE = 'an entry takes command, args, env and cwd, or type "http" or "sse" with url and headers'
 
-export const NEXT_SESSION = "starts with the next session"
+const NEXT_SESSION = "starts with the next session"
 
 // A live session's shared list: the handover it was last given, and what became of it. `hold` takes in a server its
 // agent could not run, `replace` one of the agent's own that a shared server stands in for.

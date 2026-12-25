@@ -50,7 +50,7 @@ const EDITS = "Edit|Write|MultiEdit|Delete"
 // What Grok asks about besides edits; a server's tools need a pattern.
 const OTHERS = ["Bash|Task|WebFetch", "mcp__.*"]
 
-export function askHooks(files: string[]): unknown {
+function askHooks(files: string[]): unknown {
   const group = (matcher: string, modes: string[]) => ({
     matcher,
     hooks: [{ type: "command", command: command(files, modes), timeout: 10, failClosed: true }],

@@ -48,7 +48,7 @@ function smooth(points: [number, number][]): string {
 }
 
 // A line chart drawn to the pixel size it is shown at, so its text matches the terminal's. The title stays outside.
-export function chartSvg(chart: XYChart, size: ChartSize, colors: ChartColors): string {
+function chartSvg(chart: XYChart, size: ChartSize, colors: ChartColors): string {
   const { width, height, font } = size
   const values = chart.series.flatMap((one) => one.values)
   let low = chart.range?.[0] ?? Math.min(0, ...values)

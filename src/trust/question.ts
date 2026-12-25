@@ -24,7 +24,7 @@ export type FolderQuestionDeps = {
   files?: { folders: string; mcp: string }
 }
 
-export const OFF = "This project's hooks, plugins, MCP servers and agent files are off · /trust changes it"
+const OFF = "This project's hooks, plugins, MCP servers and agent files are off · /trust changes it"
 const OFF_LATER = "This project's hooks, plugins, MCP servers and agent files are off from the next session"
 const ON_LATER = "This project's files are used from the next session"
 const OFF_BRIEF = "This project's files are off · /trust changes it"

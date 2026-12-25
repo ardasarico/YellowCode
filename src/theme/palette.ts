@@ -116,7 +116,7 @@ const SCHEME_COLORS: Record<ThemeMode, { background: string; foreground: string 
 }
 
 // COLORFGBG is "fg;bg" or "fg;default;bg" in ANSI indexes; 0 to 6 and 8 are dark backgrounds.
-export function schemeFromColorFgBg(value: string | undefined): ThemeMode | null {
+function schemeFromColorFgBg(value: string | undefined): ThemeMode | null {
   const background = value?.split(";").at(-1)
   if (background === undefined || !/^\d+$/.test(background)) return null
   const index = Number(background)

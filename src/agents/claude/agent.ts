@@ -201,7 +201,7 @@ const failed = (error: unknown): Outcome => ({ ok: false, problem: errorText(err
 const outcome = (work: Promise<unknown>): Promise<Outcome> =>
   work.then((note) => ({ ok: true, note: typeof note === "string" ? note : null }), failed)
 
-export const transcriptPath = (cwd: string, id: string) => join(projectFolder(CLAUDE_PROJECTS, cwd), `${id}.jsonl`)
+const transcriptPath = (cwd: string, id: string) => join(projectFolder(CLAUDE_PROJECTS, cwd), `${id}.jsonl`)
 
 // claude reads a command from the text itself; a message for a subagent goes in the envelope that has claude pass it on.
 const promptText = (prompt: Pick<Prompt, "text" | "to">) =>

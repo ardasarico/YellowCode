@@ -14,7 +14,7 @@ import { PROJECT_FILE } from "./snapshots.ts"
 // The backups of every project: once a day one window prunes them all and measures what is left. Too much is not
 // deleted but asked about, at the next start, so nothing opens over what the user types.
 
-export const BACKUP_LIMIT = 5 * 1024 ** 3
+const BACKUP_LIMIT = 5 * 1024 ** 3
 // After "keep them" the question comes back once the backups grew by this much.
 const ASK_AGAIN = 1024 ** 3
 const DAY_MS = 24 * 60 * 60 * 1000

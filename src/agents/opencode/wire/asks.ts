@@ -30,7 +30,7 @@ const common = {
   when: z.array(when).optional(),
 }
 
-export const formField = z.discriminatedUnion("type", [
+const formField = z.discriminatedUnion("type", [
   z.looseObject({
     ...common,
     type: z.literal("string"),

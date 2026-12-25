@@ -1,7 +1,7 @@
 import { type Spawned, spawnLimited } from "./spawn.ts"
 
 // No hook, fsmonitor or submodule status may run from any config the user has.
-export const SAFE_CONFIG = [
+const SAFE_CONFIG = [
   "-c",
   "core.hooksPath=/dev/null",
   "-c",

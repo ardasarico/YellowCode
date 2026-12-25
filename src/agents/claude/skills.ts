@@ -5,9 +5,9 @@ import { compareSkills } from "../../session/skills.ts"
 export type InitLists = { skills: string[]; slashCommands: string[] }
 
 const HIDDEN_SOURCES = new Set(["bundled", "built-in"])
-export const PROJECT_SCOPES = new Set(["projectSettings", "localSettings"])
+const PROJECT_SCOPES = new Set(["projectSettings", "localSettings"])
 
-export function pluginGroup(plugin: string, sources: SettingsSource[]): "global" | "project" {
+function pluginGroup(plugin: string, sources: SettingsSource[]): "global" | "project" {
   let group: "global" | "project" = "global"
   for (const { source, settings } of sources) {
     const enabled = Object.entries(settings.enabledPlugins ?? {}).some(

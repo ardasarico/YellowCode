@@ -43,8 +43,8 @@ export type McpFile = {
 
 export type SharedServer = { name: string; scope: McpScope; entry: McpEntry }
 
-export const GLOBAL_FILE = "mcp.json"
-export const PROJECT_FILE = ".mcp.json"
+const GLOBAL_FILE = "mcp.json"
+const PROJECT_FILE = ".mcp.json"
 export const globalFile = () => homePath(GLOBAL_FILE)
 
 const NAME = /^[A-Za-z0-9_-]{1,32}$/

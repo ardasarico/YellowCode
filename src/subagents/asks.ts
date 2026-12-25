@@ -10,7 +10,7 @@ export type AskingChild = { id: string; name: string; provider: string; agent: P
 
 type Sink = { event(event: AgentEvent): void }
 
-export const childAskId = (childId: string, askId: AskId): AskId => `child-${childId}-${askId}`
+const childAskId = (childId: string, askId: AskId): AskId => `child-${childId}-${askId}`
 
 const FILE_KINDS: ReadonlySet<ToolKind> = new Set(["edit", "write", "delete", "move"])
 const READ_KINDS: ReadonlySet<ToolKind> = new Set(["read", "search", "fetch", "websearch"])
@@ -33,7 +33,7 @@ const bandForm = (questions: NonNullable<Ask["questions"]>) =>
 
 // The child's ask as the parent shows it. The options are the child provider's own, so the answer is the user's,
 // except those that would keep a grant after the child is gone.
-export const parentCopy = (child: AskingChild, ask: Ask): Ask => ({
+const parentCopy = (child: AskingChild, ask: Ask): Ask => ({
   ...ask,
   options: ask.options.filter((option) => !OUTLIVES.has(option.lasts)),
   id: childAskId(child.id, ask.id),

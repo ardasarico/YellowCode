@@ -41,7 +41,7 @@ export type Endpoint = {
 // a list of reasons such as `[{"_tag":"Die","defect":...}]`.
 export const STREAM_FAILURE = "effect/http-api/stream/failure"
 
-export function urlOf(base: string, path: string, query: Query = {}): string {
+function urlOf(base: string, path: string, query: Query = {}): string {
   const url = new URL(path, base)
   for (const [key, value] of Object.entries(query)) url.searchParams.set(key, value)
   return url.toString()

@@ -8,7 +8,7 @@ import { useTicker } from "./ticker.ts"
 
 // What the agent is doing while its turn runs, from the latest item; "" when a running tool row already says it, null
 // when nothing should show: no turn, an ask open, or a compaction the prompt bar counts.
-export function workingText(session: Session): string | null {
+function workingText(session: Session): string | null {
   if (session.turn === null || session.status !== "running" || session.compacting) return null
   for (let index = session.items.length - 1; index >= 0; index--) {
     const item = session.byId[session.items[index] ?? ""]

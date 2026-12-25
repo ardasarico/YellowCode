@@ -61,7 +61,7 @@ export const kindOf = (name: string): ToolKind => KINDS.get(name) ?? (mcpOf(name
 // Our own ask stands in for the stock one, so it reads like it and names no server.
 export const shownMcp = (name: string) => (name === OWN_ASK ? null : mcpOf(name))
 
-export const titleOf = (name: string) => (name === OWN_ASK ? "AskUserQuestion" : (mcpOf(name)?.tool ?? name))
+const titleOf = (name: string) => (name === OWN_ASK ? "AskUserQuestion" : (mcpOf(name)?.tool ?? name))
 
 export const field = (input: unknown, key: string): unknown =>
   typeof input === "object" && input !== null ? Reflect.get(input, key) : undefined

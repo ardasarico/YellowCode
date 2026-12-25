@@ -126,7 +126,7 @@ export function lock(): (() => void) | null {
   }
 }
 
-export function currentPlatform(): Platform {
+function currentPlatform(): Platform {
   const cpu = process.arch === "arm64" ? "arm64" : "x64"
   return process.platform === "darwin" ? `darwin-${cpu}` : `linux-${cpu}`
 }

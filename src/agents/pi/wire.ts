@@ -118,7 +118,7 @@ export const response = z.looseObject({
 })
 
 // get_state, with only the fields YellowCode keeps. A model's baseUrl, headers and keys are never kept.
-export const state = z.looseObject({
+const state = z.looseObject({
   model: z
     .looseObject({
       id: z.string(),

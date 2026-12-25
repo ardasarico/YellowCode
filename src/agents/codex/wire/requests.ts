@@ -18,7 +18,7 @@ export const networkAmendment = z.looseObject({
 })
 
 // accept, acceptForSession, decline, cancel, or an object naming an amendment.
-export const commandDecision = z.union([z.string(), execAmendment, networkAmendment])
+const commandDecision = z.union([z.string(), execAmendment, networkAmendment])
 export type CommandDecision = z.output<typeof commandDecision>
 
 const network = z.looseObject({ enabled: z.boolean().nullable() })

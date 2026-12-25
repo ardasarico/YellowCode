@@ -23,7 +23,7 @@ import { FREE } from "./mode.ts"
 import { invalidInput } from "../own-tools/invalid-input.ts"
 
 // The tools reach the user's own session as client tools of this server; children get none.
-export const AGENTS_SERVER = OWN_AGENTS_SERVER
+const AGENTS_SERVER = OWN_AGENTS_SERVER
 
 export type Provider = { id: AgentKindId; name: string }
 
@@ -69,7 +69,7 @@ export const rowOf = (rows: ModelRow[], model: string): ModelRow | undefined =>
 const ID = { type: "string", description: "The subagent's id, as run returned it, such as c1; not an agent name." }
 const TAKES_ID = "Takes `id`, the subagent's id that `run` returned (such as c1), not the agent's name."
 
-export const AGENT_TOOLS = [
+const AGENT_TOOLS = [
   {
     name: "agents",
     description:

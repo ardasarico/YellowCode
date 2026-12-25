@@ -28,7 +28,7 @@ export type Modes = {
 }
 
 // An "all" agent runs as a primary one too. opencode lists its default agent first.
-export function modesOf(agents: AgentRow[]): Modes {
+function modesOf(agents: AgentRow[]): Modes {
   const primary = agents.filter((agent) => agent.mode !== "subagent" && agent.hidden !== true)
   const rows = primary.map((agent): ModeRow => ({
     id: agent.id,

@@ -76,7 +76,7 @@ function problemOf(error: z.ZodError, json: unknown): string {
   return path ? `${path}: ${issue.message}` : issue.message
 }
 
-export function readTheme(path: string, source: ThemeSource): ThemeEntry {
+function readTheme(path: string, source: ThemeSource): ThemeEntry {
   const id = basename(path, ".json")
   let text: string
   try {

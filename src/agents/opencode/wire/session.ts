@@ -19,7 +19,7 @@ export const structuredError = z.looseObject({
   retryAfterMs: z.number().optional(),
 })
 
-export const fileDiff = z.looseObject({
+const fileDiff = z.looseObject({
   file: z.string(),
   patch: z.string().optional(),
   additions: z.number().optional(),
@@ -34,7 +34,7 @@ export const revert = z.looseObject({
 })
 
 // A permission rule: the last one whose action matches decides.
-export const rule = z.looseObject({ action: z.string(), resource: z.string(), effect: z.string() })
+const rule = z.looseObject({ action: z.string(), resource: z.string(), effect: z.string() })
 
 export type Rule = z.output<typeof rule>
 

@@ -6,11 +6,11 @@ import type { Reply } from "../transport.ts"
 export const location = z.looseObject({ directory: z.string() })
 
 // `{_tag, message}`; a 401 has only the tag.
-export const apiError = z.looseObject({ _tag: z.string(), message: z.string().optional() })
+const apiError = z.looseObject({ _tag: z.string(), message: z.string().optional() })
 
 export const dataOf = <T extends z.ZodType>(schema: T) => z.looseObject({ data: schema })
 
-export const cursor = z.looseObject({
+const cursor = z.looseObject({
   previous: z.string().nullable().optional(),
   next: z.string().nullable().optional(),
 })

@@ -37,7 +37,7 @@ const rule = z.object({ action: z.string(), resource: z.string(), effect: z.stri
 
 // The settings /settings shows, and the rules /permissions lists. Providers, MCP servers, agents and the rest stay
 // out: they hold keys, headers and environments, or are shown elsewhere. Warming's own prompt is not kept.
-export const configInfo = z.object({
+const configInfo = z.object({
   shell: field(z.string()),
   model: field(modelChoice),
   default_agent: field(z.string()),

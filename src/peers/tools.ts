@@ -47,7 +47,7 @@ const ATTACHMENTS = {
   diff: { type: "boolean", description: "Attach this project's current `git diff HEAD`." },
 }
 
-export const PEER_TOOLS = [
+const PEER_TOOLS = [
   {
     name: "list",
     description:

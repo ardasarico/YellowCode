@@ -20,7 +20,7 @@ export function choicesOf({ control }: FormField): Choice[] {
 export const typed = ({ control }: FormField) =>
   control.type === "text" || control.type === "number" || (control.type === "choice" && control.custom)
 
-export const takesValue = ({ control }: FormField) => control.type !== "link"
+const takesValue = ({ control }: FormField) => control.type !== "link"
 
 export function startEntry(field: FormField): Entry {
   const given = field.default === null ? [] : [field.default].flat()

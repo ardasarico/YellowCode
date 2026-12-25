@@ -349,7 +349,7 @@ export type ChildView = {
 }
 
 const CHILD_PREFIX = "child:"
-export const childNodeId = (id: string) => `${CHILD_PREFIX}${id}`
+const childNodeId = (id: string) => `${CHILD_PREFIX}${id}`
 export const childIdOf = (node: TreeNode): string | null =>
   node.kind === "child" ? node.id.slice(CHILD_PREFIX.length) : null
 

@@ -40,7 +40,7 @@ const holds = ({ line }: SessionHit, query: string) =>
 export const stillFound = (hits: SessionHit[], query: string) => hits.filter((hit) => holds(hit, query))
 
 // The line around the match in `room` columns: the match stays in view, with a third of the room ahead of it at least.
-export function lineSpans({ before, match, after }: SessionHit["line"], room: number): Span[] {
+function lineSpans({ before, match, after }: SessionHit["line"], room: number): Span[] {
   const rest = Bun.stringWidth(`${match}${after}`)
   const lead = Math.max(Math.floor(room / 3), room - rest)
   const head = Bun.stringWidth(before) <= lead ? before : `…${cutStart(before, lead - 1)}`

@@ -10,7 +10,7 @@ export const MEMORY_SERVER = OWN_MEMORY_SERVER
 
 const NAME = { type: "string", description: "The memory's name: short kebab-case, as in the list." }
 
-export const MEMORY_TOOLS = [
+const MEMORY_TOOLS = [
   {
     name: "remember",
     description:

@@ -31,12 +31,12 @@ const toolResultBlock = z.looseObject({
   is_error: z.boolean().optional(),
 })
 
-export const contentBlock = withUnknown(z.discriminatedUnion("type", [textBlock, toolUseBlock, thinkingBlock]), [
+const contentBlock = withUnknown(z.discriminatedUnion("type", [textBlock, toolUseBlock, thinkingBlock]), [
   "text",
   "tool_use",
   "thinking",
 ])
-export const userBlock = withUnknown(z.discriminatedUnion("type", [textBlock, imageBlock, toolResultBlock]), [
+const userBlock = withUnknown(z.discriminatedUnion("type", [textBlock, imageBlock, toolResultBlock]), [
   "text",
   "image",
   "tool_result",

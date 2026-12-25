@@ -267,7 +267,7 @@ type FileDiff = { path: string; hunks: Hunk[]; change: "create" | "update" | "de
 const NOTHING = "/dev/null"
 
 // A unified diff over one or more files, with the paths as Copilot writes them: `a` or `b` and the absolute path.
-export function patchFiles(patch: string): FileDiff[] {
+function patchFiles(patch: string): FileDiff[] {
   return patch.split(/^diff --git /m).flatMap((part) => {
     const from = /^--- a?(.+)$/m.exec(part)?.[1]?.trimEnd()
     const to = /^\+\+\+ b?(.+)$/m.exec(part)?.[1]?.trimEnd()

@@ -10,7 +10,7 @@ import { saveFile } from "../files.ts"
 const Pins = z.record(z.string(), z.array(z.object({ agent: z.string(), id: z.string() })))
 type Pins = z.infer<typeof Pins>
 
-export const pinsFile = () => homePath("pins.json")
+const pinsFile = () => homePath("pins.json")
 
 // Read at each use, as another window may have changed it.
 function readPins(path: string): Pins {

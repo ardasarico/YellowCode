@@ -26,7 +26,7 @@ export const channelFor = (method: Method, picked: Channel): Channel => (method 
 // does not install it again.
 let installed: UpdateState | null = null
 
-export async function updateOnce(method: Method, channel: Channel): Promise<UpdateState | null> {
+async function updateOnce(method: Method, channel: Channel): Promise<UpdateState | null> {
   const channels = await fetchChannels(channel)
   // A hold and the saved state are about installed copies, which a run through npx and the like is not.
   const once = runsOnce(method)

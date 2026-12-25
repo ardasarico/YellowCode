@@ -8,7 +8,7 @@ const field = <T extends z.ZodType>(schema: T) => schema.nullable().optional().c
 const whole = z.number().int()
 
 // The config.toml keys /settings shows, by their key path. A value of another shape is dropped alone.
-export const SETTING_KEYS = {
+const SETTING_KEYS = {
   web_search: z.string(),
   model_auto_compact_token_limit: whole,
   model_verbosity: z.string(),

@@ -10,7 +10,7 @@ import { parseJson } from "../../json.ts"
 const cache = z.looseObject({ models: z.array(z.unknown()) })
 const entry = z.looseObject({ slug: z.string(), context_window: z.number().int().positive() })
 
-export const cacheFile = (env: Record<string, string | undefined> = process.env) =>
+const cacheFile = (env: Record<string, string | undefined> = process.env) =>
   join(env["CODEX_HOME"] || join(homedir(), ".codex"), "models_cache.json")
 
 export function cachedWindows(file = cacheFile()): Map<string, number> {

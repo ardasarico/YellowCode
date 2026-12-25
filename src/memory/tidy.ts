@@ -24,7 +24,7 @@ export const TIDY_TIMEOUT_MS = 5 * 60_000
 
 const day = (ms: number) => new Date(ms).toISOString().slice(0, 10)
 
-export function tidyPrompt(memories: readonly Memory[]): string {
+function tidyPrompt(memories: readonly Memory[]): string {
   const blocks = memories.map((memory) =>
     [
       `<memory name="${memory.name}" type="${memory.type}" modified="${day(memory.modified)}">`,

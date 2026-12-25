@@ -140,7 +140,7 @@ function findTargets(token: Token, cwd: string, images: number): RefTarget[] {
 const targets = new WeakMap<Token, { cwd: string; images: number; epoch: number; targets: RefTarget[] }>()
 
 // Found once per token, as keyboard selection and streaming look at a whole message again each time.
-export function tokenTargets(token: Token, cwd: string, images: number): RefTarget[] {
+function tokenTargets(token: Token, cwd: string, images: number): RefTarget[] {
   const epoch = untrack(refsEpoch)
   const found = targets.get(token)
   if (found?.cwd === cwd && found.images === images && found.epoch === epoch) return found.targets

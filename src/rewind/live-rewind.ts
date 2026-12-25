@@ -32,7 +32,7 @@ import { fileHash, keepBytes } from "./outside.ts"
 import { type Change, openSnapshots, type Snapshots, type Taken } from "./snapshots.ts"
 
 // Past this a prompt goes out without its snapshot, and its point is untracked.
-export const BEFORE_CAP_MS = 3000
+const BEFORE_CAP_MS = 3000
 // Larger files outside the root are not kept, so they are not put back.
 const OUTSIDE_LIMIT = 2 * 1024 * 1024
 const STOP_WAIT_MS = 1000

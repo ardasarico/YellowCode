@@ -21,7 +21,7 @@ function unwrapped(config: unknown): unknown {
 const remoteConfig = z.looseObject({ url: z.string() })
 
 // A url's path, query, hash and user part can all hold a key (hosted servers put one in the path).
-export const safeUrl = (url: URL) => (url.origin === "null" ? `${url.protocol}//${url.host}` : url.origin)
+const safeUrl = (url: URL) => (url.origin === "null" ? `${url.protocol}//${url.host}` : url.origin)
 
 const ASSIGNMENT = /^[A-Za-z_]\w*=/
 
@@ -35,7 +35,7 @@ const isFile = (path: string) => {
 
 // A command string can carry variables and arguments ("KEY=… npx -y server --token …"), so only the program shows:
 // the whole string when it names a file (a path with a space), else its first word that sets no variable.
-export function programOf(command: string): string {
+function programOf(command: string): string {
   const whole = command.trim()
   if (/\s/.test(whole) && isFile(whole)) return basename(whole)
   return whole.split(/\s+/).find((word) => !ASSIGNMENT.test(word)) ?? ""
@@ -112,7 +112,7 @@ export function errorAbout(text: string, config: unknown): string {
 }
 
 // claude's text about a server can quote its url, its command string, or what the server itself sent.
-export function safeText(text: string, command?: string): string {
+function safeText(text: string, command?: string): string {
   const shown = command === undefined ? text : withProgram(text, command)
   return printable(shown).replace(/[a-z][\w+.-]*:\/\/[^\s"'<>]+/gi, (found) => {
     // claude quotes some urls already cut, such as http://host:9[redacted]?key=REDACTED or http://host:9[redacted].

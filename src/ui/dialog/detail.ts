@@ -6,7 +6,7 @@ import { cut } from "../../text.ts"
 import type { DialogItem, DialogText } from "./list.ts"
 
 // The detail pane of a two-pane tab: a header, label and value rows, and name lists.
-export const KEY_WIDTH = 14
+const KEY_WIDTH = 14
 const NAME_LINES = 2
 const VALUE_LINES = 3
 

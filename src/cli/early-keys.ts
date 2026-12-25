@@ -2,7 +2,7 @@
 // typed into the prompt once it shows.
 
 // The printable text of what was typed: control keys and escape sequences (arrows, Enter) are left out.
-export function typedText(raw: string): string {
+function typedText(raw: string): string {
   let text = ""
   for (let at = 0; at < raw.length; at++) {
     const code = raw.charCodeAt(at)
