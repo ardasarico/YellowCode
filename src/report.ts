@@ -120,6 +120,7 @@ export function settingsFacts(
     ["Sidebar", settings.sidebar],
     ["Thinking", settings.thinking],
     ["Finished turns", settings.finishedTurns],
+    ["Motion", settings.motion],
     ["Session title", settings.sessionTitle],
     ["Providers", settings.providers?.map(named).join(", ")],
     [`${running.name} mode`, mode === null ? null : modeLabel(running.modes, mode)],

@@ -1,9 +1,10 @@
 import { NativeImage, RGBA } from "@opentui/core"
-import { createSignal, onCleanup, Show, untrack } from "solid-js"
+import { createEffect, createSignal, onCleanup, Show, untrack } from "solid-js"
 import type { Agent } from "../session/types.ts"
 import { yellow } from "../theme/brand.ts"
 import { theme } from "../theme/theme.ts"
 import { blank, drawsImages, onBackground, trackImage } from "./images.ts"
+import { animated } from "./ticker.ts"
 
 // Digits 1-4 are the toes from left to right, X is the pad.
 const PAW = [
@@ -49,6 +50,8 @@ const TRAIL = [255, 140, 70, 70]
 
 // The marks as text, one cell wide.
 const SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
+// Without motion.
+const RUNNING = "●"
 const ENDED = { completed: "✓", failed: "✗", stopped: "■" }
 const FILLED = ["○", "◔", "◑", "◕", "●"]
 
@@ -158,15 +161,15 @@ function stepWithClock(): void {
 function RunningPaw(props: { color: RGBA; size?: Size; background?: RGBA | null }) {
   // Each paw starts on its first toe, as if it had a clock of its own.
   const start = untrack(toeStep)
-  stepWithClock()
-  const step = () => toeStep() - start
+  createEffect(() => {
+    if (animated()) stepWithClock()
+  })
+  const at = (frames: number) => (animated() ? (toeStep() - start) % frames : null)
+  const text = () => SPINNER[at(SPINNER.length) ?? -1] ?? RUNNING
   return (
-    <Show
-      when={drawsImages()}
-      fallback={<TextMark text={SPINNER[step() % SPINNER.length] ?? ""} color={props.color} />}
-    >
+    <Show when={drawsImages()} fallback={<TextMark text={text()} color={props.color} />}>
       <Mark
-        source={pawFrame(props.color, step() % 4, props.size)}
+        source={pawFrame(props.color, at(4), props.size)}
         size={props.size}
         background={props.background ?? theme.background}
       />
@@ -200,7 +203,7 @@ export function AgentMark(props: { color: RGBA; state: Agent["state"]; size?: Si
 }
 
 export function PawMark() {
-  return <RunningPaw color={yellow(drawsImages() || theme.rgb)} />
+  return <RunningPaw color={drawsImages() ? yellow(true) : yellow(theme.rgb, theme.light)} />
 }
 
 const LENS_CENTER = 27

@@ -14,7 +14,7 @@ import { agentColor } from "./agent-color.ts"
 import { cut, modelName } from "./format.ts"
 import { ImageStrip } from "./image-strip.tsx"
 import { filledPadding, SuggestionList } from "./suggestion-list.tsx"
-import { useTicker } from "./ticker.ts"
+import { animated, useTicker } from "./ticker.ts"
 import { InputEdge, UltracodeWord } from "./ultracode.tsx"
 
 // The textarea's own keys stay where no action takes them.
@@ -89,7 +89,7 @@ const rightWidth = () =>
 // taken from the room.
 export function InputBlock(props: InputBlockProps) {
   let block: BoxRenderable | undefined
-  const frame = useTicker(() => settings.ultracode, 60)
+  const frame = useTicker(() => settings.ultracode && animated(), 60)
   // The key that closes a question at the start is still being dispatched when the welcome screen comes back.
   const [armed, setArmed] = createSignal(false)
   onMount(() => queueMicrotask(() => setArmed(true)))

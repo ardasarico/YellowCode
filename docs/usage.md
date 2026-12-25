@@ -238,6 +238,9 @@ default then. Without one, System default is what it starts with, which hands th
 elsewhere. Zed, VS Code and Cursor are listed when found: on macOS in `/Applications` or `~/Applications`, elsewhere by
 their commands `zed` (or `zeditor`), `code` and `cursor`.
 
+Motion, under Appearance, set to Reduced keeps the marks of running agents, the cat, the window title and GIFs still.
+With `NO_COLOR` set in the environment, YellowCode draws every theme in greys; pictures keep their colors.
+
 `/mcp`, `/skills` and `/permissions` also act, where the provider can: in `/mcp`, `→` opens a server's actions (log in,
 restart or reconnect, turn on or off), `Space` turns one of the provider's own servers on or off and `Ctrl+R`
 reconnects; a shared server cannot be turned off there. In `/skills`, `Enter` puts the skill's command in the prompt
@@ -457,7 +460,7 @@ Memory in `/settings` says who remembers, from the next session on:
 YellowCode asks your terminal for a notification, titled YellowCode, when the terminal is not focused or does not
 report focus, and the agent finishes a turn you started, a turn ends in an error, or the agent waits on a permission or
 a question. The end of a turn the agent started itself, such as a background task's, does not notify. A terminal
-without notifications shows nothing.
+without notifications rings its bell instead, which most show as a sound or a mark on the tab.
 
 Notifications in `/settings`, under Session, says which ones you get:
 
@@ -468,7 +471,7 @@ Notifications in `/settings`, under Session, says which ones you get:
 | Off               | None.                                                                            |
 
 The window title shows a spinner while the agent works, whatever the setting, and `(!)` in front after a notification
-went out, until you focus the terminal again. In a terminal that does not report focus, `(!)` stays until the agent
+or a bell went out, until you focus the terminal again. In a terminal that does not report focus, `(!)` stays until the agent
 works again.
 
 ## Files it writes

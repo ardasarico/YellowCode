@@ -179,6 +179,7 @@ const FROM_0_8_1: Omit<StoredSettings, "rewindDays"> = {
   sidebar: "auto",
   thinking: "summarized",
   finishedTurns: "fold",
+  motion: "full",
   sessionTitle: "yellowcode",
   editor: "default",
   notifications: "all",

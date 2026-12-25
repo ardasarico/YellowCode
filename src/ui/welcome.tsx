@@ -3,6 +3,7 @@ import { NativeImage, RGBA } from "@opentui/core"
 import { Index, Match, Show, Switch } from "solid-js"
 import type { SessionEntry } from "../agent/sessions.ts"
 import { yellow } from "../theme/brand.ts"
+import { tone } from "../theme/no-color.ts"
 import { theme } from "../theme/theme.ts"
 import { mix } from "./color.ts"
 import { cut, cutPath } from "./format.ts"
@@ -13,7 +14,7 @@ import { blinkFrame, CAT, CAT_PALETTE, swayFrame } from "./mascot.ts"
 import { PixelArt } from "./pixel-art.tsx"
 import { RecentList } from "./recent-list.tsx"
 import type { SessionList } from "./resume/rows.ts"
-import { useTicker } from "./ticker.ts"
+import { animated, useTicker } from "./ticker.ts"
 import { wordmark } from "./wordmark.ts"
 
 export type Workspace = { cwd: string; branch: string | null; version: string }
@@ -142,7 +143,7 @@ function catImage(blink: boolean, sway: boolean): NativeImage {
 
 // The cat is an image so the original pixel art can be drawn smaller than one pixel per half cell.
 function Cat(props: { width: number; height: number }) {
-  const tick = useTicker(() => true, TICK_MS)
+  const tick = useTicker(animated, TICK_MS)
   const source = () => {
     const t = tick() * TICK_MS
     return catImage(t % 3600 < 140 || (t % 11000 >= 300 && t % 11000 < 440), t % 2400 < 500)
@@ -180,7 +181,7 @@ function Hints(props: { recent: boolean; width: number }) {
 const WHITE = RGBA.fromInts(255, 255, 255)
 const BLACK = RGBA.fromInts(0, 0, 0)
 
-const brand = (hex: string) => (theme.rgb ? RGBA.fromHex(hex) : yellow(false))
+const brand = (hex: string) => (theme.rgb ? tone(RGBA.fromHex(hex)) : yellow(false))
 
 // Three tones per word, light at the top and deep at the bottom; the yellow ones are the cat's own.
 export function wordmarkPalette(): Record<string, RGBA> {

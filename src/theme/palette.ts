@@ -10,7 +10,6 @@ export type Tints = {
   diffDel: string
   frame: string
   dimFrame: string
-  faint: string
   warningBand: string | null
   warningLine: string | null
   errorBand: string
@@ -51,7 +50,6 @@ export function tintsFrom(colors: TerminalColors): Tints | null {
     diffDel: mix(background, red, 0.18),
     frame: mix(background, foreground, 0.3),
     dimFrame: mix(background, foreground, 0.165),
-    faint: mix(background, foreground, 0.45),
     warningBand: yellow ? mix(background, yellow, 0.09) : null,
     warningLine: yellow ? mix(background, yellow, 0.16) : null,
     errorBand: mix(background, red, 0.09),
@@ -65,6 +63,29 @@ const luminance = (color: string) =>
 export function isDark(background: string | null): boolean {
   const value = hex(background)
   return value ? luminance(value) < 128 : true
+}
+
+// How bright a color is by WCAG, from 0 to 1.
+export function brightness(color: string): number {
+  const [r = 0, g = 0, b = 0] = [0, 1, 2].map((i) => {
+    const value = channel(color, i) / 255
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+export function contrast(a: string, b: string): number {
+  const [low = 0, high = 0] = [brightness(a), brightness(b)].toSorted((x, y) => x - y)
+  return (high + 0.05) / (low + 0.05)
+}
+
+// The color moved toward the text color until it has that contrast on the background.
+export function readable(color: string, background: string, text: string, least: number): string {
+  for (let amount = 0; amount < 1; amount += 0.05) {
+    const moved = mix(color, text, amount)
+    if (contrast(moved, background) >= least) return moved
+  }
+  return text
 }
 
 // Grey text for the terminal theme: ANSI 8, unless it is too close to the background to read (Solarized Dark has them

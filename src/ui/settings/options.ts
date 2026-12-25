@@ -125,6 +125,16 @@ const FINISHED_TURNS = stored<"finishedTurns">({
   ],
 })
 
+const MOTION = stored<"motion">({
+  key: "motion",
+  section: "Appearance",
+  label: "Motion",
+  options: [
+    { value: "full", label: "Full" },
+    { value: "reduced", label: "Reduced", note: "Marks, the cat, the title and GIFs stand still." },
+  ],
+})
+
 const sessionTitle = (agentName: string) =>
   stored({
     key: "sessionTitle",
@@ -305,6 +315,7 @@ export const settingsFor = ({ id, name, caps, makesTitles }: SettingsAgent, mode
     SIDEBAR,
     caps.thinking && THINKING,
     FINISHED_TURNS,
+    MOTION,
     // An agent that titles its own sessions leaves a choice only where YellowCode can title them too.
     (caps.titles === "none" || makesTitles) && sessionTitle(name),
     modes.length > 1 && defaultMode(id, modes),

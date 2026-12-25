@@ -2,7 +2,8 @@ import { type NativeResourceOwner, RGBA, SyntaxStyle } from "@opentui/core"
 import { createSignal } from "solid-js"
 import { createStore } from "solid-js/store"
 import { claudeColor } from "./brand.ts"
-import { isDark, mix, readableGrey, type TerminalLook, type Tints } from "./palette.ts"
+import { tone } from "./no-color.ts"
+import { isDark, mix, readable, readableGrey, type TerminalLook, type Tints } from "./palette.ts"
 import { readThemes, type ThemeEntry } from "./theme-file.ts"
 
 type SyntaxTokens<T> = { keyword: T; string: T; number: T; function: T; type: T; comment: T }
@@ -80,29 +81,37 @@ export type ThemeDefinition = { id: string; name: string; dark: ThemeColors; lig
 
 export type Terminal = TerminalLook & { rgb: boolean }
 
-const hex = (value: string) => RGBA.fromHex(value)
+const hex = (value: string) => tone(RGBA.fromHex(value))
+
+// Grey text on a light background washes out sooner, so there it is kept at these contrasts at least.
+const MUTED_CONTRAST = 4.5
+const FAINT_CONTRAST = 3.5
+const onLight = (color: string, background: string, text: string, least: number) =>
+  isDark(background) ? color : readable(color, background, text, least)
 
 export function terminalTheme(terminal: Terminal): Theme {
   const { tints, palette } = terminal
-  const ansi = (index: number) => RGBA.fromIndex(index, palette[index] ?? undefined)
+  const ansi = (index: number) => tone(RGBA.fromIndex(index, palette[index] ?? undefined))
   const tint = (key: keyof Tints) => {
     const value = tints?.[key]
-    return value ? RGBA.fromHex(value) : null
+    return value ? hex(value) : null
   }
   const text = RGBA.defaultForeground(terminal.foreground ?? undefined)
   const grey = readableGrey(terminal.background, terminal.foreground, palette[8] ?? null)
   const muted = grey ? hex(grey) : ansi(8)
-  const onPanel = (amount: number) =>
-    tints && terminal.foreground ? hex(mix(tints.tile, terminal.foreground, amount)) : null
+  const mixed = (surface: string | undefined | null, amount: number, least: number) =>
+    surface && terminal.foreground
+      ? hex(onLight(mix(surface, terminal.foreground, amount), surface, terminal.foreground, least))
+      : null
   return {
     background: null,
     canvas: RGBA.defaultBackground(terminal.background ?? undefined),
     dim: terminal.background !== null && terminal.foreground !== null,
     text,
     muted,
-    faint: tint("faint") ?? ansi(8),
-    panelMuted: onPanel(0.55) ?? ansi(8),
-    panelFaint: onPanel(0.45) ?? tint("faint") ?? ansi(8),
+    faint: mixed(tints && terminal.background, 0.45, FAINT_CONTRAST) ?? ansi(8),
+    panelMuted: mixed(tints?.tile, 0.55, MUTED_CONTRAST) ?? ansi(8),
+    panelFaint: mixed(tints?.tile, 0.45, FAINT_CONTRAST) ?? ansi(8),
     success: ansi(2),
     frame: tint("frame") ?? ansi(8),
     dimFrame: tint("dimFrame") ?? ansi(8),
@@ -123,7 +132,7 @@ export function terminalTheme(terminal: Terminal): Theme {
     diffDel: tint("diffDel"),
     diffAddText: ansi(2),
     diffDelText: ansi(1),
-    claude: claudeColor(terminal.rgb),
+    claude: claudeColor(terminal.rgb, !isDark(terminal.background)),
     agents: [6, 5, 2, 3, 4].map((index) => ansi(index)),
     rgb: terminal.rgb,
     light: !isDark(terminal.background),
@@ -131,16 +140,18 @@ export function terminalTheme(terminal: Terminal): Theme {
   }
 }
 
-function paintedTheme(c: ThemeColors): Theme {
+export function paintedTheme(c: ThemeColors): Theme {
+  const faint = mix(c.muted, c.background, 0.4)
+  const text = (color: string, surface: string, least: number) => hex(onLight(color, surface, c.text, least))
   return {
     background: hex(c.background),
     canvas: hex(c.background),
     dim: true,
     text: hex(c.text),
-    muted: hex(c.muted),
-    faint: hex(mix(c.muted, c.background, 0.4)),
-    panelMuted: hex(c.muted),
-    panelFaint: hex(mix(c.muted, c.background, 0.4)),
+    muted: text(c.muted, c.background, MUTED_CONTRAST),
+    faint: text(faint, c.background, FAINT_CONTRAST),
+    panelMuted: text(c.muted, c.tile, MUTED_CONTRAST),
+    panelFaint: text(faint, c.tile, FAINT_CONTRAST),
     success: hex(c.diffAddText),
     frame: hex(c.frame),
     dimFrame: hex(mix(c.frame, c.background, 0.45)),
@@ -161,7 +172,7 @@ function paintedTheme(c: ThemeColors): Theme {
     diffDel: hex(c.diffDel),
     diffAddText: hex(c.diffAddText),
     diffDelText: hex(c.diffDelText),
-    claude: claudeColor(true),
+    claude: claudeColor(true, !isDark(c.background)),
     agents: c.agents.map((value) => hex(value)),
     rgb: true,
     light: !isDark(c.background),
@@ -171,7 +182,7 @@ function paintedTheme(c: ThemeColors): Theme {
       number: hex(c.syntax.number),
       function: hex(c.syntax.function),
       type: hex(c.syntax.type),
-      comment: hex(c.syntax.comment),
+      comment: text(c.syntax.comment, c.background, FAINT_CONTRAST),
     },
   }
 }

@@ -29,7 +29,7 @@ import { levelColor } from "./meters.tsx"
 import { type NewLines, NewLinesPill } from "./new-lines-pill.tsx"
 import type { Notice, Span } from "./notice.ts"
 import { SuggestionList } from "./suggestion-list.tsx"
-import { useTicker } from "./ticker.ts"
+import { animated, useTicker } from "./ticker.ts"
 import { EDGE_GAP } from "./layout.ts"
 import { InputEdge, UltracodeWord } from "./ultracode.tsx"
 
@@ -401,7 +401,7 @@ export function promptInnerWidth(width: number): number {
 }
 
 function PromptBarBase(props: PromptBarProps) {
-  const frame = useTicker(() => settings.ultracode, 60)
+  const frame = useTicker(() => settings.ultracode && animated(), 60)
   const inner = () => promptInnerWidth(props.width)
   const hasNotice = () => props.notice.left.length > 0
   const gap = () => (props.spaced ? 1 : 0)

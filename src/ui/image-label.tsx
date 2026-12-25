@@ -17,6 +17,7 @@ import type { ChatImage, Item } from "../session/types.ts"
 import { theme } from "../theme/theme.ts"
 import { decodeGif, isGif } from "./gif.ts"
 import { remember } from "./markdown/cache.ts"
+import { animated } from "./ticker.ts"
 import { localImageProblem, markdownImages, readLocalImage } from "./markdown/images.ts"
 
 const CLEAR = RGBA.fromValues(0, 0, 0, 0)
@@ -158,7 +159,7 @@ export function createDecoded(
   })
   const frames = createMemo(() => {
     const shown = still()
-    const gif = playing && shown && isGif(shown.bytes) ? decodeGif(shown.bytes) : null
+    const gif = playing && animated() && shown && isGif(shown.bytes) ? decodeGif(shown.bytes) : null
     if (!gif) return null
     const images = gif.frames.map((frame) => ({
       image: NativeImage.fromRgba(frame.pixels, gif.width, gif.height),

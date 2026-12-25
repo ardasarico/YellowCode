@@ -1,4 +1,8 @@
 import { RGBA } from "@opentui/core"
+import { tone } from "./no-color.ts"
+
+const hex = (value: string) => tone(RGBA.fromHex(value))
+const index = (value: number) => tone(RGBA.fromIndex(value))
 
 const EFFORT_HEX = {
   low: "#6FA8DC",
@@ -32,24 +36,25 @@ const ULTRACODE_HEX = [
 ]
 const GRADIENT_HEX = ["#6A4FD0", "#9A6CF5", "#C98EFF", "#F2A4DA", "#C98EFF", "#9A6CF5"]
 
-export function claudeColor(rgb: boolean): RGBA {
-  return rgb ? RGBA.fromHex("#d97757") : RGBA.fromIndex(3)
+export function claudeColor(rgb: boolean, light: boolean): RGBA {
+  return rgb ? hex(light ? "#a84c2a" : "#d97757") : index(3)
 }
 
-export function yellow(rgb: boolean): RGBA {
-  return rgb ? RGBA.fromHex("#FFD23F") : RGBA.fromIndex(3)
+// `light`: for text on a light background.
+export function yellow(rgb: boolean, light = false): RGBA {
+  return rgb ? hex(light ? EFFORT_LIGHT_HEX.high : EFFORT_HEX.high) : index(3)
 }
 
 // A level of another name takes high's color.
 export function effortColor(level: string, rgb: boolean, light: boolean): RGBA {
   const known = hasColor(level) ? level : "high"
-  return rgb ? RGBA.fromHex((light ? EFFORT_LIGHT_HEX : EFFORT_HEX)[known]) : RGBA.fromIndex(EFFORT_ANSI[known])
+  return rgb ? hex((light ? EFFORT_LIGHT_HEX : EFFORT_HEX)[known]) : index(EFFORT_ANSI[known])
 }
 
 export function ultracodePalette(rgb: boolean): RGBA[] {
-  return rgb ? ULTRACODE_HEX.map((value) => RGBA.fromHex(value)) : [RGBA.fromIndex(5), RGBA.fromIndex(13)]
+  return rgb ? ULTRACODE_HEX.map((value) => hex(value)) : [index(5), index(13)]
 }
 
 export function ultracodeGradient(rgb: boolean): RGBA[] {
-  return rgb ? GRADIENT_HEX.map((value) => RGBA.fromHex(value)) : [RGBA.fromIndex(5)]
+  return rgb ? GRADIENT_HEX.map((value) => hex(value)) : [index(5)]
 }

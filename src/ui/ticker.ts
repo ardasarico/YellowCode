@@ -1,4 +1,8 @@
 import { type Accessor, createEffect, createSignal, onCleanup } from "solid-js"
+import { settings } from "../session/settings.ts"
+
+// For what only moves; a time that counts up goes on.
+export const animated = () => settings.motion === "full"
 
 export function useTicker(active: () => boolean, ms: number): Accessor<number> {
   const [tick, setTick] = createSignal(0)

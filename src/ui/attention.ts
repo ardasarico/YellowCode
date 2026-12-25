@@ -6,6 +6,8 @@ import type { NotificationSetting } from "../session/settings-file.ts"
 import type { Session } from "../session/types.ts"
 import { asksQuestions, pendingAsk } from "./ask/ask-surface.tsx"
 
+const BELL_WAIT_MS = 500
+
 export type Attention =
   | { state: "idle" | "working"; id: null }
   | { state: "done"; id: string }
@@ -43,6 +45,12 @@ export function notification(attention: Attention, level: NotificationSetting, a
   if (level === "off") return null
   if (level === "waiting" && attention.state === "done") return null
   return attentionMessage(attention, agent)
+}
+
+// Between two frames, so the byte does not land inside what the renderer writes.
+function ringBell(renderer: CliRenderer): void {
+  const frame = editorOpen() ? Promise.resolve() : Promise.race([renderer.idle(), Bun.sleep(BELL_WAIT_MS)])
+  void frame.then(() => process.stdout.write("\x07"))
 }
 
 // Whether the terminal has focus, watched from the renderer's start: Ghostty reports focus-out as soon as focus
@@ -83,10 +91,11 @@ export function useAttention(
             : { app: "yellowcode", state: current.state, message },
         )
       }
-      const away = capabilities?.focus_tracking === false || !focused()
+      const away = editorOpen() || capabilities?.focus_tracking === false || !focused()
       const text = notification(current, level(), agent())
       const notified = away && text !== null && !editorOpen() && renderer.triggerNotification(text, "YellowCode")
-      if (notified) setFlagged(true)
+      if (away && text !== null && !notified) ringBell(renderer)
+      if (away && text !== null) setFlagged(true)
       // Terminals without focus reports never send the focus that clears the flag; working again means the user replied.
       else if (current.state === "working") setFlagged(false)
       log.debug(`attention ${current.state}`, {

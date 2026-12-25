@@ -184,7 +184,7 @@ import { SkillsDialog } from "./skills/skills-dialog.tsx"
 import { Sidebar } from "./sidebar.tsx"
 import { hasThinkingText } from "./thinking.tsx"
 import { useElapsedSeconds } from "./elapsed.ts"
-import { useTicker } from "./ticker.ts"
+import { animated, useTicker } from "./ticker.ts"
 import { loadSidebarWidth, saveSidebarWidth } from "./ui-state.ts"
 import { type ProviderChoice, ProvidersDialog } from "./providers-dialog.tsx"
 import { AgentsDialog } from "./agents-dialog.tsx"
@@ -725,7 +725,7 @@ export function App(props: AppProps) {
       )
   // While the agent works, the title turns a quarter circle, so a window in the background shows it is busy.
   const agentWorking = createMemo(() => !props.readOnly && attentionState(props.session).state === "working")
-  const titleTick = useTicker(agentWorking, TITLE_SPIN_MS)
+  const titleTick = useTicker(() => agentWorking() && animated(), TITLE_SPIN_MS)
   createEffect(() => {
     if (editorOpen()) return
     const mark = agentWorking() ? `${TITLE_SPIN[titleTick() % TITLE_SPIN.length]} ` : flagged() ? "(!) " : ""
