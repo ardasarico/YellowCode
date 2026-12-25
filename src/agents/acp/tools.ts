@@ -14,7 +14,7 @@ import {
 import { SUMMARY_LENGTH } from "../../session/tool-summary.ts"
 import { oneLine } from "../../text.ts"
 import { questionsOf } from "../claude/ask-input.ts"
-import { diffText, hunksOf, wholeFile } from "../hunks.ts"
+import { diffText, hunksOf, wholeFile } from "../shared/hunks.ts"
 import type { Profile } from "./profile.ts"
 import { at, listAt, metaOf, numberAt, stringAt, type ToolContent, type ToolUpdate } from "./wire.ts"
 import { isRecord } from "../../json.ts"

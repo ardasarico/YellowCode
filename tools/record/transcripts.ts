@@ -11,7 +11,7 @@ import { parseJson } from "../../src/json.ts"
 import { allowTool, renameSession, userMessage } from "../../src/protocol/outgoing.ts"
 import { parse } from "../../src/protocol/parse.ts"
 import { CLAUDE_STREAM_ARGS } from "../../src/source/claude-args.ts"
-import { splitLines } from "../../src/source/lines.ts"
+import { splitLines } from "../../src/agents/shared/lines.ts"
 import { scrub } from "./scrub.ts"
 
 type Step = { prompt: string } | { requestId: string; line: string }

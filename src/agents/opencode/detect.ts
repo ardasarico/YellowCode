@@ -3,7 +3,7 @@ import { join } from "node:path"
 import type { Detection } from "../../agent/agent.ts"
 import { log } from "../../log/log.ts"
 import { spawnLimited } from "../../spawn.ts"
-import { olderWarning, UNKNOWN_VERSION } from "../version.ts"
+import { olderWarning, UNKNOWN_VERSION } from "../shared/version.ts"
 
 const VERSION_TIMEOUT_MS = 5000
 // The oldest version the fixtures were recorded with. A folder without a yes needs a newer one (private-service.ts).

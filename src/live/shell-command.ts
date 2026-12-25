@@ -56,7 +56,7 @@ export function runShell(command: string, cwd: string, onOutput: (output: string
   }
 }
 
-// The same room Claude Code gives a `!` command's output (protocol/outgoing.ts).
+// The same room Claude Code gives a `!` command's output (shellContext of the Claude adapter).
 const TOLD_CHARS = 30_000
 
 // A cut at `index` would split a surrogate pair, so it moves past the pair's first half.

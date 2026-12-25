@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
 import { parseJson, isRecord } from "../../../json.ts"
-import { identityOf, type ServerIdentity } from "../../../source/safe-text.ts"
+import { identityOf, type ServerIdentity } from "../../../mcp/safe-text.ts"
 import { programServers } from "../../claude/own-mcp.ts"
 import { at } from "../wire.ts"
 

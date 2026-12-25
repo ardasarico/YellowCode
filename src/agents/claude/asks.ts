@@ -3,8 +3,8 @@ import type { Ask, AskOption, AskOutcome, Lasts } from "../../agent/ask.ts"
 import type { AskId, ToolId } from "../../agent/ids.ts"
 import { log } from "../../log/log.ts"
 import { folderTrusted } from "../../trust/folder.ts"
-import { formAnswers } from "../../protocol/form-answers.ts"
-import { linkField, schemaFields, secretNotice } from "../elicitation.ts"
+import { formAnswers } from "../shared/form-answers.ts"
+import { linkField, schemaFields, secretNotice } from "../shared/elicitation.ts"
 import {
   type ElicitationResult,
   elicitationResult,

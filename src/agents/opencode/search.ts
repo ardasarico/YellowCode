@@ -5,7 +5,7 @@ import { z } from "zod"
 import type { Found } from "../../agent/agent.ts"
 import type { SessionHit, SessionRef } from "../../agent/sessions.ts"
 import { withoutHandoff } from "../../session/handoff.ts"
-import { finder } from "../find-text.ts"
+import { finder } from "../shared/find-text.ts"
 import type { Transport } from "./transport.ts"
 import { answerOf, rawPage } from "./wire/envelope.ts"
 

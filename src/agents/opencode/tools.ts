@@ -12,7 +12,7 @@ import { SUMMARY_LENGTH } from "../../session/tool-summary.ts"
 import { oneLine } from "../../text.ts"
 import { questionsOf } from "../claude/ask-input.ts"
 import { summarizeToolInput } from "../claude/summary.ts"
-import { hunksOf } from "../hunks.ts"
+import { hunksOf } from "../shared/hunks.ts"
 import { OWN_SERVER } from "./own-mcp.ts"
 
 const KINDS: Record<string, ToolKind> = {

@@ -10,7 +10,7 @@ import { oneLine } from "../../text.ts"
 import { questionsOf } from "../claude/ask-input.ts"
 import { summarizeToolInput } from "../claude/summary.ts"
 import { resultOutcome } from "../claude/outcome.ts"
-import { hunksOf } from "../hunks.ts"
+import { hunksOf } from "../shared/hunks.ts"
 import type { ThreadItem } from "./wire/items.ts"
 
 type Called = Extract<AgentEvent, { type: "tool.called" }>

@@ -1,7 +1,7 @@
 // The tools YellowCode hands Codex as dynamic tools: our own ask, and each mod's tools under the mod's namespace. Codex
 // keeps a thread's tools from its start on: a resumed thread still has them, and takes no others.
 import type { ClientTool } from "../../agent/agent.ts"
-import { OWN_ASK_DESCRIPTION, OWN_ASK_SCHEMA } from "../../source/own-ask-tool.ts"
+import { OWN_ASK_DESCRIPTION, OWN_ASK_SCHEMA } from "../../own-tools/ask-tool.ts"
 import { ASK } from "./tools.ts"
 
 const ASK_TOOL = {

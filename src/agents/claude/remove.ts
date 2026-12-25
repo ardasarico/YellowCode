@@ -5,7 +5,7 @@
 import { readdir, rm } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import type { PromptId } from "../../agent/ids.ts"
-import { matchingLines } from "../find-text.ts"
+import { matchingLines } from "../shared/find-text.ts"
 
 const SESSION_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 

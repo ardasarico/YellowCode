@@ -7,7 +7,7 @@ import type { ToolId } from "../../agent/ids.ts"
 import type { FileChange, Image, ToolKind } from "../../agent/tools.ts"
 import { SUMMARY_LENGTH } from "../../session/tool-summary.ts"
 import { oneLine } from "../../text.ts"
-import { hunksOf } from "../hunks.ts"
+import { hunksOf } from "../shared/hunks.ts"
 import type { Part, ToolResult } from "./wire.ts"
 import { isRecord } from "../../json.ts"
 

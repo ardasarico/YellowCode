@@ -2,8 +2,8 @@ import { afterAll, expect, test } from "bun:test"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import type { SessionHit } from "../agent/sessions.ts"
-import { saidIn } from "./claude/session-list.ts"
+import type { SessionHit } from "../../agent/sessions.ts"
+import { saidIn } from "../claude/session-list.ts"
 import { searchFiles } from "./find-text.ts"
 
 const temp = mkdtempSync(join(tmpdir(), "yc-find-"))

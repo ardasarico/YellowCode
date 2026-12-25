@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { shellsText } from "../source/shell-command.ts"
+import { shellsText } from "../live/shell-command.ts"
 import { buildHandoff, handoffBudget, withoutHandoff } from "./handoff.ts"
 import { createSession } from "./session.ts"
 import type { Item, Session } from "./types.ts"

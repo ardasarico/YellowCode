@@ -1,7 +1,7 @@
 import type { Detection } from "../../agent/agent.ts"
 import { log } from "../../log/log.ts"
 import { spawnLimited } from "../../spawn.ts"
-import { olderWarning, UNKNOWN_VERSION } from "../version.ts"
+import { olderWarning, UNKNOWN_VERSION } from "../shared/version.ts"
 
 const VERSION_TIMEOUT_MS = 5000
 // The version the fixtures were recorded with, and the first whose plugins and MCP servers YellowCode can turn off.

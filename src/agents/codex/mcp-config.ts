@@ -5,7 +5,7 @@
 import { z } from "zod"
 import type { McpLaunch, OwnMcp } from "../../agent/agent.ts"
 import { placeOf } from "../../trust/outside.ts"
-import { identityOf, sameServer, type ServerIdentity } from "../../source/safe-text.ts"
+import { identityOf, sameServer, type ServerIdentity } from "../../mcp/safe-text.ts"
 
 // What YellowCode keeps of one of Codex's own servers: its kind, the names of its fields and of its maps' keys, and
 // what it runs (null when the layers do not agree on it), with the program and folder it is started by. The values (env,

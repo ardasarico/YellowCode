@@ -4,7 +4,7 @@ import { type Ask, type AskOption, type AskOutcome, type AskReply, onceOption } 
 import type { AgentEvent } from "../../agent/events.ts"
 import type { AskId } from "../../agent/ids.ts"
 import type { RpcId } from "../codex/transport.ts"
-import { otherFolder } from "../folder.ts"
+import { otherFolder } from "../shared/folder.ts"
 import type { Always, Profile } from "./profile.ts"
 import { absolute, type Call, diffsOf, type Facts, givenTo, pathsOf } from "./tools.ts"
 import type { Question, TurnedDown } from "./questions.ts"

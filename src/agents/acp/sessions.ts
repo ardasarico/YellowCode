@@ -7,7 +7,7 @@ import type { HistoryPage, SessionEntry, SessionRef } from "../../agent/sessions
 import { homePath } from "../../paths.ts"
 import { withoutHandoff } from "../../session/handoff.ts"
 import { oneLine } from "../../text.ts"
-import { finder } from "../find-text.ts"
+import { finder } from "../shared/find-text.ts"
 import { asker, connect, type Deps, NOTHING, signedOut } from "./connect.ts"
 import { historyEvents } from "./history.ts"
 import { readKept, removeKept } from "./kept.ts"

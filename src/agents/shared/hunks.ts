@@ -1,6 +1,6 @@
 // Unified diff hunks as the chat draws them: read from the text of an agent's diff, or made from the two sides of a
 // change.
-import type { Hunk } from "../agent/tools.ts"
+import type { Hunk } from "../../agent/tools.ts"
 
 const lineCount = (value: string | undefined) => (value === undefined ? 1 : Number(value))
 

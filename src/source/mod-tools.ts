@@ -6,14 +6,14 @@ import type { ClientTool, McpLaunch } from "../agent/agent.ts"
 import { log } from "../log/log.ts"
 import { launchOf, MOD_SERVER_PREFIX as PREFIX, type ModHost } from "../mods/host.ts"
 import { setModServerErrors } from "../mods/registry.ts"
-import { callClientTool, mcpToolEntry } from "../protocol/mcp-tools.ts"
+import { callClientTool, mcpToolEntry } from "../own-tools/mcp-tools.ts"
 import { type McpMessage, mcpServerRows, OWN_ASK_SERVER } from "../protocol/messages.ts"
 import { mcpAck, mcpError, mcpResponse, mcpSetServersRequest, mcpStatusRequest } from "../protocol/outgoing.ts"
 import { folderTrusted } from "../trust/folder.ts"
 import { placeLaunch } from "../trust/outside.ts"
 import type { Requests } from "./requests.ts"
-import { OWN_ASK_TIMEOUT_MS } from "./own-ask-tool.ts"
-import { errorAbout, identityOf, IN_FOLDER, sameServer, type ServerIdentity } from "./safe-text.ts"
+import { OWN_ASK_TIMEOUT_MS } from "../own-tools/ask-tool.ts"
+import { errorAbout, identityOf, IN_FOLDER, sameServer, type ServerIdentity } from "../mcp/safe-text.ts"
 
 const METHOD_NOT_FOUND = -32601
 const INVALID_PARAMS = -32602

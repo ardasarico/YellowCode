@@ -2,7 +2,7 @@
 // `server.connected`. The service counts as gone once the stream has failed to come back for GONE_MS and
 // `/api/info` fails too, or at once when a frame is over the line limit.
 import { log } from "../../log/log.ts"
-import { LineTooLong } from "../../source/lines.ts"
+import { LineTooLong } from "../shared/lines.ts"
 import type { Transport } from "./transport.ts"
 
 export type Clock = { now(): number; sleep(ms: number, signal: AbortSignal): Promise<void> }

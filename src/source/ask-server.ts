@@ -14,7 +14,7 @@ import {
   SUBAGENT_ASK,
 } from "../protocol/outgoing.ts"
 import { isModServer, serveModTools } from "./mod-tools.ts"
-import { OWN_ASK_TOOL } from "./own-ask-tool.ts"
+import { OWN_ASK_TOOL } from "../own-tools/ask-tool.ts"
 
 const initializeParams = z.looseObject({ protocolVersion: z.string() })
 

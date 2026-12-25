@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { schemaFields } from "./elicitation.ts"
-import { formValues, problemOf, startEntry } from "../agent/form.ts"
+import { formValues, problemOf, startEntry } from "../../agent/form.ts"
 
 const schema = {
   properties: {

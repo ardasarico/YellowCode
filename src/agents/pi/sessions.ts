@@ -9,7 +9,7 @@ import type { SessionEntry } from "../../agent/sessions.ts"
 import { parseJson } from "../../json.ts"
 import { withoutHandoff } from "../../session/handoff.ts"
 import { oneLine } from "../../text.ts"
-import { matchingLines } from "../find-text.ts"
+import { matchingLines } from "../shared/find-text.ts"
 import { PI } from "./caps.ts"
 import { textOf } from "./tools.ts"
 

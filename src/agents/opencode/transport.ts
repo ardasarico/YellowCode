@@ -3,7 +3,7 @@ import { request as httpsRequest } from "node:https"
 import { z } from "zod"
 import { parseJson } from "../../json.ts"
 import { log } from "../../log/log.ts"
-import { LINE_LIMIT, LineTooLong } from "../../source/lines.ts"
+import { LINE_LIMIT, LineTooLong } from "../shared/lines.ts"
 
 export type Method = "GET" | "POST" | "PATCH" | "PUT" | "DELETE"
 export type Query = Record<string, string>

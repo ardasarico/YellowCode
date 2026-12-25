@@ -1,8 +1,8 @@
 // What the agents ask besides permission, each in a form of its own: Copilot's questions come as an ACP form, Grok's
 // questions and finished plans as requests of its own.
 import { type Ask, type AskOutcome, type AskReply, onceOption, type QuestionPage } from "../../agent/ask.ts"
-import { formAnswers } from "../../protocol/form-answers.ts"
-import { schemaFields } from "../elicitation.ts"
+import { formAnswers } from "../shared/form-answers.ts"
+import { schemaFields } from "../shared/elicitation.ts"
 import { at, listAt, stringAt } from "./wire.ts"
 import { isRecord } from "../../json.ts"
 

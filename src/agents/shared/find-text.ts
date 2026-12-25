@@ -1,8 +1,8 @@
 // The search inside saved conversations: what counts as a match, and the reading of session files for it. Nothing is
 // indexed: 1 GB of files takes well under a second to look through, and a piece of one a few milliseconds.
 /* oxlint-disable no-await-in-loop -- files and their pieces are read one after the other */
-import type { Found } from "../agent/agent.ts"
-import type { SessionHit, SessionRef } from "../agent/sessions.ts"
+import type { Found } from "../../agent/agent.ts"
+import type { SessionHit, SessionRef } from "../../agent/sessions.ts"
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")
 

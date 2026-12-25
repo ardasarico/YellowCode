@@ -10,7 +10,7 @@ import type {
   QuestionPage,
 } from "../../agent/ask.ts"
 import type { TaskId, ToolId } from "../../agent/ids.ts"
-import { otherFolder } from "../folder.ts"
+import { otherFolder } from "../shared/folder.ts"
 import { absolute, editFiles, kindOf } from "./tools.ts"
 import type { Form, FormField, PermissionRequest } from "./wire/asks.ts"
 

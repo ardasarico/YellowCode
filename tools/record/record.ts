@@ -18,7 +18,7 @@ import {
 } from "../../src/protocol/outgoing.ts"
 import { parse, type ParseResult } from "../../src/protocol/parse.ts"
 import { CLAUDE_STREAM_ARGS } from "../../src/source/claude-args.ts"
-import { splitLines } from "../../src/source/lines.ts"
+import { splitLines } from "../../src/agents/shared/lines.ts"
 import {
   HOOKS_ID,
   serializeRecording,

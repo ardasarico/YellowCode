@@ -8,7 +8,7 @@ import type { McpServer } from "../session/types.ts"
 import { printable } from "../text.ts"
 import { shortName, showServers } from "../agents/claude/mcp-rows.ts"
 import { type Requests, RequestTimeout } from "./requests.ts"
-import { configOf, errorAbout } from "./safe-text.ts"
+import { configOf, errorAbout } from "../mcp/safe-text.ts"
 import { errorText } from "../errors.ts"
 
 // Live only: the server list from mcp_status, which init does not have before the first message, nor errors, tools

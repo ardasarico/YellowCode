@@ -5,7 +5,7 @@ import { isAbsolute } from "node:path"
 import { z } from "zod"
 import type { Hunk } from "../../agent/tools.ts"
 import { parseJson } from "../../json.ts"
-import { diffText, wholeFile } from "../hunks.ts"
+import { diffText, wholeFile } from "../shared/hunks.ts"
 import { writtenContent } from "./summary.ts"
 
 // Longer than this, a file or a new content is not compared: the ask would wait on it.

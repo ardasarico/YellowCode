@@ -7,7 +7,7 @@ import { log } from "../../log/log.ts"
 import { holdsSecret } from "../../memory/store.ts"
 import type { SessionEnd } from "../../session/types.ts"
 import { describeExit } from "../../source/claude.ts"
-import { LINE_LIMIT, splitLines } from "../../source/lines.ts"
+import { LINE_LIMIT, splitLines } from "../shared/lines.ts"
 import { printable } from "../../text.ts"
 
 // `stderr`: the last lines the process wrote there, for the screen only, as they can quote the conversation.

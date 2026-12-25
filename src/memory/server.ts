@@ -4,7 +4,7 @@ import { z } from "zod"
 import type { McpLaunch } from "../agent/agent.ts"
 import { appVersion, compiled } from "../build-info.ts"
 import { parseJson } from "../json.ts"
-import { callClientTool, mcpToolEntry } from "../protocol/mcp-tools.ts"
+import { callClientTool, mcpToolEntry } from "../own-tools/mcp-tools.ts"
 import { MEMORY_SERVER, memoryClientTools } from "./tools.ts"
 
 export const MEMORY_COMMAND = "memory-server"
