@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import type { SessionKind } from "../agent/registry.ts"
 import type { SessionEntry, SessionRef } from "../agent/sessions.ts"
-import { memoryKind } from "../session/memory-kind.ts"
+import { memoryKind } from "../agent/memory-kind.ts"
 import { createSaved } from "./saved.ts"
 
 const entry = (agent: string, id: string): SessionEntry => ({

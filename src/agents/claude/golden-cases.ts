@@ -1,18 +1,18 @@
 // The hand-written inputs of golden.test.ts: lines and calls no recording holds.
-import { endSession, interruptFailed, openHeldAsk, restartSession, showEarly } from "../agents/claude/translate.ts"
-import { appVersion } from "../build-info.ts"
-import { CLAUDE_MODES } from "../agents/claude/lists.ts"
-import { liveProvider } from "../agents/claude/provider.ts"
-import { OWN_ASK, type McpMessage } from "../agents/claude/wire/messages.ts"
-import * as outgoing from "../agents/claude/wire/outgoing.ts"
-import { createAskServer } from "../agents/claude/connection/ask-server.ts"
-import { claudeArgs, type Launch, launchOf, type Spawn } from "../agents/claude/connection/args.ts"
-import { createControls } from "../agents/claude/connection/controls.ts"
-import { OWN_ASK_INIT } from "../own-tools/ask-tool.ts"
-import type { Requests } from "../agents/claude/connection/requests.ts"
-import { agentMessage } from "./agent-message.ts"
-import { createSession, type SessionStore } from "./session.ts"
-import { DEFAULT_SETTINGS, type StoredSettings } from "./settings-file.ts"
+import { endSession, interruptFailed, openHeldAsk, restartSession, showEarly } from "./translate.ts"
+import { appVersion } from "../../build-info.ts"
+import { CLAUDE_MODES } from "./lists.ts"
+import { liveProvider } from "./provider.ts"
+import { OWN_ASK, type McpMessage } from "./wire/messages.ts"
+import * as outgoing from "./wire/outgoing.ts"
+import { createAskServer } from "./connection/ask-server.ts"
+import { claudeArgs, type Launch, launchOf, type Spawn } from "./connection/args.ts"
+import { createControls } from "./connection/controls.ts"
+import { OWN_ASK_INIT } from "../../own-tools/ask-tool.ts"
+import type { Requests } from "./connection/requests.ts"
+import { agentMessage } from "../../session/agent-message.ts"
+import { createSession, type SessionStore } from "../../session/session.ts"
+import { DEFAULT_SETTINGS, type StoredSettings } from "../../session/settings-file.ts"
 import {
   controlProblem,
   initSettings,
@@ -24,7 +24,7 @@ import {
   setModelChoices,
   settings,
   toggleUltracode,
-} from "./settings.ts"
+} from "../../session/settings.ts"
 
 const IMAGES: outgoing.OutgoingImage[] = [
   { mediaType: "image/png", base64: "iVBORw0KGgo=" },

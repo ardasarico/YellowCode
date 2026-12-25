@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import type { Prompt } from "../agent/agent.ts"
 import { follow, showEarly } from "./follow.ts"
-import { memoryKind } from "./memory-kind.ts"
+import { memoryKind } from "../agent/memory-kind.ts"
 import { createSession } from "./session.ts"
 
 const at = 1000

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { createRegistry, type SessionKind } from "./registry.ts"
 import type { SessionEntry } from "./sessions.ts"
-import { memoryCaps } from "../session/memory-kind.ts"
+import { memoryCaps } from "./memory-kind.ts"
 
 const entry = (agent: string, id: string, modified: number): SessionEntry => ({
   ref: { agent, id },

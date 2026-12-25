@@ -3,7 +3,7 @@ import type { Agent, StartOptions } from "../agent/agent.ts"
 import type { AgentEvent } from "../agent/events.ts"
 import type { Outcome } from "../agent/ids.ts"
 import type { ModeKind, ModeRow } from "../agent/lists.ts"
-import { memoryCaps, memoryKind } from "../session/memory-kind.ts"
+import { memoryCaps, memoryKind } from "../agent/memory-kind.ts"
 import type { SessionStore } from "../session/session.ts"
 import { type Child, type ChildResult, createChildren, type Launcher } from "./children.ts"
 

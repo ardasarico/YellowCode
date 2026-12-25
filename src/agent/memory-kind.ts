@@ -1,7 +1,7 @@
 // For tests only.
-import type { Agent, AgentKind } from "../agent/agent.ts"
-import type { Capabilities } from "../agent/capabilities.ts"
-import type { AgentEvent } from "../agent/events.ts"
+import type { Agent, AgentKind } from "./agent.ts"
+import type { Capabilities } from "./capabilities.ts"
+import type { AgentEvent } from "./events.ts"
 
 const at = 1000
 export const memoryCaps: Capabilities = {

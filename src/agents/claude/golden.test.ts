@@ -15,19 +15,19 @@ import {
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { z } from "zod"
-import { listSessions } from "../agents/claude/session-list.ts"
-import { promptParent, readTranscript, type TranscriptPart } from "../agents/claude/transcript.ts"
-import { feed } from "../agents/claude/translate.ts"
-import { parseJson } from "../json.ts"
-import * as outgoing from "../agents/claude/wire/outgoing.ts"
-import { parse } from "../agents/claude/wire/parse.ts"
-import { parseRecording } from "../agents/claude/connection/recording.ts"
-import { agentMessage } from "./agent-message.ts"
+import { listSessions } from "./session-list.ts"
+import { promptParent, readTranscript, type TranscriptPart } from "./transcript.ts"
+import { feed } from "./translate.ts"
+import { parseJson } from "../../json.ts"
+import * as outgoing from "./wire/outgoing.ts"
+import { parse } from "./wire/parse.ts"
+import { parseRecording } from "./connection/recording.ts"
+import { agentMessage } from "../../session/agent-message.ts"
 import { askServerLines, controlLines, outgoingCases, scriptedSessions, spawnArgs, type Step } from "./golden-cases.ts"
-import { createSession, loadHistory, type SessionStore } from "./session.ts"
+import { createSession, loadHistory, type SessionStore } from "../../session/session.ts"
 
 // Golden files pin what the Claude path does today. UPDATE_GOLDENS=1 writes them again.
-const ROOT = join(import.meta.dir, "..", "..")
+const ROOT = join(import.meta.dir, "..", "..", "..")
 const FIXTURES = join(ROOT, "fixtures")
 const GOLDENS = join(FIXTURES, "goldens")
 const UPDATE = process.env["UPDATE_GOLDENS"] === "1"

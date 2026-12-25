@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import type { Agent, StartOptions } from "../agent/agent.ts"
 import type { AgentEvent } from "../agent/events.ts"
 import type { ModeRow } from "../agent/lists.ts"
-import { memoryCaps, memoryKind } from "../session/memory-kind.ts"
+import { memoryCaps, memoryKind } from "../agent/memory-kind.ts"
 import type { SessionStore } from "../session/session.ts"
 import { type ChildResult, createChildren, type Launcher, type SpawnRequest, UNDONE } from "./children.ts"
 
