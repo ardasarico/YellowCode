@@ -14,7 +14,8 @@ import {
 import { historyStep } from "../input/history.ts"
 import type { InputProvider } from "../input/provider.ts"
 import { log } from "../log/log.ts"
-import { pressed } from "../keys/keymap.ts"
+import { editDraft, stopWaiting, userEditor } from "../input/editor.ts"
+import { keyHint, pressed } from "../keys/keymap.ts"
 import type { PromptImage } from "../agent/agent.ts"
 import {
   argumentToken,
@@ -30,7 +31,7 @@ import {
   slashQuery,
 } from "../input/token.ts"
 import { syntaxStyle } from "../theme/theme.ts"
-import { measureIn, useChips } from "./chips.ts"
+import { measureIn, tellPrompt, useChips } from "./chips.ts"
 import { cut } from "./format.ts"
 import { type Suggestion, suggestionRows } from "./suggestion-list.tsx"
 
@@ -79,6 +80,11 @@ export type CompletionOptions = {
   // Called when ↑ or ↓ puts back a message written to an agent.
   onRecall?: (to: NonNullable<Draft["to"]> | null) => void
 }
+
+// What came back from the user's editor. The input that is there then takes it, as an ask may have replaced the one it
+// was opened from.
+const [edited, setEdited] = createSignal<Draft | null>(null)
+let promptEditing = false
 
 const cursorIndex = (area: TextareaRenderable) => stringIndexes(area.plainText, measureIn(area))(area.cursorOffset)
 
@@ -390,6 +396,39 @@ export function useCompletion(options: CompletionOptions) {
     ),
   )
 
+  const toEditor = async () => {
+    const editor = userEditor()
+    if (!editor) return tellPrompt("Set $VISUAL or $EDITOR to write in your editor")
+    if (promptEditing) return stopWaiting()
+    promptEditing = true
+    close()
+    if (editor.wait !== null)
+      tellPrompt(`Close the file in ${editor.name} to go on · ${keyHint("editor") ?? ""} stops waiting`, true)
+    const result = await editDraft(editor, chips.draft()).catch((error: unknown) => {
+      log.warn("editing the prompt failed", String(error))
+      return `Could not open ${editor.name}`
+    })
+    promptEditing = false
+    if (typeof result === "string") return tellPrompt(result)
+    tellPrompt(null)
+    setEdited(result)
+  }
+
+  createEffect(() => {
+    const next = edited()
+    if (!next) return
+    // After the input has its own draft back.
+    queueMicrotask(() => {
+      if (gone || !area || edited() !== next) return
+      setEdited(null)
+      setBrowsing(null)
+      if (area.plainText === next.text) return
+      placed = next.text
+      chips.load(next)
+      area.gotoBufferEnd()
+    })
+  })
+
   const pick = (entry: Suggestion, enter: boolean) => {
     if (!area) return
     const text = area.plainText
@@ -457,6 +496,11 @@ export function useCompletion(options: CompletionOptions) {
       key.preventDefault()
       close()
       submit(true)
+      return
+    }
+    if (pressed("editor", key)) {
+      key.preventDefault()
+      void toEditor()
       return
     }
     if (key.ctrl && key.name === "c") {

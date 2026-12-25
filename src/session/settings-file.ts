@@ -27,7 +27,8 @@ export type SidebarSetting = "auto" | "shown" | "hidden"
 export type ThinkingSetting = "summarized" | "hidden"
 export type TitleSource = "yellowcode" | "agent"
 export type MemorySetting = "on" | "off" | "provider"
-export const EDITORS = ["default", "zed", "vscode", "cursor"] as const
+// "default": the editor of $VISUAL or $EDITOR when it runs in the terminal, else the system's default app ("system").
+export const EDITORS = ["default", "system", "zed", "vscode", "cursor"] as const
 export type Editor = (typeof EDITORS)[number]
 export const NOTIFICATIONS = ["all", "waiting", "off"] as const
 export type NotificationSetting = (typeof NOTIFICATIONS)[number]

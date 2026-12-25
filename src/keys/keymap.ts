@@ -26,6 +26,7 @@ const ACTIONS = [
   { id: "send-now", label: "Send now", section: "Prompt", keys: ["ctrl+enter", "cmd+enter", "alt+enter"] },
   { id: "paste", label: "Paste", section: "Prompt", keys: ["ctrl+v", "cmd+v"] },
   { id: "unfold", label: "Unfold a pasted text", section: "Prompt", keys: ["ctrl+x"] },
+  { id: "editor", label: "Write in your editor", section: "Prompt", keys: ["ctrl+g"] },
   { id: "undo", label: "Undo", section: "Prompt", keys: ["ctrl+z", "cmd+z", "ctrl+_", "ctrl+-"] },
   { id: "redo", label: "Redo", section: "Prompt", keys: ["ctrl+shift+z", "cmd+shift+z"] },
 ] as const
@@ -69,11 +70,17 @@ export const setKeys = (id: KeyAction, keys: string[] | null): void => setAction
 const same = (a: KeyBinding, b: KeyBinding) =>
   a.name === b.name && a.ctrl === b.ctrl && a.shift === b.shift && a.meta === b.meta && a.super === b.super
 
+// A mod pane that has the focus takes its key before the prompt could, so these two may share one.
+const apart = (a: string, b: string) => [a, b].toSorted().join() === "editor,leave-pane"
+
 // The other actions that have one of the action's keys.
 export function clashes(id: KeyAction): KeyActionRow[] {
   const own = bindingsOf(id)
   return KEY_ACTIONS.filter(
-    (other) => other.id !== id && bindingsOf(other.id).some((theirs) => own.some((mine) => same(mine, theirs))),
+    (other) =>
+      other.id !== id &&
+      !apart(id, other.id) &&
+      bindingsOf(other.id).some((theirs) => own.some((mine) => same(mine, theirs))),
   )
 }
 

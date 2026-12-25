@@ -33,17 +33,22 @@ export type ChipsOptions = {
 
 const NOTICE_MS = 4000
 
-const [pasteNotice, setPasteNotice] = createSignal<string | null>(null)
-export { pasteNotice }
+const [promptNotice, setPromptNotice] = createSignal<string | null>(null)
+export { promptNotice }
 let noticeTimer: ReturnType<typeof setTimeout> | undefined
+
+// What the prompt has to say, for a few seconds or, with `stays`, until the next one.
+export function tellPrompt(text: string | null, stays = false): void {
+  clearTimeout(noticeTimer)
+  setPromptNotice(text)
+  if (!stays) noticeTimer = setTimeout(() => setPromptNotice(null), NOTICE_MS)
+}
 
 // A too large image is left out, with a notice; a pasted path then stays as text. A clipboard that cannot be read gets
 // one too.
 function noticeFor(error: unknown, suffix = ""): null {
   if (!(error instanceof ImageTooLarge) && !(error instanceof NoClipboard)) throw error
-  clearTimeout(noticeTimer)
-  setPasteNotice(error.message + suffix)
-  noticeTimer = setTimeout(() => setPasteNotice(null), NOTICE_MS)
+  tellPrompt(error.message + suffix)
   return null
 }
 

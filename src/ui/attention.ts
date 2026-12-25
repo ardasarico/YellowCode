@@ -1,5 +1,6 @@
 import { CliRenderEvents, type CliRenderer } from "@opentui/core"
 import { createEffect, createMemo, createSignal, on, onCleanup, type Accessor } from "solid-js"
+import { editorOpen } from "../input/editor.ts"
 import { log } from "../log/log.ts"
 import type { NotificationSetting } from "../session/settings-file.ts"
 import type { Session } from "../session/types.ts"
@@ -84,7 +85,7 @@ export function useAttention(
       }
       const away = capabilities?.focus_tracking === false || !focused()
       const text = notification(current, level(), agent())
-      const notified = away && text !== null && renderer.triggerNotification(text, "YellowCode")
+      const notified = away && text !== null && !editorOpen() && renderer.triggerNotification(text, "YellowCode")
       if (notified) setFlagged(true)
       // Terminals without focus reports never send the focus that clears the flag; working again means the user replied.
       else if (current.state === "working") setFlagged(false)

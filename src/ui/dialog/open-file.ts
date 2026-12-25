@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
+import { runEditor, userEditor, type UserEditor } from "../../input/editor.ts"
 import { log } from "../../log/log.ts"
 import type { Editor } from "../../session/settings-file.ts"
 import { settings } from "../../session/settings.ts"
@@ -8,7 +9,7 @@ import { settings } from "../../session/settings.ts"
 // On macOS an editor is found by its app and opened by its URL scheme, elsewhere by its command, which takes "path:line"
 // after `args`.
 type App = { name: string; app: string; scheme: string; commands: string[]; args: string[] }
-const APPS: Record<Exclude<Editor, "default">, App> = {
+const APPS: Record<Exclude<Editor, "default" | "system">, App> = {
   zed: { name: "Zed", app: "Zed.app", scheme: "zed", commands: ["zed", "zeditor"], args: [] },
   vscode: {
     name: "VS Code",
@@ -21,7 +22,17 @@ const APPS: Record<Exclude<Editor, "default">, App> = {
 }
 const MAC = process.platform === "darwin"
 
-export const editorName = (editor: Editor) => (editor === "default" ? "System default" : APPS[editor].name)
+// The user's own editor, when it runs in the terminal.
+function terminalEditor(): UserEditor | null {
+  const editor = userEditor()
+  return editor?.wait === null ? editor : null
+}
+
+export function editorName(editor: Editor): string {
+  const own = editor === "default" ? terminalEditor() : null
+  if (own) return own.name
+  return editor === "default" || editor === "system" ? "System default" : APPS[editor].name
+}
 
 const commandOf = ({ commands }: App) => commands.find((command) => Bun.which(command) !== null)
 
@@ -30,9 +41,14 @@ const installed = (editor: App) =>
     ? existsSync(join("/Applications", editor.app)) || existsSync(join(homedir(), "Applications", editor.app))
     : commandOf(editor) !== undefined
 
-// System default plus the editors found on this machine; a chosen editor stays listed after it is removed.
+// The user's own editor, the system default and the editors found on this machine; a chosen editor stays listed after it
+// is removed.
 export function editorChoices(current: Editor): Editor[] {
-  return ["default", ...(["zed", "vscode", "cursor"] as const).filter((id) => id === current || installed(APPS[id]))]
+  return [
+    "default",
+    ...(terminalEditor() || current === "system" ? (["system"] as const) : []),
+    ...(["zed", "vscode", "cursor"] as const).filter((id) => id === current || installed(APPS[id])),
+  ]
 }
 
 // Each path segment is escaped, so a space, "#" or "?" in a name stays part of the path.
@@ -61,11 +77,23 @@ function openIn(editor: App, path: string, line?: number): Promise<boolean> {
   return command ? open([...editor.args, line ? `${path}:${line}` : path], command) : Promise.resolve(false)
 }
 
-// False when it did not open, or the default app was used because the chosen editor could not open it.
+// As git tells: a text file has no NUL in its first bytes.
+async function isText(path: string): Promise<boolean> {
+  try {
+    return !(await Bun.file(path).slice(0, 8000).bytes()).includes(0)
+  } catch {
+    return false
+  }
+}
+
+// False when it did not open, or the system's default app was used because the chosen editor could not open it.
 export async function openFile(path: string, line?: number): Promise<boolean> {
   const editor = settings.editor
-  if (editor !== "default" && (await openIn(APPS[editor], path, line))) return true
+  const own = editor === "default" ? terminalEditor() : null
+  if (own && (await isText(path))) return (await runEditor(own, path, line)) !== null
+  const app = editor === "default" || editor === "system" ? null : APPS[editor]
+  if (app && (await openIn(app, path, line))) return true
   // A file no app claims, such as settings.json.bak, opens in the default text editor.
   const opened = (await open([path])) || (MAC && (await open(["-t", path])))
-  return opened && editor === "default"
+  return opened && app === null
 }

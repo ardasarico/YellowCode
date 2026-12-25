@@ -154,6 +154,7 @@ import { forgetRefs } from "./ui/markdown/refs.ts"
 import { noteKey } from "./ui/ask/typing.ts"
 import { invertQueued } from "./ui/invert.ts"
 import { deletedText } from "./ui/rewind/start-ask-dialog.tsx"
+import { editorOpen, setEditorHost } from "./input/editor.ts"
 import { watchImages } from "./ui/images.ts"
 import { firstCapabilities, TerminalCheck, terminalProblem } from "./ui/terminal-check.tsx"
 import { rememberTerminal, terminalKnown } from "./ui/ui-state.ts"
@@ -1295,6 +1296,7 @@ console.warn = (...parts: unknown[]) => log.warn("console", parts.map(String).jo
 /* oxlint-enable no-console */
 watchFocus(renderer)
 watchImages(renderer)
+setEditorHost(renderer)
 const capabilities = firstCapabilities(renderer)
 renderer.addPostProcessFn(invertQueued)
 renderer.keyInput.on("keypress", noteKey)
@@ -1396,7 +1398,11 @@ process.on("exit", () => {
   stopOneShots()
   removeViewedImages()
 })
-for (const signal of QUIT_SIGNALS) process.on(signal, () => void quit(128 + constants.signals[signal]))
+for (const signal of QUIT_SIGNALS)
+  process.on(signal, () => {
+    // Ctrl+C in an editor that leaves it to the terminal is meant for the editor.
+    if (signal !== "SIGINT" || !editorOpen()) void quit(128 + constants.signals[signal])
+  })
 process.on("SIGHUP", () => {
   closeSource()
   process.exit(129)

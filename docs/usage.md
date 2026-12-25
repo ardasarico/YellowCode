@@ -128,7 +128,7 @@ A program found by name can be the project's too: in the project's folder, `npx 
 | Ctrl+B                       | Send the command or agent that is running to the background (Claude Code and opencode)                 |
 | Ctrl+Enter / Alt+Enter       | Send now: the agent reads it, or the message that waits, at once; its commands go on in the background |
 | Ctrl+O                       | After `/report`, open the report it copied                                                             |
-| Ctrl+G                       | Leave a [mod pane](mods.md) that has the focus                                                         |
+| Ctrl+G                       | Write the prompt in your editor; in a [mod pane](mods.md), leave the pane                              |
 | Ctrl+S / F3                  | Show or hide the sidebar                                                                               |
 | F4                           | Turn ultracode on or off (Claude Code only)                                                            |
 
@@ -175,6 +175,10 @@ It does not open while the agent waits for your answer or another dialog is open
 - Ctrl+V pastes an image, a file or text. A long paste folds into one line: Ctrl+X unfolds it and Ctrl+Z folds it
   back. On Linux this needs `wl-clipboard` on Wayland or `xclip` on X11; your terminal's own paste works without them,
   for text. Over SSH it is the only way, as YellowCode cannot read the clipboard of your computer.
+- Ctrl+G opens what you typed in your editor, the one `$VISUAL` or `$EDITOR` names, and takes it back when you close the
+  file. Labels such as `[Image 1]` and `[Pasted text 1 +12 lines]` stand for the pasted content there: it stays as long
+  as its label does. A terminal editor takes over the screen meanwhile. For one with a window, such as VS Code or Zed,
+  YellowCode adds the option that makes it wait for you, and Ctrl+G again stops the wait. Ctrl+Z brings the old text back.
 - Text you copy in YellowCode goes to the clipboard through `pbcopy` on macOS and `wl-copy`, `xclip` or `xsel` on Linux.
   Without them, and over SSH, YellowCode hands it to your terminal (OSC 52). Some terminals ignore that until you allow
   it, and tmux needs `set -g set-clipboard on`.
@@ -221,9 +225,11 @@ A change there is saved by the provider in its own config, so it also applies ou
 can be changed), and Claude Code gets the change as `/config key=value`. `e` on a row opens the file its value comes
 from. With Claude Code, `/config`, `/output-style` and `/autocompact` without a value open their row.
 
-Files open in the app chosen by Open files in, under Session in `/settings`. System default hands the file to `open` on
-macOS and `xdg-open` elsewhere. Zed, VS Code and Cursor are listed when found: on macOS in `/Applications` or
-`~/Applications`, elsewhere by their commands `zed` (or `zeditor`), `code` and `cursor`. `$EDITOR` is not used.
+Files open in the app chosen by Open files in, under Session in `/settings`. When `$VISUAL` or `$EDITOR` names a terminal
+editor, such as `vim`, text files open there, in place of YellowCode until you close it; the setting also lists System
+default then. Without one, System default is what it starts with, which hands the file to `open` on macOS and `xdg-open`
+elsewhere. Zed, VS Code and Cursor are listed when found: on macOS in `/Applications` or `~/Applications`, elsewhere by
+their commands `zed` (or `zeditor`), `code` and `cursor`.
 
 `/mcp`, `/skills` and `/permissions` also act, where the provider can: in `/mcp`, `→` opens a server's actions (log in,
 restart or reconnect, turn on or off), `Space` turns one of the provider's own servers on or off and `Ctrl+R`

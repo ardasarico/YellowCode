@@ -91,6 +91,7 @@ import {
 import { existsSync, statSync } from "node:fs"
 import { resolve } from "node:path"
 import { writeClipboard } from "../input/clipboard.ts"
+import { editorOpen } from "../input/editor.ts"
 import { conversationMarkdown, exportFileName, freeExportName } from "../session/export.ts"
 import { skillUses } from "../session/skills.ts"
 import { foregroundTasks, runningShellCount, shellNodeId, shellTasks } from "../session/shells.ts"
@@ -118,7 +119,7 @@ import { held, heldKey, holdKeys, rushedSubmit, takeTyped } from "./ask/typing.t
 import { attentionState, useAttention } from "./attention.ts"
 import { ChatView, createRows, holdsSelection, pageScroll, type ScrollState } from "./chat-view.tsx"
 import { AgentOfChat } from "./turn-end.tsx"
-import { pasteNotice } from "./chips.ts"
+import { promptNotice } from "./chips.ts"
 import type { Submission } from "./completion.ts"
 import { type CodeRef, CodeView } from "./dialog/code-view.tsx"
 import { ImageView } from "./dialog/image-view.tsx"
@@ -665,7 +666,8 @@ export function App(props: AppProps) {
     return name ? { title: name, summary: sourceTitle()?.summary ?? "" } : sourceTitle()
   }
   createEffect(() => props.onShownTitle?.(title()?.title ?? ""))
-  const copyText = (text: string) => writeClipboard(text, (copied) => renderer.copyToClipboardOSC52(copied))
+  const copyText = (text: string) =>
+    writeClipboard(text, (copied) => !editorOpen() && renderer.copyToClipboardOSC52(copied))
   if (!untrack(() => props.readOnly)) {
     useModEvents(
       renderer,
@@ -720,6 +722,7 @@ export function App(props: AppProps) {
   const agentWorking = createMemo(() => !props.readOnly && attentionState(props.session).state === "working")
   const titleTick = useTicker(agentWorking, TITLE_SPIN_MS)
   createEffect(() => {
+    if (editorOpen()) return
     const mark = agentWorking() ? `${TITLE_SPIN[titleTick() % TITLE_SPIN.length]} ` : flagged() ? "(!) " : ""
     const text = `${mark}${windowTitle(title()?.title ?? "") || "YellowCode"}`
     try {
@@ -2491,7 +2494,7 @@ export function App(props: AppProps) {
 
   const welcomeNotice = () => {
     if (quitArmed()) return quitHint()
-    const problem = pasteNotice() ?? settingsProblem()
+    const problem = promptNotice() ?? settingsProblem()
     if (problem) return problemNotice(problem)
     const left = rewindNote() === null ? startNote() : null
     if (left) return { text: left, fg: theme.muted }
@@ -2509,7 +2512,7 @@ export function App(props: AppProps) {
   }
   const openBackup = () => {
     const backup = props.settingsBackup
-    if (!backup || quitArmed() || pasteNotice() || settingsProblem() !== props.settingsProblem) return undefined
+    if (!backup || quitArmed() || promptNotice() || settingsProblem() !== props.settingsProblem) return undefined
     return () => void openFile(backup)
   }
   const copyCommand = (command: string) =>
@@ -2545,7 +2548,7 @@ export function App(props: AppProps) {
       status: props.session.status,
       restartable: props.onRestart !== undefined,
       mcpFailure: mcpFailure(),
-      settingsProblem: pasteNotice() ?? settingsProblem(),
+      settingsProblem: promptNotice() ?? settingsProblem(),
       mod: modNotice(),
       asking: pending() !== null,
       compacting: props.session.compacting ? compactingFor() : null,

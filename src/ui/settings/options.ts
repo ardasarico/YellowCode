@@ -141,7 +141,13 @@ const EDITOR = stored({
   section: "Session",
   label: "Open files in",
   get options() {
-    return editorChoices(settings.editor).map((value) => ({ value, label: editorName(value) }))
+    const own =
+      editorName("default") === editorName("system") ? undefined : "Your $VISUAL or $EDITOR, in this terminal."
+    return editorChoices(settings.editor).map((value) => ({
+      value,
+      label: editorName(value),
+      note: value === "default" ? own : undefined,
+    }))
   },
 })
 
