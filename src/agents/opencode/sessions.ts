@@ -6,9 +6,10 @@ import { oneLine } from "../../text.ts"
 import { OPENCODE } from "./caps.ts"
 import { isChild } from "./leftovers.ts"
 import type { Query, Transport } from "./transport.ts"
-import { answerOf, rawPage, rowsOf } from "./wire/envelope.ts"
+import { rawPage, rowsOf } from "./wire/envelope.ts"
 import { message } from "./wire/messages.ts"
 import { session, type Session } from "./wire/session.ts"
+import { get } from "./ask.ts"
 
 const PAGE = "50"
 const MAX_PAGES = 20
@@ -16,8 +17,7 @@ const MAX_PAGES = 20
 const READERS = 8
 
 async function page(transport: Transport, path: string, query: Query) {
-  const reply = await transport.request({ method: "GET", path, query }).catch(() => null)
-  const answer = reply ? answerOf(reply, rawPage, path) : null
+  const answer = await get(transport, path, rawPage, query)
   return answer?.kind === "ok" ? answer.value : null
 }
 

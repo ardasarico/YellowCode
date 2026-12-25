@@ -51,9 +51,9 @@ import { eventStream, realClock, type Clock } from "./sse.ts"
 import { answerOnce } from "./titles.ts"
 import { childTitle, deleteLeftovers, deleteSession, unused, works } from "./leftovers.ts"
 import { createTranslator, type Translator, type WireModel } from "./translate.ts"
-import { httpTransport, type Endpoint, type Query, type Reply, type Transport } from "./transport.ts"
+import { httpTransport, type Endpoint, type Query, type Transport } from "./transport.ts"
 import { defaultModel, defaultRef, readLimits, readWindows } from "./usage.ts"
-import { answerOf, dataOf, rawPage, rowsOf } from "./wire/envelope.ts"
+import { dataOf, rawPage, rowsOf } from "./wire/envelope.ts"
 import { createEventReader } from "./wire/events.ts"
 import { message } from "./wire/messages.ts"
 import { matches, session as sessionSchema, type Rule, type Session } from "./wire/session.ts"
@@ -62,6 +62,7 @@ import { createQueue } from "../shared/queue.ts"
 import { within } from "../../async.ts"
 import { notBuilt } from "../shared/not-built.ts"
 import { contextTotal } from "../shared/calls.ts"
+import { ask, problemIn, act, outcomeOf, get } from "./ask.ts"
 
 const START_MS = 15_000
 // How long a revert request waits for its event.
@@ -195,30 +196,29 @@ async function sessionFor(
   const { resume } = options
   if (options.ephemeral && resume !== null && !resume.fork)
     throw new Error("A session opencode does not keep cannot resume")
-  const reply = await transport
-    .request(
-      resume === null
-        ? // The service puts a session where the body says, not where the directory header says.
-          {
+  const made = await ask(
+    transport,
+    resume === null
+      ? // The service puts a session where the body says, not where the directory header says.
+        {
+          method: "POST",
+          path: "/api/session",
+          body: {
+            location: { directory: options.cwd },
+            permissions: [QUESTION_DENY, ...asking, ...options.skills.map(skillsRead)],
+            ...(agent === null ? {} : { agent }),
+            ...(options.ephemeral ? { title: childTitle() } : {}),
+          },
+        }
+      : resume.fork
+        ? {
             method: "POST",
-            path: "/api/session",
-            body: {
-              location: { directory: options.cwd },
-              permissions: [QUESTION_DENY, ...asking, ...options.skills.map(skillsRead)],
-              ...(agent === null ? {} : { agent }),
-              ...(options.ephemeral ? { title: childTitle() } : {}),
-            },
+            path: `/api/session/${resume.ref.id}/fork`,
+            body: resume.at ? { before: messageOf(resume.at) } : {},
           }
-        : resume.fork
-          ? {
-              method: "POST",
-              path: `/api/session/${resume.ref.id}/fork`,
-              body: resume.at ? { before: messageOf(resume.at) } : {},
-            }
-          : { method: "GET", path: `/api/session/${resume.ref.id}` },
-    )
-    .catch(() => null)
-  const made = reply ? answerOf(reply, created, "session") : null
+        : { method: "GET", path: `/api/session/${resume.ref.id}` },
+    created,
+  )
   if (made?.kind === "ok") return made.value.data
   throw new Error(made?.kind === "error" && made.message ? made.message : "opencode did not give the session")
 }
@@ -229,10 +229,12 @@ async function denyQuestions(transport: Transport, info: Session): Promise<void>
   const rules = (info.permissions ?? []).map(plain)
   const last = rules.findLast((rule) => matches(rule.action, QUESTION_DENY.action))
   if (last && isQuestionDeny(last)) return
-  const reply = await transport
-    .request({ method: "PATCH", path: `/api/session/${info.id}`, body: { permissions: [...rules, QUESTION_DENY] } })
-    .catch(() => null)
-  if (reply?.status !== 204 && reply?.status !== 200) log.warn("opencode: the question rule did not go on the session")
+  const reply = await act(transport, {
+    method: "PATCH",
+    path: `/api/session/${info.id}`,
+    body: { permissions: [...rules, QUESTION_DENY] },
+  })
+  if (reply?.kind !== "ok") log.warn("opencode: the question rule did not go on the session")
 }
 
 // YellowCode's instructions stay on the session until it is left, so opencode's own screen never gets them.
@@ -243,9 +245,11 @@ async function addInstructions(transport: Transport, id: string, options: StartO
   // go in as text.
   const skills = skillsAsText(options.skills)
   const body = { value: instructionsFor([...options.instructions, ...(skills ? [skills] : [])]) }
-  const reply = await transport.request({ method: "PUT", path: instructionsPath(id), body }).catch(() => null)
-  if (reply?.status !== 204 && reply?.status !== 200) log.warn("opencode: YellowCode's instructions did not go on")
+  const reply = await act(transport, { method: "PUT", path: instructionsPath(id), body })
+  if (reply?.kind !== "ok") log.warn("opencode: YellowCode's instructions did not go on")
 }
+
+const infoOf = (transport: Transport, id: string) => get(transport, `/api/session/${id}`, created)
 
 async function dropInstructions(transport: Transport, id: string): Promise<void> {
   await transport.request({ method: "DELETE", path: instructionsPath(id) }).catch(() => null)
@@ -253,30 +257,18 @@ async function dropInstructions(transport: Transport, id: string): Promise<void>
 
 // Leaving the session gives opencode's question tool back to it, keeping the rules as they are now.
 async function allowQuestions(transport: Transport, id: string): Promise<void> {
-  const reply = await transport.request({ method: "GET", path: `/api/session/${id}` }).catch(() => null)
-  const asked = reply ? answerOf(reply, created, "session") : null
+  const asked = await infoOf(transport, id)
   if (asked?.kind !== "ok") return
   const rules = (asked.value.data.permissions ?? []).map(plain)
   const kept = rules.filter((rule) => !isQuestionDeny(rule))
   if (kept.length === rules.length) return
-  const done = await transport
-    .request({ method: "PATCH", path: `/api/session/${id}`, body: { permissions: kept } })
-    .catch(() => null)
-  if (done?.status !== 204 && done?.status !== 200) log.warn("opencode: the question rule did not come off the session")
+  const done = await act(transport, { method: "PATCH", path: `/api/session/${id}`, body: { permissions: kept } })
+  if (done?.kind !== "ok") log.warn("opencode: the question rule did not come off the session")
 }
 
 // opencode reloads a folder, and drops the MCP servers added there. `created` is when, on this machine's clock.
 const shutdown = z.object({ created: z.number().optional(), location: z.object({ directory: z.string() }) })
 const originOf = (url: string) => URL.parse(url)?.origin ?? url
-
-function switched(reply: Reply | null): Outcome {
-  const answer = reply ? answerOf(reply, z.unknown(), "agent switch") : null
-  if (answer?.kind === "ok") return { ok: true, note: null }
-  return {
-    ok: false,
-    problem: answer?.kind === "error" && answer.message ? answer.message : "opencode did not switch the agent",
-  }
-}
 
 // Whether the models listed hold any of the wanted one's provider, or without one the model itself.
 const listsProvider = (groups: ModelGroup[] | null, { provider, id }: ModelRef) =>
@@ -582,7 +574,7 @@ async function connect(options: StartOptions, deps: Deps, side = false): Promise
         down: () => ended,
         version: deps.appVersion,
         tell: (events) => out.push(...events),
-        late: (said, ask) => options.followUp?.(said, ask),
+        late: (said, answered) => options.followUp?.(said, answered),
         at: () => lastAt,
       })
   own.setTools(options.clientTools)
@@ -692,8 +684,7 @@ async function connect(options: StartOptions, deps: Deps, side = false): Promise
 
   // A subagent of our session, or of one of its subagents.
   async function subagent(id: string): Promise<boolean> {
-    const reply = await transport.request({ method: "GET", path: `/api/session/${id}` }).catch(() => null)
-    const asked = reply ? answerOf(reply, created, "session") : null
+    const asked = await infoOf(transport, id)
     const parent = asked?.kind === "ok" ? asked.value.data.parentID : undefined
     return parent !== undefined && (parent === session || translator.child(parent))
   }
@@ -714,10 +705,7 @@ async function connect(options: StartOptions, deps: Deps, side = false): Promise
 
   // The history shows what the session stored; the translator learns it, so a resync does not tell it again.
   async function attach(info: Session): Promise<void> {
-    const reply = await transport
-      .request({ method: "GET", path: `/api/session/${info.id}/message`, query: { order: "desc", limit: "20" } })
-      .catch(() => null)
-    const page = reply ? answerOf(reply, rawPage, "messages") : null
+    const page = await get(transport, `/api/session/${info.id}/message`, rawPage, { order: "desc", limit: "20" })
     const messages = page?.kind === "ok" ? rowsOf(page.value.data, message, "message").toReversed() : []
     out.push(
       ...translator.attached({ title: info.title ?? null, model: info.model, cost: info.cost, messages }, lastAt),
@@ -733,25 +721,24 @@ async function connect(options: StartOptions, deps: Deps, side = false): Promise
   }
 
   async function switchSession(id: string, mode: ModeId, asks: boolean | undefined): Promise<Outcome> {
-    const done = asks === undefined ? switched(await switchAgent(id, mode)) : await switchAsking(id, mode, asks)
+    const done = asks === undefined ? await switchAgent(id, mode) : await switchAsking(id, mode, asks)
     // A subagent's session can send more work to the sessions its own subagents ran in, which keep their rules.
     return done.ok && options.ephemeral ? ruleNested(id, mode, asks ?? false) : done
   }
 
   // A session opened again in a mode of its own switches before the rest here is set up.
-  function switchAgent(id: string, mode: ModeId) {
-    return transport
-      .request({ method: "POST", path: `/api/session/${id}/agent`, body: { agent: mode } })
-      .catch(() => null)
+  async function switchAgent(id: string, mode: ModeId): Promise<Outcome> {
+    const request = { method: "POST" as const, path: `/api/session/${id}/agent`, body: { agent: mode } }
+    return outcomeOf(await act(transport, request), "opencode did not switch the agent")
   }
 
   // The asks go on before the agent switches and come off after it, so no moment between allows more than both ends.
   async function switchAsking(id: string, mode: ModeId, asks: boolean): Promise<Outcome> {
     if (asks) {
       const set = await setAskRules(id, await askRulesIn(transport, here, translator.modeRules(mode)))
-      return set.ok ? switched(await switchAgent(id, mode)) : set
+      return set.ok ? switchAgent(id, mode) : set
     }
-    const done = switched(await switchAgent(id, mode))
+    const done = await switchAgent(id, mode)
     return done.ok ? setAskRules(id, []) : done
   }
 
@@ -778,10 +765,10 @@ async function connect(options: StartOptions, deps: Deps, side = false): Promise
 
   // The sessions made under `id` for subagents, theirs included; null when opencode did not list them.
   async function nestedIn(id: string): Promise<string[] | null> {
-    const reply = await transport
-      .request({ method: "GET", path: "/api/session", query: { parentID: id, limit: "200" } })
-      .catch(() => null)
-    const listed = reply ? answerOf(reply, dataOf(z.array(z.looseObject({ id: z.string() }))), "sessions") : null
+    const listed = await get(transport, "/api/session", dataOf(z.array(z.looseObject({ id: z.string() }))), {
+      parentID: id,
+      limit: "200",
+    })
     if (listed?.kind !== "ok") return null
     const under = await Promise.all(listed.value.data.map((row) => nestedIn(row.id)))
     if (!under.every((ids) => ids !== null)) return null
@@ -789,8 +776,7 @@ async function connect(options: StartOptions, deps: Deps, side = false): Promise
   }
 
   async function rulesOf(id: string): Promise<Rule[] | null> {
-    const reply = await transport.request({ method: "GET", path: `/api/session/${id}` }).catch(() => null)
-    const asked = reply ? answerOf(reply, created, "session") : null
+    const asked = await infoOf(transport, id)
     return asked?.kind === "ok" ? (asked.value.data.permissions ?? []).map(plain) : null
   }
 
@@ -801,10 +787,8 @@ async function connect(options: StartOptions, deps: Deps, side = false): Promise
     const rules = await rulesOf(id)
     if (!rules) return refused
     const next = [...rules.filter((rule) => !ASKED.includes(rule.action)), ...asking]
-    const reply = await transport
-      .request({ method: "PATCH", path: `/api/session/${id}`, body: { permissions: next } })
-      .catch(() => null)
-    if (reply?.status !== 204 && reply?.status !== 200) return refused
+    const reply = await act(transport, { method: "PATCH", path: `/api/session/${id}`, body: { permissions: next } })
+    if (reply?.kind !== "ok") return refused
     return JSON.stringify(await rulesOf(id)) === JSON.stringify(next) ? { ok: true, note: null } : refused
   }
 
@@ -826,16 +810,14 @@ async function connect(options: StartOptions, deps: Deps, side = false): Promise
     if (prompt.command?.name === COMPACT.name) return compact(prompt)
     if (prompt.command) return sendCommand(prompt, prompt.command)
     translator.sending(prompt.id)
-    const sent = await transport
-      .request({ method: "POST", path: `/api/session/${session}/prompt`, body: promptBody(prompt) })
-      .catch(() => null)
-    const answer = sent ? answerOf(sent, accepted, "prompt") : null
+    const answer = await ask(
+      transport,
+      { method: "POST", path: `/api/session/${session}/prompt`, body: promptBody(prompt) },
+      accepted,
+    )
     if (answer?.kind !== "ok") {
       translator.unsent(prompt.id)
-      return {
-        ok: false,
-        problem: answer?.kind === "error" && answer.message ? answer.message : "opencode did not take the message",
-      }
+      return outcomeOf(answer, "opencode did not take the message")
     }
     const { id, time } = answer.value.data
     if (id !== messageOf(prompt.id) && !renamed) {
@@ -851,15 +833,12 @@ async function connect(options: StartOptions, deps: Deps, side = false): Promise
     if (session === null) return { ok: false, problem: "opencode is not connected" }
     if (translator.running()) return { ok: false, problem: "opencode compacts between turns only" }
     if (prompt.command?.args) return { ok: false, problem: "opencode's /compact takes no instructions" }
-    const sent = await transport
-      .request({ method: "POST", path: `/api/session/${session}/compact`, body: { delivery: prompt.delivery } })
-      .catch(() => null)
-    const answer = sent ? answerOf(sent, z.unknown(), "compact") : null
-    if (answer?.kind !== "ok")
-      return {
-        ok: false,
-        problem: answer?.kind === "error" && answer.message ? answer.message : "opencode did not compact the session",
-      }
+    const answer = await act(transport, {
+      method: "POST",
+      path: `/api/session/${session}/compact`,
+      body: { delivery: prompt.delivery },
+    })
+    if (answer?.kind !== "ok") return outcomeOf(answer, "opencode did not compact the session")
     out.push({
       type: "user",
       prompt: prompt.id,
@@ -877,26 +856,21 @@ async function connect(options: StartOptions, deps: Deps, side = false): Promise
   async function sendCommand(prompt: Prompt, command: { name: string; args: string }): Promise<Outcome> {
     if (session === null) return { ok: false, problem: "opencode is not connected" }
     translator.commanding(prompt)
-    const sent = await transport
-      .request({ method: "POST", path: `/api/session/${session}/command`, body: commandBody(prompt, command) })
-      .catch(() => null)
-    const answer = sent ? answerOf(sent, z.unknown(), "command") : null
+    const answer = await act(transport, {
+      method: "POST",
+      path: `/api/session/${session}/command`,
+      body: commandBody(prompt, command),
+    })
     if (answer?.kind === "ok") return { ok: true, note: null }
     translator.unsent(prompt.id)
-    return {
-      ok: false,
-      problem: answer?.kind === "error" && answer.message ? answer.message : "opencode did not run the command",
-    }
+    return outcomeOf(answer, "opencode did not run the command")
   }
 
   // A prompt still in opencode's inbox comes back out; one it took in meanwhile stays.
   async function withdraw(prompt: PromptId): Promise<boolean> {
     if (ended || session === null) return false
     const inbox = encodeURIComponent(translator.messageFor(prompt))
-    const reply = await transport
-      .request({ method: "DELETE", path: `/api/session/${session}/inbox/${inbox}` })
-      .catch(() => null)
-    const answer = reply ? answerOf(reply, z.unknown(), "inbox cancel") : null
+    const answer = await act(transport, { method: "DELETE", path: `/api/session/${session}/inbox/${inbox}` })
     if (answer?.kind !== "ok") return false
     translator.withdrawn(prompt)
     out.push({ type: "user.withdrawn", prompt, at: lastAt })
@@ -908,16 +882,14 @@ async function connect(options: StartOptions, deps: Deps, side = false): Promise
     if (ended || session === null) return { ok: false, problem: "opencode is not connected" }
     const base = `/api/session/${session}/revert`
     const watch = cuts.watch(want)
-    const reply = await transport
-      .request(
-        want.type === "staged"
-          ? { method: "POST", path: `${base}/stage`, body: { messageID: want.message, files: false } }
-          : want.type === "cleared"
-            ? { method: "DELETE", path: base }
-            : { method: "POST", path: `${base}/commit` },
-      )
-      .catch(() => null)
-    const answer = reply ? answerOf(reply, z.unknown(), "revert") : null
+    const answer = await act(
+      transport,
+      want.type === "staged"
+        ? { method: "POST", path: `${base}/stage`, body: { messageID: want.message, files: false } }
+        : want.type === "cleared"
+          ? { method: "DELETE", path: base }
+          : { method: "POST", path: `${base}/commit` },
+    )
     if (answer?.kind !== "ok") {
       watch.drop()
       if (answer?.kind === "error" && answer.message) log.warn(`opencode: revert ${want.type} refused`, answer.message)
@@ -983,18 +955,16 @@ async function connect(options: StartOptions, deps: Deps, side = false): Promise
   async function interrupt(): Promise<Outcome> {
     if (ended || session === null) return { ok: false, problem: "opencode is not connected" }
     out.push({ type: "interrupt", state: "asked", at: lastAt })
-    const reply = await transport
-      .request({ method: "POST", path: `/api/session/${session}/interrupt`, query: { resume: "true" } })
-      .catch(() => null)
-    const answer = reply ? answerOf(reply, interruptReply, "interrupt") : null
+    const answer = await ask(
+      transport,
+      { method: "POST", path: `/api/session/${session}/interrupt`, query: { resume: "true" } },
+      interruptReply,
+    )
     const done = answer?.kind === "ok" && answer.value.interrupted
     out.push({ type: "interrupt", state: done ? "answered" : "refused", at: lastAt })
     if (done) return { ok: true, note: null }
     if (answer?.kind === "ok") return { ok: false, problem: "opencode was not running a turn" }
-    return {
-      ok: false,
-      problem: answer?.kind === "error" && answer.message ? answer.message : "opencode did not interrupt the turn",
-    }
+    return outcomeOf(answer, "opencode did not interrupt the turn")
   }
 
   // A shell is removed, a subagent's session interrupted.
@@ -1002,17 +972,15 @@ async function connect(options: StartOptions, deps: Deps, side = false): Promise
     if (ended || session === null) return { ok: false, problem: "opencode is not connected" }
     if (!translator.has(id)) return { ok: false, problem: "opencode does not know this task" }
     out.push(...translator.stopping(id, lastAt))
-    const reply = await transport
-      .request(
-        translator.isShell(id)
-          ? { method: "DELETE", path: `/api/shell/${id}` }
-          : { method: "POST", path: `/api/session/${id}/interrupt` },
-      )
-      .catch(() => null)
-    const answer = reply ? answerOf(reply, z.unknown(), "stop") : null
+    const answer = await act(
+      transport,
+      translator.isShell(id)
+        ? { method: "DELETE", path: `/api/shell/${id}` }
+        : { method: "POST", path: `/api/session/${id}/interrupt` },
+    )
     if (answer?.kind === "ok") return { ok: true, note: null }
     translator.refused(id)
-    const problem = answer?.kind === "error" && answer.message ? answer.message : "opencode did not stop the task"
+    const problem = problemIn(answer, "opencode did not stop the task")
     return { ok: false, problem }
   }
 
@@ -1024,10 +992,11 @@ async function connect(options: StartOptions, deps: Deps, side = false): Promise
     const body = permissionReply(given)
     if (!body) return log.warn(`opencode: a permission takes no ${given.type} reply`)
     translator.answering(id, body.message ?? "")
-    const sent = await transport
-      .request({ method: "POST", path: `/api/session/${known.session}/permission/${known.request}/reply`, body })
-      .catch(() => null)
-    const answer = sent ? answerOf(sent, z.unknown(), "permission reply") : null
+    const answer = await act(transport, {
+      method: "POST",
+      path: `/api/session/${known.session}/permission/${known.request}/reply`,
+      body,
+    })
     if (answer?.kind === "ok") return
     translator.answering(id, "")
     log.warn(
@@ -1044,14 +1013,12 @@ async function connect(options: StartOptions, deps: Deps, side = false): Promise
     reply: ReturnType<typeof formReply>,
   ): Promise<void> {
     const path = `/api/session/${of}/form/${request}`
-    const sent = await transport
-      .request(
-        reply === "dismiss"
-          ? { method: "DELETE", path }
-          : { method: "POST", path: `${path}/reply`, body: { answer: reply.answer } },
-      )
-      .catch(() => null)
-    const answer = sent ? answerOf(sent, z.unknown(), "form reply") : null
+    const answer = await act(
+      transport,
+      reply === "dismiss"
+        ? { method: "DELETE", path }
+        : { method: "POST", path: `${path}/reply`, body: { answer: reply.answer } },
+    )
     if (answer?.kind === "ok") return
     log.warn(
       `opencode: the form reply did not go through (${answer?.kind === "error" ? answer.tag || answer.status : "no answer"})`,
@@ -1062,8 +1029,7 @@ async function connect(options: StartOptions, deps: Deps, side = false): Promise
   // A reply that did not go through leaves opencode waiting, so the chat asks again. Not when opencode no longer waits:
   // another client answered first, and its reply closes the ask.
   async function askAgain(id: AskId, path: string, request: string): Promise<void> {
-    const reply = await transport.request({ method: "GET", path }).catch(() => null)
-    const waiting = reply ? answerOf(reply, dataOf(z.array(z.looseObject({ id: z.string() }))), path) : null
+    const waiting = await get(transport, path, dataOf(z.array(z.looseObject({ id: z.string() }))))
     if (waiting?.kind === "ok" && !waiting.value.data.some((row) => row.id === request)) return
     const events = translator.askAgain(id, lastAt)
     if (events.length === 0) return
@@ -1073,13 +1039,8 @@ async function connect(options: StartOptions, deps: Deps, side = false): Promise
 
   async function removeRule(id: string): Promise<Outcome> {
     if (ended) return { ok: false, problem: "opencode is not connected" }
-    const reply = await transport.request({ method: "DELETE", path: `/api/permission/saved/${id}` }).catch(() => null)
-    const answer = reply ? answerOf(reply, z.unknown(), "saved permission") : null
-    if (answer?.kind !== "ok")
-      return {
-        ok: false,
-        problem: answer?.kind === "error" && answer.message ? answer.message : "opencode did not remove the rule",
-      }
+    const answer = await act(transport, { method: "DELETE", path: `/api/permission/saved/${id}` })
+    if (answer?.kind !== "ok") return outcomeOf(answer, "opencode did not remove the rule")
     rulesAsked = true
     await tellRules()
     return { ok: true, note: null }
@@ -1099,12 +1060,11 @@ async function connect(options: StartOptions, deps: Deps, side = false): Promise
   // Connecting a connected server starts it again. The list follows on opencode's word that the server changed.
   async function mcpRequest(name: string, action: "connect" | "disconnect", refused: string): Promise<Outcome> {
     if (ended) return { ok: false, problem: "opencode is not connected" }
-    const reply = await transport
-      .request({ method: "POST", path: `/api/experimental/mcp/${encodeURIComponent(name)}/${action}` })
-      .catch(() => null)
-    const answer = reply ? answerOf(reply, z.unknown(), "MCP server") : null
-    if (answer?.kind === "ok") return { ok: true, note: null }
-    return { ok: false, problem: answer?.kind === "error" && answer.message ? answer.message : refused }
+    const answer = await act(transport, {
+      method: "POST",
+      path: `/api/experimental/mcp/${encodeURIComponent(name)}/${action}`,
+    })
+    return outcomeOf(answer, refused)
   }
 
   // With the list, the model the session runs: its pick, else its mode's, else opencode's default.
@@ -1147,12 +1107,8 @@ async function connect(options: StartOptions, deps: Deps, side = false): Promise
       if (looked) await awaitProvider(looked)
       const model = make()
       if (typeof model === "string") return { ok: false, problem: model }
-      const reply = await transport
-        .request({ method: "POST", path: `/api/session/${session}/model`, body: { model } })
-        .catch(() => null)
-      const answer = reply ? answerOf(reply, z.unknown(), "model switch") : null
-      if (answer?.kind !== "ok")
-        return { ok: false, problem: answer?.kind === "error" && answer.message ? answer.message : refused }
+      const answer = await act(transport, { method: "POST", path: `/api/session/${session}/model`, body: { model } })
+      if (answer?.kind !== "ok") return { ok: false, problem: problemIn(answer, refused) }
       // Told now, so a pick right after this one starts from it.
       out.push(...translator.chosen(model, lastAt))
       return { ok: true, note: null }
@@ -1216,12 +1172,9 @@ async function connect(options: StartOptions, deps: Deps, side = false): Promise
     written = true
     const title = options.ephemeral ? childTitle(named) : named
     if (translator.title() === title) return { ok: true, note: null }
-    const reply = await transport
-      .request({ method: "PATCH", path: `/api/session/${session}`, body: { title } })
-      .catch(() => null)
-    const answer = reply ? answerOf(reply, z.unknown(), "rename") : null
+    const answer = await act(transport, { method: "PATCH", path: `/api/session/${session}`, body: { title } })
     if (answer?.kind === "ok") return { ok: true, note: null }
-    const problem = answer?.kind === "error" && answer.message ? answer.message : "opencode did not rename the session"
+    const problem = problemIn(answer, "opencode did not rename the session")
     log.warn("opencode: rename failed", problem)
     return { ok: false, problem }
   }
@@ -1261,14 +1214,8 @@ async function connect(options: StartOptions, deps: Deps, side = false): Promise
   // Ctrl+B: opencode moves the calls that block the turn to the background.
   async function background(): Promise<Outcome> {
     if (ended || session === null) return { ok: false, problem: "opencode is not connected" }
-    const reply = await transport
-      .request({ method: "POST", path: `/api/session/${session}/background` })
-      .catch(() => null)
-    const answer = reply ? answerOf(reply, z.unknown(), "background") : null
-    if (answer?.kind === "ok") return { ok: true, note: null }
-    const problem =
-      answer?.kind === "error" && answer.message ? answer.message : "opencode did not send it to the background"
-    return { ok: false, problem }
+    const answer = await act(transport, { method: "POST", path: `/api/session/${session}/background` })
+    return outcomeOf(answer, "opencode did not send it to the background")
   }
 
   // Before the first step, the session runs opencode's default model.
@@ -1463,14 +1410,11 @@ const SIDE_MS = 120_000
 const DENY_ALL: Rule = { action: "*", resource: "*", effect: "deny" }
 
 async function denyTools(transport: Transport, id: string): Promise<boolean> {
-  const reply = await transport.request({ method: "GET", path: `/api/session/${id}` }).catch(() => null)
-  const asked = reply ? answerOf(reply, created, "session") : null
+  const asked = await infoOf(transport, id)
   if (asked?.kind !== "ok") return false
   const rules = (asked.value.data.permissions ?? []).map(plain)
-  const done = await transport
-    .request({ method: "PATCH", path: `/api/session/${id}`, body: { permissions: [...rules, DENY_ALL] } })
-    .catch(() => null)
-  return done?.status === 204 || done?.status === 200
+  const body = { permissions: [...rules, DENY_ALL] }
+  return (await act(transport, { method: "PATCH", path: `/api/session/${id}`, body }))?.kind === "ok"
 }
 
 export function startOpencode(options: StartOptions, deps: Partial<Deps> = {}): Promise<OpencodeAgent> {

@@ -7,7 +7,8 @@ import type { SessionHit, SessionRef } from "../../agent/sessions.ts"
 import { withoutHandoff } from "../../session/handoff.ts"
 import { finder } from "../shared/find-text.ts"
 import type { Transport } from "./transport.ts"
-import { answerOf, rawPage } from "./wire/envelope.ts"
+import { rawPage } from "./wire/envelope.ts"
+import { get } from "./ask.ts"
 
 const PAGE = "20"
 const READERS = 2
@@ -28,8 +29,7 @@ async function lineIn(
   let cursor: string | null | undefined
   do {
     const query = { type, limit: PAGE, ...(cursor ? { cursor } : { order: "asc" }) }
-    const reply = await transport.request({ method: "GET", path, query }).catch(() => null)
-    const page = reply ? answerOf(reply, rawPage, path) : null
+    const page = await get(transport, path, rawPage, query)
     if (page?.kind !== "ok") return null
     for (const row of page.value.data) {
       const { text, content = [] } = spoken.safeParse(row).data ?? {}

@@ -7,9 +7,10 @@ import { parseJson } from "../../json.ts"
 import { promptOf } from "./prompts.ts"
 import { createTranslator, type Children } from "./translate.ts"
 import type { Query, Transport } from "./transport.ts"
-import { answerOf, dataOf, rawPage, rowsOf } from "./wire/envelope.ts"
+import { dataOf, rawPage, rowsOf } from "./wire/envelope.ts"
 import { message, type Message } from "./wire/messages.ts"
 import { session } from "./wire/session.ts"
+import { problemIn, get } from "./ask.ts"
 
 const PAGE = 50
 // A page is read on until it starts at a prompt, so no turn is split between two, but no further than this.
@@ -24,10 +25,9 @@ const Cursor = z.object({ next: z.string(), hiding: z.string().nullable(), direc
 const childOf = z.looseObject({ sessionID: z.string() })
 
 async function read<T extends z.ZodType>(transport: Transport, path: string, schema: T, query?: Query) {
-  const reply = await transport.request({ method: "GET", path, query }).catch(() => null)
-  const answer = reply ? answerOf(reply, schema, path) : null
+  const answer = await get(transport, path, schema, query)
   if (answer?.kind === "ok") return answer.value
-  throw new Error(answer?.kind === "error" && answer.message ? answer.message : "opencode did not give the session")
+  throw new Error(problemIn(answer, "opencode did not give the session"))
 }
 
 function cursorOf(text: HistoryCursor): z.output<typeof Cursor> {

@@ -8,8 +8,9 @@ import { agentRow, readAllowed } from "./allow.ts"
 import { planFolders } from "./plan.ts"
 import type { Clock } from "./sse.ts"
 import type { Query, Transport } from "./transport.ts"
-import { answerOf, dataOf, rowsOf } from "./wire/envelope.ts"
+import { dataOf, rowsOf } from "./wire/envelope.ts"
 import type { Rule } from "./wire/session.ts"
+import { get } from "./ask.ts"
 
 type AgentRow = z.output<typeof agentRow>
 
@@ -63,8 +64,7 @@ export const unlisted = (modes: Modes | null, wanted: ModeId | null) =>
 export async function awaitLoaded(transport: Transport, clock: Clock): Promise<void> {
   for (let poll = 0; poll < POLLS; poll++) {
     // oxlint-disable-next-line no-await-in-loop -- polls a folder that is loading
-    const reply = await transport.request({ method: "GET", path: "/api/plugin" }).catch(() => null)
-    const listed = reply ? answerOf(reply, dataOf(z.array(z.unknown())), "plugins") : null
+    const listed = await get(transport, "/api/plugin", dataOf(z.array(z.unknown())))
     // Only an empty list says it is still loading. Nothing of its rows is kept.
     if (listed?.kind !== "ok" || listed.value.data.length > 0) return
     // oxlint-disable-next-line no-await-in-loop -- polls a folder that is loading

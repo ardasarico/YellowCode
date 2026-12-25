@@ -8,7 +8,8 @@ import type { SettingControl, SettingRow, SettingValue } from "../../agent/setti
 import { log } from "../../log/log.ts"
 import { configEntry, readAllowed, shellOption } from "./allow.ts"
 import type { Transport } from "./transport.ts"
-import { answerOf, rowsOf } from "./wire/envelope.ts"
+import { rowsOf } from "./wire/envelope.ts"
+import { problemIn, act, get } from "./ask.ts"
 
 type Info = NonNullable<z.output<typeof configEntry>["info"]>
 type Document = { path: string | null; info: Info }
@@ -194,8 +195,7 @@ const located = z.looseObject({ project: z.looseObject({ directory: z.string() }
 
 // The project's folder; the session's own when opencode does not say.
 export async function projectFolder(transport: Transport, directory: string): Promise<string> {
-  const reply = await transport.request({ method: "GET", path: "/api/location" }).catch(() => null)
-  const answer = reply ? answerOf(reply, located, "location") : null
+  const answer = await get(transport, "/api/location", located)
   return answer?.kind === "ok" ? answer.value.project.directory : directory
 }
 
@@ -293,12 +293,9 @@ export async function writeSetting(transport: Transport, id: string, value: Sett
   if (id !== "shell" || typeof value !== "string")
     return { ok: false, problem: setting ? `${setting.label} cannot be changed here` : `opencode has no setting ${id}` }
   const path = "/api/experimental/config"
-  const reply = await transport
-    .request({ method: "PATCH", path, body: { shell: value === OWN_SHELL ? null : value } })
-    .catch(() => null)
-  const answer = reply ? answerOf(reply, z.unknown(), "config") : null
+  const answer = await act(transport, { method: "PATCH", path, body: { shell: value === OWN_SHELL ? null : value } })
   if (answer?.kind === "ok") return { ok: true, note: null }
-  const problem = answer?.kind === "error" && answer.message ? answer.message : "opencode did not take the shell"
+  const problem = problemIn(answer, "opencode did not take the shell")
   log.warn("opencode: the shell was not written", problem)
   return { ok: false, problem }
 }

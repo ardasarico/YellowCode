@@ -15,7 +15,8 @@ import { log } from "../../log/log.ts"
 import { mcpServer, model, provider, readAllowed, skillInfo } from "./allow.ts"
 import { configRules, inFolder } from "./settings.ts"
 import type { Query, Transport } from "./transport.ts"
-import { answerOf, dataOf, rowsOf } from "./wire/envelope.ts"
+import { dataOf, rowsOf } from "./wire/envelope.ts"
+import { statusIn, get } from "./ask.ts"
 
 const saved = z.looseObject({ id: z.string(), action: z.string(), resource: z.string() })
 const located = z.looseObject({ project: z.looseObject({ id: z.string() }) })
@@ -24,8 +25,7 @@ const located = z.looseObject({ project: z.looseObject({ id: z.string() }) })
 // a folder opened before its first commit keeps the id it had then.
 async function folderProject(transport: Transport, directory: string): Promise<string | null> {
   const query = { "location[directory]": directory }
-  const reply = await transport.request({ method: "GET", path: "/api/location", query }).catch(() => null)
-  const answer = reply ? answerOf(reply, located, "location") : null
+  const answer = await get(transport, "/api/location", located, query)
   return answer?.kind === "ok" ? answer.value.project.id : null
 }
 
@@ -34,15 +34,10 @@ async function folderProject(transport: Transport, directory: string): Promise<s
 export async function savedRules(transport: Transport, directory: string): Promise<RuleRow[] | null> {
   const path = "/api/permission/saved"
   const project = await folderProject(transport, directory)
-  const reply =
-    project === null
-      ? null
-      : await transport.request({ method: "GET", path, query: { projectID: project } }).catch(() => null)
-  const answer = reply ? answerOf(reply, dataOf(z.array(z.unknown())), path) : null
+  const answer =
+    project === null ? null : await get(transport, path, dataOf(z.array(z.unknown())), { projectID: project })
   if (answer?.kind !== "ok") {
-    log.warn(
-      `opencode: could not read the saved permissions (${answer?.kind === "error" ? answer.status : "no answer"})`,
-    )
+    log.warn(`opencode: could not read the saved permissions (${statusIn(answer)})`)
     return null
   }
   const written = await configRules(transport, directory)
@@ -176,10 +171,9 @@ export const COMPACT = commandRow("compact", "Summarize the conversation to free
 // opencode does not say which commands are its own. /compact is always the session's summary, as in opencode's TUI.
 export async function readCommands(transport: Transport): Promise<CommandRow[] | null> {
   const path = "/api/command"
-  const reply = await transport.request({ method: "GET", path }).catch(() => null)
-  const answer = reply ? answerOf(reply, dataOf(z.array(z.unknown())), path) : null
+  const answer = await get(transport, path, dataOf(z.array(z.unknown())))
   if (answer?.kind !== "ok") {
-    log.warn(`opencode: could not read the commands (${answer?.kind === "error" ? answer.status : "no answer"})`)
+    log.warn(`opencode: could not read the commands (${statusIn(answer)})`)
     return null
   }
   const rows = rowsOf(answer.value.data, command, "command").map((row) => commandRow(row.name, row.description ?? ""))
@@ -193,12 +187,9 @@ const entry = z.looseObject({ path: z.string() })
 // left out, as a queried folder is, so two more are asked for.
 export async function findFiles(transport: Transport, query: string): Promise<string[]> {
   const path = "/api/fs/find"
-  const reply = await transport
-    .request({ method: "GET", path, query: { query, limit: String(FILE_ROWS + 2) } })
-    .catch(() => null)
-  const answer = reply ? answerOf(reply, dataOf(z.array(z.unknown())), path) : null
+  const answer = await get(transport, path, dataOf(z.array(z.unknown())), { query, limit: String(FILE_ROWS + 2) })
   if (answer?.kind !== "ok") {
-    log.debug(`opencode: no file suggestions (${answer?.kind === "error" ? answer.status : "no answer"})`)
+    log.debug(`opencode: no file suggestions (${statusIn(answer)})`)
     return []
   }
   return rowsOf(answer.value.data, entry, "file")

@@ -6,6 +6,7 @@ import { rowsOf } from "../../json.ts"
 import { log } from "../../log/log.ts"
 import type { Query, Transport } from "./transport.ts"
 import { answerOf, dataOf } from "./wire/envelope.ts"
+import { statusIn } from "./ask.ts"
 
 const location = z.object({ directory: z.string() })
 
@@ -162,8 +163,7 @@ export async function readAllowed(transport: Transport, path: string, what: stri
     failing.delete(path)
     return Array.isArray(answer.value) ? answer.value : answer.value.data
   }
-  if (!failing.has(path))
-    log.warn(`opencode: could not read ${what} (${answer?.kind === "error" ? answer.status : "no answer"})`)
+  if (!failing.has(path)) log.warn(`opencode: could not read ${what} (${statusIn(answer)})`)
   failing.add(path)
   return null
 }

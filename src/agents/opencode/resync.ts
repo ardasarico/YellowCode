@@ -7,9 +7,10 @@ import type { Cuts } from "./cut.ts"
 import type { Translator } from "./translate.ts"
 import type { Query, Transport } from "./transport.ts"
 import { form, permissionRequest, type Form, type PermissionRequest } from "./wire/asks.ts"
-import { answerOf, dataOf, rawPage, rowsOf, type Answer } from "./wire/envelope.ts"
+import { dataOf, rawPage, rowsOf, type Answer } from "./wire/envelope.ts"
 import { message, type Message } from "./wire/messages.ts"
 import { session as sessionSchema } from "./wire/session.ts"
+import { get } from "./ask.ts"
 
 const PAGE = "20"
 const MAX_PAGES = 10
@@ -19,16 +20,6 @@ const active = dataOf(z.record(z.string(), z.unknown()))
 const shell = dataOf(z.looseObject({ status: z.string(), exit: z.number().optional() }))
 const output = dataOf(z.looseObject({ output: z.string(), size: z.number(), truncated: z.boolean() }))
 
-async function ask<T extends z.ZodType>(
-  transport: Transport,
-  path: string,
-  schema: T,
-  query?: Query,
-): Promise<Answer<z.output<T>> | null> {
-  const reply = await transport.request({ method: "GET", path, query }).catch(() => null)
-  return reply ? answerOf(reply, schema, path) : null
-}
-
 function valueOf<T>(answer: Answer<T> | null, path: string): T | null {
   if (!answer) return null
   if (answer.kind === "ok") return answer.value
@@ -37,7 +28,7 @@ function valueOf<T>(answer: Answer<T> | null, path: string): T | null {
 }
 
 const read = async <T extends z.ZodType>(transport: Transport, path: string, schema: T, query?: Query) =>
-  valueOf(await ask(transport, path, schema, query), path)
+  valueOf(await get(transport, path, schema, query), path)
 
 // Newest first, until the page that holds `boundary`.
 async function messagesSince(transport: Transport, path: string, boundary: string | null): Promise<Message[] | null> {
@@ -71,7 +62,7 @@ async function shellsEnded(transport: Transport, translator: Translator, at: num
   for (const id of translator.runningShells()) {
     const path = `/api/shell/${id}`
     // oxlint-disable-next-line no-await-in-loop -- few shells, asked one at a time
-    const asked = await ask(transport, path, shell)
+    const asked = await get(transport, path, shell)
     if (asked?.kind === "error" && asked.tag === "ShellNotFoundError") {
       events.push(...translator.shellFound(id, "gone", at))
       continue
@@ -117,7 +108,7 @@ export async function resync(
   subagent?: (session: string) => Promise<boolean>,
 ): Promise<AgentEvent[]> {
   const base = `/api/session/${id}`
-  const asked = await ask(transport, base, dataOf(sessionSchema))
+  const asked = await get(transport, base, dataOf(sessionSchema))
   // Deleted from another client while the stream was down.
   if (asked?.kind === "error" && asked.tag === "SessionNotFoundError") return translator.deleted(at)
   const info = valueOf(asked, base)
@@ -128,7 +119,7 @@ export async function resync(
   const staged = cuts.staged()
   const final: AgentEvent[] = []
   if (staged !== null && staged !== revert) {
-    const kept = await ask(transport, `${base}/message/${staged}`, z.unknown())
+    const kept = await get(transport, `${base}/message/${staged}`, z.unknown())
     if (kept?.kind === "error" && kept.tag === "MessageNotFoundError") final.push(...cuts.committedElsewhere(at))
   }
   // Told first, so a turn the resync finds opencode ran on a shell's end takes that end in.

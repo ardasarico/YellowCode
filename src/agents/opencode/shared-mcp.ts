@@ -14,8 +14,9 @@ import { log } from "../../log/log.ts"
 import { withoutServerValues } from "../../mcp/safe-text.ts"
 import { OWN_SERVER } from "./own-mcp.ts"
 import type { Query, Transport } from "./transport.ts"
-import { answerOf, dataOf, rawPage } from "./wire/envelope.ts"
+import { dataOf, rawPage } from "./wire/envelope.ts"
 import { replaceFile } from "../../files.ts"
+import { get, act } from "./ask.ts"
 
 // YellowCode's own, and the mods' servers a YellowCode handed in this folder: never the user's.
 const isYellowCode = (name: string) => name === OWN_SERVER || name.startsWith("mod-")
@@ -49,8 +50,7 @@ const listed = dataOf(z.array(z.looseObject({ name: z.string(), status: z.looseO
 
 // Every server of the folder by name, with its status; null when opencode did not answer.
 async function listOf(transport: Transport): Promise<Map<string, string> | null> {
-  const reply = await transport.request({ method: "GET", path: "/api/mcp" }).catch(() => null)
-  const answer = reply ? answerOf(reply, listed, "MCP servers") : null
+  const answer = await get(transport, "/api/mcp", listed)
   if (answer?.kind !== "ok") return null
   return new Map(answer.value.data.map((row) => [row.name, row.status.status]))
 }
@@ -75,8 +75,7 @@ const documents = z.array(
 )
 
 async function fileServers(transport: Transport): Promise<Set<string> | null> {
-  const reply = await transport.request({ method: "GET", path: "/api/config" }).catch(() => null)
-  const answer = reply ? answerOf(reply, z.union([documents, dataOf(documents)]), "config") : null
+  const answer = await get(transport, "/api/config", z.union([documents, dataOf(documents)]))
   if (answer?.kind !== "ok") return null
   const rows = Array.isArray(answer.value) ? answer.value : answer.value.data
   return new Set(rows.flatMap((row) => Object.keys(row.info?.mcp?.servers ?? {})))
@@ -91,8 +90,7 @@ async function busyIn(transport: Transport, folder: string): Promise<boolean> {
   let query: Query = { directory: folder, limit: PAGE }
   for (let count = 0; count < MAX_PAGES; count++) {
     // oxlint-disable-next-line no-await-in-loop -- each page names the next
-    const reply = await transport.request({ method: "GET", path: "/api/session", query }).catch(() => null)
-    const answer = reply ? answerOf(reply, rawPage, "sessions") : null
+    const answer = await get(transport, "/api/session", rawPage, query)
     if (answer?.kind !== "ok") return true
     const busy = answer.value.data.some((row) => {
       const time = sessionTime.safeParse(row).data?.time
@@ -107,11 +105,6 @@ async function busyIn(transport: Transport, folder: string): Promise<boolean> {
 }
 
 const serverPath = (name: string) => `/api/experimental/mcp/${encodeURIComponent(name)}`
-
-async function call(transport: Transport, method: "PUT" | "POST" | "DELETE", path: string, body?: unknown) {
-  const reply = await transport.request({ method, path, body }).catch(() => null)
-  return reply ? answerOf(reply, z.unknown(), "MCP server") : null
-}
 
 // One folder of one service in a record: names only, never a server's config.
 const ENTRY = z.object({
@@ -259,7 +252,7 @@ function forget(gone: Found["gone"], dir: string, left: ReadonlySet<string> = ne
   }
 }
 
-const reload = (transport: Transport) => call(transport, "POST", "/api/location/reload")
+const reload = (transport: Transport) => act(transport, { method: "POST", path: "/api/location/reload" })
 
 type Holder = {
   // The servers this session handed, by name, and the user's own it switched off.
@@ -409,14 +402,17 @@ export function startSharedMcp(deps: SharedDeps, servers: readonly McpLaunch[], 
     const off = async (name: string) => {
       holder.off.add(name)
       if (list.get(name) === "disabled") return
-      const done = await call(transport, "POST", `${serverPath(name)}/disconnect`)
+      const done = await act(transport, { method: "POST", path: `${serverPath(name)}/disconnect` })
       if (done?.kind !== "ok") log.warn("opencode: an MCP server did not go off", name)
     }
     await Promise.all(offNow.map(off))
     // opencode answers a PUT once the server has started or given up on it, which can take half a minute.
     await Promise.all(
       configs.map(async ({ server, config }) => {
-        const answer = "config" in config ? await call(transport, "PUT", serverPath(server.name), config) : null
+        const answer =
+          "config" in config
+            ? await act(transport, { method: "PUT", path: serverPath(server.name), body: config })
+            : null
         if (answer?.kind === "ok") {
           if (own.has(server.name)) deps.replaced(server.name)
           return
@@ -465,7 +461,7 @@ export function startSharedMcp(deps: SharedDeps, servers: readonly McpLaunch[], 
       for (const name of sweep.restore) left.add(name)
       for (const name of remove) {
         // oxlint-disable-next-line no-await-in-loop -- one server at a time
-        const done = await call(transport, "DELETE", serverPath(name))
+        const done = await act(transport, { method: "DELETE", path: serverPath(name) })
         if (done?.kind === "ok") list.delete(name)
         else {
           left.add(name)
@@ -474,7 +470,7 @@ export function startSharedMcp(deps: SharedDeps, servers: readonly McpLaunch[], 
       }
       for (const name of sweep.reconnect) {
         // oxlint-disable-next-line no-await-in-loop -- one server at a time
-        await call(transport, "POST", `${serverPath(name)}/connect`)
+        await act(transport, { method: "POST", path: `${serverPath(name)}/connect` })
       }
     }
     if (!nothing()) {
@@ -511,12 +507,12 @@ export function startSharedMcp(deps: SharedDeps, servers: readonly McpLaunch[], 
     for (const name of drop) {
       if (over.includes(name)) continue
       // oxlint-disable-next-line no-await-in-loop -- one server at a time
-      await call(transport, "DELETE", serverPath(name))
+      await act(transport, { method: "DELETE", path: serverPath(name) })
     }
     for (const name of off) {
       if (kept(name)) continue
       // oxlint-disable-next-line no-await-in-loop -- one server at a time
-      await call(transport, "POST", `${serverPath(name)}/connect`)
+      await act(transport, { method: "POST", path: `${serverPath(name)}/connect` })
     }
   }
 
