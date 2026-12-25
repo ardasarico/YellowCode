@@ -1,5 +1,5 @@
 import type { Ask as AgentAsk, AskLine, AskOption, AskOutcome, Denial, Questions } from "../agent/ask.ts"
-import type { AgentEvent, TaskKind } from "../agent/events.ts"
+import type { AgentEvent, TaskKind, WorkflowProgress } from "../agent/events.ts"
 import type { EffortId, ModeId, ModelRef } from "../agent/ids.ts"
 import type { ModelGroup, ModeRow } from "../agent/lists.ts"
 import type { FileChange, Todo, ToolKind } from "../agent/tools.ts"
@@ -131,26 +131,6 @@ export type Task = {
   output: string | null
   outputBytes: number
   truncated: boolean
-}
-export type WorkflowProgress = {
-  phases: { index: number; title: string }[]
-  agents: {
-    index: number
-    label: string
-    phaseIndex: number | null
-    phaseTitle: string | null
-    state: string
-    prompt: string
-    model: string | null
-    toolCalls: number
-    tokens: number
-    durationMs: number
-    // Epoch milliseconds, shifted like every other replayed time.
-    startedAt: number | null
-    lastTool: string | null
-    lastToolSummary: string | null
-    result: string | null
-  }[]
 }
 export type Hunk = { oldStart: number; oldLines: number; newStart: number; newLines: number; lines: string[] }
 export type Ask = {

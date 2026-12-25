@@ -9,7 +9,7 @@
 import type { Fixture, HttpLine, SseLine, WsLine } from "./fixture.ts"
 import type { Request, Reply, Socket, Transport } from "./transport.ts"
 import { withPlaceholder } from "../../agent/yellowcode-prompt.ts"
-import { isRecord } from "../../json.ts"
+import { canonical, diffOf } from "../shared/recorded.ts"
 
 export type ReplayTransport = Transport & {
   // Events from..to-1 (counted among the fixture's events, every stream's in order) never arrive.
@@ -17,30 +17,6 @@ export type ReplayTransport = Transport & {
   unused(): (HttpLine | WsLine)[]
   // Resolves once every event recorded before intent `n` is out, so a replay waits where the recording paused.
   settled(n: number): Promise<void>
-}
-
-function canonical(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`
-  if (typeof value === "object" && value !== null) {
-    const entries = Object.entries(value)
-      .filter(([, inner]) => inner !== undefined)
-      .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    return `{${entries.map(([key, inner]) => `${JSON.stringify(key)}:${canonical(inner)}`).join(",")}}`
-  }
-  return JSON.stringify(value) ?? "undefined"
-}
-
-// Where two values differ, as paths with both sides, e.g. `body.title: asked "a", recorded "b"`.
-function diffOf(asked: unknown, recorded: unknown, path: string, out: string[] = []): string[] {
-  if (canonical(asked) === canonical(recorded)) return out
-  if (isRecord(asked) && isRecord(recorded)) {
-    for (const key of [...new Set([...Object.keys(asked), ...Object.keys(recorded)])].toSorted())
-      diffOf(asked[key], recorded[key], path === "" ? key : `${path}.${key}`, out)
-    return out
-  }
-  const shown = (value: unknown) => (value === undefined ? "nothing" : canonical(value).slice(0, 120))
-  out.push(`${path}: asked ${shown(asked)}, recorded ${shown(recorded)}`)
-  return out
 }
 
 const keyOf = (method: string, path: string, query: unknown, body: unknown) =>
