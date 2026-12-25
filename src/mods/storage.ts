@@ -62,17 +62,15 @@ export function modStorage(id: string): AppStorage {
 const APP_PREFIX = "__yellowcode."
 
 export function readAppValue(storage: ModStorage, name: "settings" | "sections"): unknown {
-  // Before 1.0 these lived under their plain names.
-  return storage.get(`${APP_PREFIX}${name}`) ?? storage.get(name)
+  return storage.get(`${APP_PREFIX}${name}`)
 }
 
 export function readFreshAppValue(storage: AppStorage, name: "settings" | "sections"): unknown {
-  return storage.fresh(`${APP_PREFIX}${name}`) ?? storage.get(name)
+  return storage.fresh(`${APP_PREFIX}${name}`)
 }
 
 export function writeAppValue(storage: ModStorage, name: "settings" | "sections", value: unknown): void {
   storage.set(`${APP_PREFIX}${name}`, value)
-  if (storage.get(name) !== undefined) storage.set(name, undefined)
 }
 
 function checkModKey(key: string): void {

@@ -1,6 +1,7 @@
 import { type InputRenderable, RGBA, type ScrollBoxRenderable, TextAttributes } from "@opentui/core"
 import { useKeyboard } from "@opentui/solid"
 import { createSignal, Index, Match, Switch } from "solid-js"
+import { pressed } from "../keys/keymap.ts"
 import { theme } from "../theme/theme.ts"
 import { Markdown } from "./markdown/markdown.tsx"
 import { InputEdge } from "./ultracode.tsx"
@@ -49,6 +50,9 @@ export function BtwBand(props: {
       }
     } else if (key.name === "up") scroll?.scrollBy({ x: 0, y: -1 })
     else if (key.name === "down") scroll?.scrollBy({ x: 0, y: 1 })
+    // Home and End stay with the field's cursor.
+    else if (pressed("page-up", key)) scroll?.scrollBy({ x: 0, y: 1 - MAX_ROWS })
+    else if (pressed("page-down", key)) scroll?.scrollBy({ x: 0, y: MAX_ROWS - 1 })
     else if (!copies) return
     key.stopPropagation()
     key.preventDefault()

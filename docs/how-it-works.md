@@ -5,7 +5,7 @@ project, it starts your agent in the same folder, sends it what you type and dra
 your own account, with your own settings, MCP servers and skills. Its plugins load when you turn
 [Providers' plugins](usage.md#plugins) on.
 
-On screen, Claude Code, Codex, opencode and Pi are called providers. A session runs one of them. Subagents can run
+On screen, Claude Code, Codex, opencode, Pi, GitHub Copilot and Grok Build are called providers. A session runs one of them. Subagents can run
 others beside it, each through its own binary or service in the same way.
 
 ## Claude Code
@@ -63,6 +63,20 @@ subagents or to message other sessions. It does take MCP servers: the mods' and 
 messages. Questions from your Pi extensions open in YellowCode's own dialog, and their notices show as lines in the
 chat.
 
+`/compact` summarizes a Pi session, with anything you type after it as instructions for Pi. What you send meanwhile
+goes out once it is done, and Esc stops it.
+
+## GitHub Copilot and Grok Build
+
+Both speak the [Agent Client Protocol](https://agentclientprotocol.com) over stdin and stdout. Each session gets its own
+`copilot --acp --stdio` or `grok agent stdio`, started in the project folder, and ends with it. YellowCode tells them
+about itself where each takes instructions: Grok as rules of the session, Copilot as a file in a folder of
+`~/.yellowcode` that goes away with the session. Neither gets anything written into its own settings.
+
+Grok takes its permission mode from your Claude Code settings. YellowCode turns that off with a variable for `auto` and
+with a small plugin of its own for the wider modes, whose hook looks at those settings before each edit and command.
+What else differs in a session is in [Usage](usage.md#github-copilot-and-grok-build).
+
 ## Models of other providers
 
 `/model` and the subagents need the models of providers that are not running. YellowCode keeps the list each provider
@@ -114,7 +128,7 @@ get and Pi does not. How they start, which providers keep your plugins and how p
 - With Claude Code, the `auto` permission mode at start. Codex and opencode start in their own default mode, and Pi has
   only one. Pick another start mode for each agent in `/settings`.
 - Thinking shown as a summary, or hidden if you set Thinking to hidden in `/settings`. The setting does not apply to
-  opencode or Pi.
+  opencode or Pi, where `/settings` leaves it out.
 - The tool rows of a finished turn folded into one line, three or more in a row, which opens again with Enter or a
   click. Set Finished turns to Show tools in `/settings` to keep every row.
 - Three tools for your other open sessions, `list`, `send` and `broadcast`, given to the agent the same way as the mods'

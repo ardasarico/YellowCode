@@ -3,11 +3,11 @@ import { createMemo, createSignal, onCleanup, onMount, untrack } from "solid-js"
 import { log } from "../../log/log.ts"
 import { type RewindDry, type RewindPoint, type RewindRecheck, type Rewound, undone } from "../../session/rewind.ts"
 import { theme } from "../../theme/theme.ts"
-import { Dialog } from "../dialog/dialog.tsx"
+import { Dialog, panelWidth } from "../dialog/dialog.tsx"
 import { PAD_X } from "../dialog/list-view.tsx"
 import type { DialogText } from "../dialog/list.ts"
-import { cut, printable } from "../format.ts"
-import { blank, enterGuard, type Guard, fileLines, muted, named, plural } from "./parts.ts"
+import { cut, plural, printable } from "../format.ts"
+import { blank, enterGuard, type Guard, fileLines, muted, named } from "./parts.ts"
 
 const WIDTH = 72
 // Files listed by name before a rewind that loses them; the rest are counted.
@@ -44,8 +44,7 @@ export function RewindDialog(
   },
 ) {
   const dimensions = useTerminalDimensions()
-  // The dialog's inner width, as the shared frame sizes it.
-  const inner = () => (dimensions().width < WIDTH + 6 ? dimensions().width : WIDTH) - PAD_X * 2
+  const inner = () => panelWidth(dimensions().width, WIDTH) - PAD_X * 2
   // The points change only once, when a late preview lands; the prompts stay the same.
   const [points, setPoints] = createSignal(untrack(() => props.points))
   const shown = untrack(points).filter((point) => !point.hidden)

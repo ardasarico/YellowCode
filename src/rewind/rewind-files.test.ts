@@ -116,6 +116,8 @@ const captureOf = (snapshots: Snapshots, snapshot: Capture["snapshot"]): Capture
   keep: () => {},
   asked: async () => {},
   adopt: () => {},
+  running: () => Promise.resolve(undefined),
+  add: () => Promise.resolve(false),
 })
 
 test("a rewind after one whose after-snapshot failed touches nothing", async () => {
@@ -348,10 +350,6 @@ test("a rewind that was cut off is found at the next start and can be put back",
   expect(readFileSync(join(dir, "a.txt"), "utf8")).toBe("a0\n")
   writeFileSync(join(dir, "b.txt"), "b1\n")
   writeFileSync(join(dir, "c.txt"), "mine\n")
-
-  // Another project may have the same store; its files are not the ones.
-  const other = { ...snapshots, root: join(temp, "elsewhere") }
-  expect(await createFileRewind(captureOf(other, take), dir).unfinished()).toEqual([])
 
   const files = createFileRewind(captureOf(snapshots, take), dir)
   expect(await files.adopt(sessionOf("u1"))).toBeNull()

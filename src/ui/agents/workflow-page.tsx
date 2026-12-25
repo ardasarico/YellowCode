@@ -2,10 +2,10 @@ import { Index, Match, Show, Switch } from "solid-js"
 import type { Session } from "../../session/types.ts"
 import { theme } from "../../theme/theme.ts"
 import { AgentMark } from "../figures.tsx"
-import { cut, formatDuration, modelName, plain } from "../format.ts"
+import { cut, formatDuration, modelName, plain, plural } from "../format.ts"
 import { MetaLine, PageHeader, type PageProps, PageScroll, PromptBlock, tokens } from "./agent-page.tsx"
-import { count, useDuration } from "./agent-line.tsx"
-import { agentColor } from "./tree-rows.tsx"
+import { useDuration } from "./agent-line.tsx"
+import { colorAt } from "./tree-rows.tsx"
 import type { TreeNode } from "./tree.ts"
 
 function workflowTask(session: Session, toolId: string) {
@@ -26,7 +26,7 @@ function AgentEntry(props: { node: TreeNode; indent: number; width: number }) {
     <box flexDirection="row" height={1}>
       <text flexShrink={0}>{" ".repeat(props.indent)}</text>
       <AgentMark
-        color={agentColor(props.node.colorIndex)}
+        color={colorAt(props.node.colorIndex)}
         state={props.node.state === "queued" ? "running" : props.node.state}
         size="small"
       />
@@ -82,7 +82,7 @@ export function WorkflowPage(props: PageProps & { rows: TreeNode[] }) {
         width={props.width}
       />
       <MetaLine
-        parts={["workflow", count(agents(), "agent"), tokens(task()?.tokens ?? 0), `started by ${props.startedBy}`]}
+        parts={["workflow", plural(agents(), "agent"), tokens(task()?.tokens ?? 0), `started by ${props.startedBy}`]}
         width={props.width}
       />
       <PageScroll scrollRef={props.scrollRef}>
@@ -122,7 +122,7 @@ export function WorkflowAgentPage(props: PageProps) {
     <box flexDirection="column" flexGrow={1}>
       <PageHeader
         node={props.node}
-        stats={`${count(props.node.toolUses, "tool")} · ${formatDuration(duration())}`}
+        stats={`${plural(props.node.toolUses, "tool")} · ${formatDuration(duration())}`}
         right={agent()?.phaseTitle ?? ""}
         width={props.width}
       />

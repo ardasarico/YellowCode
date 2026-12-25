@@ -2,6 +2,7 @@ import type { z } from "zod"
 import type { Ask, AskOption, AskOutcome, Lasts } from "../../agent/ask.ts"
 import type { AskId, ToolId } from "../../agent/ids.ts"
 import { log } from "../../log/log.ts"
+import { folderTrusted } from "../../trust/folder.ts"
 import {
   mcpCancelled,
   OWN_ASK,
@@ -72,11 +73,14 @@ export function subjectOf(update: PermissionUpdate, name: string): string {
 }
 
 // A yes, a lasting yes for claude's first suggestion (switching to auto mode is never offered), and a no that takes
-// a note.
-function permissionOptions(request: CanUseTool): AskOption[] {
+// a note. In a folder without a yes claude reads no project settings, so a rule kept there would hold only for this
+// conversation, and start to count after a later yes: it is kept for the session.
+function permissionOptions(request: CanUseTool, folder: string | null): AskOption[] {
   const suggestions = request.suppress_always_allow_rule ? [] : (request.permission_suggestions ?? [])
-  const update = suggestions.find((suggestion) => !(suggestion.type === "setMode" && suggestion.mode === "auto"))
-  if (!update) return [YES, NO]
+  const suggested = suggestions.find((suggestion) => !(suggestion.type === "setMode" && suggestion.mode === "auto"))
+  if (!suggested) return [YES, NO]
+  const unread = folder !== null && lastsOf(suggested) === "project" && !folderTrusted(folder)
+  const update = unread ? { ...suggested, destination: "session" } : suggested
   const always = option("always-0", "allow", lastsOf(update), {
     subject: subjectOf(update, request.tool_name),
     grant: update,
@@ -95,7 +99,7 @@ function targetOf(kind: Ask["tool"]["kind"], input: unknown, change: Change | nu
   return SUMMED.has(kind) ? summarizeToolInput(input) : wholeToolInput(input)
 }
 
-function permissionAsk(id: AskId, request: CanUseTool): Ask {
+function permissionAsk(id: AskId, request: CanUseTool, folder: string | null): Ask {
   const name = request.tool_name
   const kind = kindOf(name)
   const input = request.input
@@ -117,7 +121,7 @@ function permissionAsk(id: AskId, request: CanUseTool): Ask {
     detail: request.description ?? "",
     reason: reason.filter(Boolean).join(" "),
     // A question the views cannot show is answered as a permission.
-    options: questions ? [] : kind === "plan" || kind === "question" ? [YES, NO] : permissionOptions(request),
+    options: questions ? [] : kind === "plan" || kind === "question" ? [YES, NO] : permissionOptions(request, folder),
     questions,
     plan: kind === "plan" ? { text: text(field(input, "plan")) ?? "", path: text(field(input, "planFilePath")) } : null,
     defaultNo: request.default_to_no ?? false,
@@ -175,7 +179,8 @@ function ownReply(ask: Ask, payload: unknown): Draft[] {
 }
 
 // Permission asks, AskUserQuestion and our own ask tool. An ask settles from the reply that goes out for it.
-export function createAsks(tools: Tools) {
+// `folder`: the session's, once claude has said it.
+export function createAsks(tools: Tools, folder: () => string | null) {
   // Every ask opened, by request id.
   const opened = new Map<AskId, Ask>()
   // Calls to our own ask not yet known to be the main agent's, by tool_use id.
@@ -198,7 +203,7 @@ export function createAsks(tools: Tools) {
       const request = message.request
       // Our own ask opens from its tools/call; a permission ask for it is allowed at once.
       if (request.subtype === "can_use_tool")
-        return request.tool_name === OWN_ASK ? [] : open(permissionAsk(message.request_id, request))
+        return request.tool_name === OWN_ASK ? [] : open(permissionAsk(message.request_id, request, folder()))
       if (request.subtype !== "mcp_message" || request.server_name !== OWN_ASK_SERVER) return []
       const { id: rpcId, method, params } = request.message
       if (method === "notifications/cancelled") {

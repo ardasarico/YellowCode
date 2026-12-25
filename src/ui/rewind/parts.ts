@@ -4,8 +4,6 @@ import type { DialogText } from "../dialog/list.ts"
 import { cut, cutPath, printable as clean } from "../format.ts"
 import { typedChar } from "../dialog/typing.ts"
 
-export const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`
-
 // `<head>: a.ts, b.ts, +1 more`, with as many names as fit.
 export function named(head: string, paths: readonly string[], room: number): string {
   const names = paths.map(clean)

@@ -48,9 +48,11 @@ export type Shot = Taken & { id: string }
 // agent started by itself after it; an "agent" segment holds the file writes of a background agent the prompt started
 // made while no turn ran, and its changes only the paths those calls touched. An "imported" segment comes from the
 // agent's own backups of a session made elsewhere (import.ts): `before` holds only the files its calls wrote, and
-// there is no `after`.
+// there is no `after`. A "back" segment is the user putting single files back (src/changes/put-back.ts), or with `undo`
+// bringing them back again, so a later rewind takes them for what they are.
 export type Segment = {
-  kind: "turn" | "agent" | "imported"
+  kind: "turn" | "agent" | "imported" | "back"
+  undo?: boolean
   // null when the snapshot was not taken in time: the segment is untracked.
   before: Point | null
   // When the before snapshot started: restore's targetAt.
@@ -124,6 +126,11 @@ export type Capture = {
   // Called as the agent's request to run a tool is allowed: each file outside the root the call will write gets its
   // bytes read, and the answer waits until they are. Only bytes read this way let a file outside the root be put back.
   asked(call: string, writes: readonly string[]): Promise<void>
+  // Where the prompt's turn began, while it runs: null when that snapshot was not taken, undefined when no turn of the
+  // prompt runs. The manifests of the turns that ended are written once it resolves.
+  running(uuid: string): Promise<Point | null | undefined>
+  // Adds a "back" segment to the prompt's manifest. False when it could not be written.
+  add(uuid: string, segment: Segment): Promise<boolean>
 }
 
 // The turn being recorded. `own` marks a before taken for it alone, which goes when the segment does. `base` is the
@@ -332,7 +339,8 @@ const manifestFile = z.object({
   sentAt: z.number(),
   segments: z.array(
     z.object({
-      kind: z.enum(["turn", "agent", "imported"]),
+      kind: z.enum(["turn", "agent", "imported", "back"]),
+      undo: z.boolean().optional(),
       before: pointFile.nullable(),
       beforeAt: z.number(),
       after: pointFile.nullable(),
@@ -345,21 +353,16 @@ const manifestFile = z.object({
         }),
       ),
       writes: z.array(z.object({ path: z.string(), kind: z.enum(["create", "update"]) })),
-      base: z
-        .object({ before: pointFile, beforeAt: z.number(), paths: z.array(z.string()) })
-        .nullable()
-        .default(null),
-      outside: z
-        .array(
-          z.object({
-            path: z.string(),
-            before: z.string().nullable(),
-            after: z.string().nullable(),
-            mode: z.number().optional(),
-          }),
-        )
-        .default([]),
-      outsideKept: z.array(z.string()).default([]),
+      base: z.object({ before: pointFile, beforeAt: z.number(), paths: z.array(z.string()) }).nullable(),
+      outside: z.array(
+        z.object({
+          path: z.string(),
+          before: z.string().nullable(),
+          after: z.string().nullable(),
+          mode: z.number().optional(),
+        }),
+      ),
+      outsideKept: z.array(z.string()),
       modes: z.record(z.string(), z.number()).optional(),
       yours: z.array(z.string()).optional(),
       unsure: z.array(z.string()).optional(),
@@ -450,7 +453,7 @@ export function createCapture(cwd: string): Capture {
   let writing = Promise.resolve()
   let importing = Promise.resolve()
   // Each followed session closes its agents' segments at every take.
-  const followers: { waiting: () => boolean; close: (after: Take) => boolean }[] = []
+  const followers: { waiting: () => boolean; close: (after: Take) => boolean; closed: Map<string, Prompt> }[] = []
   // The latest snapshot, which an agent segment found at the next take starts from.
   let latest: Take | null = null
 
@@ -896,6 +899,35 @@ export function createCapture(cwd: string): Capture {
 
     snapshot: () => take(),
 
+    async running(uuid) {
+      await writing
+      const prompt = open.get(uuid)
+      if (!prompt?.out) return undefined
+      const point = await prompt.current.before
+      return point && bare(point)
+    },
+
+    async add(uuid, back) {
+      const snapshots = await opened
+      if (!snapshots) return false
+      const ours = followers.flatMap((follower) => follower.closed.get(uuid) ?? [])[0]
+      if (ours) {
+        ours.segments.push(Promise.resolve(back))
+        record(ours)
+      } else
+        writing = writing
+          .then(() => {
+            const manifest = readManifest(snapshots.store, uuid)
+            if (!manifest) return
+            writeManifest(snapshots.store, { ...manifest, segments: [...manifest.segments, back] })
+            for (const point of [back.before, back.after]) if (point) named.add(point.id)
+          })
+          .catch((error: unknown) => log.warn("prompt manifest not written", { uuid, error: String(error) }))
+      await writing
+      const written = readManifest(snapshots.store, uuid)?.segments ?? []
+      return written.some((part) => part.before !== null && part.before.id === back.before?.id)
+    },
+
     release: discard,
 
     keep(names) {
@@ -950,7 +982,7 @@ export function createCapture(cwd: string): Capture {
         }
         return true
       }
-      const follower = { waiting: () => unseen().length > 0, close }
+      const follower = { waiting: () => unseen().length > 0, close, closed }
       followers.push(follower)
 
       const turnEnded = () => {

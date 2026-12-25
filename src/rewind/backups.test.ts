@@ -39,7 +39,17 @@ async function project(name: string, ages: number[]) {
     const taken = await snapshots.take(id)
     const sentAt = Date.now() - age * DAY
     const point = { id, tree: taken?.tree ?? "", unknown: [] }
-    const segment = { kind: "turn", before: point, beforeAt: sentAt, after: null, changes: [], writes: [] }
+    const segment = {
+      kind: "turn",
+      before: point,
+      beforeAt: sentAt,
+      after: null,
+      changes: [],
+      writes: [],
+      base: null,
+      outside: [],
+      outsideKept: [],
+    }
     const manifest = { uuid: id, sessionId: name, sentAt, segments: [segment], latest: {}, shells: [] }
     writeFileSync(join(snapshots.store, "prompts", `${id}.json`), JSON.stringify(manifest))
   }

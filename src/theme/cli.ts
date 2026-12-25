@@ -1,10 +1,10 @@
 import { existsSync } from "node:fs"
 import { join } from "node:path"
-import { bold, dim, done, problem, say } from "../cli-style.ts"
+import { bold, dim, done, problem, say, usage } from "../cli-style.ts"
 import { homePath } from "../paths.ts"
 import { addTheme, fetchThemeList } from "./list.ts"
 
-export const THEME_USAGE = ["       yellowcode theme add <id>", "       yellowcode theme list"].join("\n")
+export const THEME_USAGE = ["yellowcode theme add <id>", "yellowcode theme list"]
 
 function fail(line: string): number {
   problem(line)
@@ -41,10 +41,7 @@ export async function runThemeCommand(args: string[]): Promise<number> {
         : command === "list" && !target
           ? () => list(folder)
           : null
-  if (!run) {
-    process.stderr.write(`Usage:\n${THEME_USAGE.replaceAll("       ", "  ")}\n`)
-    return 1
-  }
+  if (!run) return usage(THEME_USAGE)
   say()
   const code = await run()
   say()

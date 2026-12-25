@@ -55,7 +55,6 @@ import {
 } from "../session/rewind.ts"
 import {
   controlProblem,
-  defaultModeOf,
   effortsOf,
   isFavorite,
   isHidden,
@@ -66,8 +65,10 @@ import {
   modeOf,
   nextMode,
   pickEffort,
+  pickedMode,
   pickModel,
   providerModelId,
+  refreshSettings,
   setControlProblem,
   setKnobs,
   setModelChoices,
@@ -167,7 +168,7 @@ import type { SessionList } from "./resume/rows.ts"
 import { RewindDialog } from "./rewind/rewind-dialog.tsx"
 import { StartAskDialog } from "./rewind/start-ask-dialog.tsx"
 import type { AgentSettings } from "./settings/config-tab.tsx"
-import { type AgentOption, settingsFor } from "./settings/options.ts"
+import { type AgentOption, type SettingsAgent, settingsFor } from "./settings/options.ts"
 import { SettingsDialog, type SettingsTab } from "./settings/settings-dialog.tsx"
 import type { StatusList } from "./settings/status-tab.tsx"
 import { McpDialog } from "./mcp/mcp-dialog.tsx"
@@ -405,7 +406,13 @@ export function App(props: AppProps) {
   const agentId = () => props.agent.id
   const [focus, setFocus] = createSignal<Focus>("input")
   const [listOpen, setListOpen] = createSignal(false)
-  const [dialog, setDialog] = createSignal<DialogName | null>(null)
+  const [dialog, showDialog] = createSignal<DialogName | null>(null)
+  const setDialog = (next: DialogName | null) => {
+    // These open on what another window saved meanwhile.
+    if (next && ["settings", "model", "providers"].includes(next.name) && untrack(dialog)?.name !== next.name)
+      refreshSettings()
+    showDialog(next)
+  }
   createEffect(
     on(modDialog, (request) => {
       if (request) setDialog({ name: "mod" })
@@ -918,7 +925,7 @@ export function App(props: AppProps) {
         settings.sidebar,
         settings.thinking,
         settings.sessionTitle,
-        defaultModeOf(props.agent.id),
+        pickedMode(),
         settings.editor,
         settings.notifications,
       ],
@@ -1187,8 +1194,12 @@ export function App(props: AppProps) {
     return { count, problem: count >= NEAR_FULL ? `near its limit of ${MAX_MEMORIES}` : "" }
   }
   const listsRules = () => props.caps.lists.includes("rules") && props.permissions !== undefined
-  // What the settings rows say this provider cannot leave off.
-  const offCaps = () => ({ ownMcpOff: props.caps.ownMcpOff, pluginsOff: props.caps.pluginsOff })
+  const settingsAgent = (): SettingsAgent => ({
+    id: props.agent.id,
+    name: props.agent.name,
+    caps: props.caps,
+    makesTitles: props.oneShot !== undefined,
+  })
   const listCatalogs = () => {
     const lists = readCatalogs()
     setCatalogs(lists)
@@ -1270,9 +1281,9 @@ export function App(props: AppProps) {
   )
   createEffect(
     on(
-      () => defaultModeOf(props.agent.id),
-      (mode) => {
-        if (mode !== null) void props.knobs?.setMode(mode)
+      pickedMode,
+      (picked) => {
+        if (picked?.agent === props.agent.id && picked.mode !== null) void props.knobs?.setMode(picked.mode)
       },
       { defer: true },
     ),
@@ -1774,7 +1785,8 @@ export function App(props: AppProps) {
 
   const pageChat = (key: KeyEvent): boolean => {
     const page = pressed("page-up", key) ? -1 : pressed("page-down", key) ? 1 : null
-    if (page === null || welcome() || !scroll) return false
+    // An open suggestion list pages itself.
+    if (page === null || listOpen() || welcome() || !scroll) return false
     key.preventDefault()
     pageScroll(scroll, page)
     return true
@@ -2341,7 +2353,7 @@ export function App(props: AppProps) {
         current: now !== null && isModelOf(model, now),
       })),
       sessions: paletteSessions(),
-      settings: settingsFor({ id: props.agent.id, name: props.agent.name, ...offCaps() }, props.provider.modes()),
+      settings: settingsFor(settingsAgent(), props.provider.modes()),
       now: Date.now(),
     })
   }
@@ -2531,7 +2543,7 @@ export function App(props: AppProps) {
               props.onAnswer(answered, reply)
               if (answered.ownPlan) void goOnFromPlan(answered.ownPlan.next, reply)
             }}
-            onPlanApproved={ask.ownPlan ? undefined : () => planBack.approve()}
+            onPlanApproved={ask.ownPlan || ask.agent ? undefined : () => planBack.approve()}
             onOpenImages={(images, index) => setDialog({ name: "image", images, index })}
             onOpenText={(refs) => setDialog({ name: "code", refs, ids: [], index: 0 })}
           />
@@ -2761,7 +2773,7 @@ export function App(props: AppProps) {
             version={props.workspace.version}
             provider={props.provider}
             row={settingsRow()}
-            agent={{ id: props.agent.id, name: props.agent.name, ...offCaps() }}
+            agent={settingsAgent()}
             agents={agentOptions()}
             agentSettings={agentSettings()}
             onTab={(next) => setDialog({ name: "settings", tab: next })}

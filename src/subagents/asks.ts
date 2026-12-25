@@ -34,6 +34,10 @@ export const parentCopy = (child: AskingChild, ask: Ask): Ask => ({
   options: ask.options.filter((option) => !OUTLIVES.has(option.lasts)),
   id: childAskId(child.id, ask.id),
   title: `${child.name} · ${child.provider} ${doing(ask)}`,
+  // The plan and question views show no title.
+  ...(ask.kind === "plan" || (ask.questions && !("form" in ask.questions))
+    ? { from: `${child.name} · ${child.provider}` }
+    : {}),
   // These name the child's own tool calls, tasks and client tools, none of which the parent store has.
   call: null,
   by: null,

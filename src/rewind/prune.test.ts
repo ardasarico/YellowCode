@@ -34,6 +34,8 @@ function listing(dir: string): string[] {
     .toSorted()
 }
 
+const NOTHING = { base: null, outside: [], outsideKept: [] }
+
 function manifest(
   snapshots: Snapshots,
   uuid: string,
@@ -43,7 +45,7 @@ function manifest(
   sessionId: string | null = null,
 ): void {
   const point = { id, tree, unknown: [] }
-  const segment = { kind: "turn", before: point, beforeAt: sentAt, after: null, changes: [], writes: [] }
+  const segment = { kind: "turn", before: point, beforeAt: sentAt, after: null, changes: [], writes: [], ...NOTHING }
   mkdirSync(join(snapshots.store, "prompts"), { recursive: true })
   const body = { uuid, sessionId, sentAt, segments: [segment], latest: {}, shells: [] }
   writeFileSync(join(snapshots.store, "prompts", `${uuid}.json`), JSON.stringify(body))
@@ -73,7 +75,10 @@ test("old manifests and their refs go, recent snapshots still read", async () =>
   if (!old || !recent) throw new Error("snapshot not taken")
 
   const projectGit = listing(join(dir, ".git"))
-  writeFileSync(join(snapshots.store, `index-${process.pid}`, "open.json"), '{"prompts":[]}')
+  writeFileSync(
+    join(snapshots.store, `index-${process.pid}`, "open.json"),
+    '{"prompts":[],"sessions":[],"snapshots":[]}',
+  )
   const now = Date.now()
   const day = 24 * 60 * 60 * 1000
   manifest(snapshots, "old-prompt", now - 40 * day, "old", old.tree)
@@ -118,7 +123,10 @@ test("backups of an open session stay, and what a running window's index holds i
     manifest(snapshots, id, now - 40 * day, id, taken?.tree ?? "", id === "by-session" ? "open" : "other")
   }
   // The session went on under another id, as a copy does.
-  writeFileSync(join(snapshots.store, `index-${process.pid}`, "open.json"), '{"prompts":["by-prompt"]}')
+  writeFileSync(
+    join(snapshots.store, `index-${process.pid}`, "open.json"),
+    '{"prompts":["by-prompt"],"sessions":[],"snapshots":[]}',
+  )
   // Older than what the prune spares for being new.
   const objects = join(snapshots.store, "git", "objects")
   const longAgo = new Date(now - 2 * day)
@@ -138,9 +146,9 @@ test("backups of an open session stay, and what a running window's index holds i
   expect(await snapshots.missing([entry?.sha ?? ""])).toEqual(new Set())
 })
 
-const redo = { prompt: "a", newest: "b", shown: [], done: [], paths: [], outside: [], doing: null }
+const redo = { prompt: "a", newest: "b", shown: [], done: [], paths: [], outside: [], doing: null, left: [] }
 const record = (pid: number | null, id: string, createdAt: number) =>
-  JSON.stringify({ id, pid, createdAt, refs: [id], blobs: [], redo })
+  JSON.stringify({ id, pid, started: "", sessionId: null, createdAt, refs: [id], blobs: [], redo })
 
 test("a pending /redo keeps its snapshots, and one of a session left long ago goes", async () => {
   const dir = join(temp, "project-redo")

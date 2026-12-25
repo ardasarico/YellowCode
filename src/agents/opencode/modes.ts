@@ -50,8 +50,8 @@ export async function readModes(transport: Transport, query?: Query): Promise<Mo
   return Array.isArray(data) ? modesOf(rowsOf(data, agentRow, "agent")) : null
 }
 
-const POLL_MS = 150
-const POLLS = 20
+export const POLL_MS = 150
+export const POLLS = 20
 
 // The service answers with no agents while it is still loading a folder, and on the first folder it loads it may list
 // its own before the project's. True when the list was read and is empty, or lacks `wanted`.

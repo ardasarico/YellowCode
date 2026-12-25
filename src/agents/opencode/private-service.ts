@@ -7,6 +7,7 @@ import { z } from "zod"
 import { parseJson } from "../../json.ts"
 import { log } from "../../log/log.ts"
 import { folderTrusted } from "../../trust/folder.ts"
+import { UNKNOWN_VERSION } from "../version.ts"
 import { findService } from "./service.ts"
 import { type Endpoint, httpTransport } from "./transport.ts"
 import { answerOf, dataOf } from "./wire/envelope.ts"
@@ -25,7 +26,9 @@ function keepsProjectOff(version: string): boolean {
   return true
 }
 
-const TOO_OLD = `opencode ${OLDEST.join(".")} or newer is needed in a folder you have not trusted. Run \`opencode upgrade\`.`
+const tooOld = (version: string) =>
+  `${version === UNKNOWN_VERSION ? "YellowCode cannot read opencode's version" : `opencode ${version} is installed`}; ` +
+  `${OLDEST.join(".")} or newer is needed in a folder you have not trusted. Run \`opencode upgrade\`.`
 
 // The stream is left open: closing it could end a server that writes later.
 async function firstLine(stream: ReadableStream<Uint8Array>): Promise<string> {
@@ -56,7 +59,7 @@ const real: Services = {
 // The service that may see `cwd`.
 export async function serviceFor(binary: string, cwd: string, version: string, services = real): Promise<Endpoint> {
   if (services.trusted(cwd)) return services.shared(binary)
-  if (!keepsProjectOff(version)) throw new Error(TOO_OLD)
+  if (!keepsProjectOff(version)) throw new Error(tooOld(version))
   return services.own(binary)
 }
 

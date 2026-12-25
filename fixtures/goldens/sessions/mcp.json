@@ -24,25 +24,25 @@
     "70fa58433d04",
     "6c1af4da39c7",
     "ede63dd9a821",
-    "3de953e97259",
-    "b6f67e9db213",
-    "b6f67e9db213",
-    "add4ecd24a15",
-    "add4ecd24a15",
-    "0df5821ddb93",
-    "0df5821ddb93",
-    "0df5821ddb93",
-    "91f06759c6a1",
-    "b3a9d261ed0d",
-    "b35b1fa83f15",
-    "973604fdc452",
-    "abe3d8394179",
-    "5a3b2349bf6e",
-    "ed647079f25a",
-    "ed647079f25a",
-    "21b5ec998f75",
-    "21b5ec998f75",
-    "af888c189fd5"
+    "fdad7873ae0c",
+    "4706e2106a65",
+    "4706e2106a65",
+    "07e3b6682e8c",
+    "07e3b6682e8c",
+    "91eccb76bdab",
+    "91eccb76bdab",
+    "91eccb76bdab",
+    "f770840caef9",
+    "f4132888697a",
+    "e273241cfe3f",
+    "2e9919917b7e",
+    "5b92415f8b19",
+    "d9155af27e3f",
+    "e74c7a982c4c",
+    "e74c7a982c4c",
+    "90d2e38573d8",
+    "90d2e38573d8",
+    "3b35eeb47188"
   ],
   "fileOriginals": [],
   "state": {
@@ -301,7 +301,7 @@
           {
             "id": "always-0",
             "effect": "allow",
-            "lasts": "project",
+            "lasts": "session",
             "label": null,
             "subject": "echo/echo",
             "note": false,
@@ -315,7 +315,7 @@
                 }
               ],
               "behavior": "allow",
-              "destination": "localSettings"
+              "destination": "session"
             }
           },
           {

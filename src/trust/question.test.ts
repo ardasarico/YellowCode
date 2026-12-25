@@ -108,3 +108,22 @@ test("a question left open by a session that is replaced comes back in the next 
   one.start()
   expect(one.asks()).toHaveLength(0)
 })
+
+test("a message that needs an answer opens the question again, and goes on once it closed", async () => {
+  const one = setup(true)
+  one.start()
+  await one.answer(null)
+  let released = 0
+  const held = () => void one.question.wait().then(() => released++)
+  held()
+  held()
+  expect(one.asks()).toHaveLength(1)
+  await one.answer(null)
+  expect([released, one.folder()]).toEqual([2, "new"])
+  held()
+  await one.answer("yes")
+  expect([released, one.folder()]).toEqual([3, "trusted"])
+  held()
+  await Bun.sleep(0)
+  expect([released, one.asks().length]).toEqual([4, 0])
+})

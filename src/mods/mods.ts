@@ -3,7 +3,7 @@ import { createSignal } from "solid-js"
 import { createStore } from "solid-js/store"
 import { homePath } from "../paths.ts"
 import { log } from "../log/log.ts"
-import { setSetting, settings } from "../session/settings.ts"
+import { setDisabledMods, settings } from "../session/settings.ts"
 import { createModHost, type ModAgent, revokedReason } from "./host.ts"
 import { autoUpdate } from "./install/auto-update.ts"
 import { installAt } from "./install/install.ts"
@@ -14,7 +14,7 @@ import { linkRuntime } from "./runtime.ts"
 export const mods = createModHost({
   folder: homePath("mods"),
   disabled: () => settings.disabledMods,
-  saveDisabled: (ids) => setSetting("disabledMods", ids),
+  saveDisabled: setDisabledMods,
   revoked: (id, manifest, record) => revokedReason(readCachedList()?.list.revoked ?? [], id, manifest, record),
 })
 

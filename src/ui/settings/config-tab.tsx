@@ -7,19 +7,26 @@ import { tildePath } from "../../rewind/common.ts"
 import { settings } from "../../session/settings.ts"
 import { reloadThemes, theme } from "../../theme/theme.ts"
 import { searchFooter, type TabApi } from "../dialog/tabbed-dialog.tsx"
-import { type DialogSection, dialogLines, filterSections, moveSelection, selectableIds } from "../dialog/list.ts"
+import {
+  type DialogSection,
+  dialogLines,
+  filterSections,
+  jumpStep,
+  moveSelection,
+  selectableIds,
+} from "../dialog/list.ts"
 import { type FooterAction, ListView, PAD_X } from "../dialog/list-view.tsx"
 import { openFile } from "../dialog/open-file.ts"
 import { SearchField } from "../dialog/search-field.tsx"
 import { clearsSearch, editText, typedChar } from "../dialog/typing.ts"
 import {
-  type AgentOption,
   currentOption,
   LONG,
   opensList,
   optionSections,
   preview,
   type SettingDefinition,
+  type SettingsAgent,
   settingsFor,
   step,
 } from "./options.ts"
@@ -80,7 +87,7 @@ const mainSections = (definitions: SettingDefinition[]): DialogSection[] =>
 // session.
 export function ConfigTab(props: {
   api: TabApi
-  agent: AgentOption
+  agent: SettingsAgent
   modes: ModeRow[]
   agentSettings?: AgentSettings
   row?: string
@@ -298,7 +305,9 @@ export function ConfigTab(props: {
         }
       }
       const setting = id && !open && !openAgent ? settingFor(id) : undefined
-      if (key.name === "up") {
+      const jump = jumpStep(key, listRows() - 2)
+      if (jump !== null) setChosen(moveSelection(ids(), id, jump))
+      else if (key.name === "up") {
         if (id === undefined) props.api.toStrip()
         else setChosen(ids().indexOf(id) <= 0 ? undefined : moveSelection(ids(), id, -1))
       } else if (key.name === "down") setChosen(moveSelection(ids(), id, 1))

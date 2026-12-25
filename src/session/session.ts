@@ -59,6 +59,8 @@ export type SessionStore = {
   // The user asked to interrupt the turn; the request may wait for the message that starts it.
   interrupting(): void
   rewind(rewound: Rewound): void
+  // The folder an open ask's command runs in, when it is learned after the ask opened.
+  askFolder(id: AskId, folder: string): void
   // A `!` command YellowCode runs itself, shown like a Bash call. `told` is false while the agent has yet to read it.
   startShell(command: string, told: boolean): ItemId
   shellOutput(id: ItemId, output: string): void
@@ -615,7 +617,8 @@ export function createSession(options?: { idPrefix?: string; starting?: boolean;
       case "tasks.background":
         return backgroundTasks(event.tasks)
       case "info":
-        setState("info", sessionInfo(event.info))
+        // The first folder stays: claude reports the one its shell is in, which a `cd` moves.
+        setState("info", { ...sessionInfo(event.info), cwd: state.info?.cwd || event.info.cwd })
         push({ infoServers: event.info.mcpServers })
         return
       case "mode":
@@ -744,7 +747,8 @@ export function createSession(options?: { idPrefix?: string; starting?: boolean;
   }
 
   function openAsk(ask: AgentAsk): void {
-    const agent = ask.by ? state.tasks[ask.by]?.name : undefined
+    // Anything a subagent asks has a name here, as only the main agent's plan is the session's.
+    const agent = ask.from ?? (ask.by ? state.tasks[ask.by]?.name || "a subagent" : undefined)
     add(
       {
         kind: "ask",
@@ -1590,6 +1594,11 @@ export function createSession(options?: { idPrefix?: string; starting?: boolean;
           ? `${output}${output && !output.endsWith("\n") ? "\n" : ""}exit code ${code ?? "?"}`
           : output
         item.status = stopped ? "stopped" : failed ? "error" : "done"
+      })
+    },
+    askFolder(id, folder) {
+      update(`ask-${id}`, (item) => {
+        if (item.kind === "ask" && item.status === "pending") item.folder = folder
       })
     },
     rewind(rewound) {

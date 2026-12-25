@@ -68,6 +68,9 @@ export function modeWord(mode: string | null, modes: ModeRow[]): { text: string;
 
 export const TILE_PADDING = 3
 
+// The columns "@name " takes before the textarea; a CJK name is wider than its length.
+export const mentionWidth = (to: InputBlockProps["messageTo"]) => (to ? Bun.stringWidth(`@${to.name} `) : 0)
+
 export const unfoldHint = () => hinted("unfold", "unfold")[0] ?? ""
 
 export function UnfoldHint() {
@@ -91,10 +94,12 @@ export function InputBlock(props: InputBlockProps) {
   const [armed, setArmed] = createSignal(false)
   onMount(() => queueMicrotask(() => setArmed(true)))
   const focused = () => props.focused && armed()
+  // "! " in shell mode and "@name " before the textarea.
+  const prefixWidth = () => (props.shell ? 2 : 0) + mentionWidth(props.messageTo)
   const completion = useCompletion({
     focused,
     provider: () => props.provider,
-    width: () => Math.max(0, props.width - 2 * TILE_PADDING),
+    width: () => Math.max(0, props.width - 2 * TILE_PADDING - prefixWidth()),
     room: () => {
       const padding = filledPadding()
       return Math.max(0, (block?.y ?? 0) - padding.top - padding.bottom)
@@ -122,7 +127,6 @@ export function InputBlock(props: InputBlockProps) {
     const modeWidth = word ? Bun.stringWidth(word.text) + 2 : 0
     return cut(modelName(props.model), props.width - 2 * TILE_PADDING - rightWidth() - modeWidth)
   }
-  const prefixWidth = () => (props.shell ? 2 : 0) + (props.messageTo ? props.messageTo.name.length + 2 : 0)
   const unfold = () =>
     completion.unfoldable() &&
     unfoldHint() !== "" &&

@@ -37,8 +37,8 @@ import {
   readSkills,
   savedRules,
 } from "./lists.ts"
-import { pollModes, readModes, unlisted } from "./modes.ts"
-import { startOwnMcp } from "./own-mcp.ts"
+import { POLL_MS, POLLS, pollModes, readModes, unlisted } from "./modes.ts"
+import { NO_OWN_MCP, startOwnMcp } from "./own-mcp.ts"
 import { startSharedMcp, type SharedMcp } from "./shared-mcp.ts"
 import { commandBody, messageOf, promptBody } from "./prompts.ts"
 import { resync, shellOutput } from "./resync.ts"
@@ -273,8 +273,15 @@ function switched(reply: Reply | null): Outcome {
   }
 }
 
+// Whether the models listed hold any of the wanted one's provider, or without one the model itself.
+const listsProvider = (groups: ModelGroup[] | null, { provider, id }: ModelRef) =>
+  groups?.some((group) =>
+    group.models.some((row) => (provider === null ? row.ref.id === id : row.ref.provider === provider)),
+  ) ?? false
+
 // One session on opencode's shared service. Events of other sessions are seen and dropped.
-async function connect(options: StartOptions, deps: Deps): Promise<OpencodeAgent> {
+// `side`: a copy made for one side question, which leaves the folder's servers to the session the user sees.
+async function connect(options: StartOptions, deps: Deps, side = false): Promise<OpencodeAgent> {
   const found = await usable(deps)
   const binary = found.binary
 
@@ -557,18 +564,20 @@ async function connect(options: StartOptions, deps: Deps): Promise<OpencodeAgent
   }
 
   // Opened first, so opencode has the tools by the first prompt.
-  const own = startOwnMcp({
-    transport: () => transport,
-    clock: deps.clock,
-    session: () => session,
-    subagent,
-    relay: (call, signal) => options.relay?.(call, signal) ?? Promise.resolve(null),
-    down: () => ended,
-    version: deps.appVersion,
-    tell: (events) => out.push(...events),
-    late: (said) => options.followUp?.(said),
-    at: () => lastAt,
-  })
+  const own = side
+    ? NO_OWN_MCP
+    : startOwnMcp({
+        transport: () => transport,
+        clock: deps.clock,
+        session: () => session,
+        subagent,
+        relay: (call, signal) => options.relay?.(call, signal) ?? Promise.resolve(null),
+        down: () => ended,
+        version: deps.appVersion,
+        tell: (events) => out.push(...events),
+        late: (said, ask) => options.followUp?.(said, ask),
+        at: () => lastAt,
+      })
   own.setTools(options.clientTools)
   await open(false).catch((error: unknown) => {
     stream.abort()
@@ -581,21 +590,23 @@ async function connect(options: StartOptions, deps: Deps): Promise<OpencodeAgent
     options.mcpOff?.(name)
   }
   // A prompt waits for the shared MCP servers a while, not the start.
-  sharing = startSharedMcp(
-    {
-      transport: () => transport,
-      folder: options.cwd,
-      service: () => originOf(endpoint.url),
-      held: (name, problem) => options.mcpHeld?.(name, problem),
-      replaced: (name) => options.mcpReplaced?.(name, null),
-      records: deps.mcpRecords,
-      live: () => deps.livePids(),
-    },
-    allowed(options.mcpServers),
-    options.ownMcp,
-  )
-  let handing = true
-  void sharing.ready.then(() => (handing = false))
+  sharing = side
+    ? null
+    : startSharedMcp(
+        {
+          transport: () => transport,
+          folder: options.cwd,
+          service: () => originOf(endpoint.url),
+          held: (name, problem) => options.mcpHeld?.(name, problem),
+          replaced: (name) => options.mcpReplaced?.(name, null),
+          records: deps.mcpRecords,
+          live: () => deps.livePids(),
+        },
+        allowed(options.mcpServers),
+        options.ownMcp,
+      )
+  let handing = sharing !== null
+  void sharing?.ready.then(() => (handing = false))
   let ref: { agent: typeof OPENCODE; id: string }
   try {
     // Read first, so a new session can start in the mode asked for. opencode takes any agent name, so only a listed
@@ -664,7 +675,7 @@ async function connect(options: StartOptions, deps: Deps): Promise<OpencodeAgent
   } catch (error) {
     stream.abort()
     own.close()
-    void sharing.close()
+    void sharing?.close()
     out.end()
     throw error
   }
@@ -1097,12 +1108,27 @@ async function connect(options: StartOptions, deps: Deps): Promise<OpencodeAgent
       ?.flatMap((group) => group.models)
       .find((row) => row.ref.id === choice.id && (choice.provider === null || row.ref.provider === choice.provider))
 
+  // A folder opencode is still loading lists no models, or not yet every provider, as with its agents. So a provider
+  // that is not listed is looked for again for a while.
+  async function awaitProvider(wanted: ModelRef): Promise<void> {
+    if (models === null) await tellModels()
+    if (listsProvider(models, wanted)) return
+    for (let poll = 0; poll < POLLS; poll++) {
+      if (ended || closed) return
+      // oxlint-disable-next-line no-await-in-loop -- polls a folder that is loading
+      await deps.clock.sleep(POLL_MS, new AbortController().signal)
+      // oxlint-disable-next-line no-await-in-loop -- polls a folder that is loading
+      if (listsProvider(await readModels(transport), wanted)) return tellModels()
+    }
+  }
+
   // One switch at a time, each made from what the last one left; `make` gives the model, or why there is none. The
   // models are read inside the turn, so a prompt sent right after the pick waits for the switch.
-  function pick(make: () => WireModel | string, refused: string): Promise<Outcome> {
+  function pick(wanted: () => ModelRef | null, make: () => WireModel | string, refused: string): Promise<Outcome> {
     const done = picking.then(async (): Promise<Outcome> => {
       if (ended || session === null) return { ok: false, problem: "opencode is not connected" }
-      if (models === null) await tellModels()
+      const looked = wanted()
+      if (looked) await awaitProvider(looked)
       const model = make()
       if (typeof model === "string") return { ok: false, problem: model }
       const reply = await transport
@@ -1119,30 +1145,43 @@ async function connect(options: StartOptions, deps: Deps): Promise<OpencodeAgent
     return done
   }
 
+  const runningModel = (): ModelRef | null => {
+    const now = translator.model()
+    return now ? { provider: now.providerID, id: now.id } : null
+  }
+
   // opencode takes any model and variant and fails the next turn on one it lacks, so only listed ones go out. The variant
   // goes with the model when the new one has it too.
   async function setModel(choice: ModelRef): Promise<Outcome> {
-    return pick(() => {
-      const row = listedModel(choice)
-      const provider = row?.ref.provider
-      if (!row || !provider) return `opencode has no model ${choice.id}`
-      const variant = translator.model()?.variant
-      const keeps = variant !== undefined && row.efforts.some(({ id }) => id === variant)
-      return { providerID: provider, id: row.ref.id, ...(keeps ? { variant } : {}) }
-    }, "opencode did not switch the model")
+    return pick(
+      () => choice,
+      () => {
+        const row = listedModel(choice)
+        const provider = row?.ref.provider
+        if (!row || !provider) return `opencode has no model ${choice.id}`
+        const variant = translator.model()?.variant
+        const keeps = variant !== undefined && row.efforts.some(({ id }) => id === variant)
+        return { providerID: provider, id: row.ref.id, ...(keeps ? { variant } : {}) }
+      },
+      "opencode did not switch the model",
+    )
   }
 
   // The default, or null, is no variant.
   async function setEffort(effort: EffortId | null): Promise<Outcome> {
-    return pick(() => {
-      const now = translator.model()
-      if (!now) return "opencode did not say which model the session runs"
-      const row = listedModel({ provider: now.providerID, id: now.id })
-      if (effort !== null && !row?.efforts.some(({ id }) => id === effort))
-        return `opencode has no effort ${effort} for this model`
-      const variant = effort === null || effort === DEFAULT_VARIANT ? {} : { variant: effort }
-      return { providerID: now.providerID, id: now.id, ...variant }
-    }, "opencode did not change the effort")
+    return pick(
+      runningModel,
+      () => {
+        const now = translator.model()
+        if (!now) return "opencode did not say which model the session runs"
+        const row = listedModel({ provider: now.providerID, id: now.id })
+        if (effort !== null && !row?.efforts.some(({ id }) => id === effort))
+          return `opencode has no effort ${effort} for this model`
+        const variant = effort === null || effort === DEFAULT_VARIANT ? {} : { variant: effort }
+        return { providerID: now.providerID, id: now.id, ...variant }
+      },
+      "opencode did not change the effort",
+    )
   }
 
   async function tellModes(changed?: Query): Promise<void> {
@@ -1341,7 +1380,7 @@ async function sideAnswer(
       resume: { ref: options.from, fork: true, at: null },
       mode: null,
       defaultMode: null,
-      model: options.model ?? null,
+      model: null,
       effort: null,
       extraEffort: false,
       thinking: false,
@@ -1353,8 +1392,12 @@ async function sideAnswer(
       plain: true,
     },
     deps,
+    true,
   )
   try {
+    // The copy runs the model the session runs on screen.
+    const picked = options.model ? await agent.setModel(options.model) : null
+    if (picked && !picked.ok) log.warn("opencode: the side question kept the copy's model", picked.problem)
     const marked = await agent.rename("YellowCode side question")
     const denied = marked.ok && (await denyTools(transport, agent.session.id))
     if (!denied) return null

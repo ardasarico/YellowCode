@@ -137,7 +137,6 @@ export function createFileRewind(capture: Capture | null, cwd: string): FileRewi
         id: state.id,
         pid,
         started: pid === null ? "" : (started ??= startOf(pid)),
-        root: snapshots.root,
         sessionId: state.sessionId,
         createdAt: state.done[0]?.safety.at ?? Date.now(),
         refs: refsOf(state),
@@ -253,9 +252,7 @@ export function createFileRewind(capture: Capture | null, cwd: string): FileRewi
       const snapshots = await capture?.snapshots
       const newest = newestSent(session)
       if (!snapshots || rewinds || newest === undefined) return null
-      const record = leftRecords(snapshots.store, snapshots.root).find(
-        ({ redo }) => redo.newest === newest && redo.doing === null,
-      )
+      const record = leftRecords(snapshots.store).find(({ redo }) => redo.newest === newest && redo.doing === null)
       if (!record) return null
       const points = rewindPoints(session, null)
       const prompts = promptsOf(session)
@@ -276,7 +273,7 @@ export function createFileRewind(capture: Capture | null, cwd: string): FileRewi
       const snapshots = await capture?.snapshots
       if (!snapshots) return []
       const shown = chatPaths(snapshots.root, cwd)
-      return leftRecords(snapshots.store, snapshots.root).flatMap(({ id, redo: { doing, outside } }) =>
+      return leftRecords(snapshots.store).flatMap(({ id, redo: { doing, outside } }) =>
         doing && id !== rewinds?.id
           ? [
               {
@@ -293,7 +290,7 @@ export function createFileRewind(capture: Capture | null, cwd: string): FileRewi
     settleUnfinished: (id, how) =>
       run(async () => {
         const snapshots = await capture?.snapshots
-        const record = snapshots && leftRecords(snapshots.store, snapshots.root).find((one) => one.id === id)
+        const record = snapshots && leftRecords(snapshots.store).find((one) => one.id === id)
         if (!snapshots || !record) return { kind: "untracked" }
         if (how === "forget") {
           removeRecord(snapshots.store, id)

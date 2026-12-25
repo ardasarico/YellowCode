@@ -13,7 +13,7 @@ import { addedRows, diffRows } from "./diff.ts"
 import { DiffView } from "./diff-view.tsx"
 import { useElapsedSeconds } from "./elapsed.ts"
 import { FoldHint, foldHintWidth } from "./fold-hint.tsx"
-import { cut, cutPath, formatDuration } from "./format.ts"
+import { cut, cutPath, formatDuration, plural } from "./format.ts"
 import { ImageLabels } from "./image-label.tsx"
 import { CodeBlock } from "./markdown/code-block.tsx"
 import { FOLDED_CODE, LONG_CODE } from "./markdown/folds.ts"
@@ -22,10 +22,6 @@ const CLEAR = RGBA.fromValues(0, 0, 0, 0)
 const RESULT_INDENT = "  ⎿  "
 const LINE_INDENT = " ".repeat(RESULT_INDENT.length)
 const TAIL_LINES = 3
-
-function count(n: number, noun: string): string {
-  return `${n} ${noun}${n === 1 ? "" : "s"}`
-}
 
 export function resultSummary(tool: ToolCall): string {
   if (tool.status === "stopped") return "stopped"
@@ -36,7 +32,7 @@ export function resultSummary(tool: ToolCall): string {
     return [`exit ${exit[1]}`, lines[1]].filter(Boolean).join(" · ")
   }
   if (tool.createdFile) {
-    return tool.content === null ? "created" : `created · ${count(addedRows(tool.content).length, "line")}`
+    return tool.content === null ? "created" : `created · ${plural(addedRows(tool.content).length, "line")}`
   }
   if (tool.patch) {
     const changed = tool.patch.flatMap((hunk) => hunk.lines)
@@ -45,9 +41,9 @@ export function resultSummary(tool: ToolCall): string {
     return `+${added} −${removed}`
   }
   if (tool.unchanged) return "unchanged"
-  if (tool.count) return count(tool.count.n, tool.count.noun)
+  if (tool.count) return plural(tool.count.n, tool.count.noun)
   if (lines.length === 0) return "no output"
-  return lines.length === 1 ? (lines[0] ?? "") : count(lines.length, "line")
+  return lines.length === 1 ? (lines[0] ?? "") : plural(lines.length, "line")
 }
 
 // The result of a background Bash only says it was launched, so the line follows the shell's task instead.

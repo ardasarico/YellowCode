@@ -73,11 +73,12 @@ test("a version already on disk is not replaced under the windows running it", a
   expect(readlinkSync(join(binDir, "yellowcode"))).toBe(binary)
 })
 
-test("the versions open windows run stay, and all of them while a window does not say which", async () => {
+test("the versions open windows run stay", async () => {
   const { home, paths, release, url } = setup()
   const versions = () => readdirSync(join(home, "versions")).toSorted()
   // Records of live pids, as windows leave them: one listens on its socket, one crashed and its pid was taken.
-  const record = (pid: number, version: string | undefined, dir = paths.sessions) => {
+  const record = (pid: number, version: string) => {
+    const dir = paths.sessions
     mkdirSync(dir, { recursive: true })
     const socket = join(dir, `${pid}.sock`)
     const state = { session: null, agent: "claude", title: "", cwd: "/w", project: "/w", model: "" }
@@ -92,14 +93,7 @@ test("the versions open windows run stay, and all of them while a window does no
   record(process.ppid, "0.0.8")
   await installScript(release(url), paths)
   expect(versions()).toEqual(["0.0.9", "0.2.0", "0.3.0"])
-
-  const other = setup()
-  const silent = record(process.pid, undefined, other.paths.sessions)
-  const old = Bun.listen({ unix: silent, socket: { data() {} } })
-  await installScript(other.release(other.url), other.paths)
-  expect(readdirSync(join(other.home, "versions")).toSorted()).toEqual(["0.1.0", "0.2.0", "0.3.0"])
   open.stop(true)
-  old.stop(true)
 })
 
 test("the lock of an update that was quit is taken over, a running one's is not", async () => {

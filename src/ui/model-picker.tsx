@@ -14,7 +14,7 @@ import { modelKey } from "../session/settings-file.ts"
 import { isFavorite, isHidden, toggleFavorite, toggleHidden } from "../session/settings.ts"
 import { theme } from "../theme/theme.ts"
 import { Dialog } from "./dialog/dialog.tsx"
-import type { DialogItem, DialogSection } from "./dialog/list.ts"
+import { type DialogItem, type DialogSection, jumpStep } from "./dialog/list.ts"
 import { typedChar } from "./dialog/typing.ts"
 import { modelName } from "./format.ts"
 
@@ -130,7 +130,7 @@ export function ModelPicker(props: {
           }
           return true
         }
-        if (key.name === "up" || key.name === "down") {
+        if (key.name === "up" || key.name === "down" || jumpStep(key, 1) !== null) {
           setBrowsing(true)
           return false
         }

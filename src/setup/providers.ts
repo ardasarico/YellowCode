@@ -1,6 +1,6 @@
 import type { Detection } from "../agent/agent.ts"
 import type { AgentKindId } from "../agent/ids.ts"
-import { loadSettings, saveChange, type StoredSettings, usedProviders } from "../session/settings-file.ts"
+import { changedList, loadSettings, saveChange, type StoredSettings } from "../session/settings-file.ts"
 import { askProviders, type ProviderRow } from "./providers-prompt.ts"
 
 export type KnownProvider = { id: AgentKindId; name: string; detect: () => Promise<Detection> }
@@ -12,6 +12,8 @@ export const NO_PROVIDER = [
   "  Codex        npm install -g @openai/codex",
   "  opencode     curl -fsSL https://opencode.ai/v2/install | bash",
   "  Pi           curl -fsSL https://pi.dev/install.sh | sh",
+  "  Copilot      npm install -g @github/copilot",
+  "  Grok Build   curl -fsSL https://x.ai/cli/install.sh | bash",
   "Sign in, then run yellowcode again.",
 ].join("\n")
 
@@ -36,27 +38,18 @@ async function providerRows(known: KnownProvider[], added: AgentKindId[]): Promi
   })
 }
 
-// The providers a live start uses. The first start asks; a file from before providers adds the ones it used without
-// asking. Undefined when nothing that could be added is installed, so the start fails as it would without one.
+// The providers a live start uses; the first start asks. Undefined when nothing that could be added is installed, so the start fails as it would without one.
 export async function settleProviders(
   settings: StoredSettings,
   known: KnownProvider[],
 ): Promise<AgentKindId[] | undefined> {
   if (settings.providers !== undefined) return settings.providers
-  const used = usedProviders(
-    settings,
-    known.map(({ id }) => id),
-  )
-  if (used.length > 0) {
-    saveChange("providers", { ...settings, providers: used })
-    return used
-  }
   if (!isTerminal()) exit("No provider added. Run yellowcode in a terminal to pick one.")
   const rows = await providerRows(known, [])
   if (!rows.some((row) => row.blocked === null)) return undefined
   const picked = await askProviders(rows, [])
   if (picked === null) process.exit(130)
-  saveChange("providers", { ...settings, providers: picked })
+  saveChange("providers", () => picked, settings)
   return picked
 }
 
@@ -65,17 +58,19 @@ export async function runProvidersCommand(known: KnownProvider[]): Promise<numbe
   if (!isTerminal()) exit("yellowcode providers needs a terminal; stdin and stdout must be a TTY")
   const { settings, problem } = loadSettings(undefined, false)
   if (problem !== null) exit(problem)
-  const added =
-    settings.providers ??
-    usedProviders(
-      settings,
-      known.map(({ id }) => id),
-    )
+  const added = settings.providers ?? []
   const rows = await providerRows(known, added)
   if (!rows.some((row) => row.blocked === null)) exit(NO_PROVIDER)
   const picked = await askProviders(rows, added)
   if (picked === null) return 130
-  if (!saveChange("providers", { ...settings, providers: picked }))
+  // A window may have added or removed one while the list was open. One the list did not show stays.
+  const shown = added.filter((id) => rows.some((row) => row.id === id))
+  const update = (saved = added) => {
+    const next = changedList(saved, shown, picked)
+    if (next.length === 0) return picked
+    return [...picked.filter((id) => next.includes(id)), ...next.filter((id) => !picked.includes(id))]
+  }
+  if (!saveChange("providers", update, settings).saved)
     exit("Could not save settings.json, so the providers did not change.")
   return 0
 }

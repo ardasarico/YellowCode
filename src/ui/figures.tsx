@@ -172,9 +172,13 @@ export function AgentMark(props: { color: RGBA; state: Agent["state"]; size?: Si
   )
 }
 
-export function ClaudeMark(props: { running: boolean }) {
+export function PawMark(props: { running: boolean }) {
   return <Paw color={yellow(true)} running={props.running} />
 }
+
+const LENS_CENTER = 27
+const LENS_RADIUS = 17
+const HANDLE_END = 54
 
 const RING_SIZE = 64
 const RING_RADIUS = 0.32 * RING_SIZE
@@ -233,5 +237,32 @@ export function ContextRing(props: { fraction: number; color: RGBA; background: 
         flexShrink={0}
       />
     </Show>
+  )
+}
+
+// The search fields' magnifier, in the context ring's line weight: the lens at the top left, the handle down to the
+// right.
+function magnifierImage(color: RGBA): NativeImage {
+  return cached(`magnifier:${key(color)}`, () => {
+    const pixels = new Uint8Array(RING_SIZE * RING_SIZE * 4)
+    const [r, g, b] = color.toInts()
+    const start = LENS_CENTER + LENS_RADIUS * Math.SQRT1_2
+    for (let y = 0; y < RING_SIZE; y++) {
+      for (let x = 0; x < RING_SIZE; x++) {
+        const lens = Math.abs(Math.hypot(x + 0.5 - LENS_CENTER, y + 0.5 - LENS_CENTER) - LENS_RADIUS)
+        // The handle runs along the diagonal, so the nearest point of it is the mean of x and y, kept between its ends.
+        const along = Math.min(HANDLE_END, Math.max(start, (x + y + 1) / 2))
+        const alpha = coverage(Math.min(lens, Math.hypot(x + 0.5 - along, y + 0.5 - along)))
+        if (alpha > 0) pixels.set([r, g, b, Math.round(alpha * 255)], (y * RING_SIZE + x) * 4)
+      }
+    }
+    return NativeImage.fromRgba(pixels, RING_SIZE, RING_SIZE)
+  })
+}
+
+// It sits inside a dialog, so it is not one of the tracked images a dialog covers.
+export function SearchMark(props: { color: RGBA; background: RGBA }) {
+  return (
+    <image source={onBackground(magnifierImage(props.color), props.background)} width={2} height={1} flexShrink={0} />
   )
 }

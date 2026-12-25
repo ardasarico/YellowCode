@@ -7,7 +7,7 @@ import type { SessionInfo } from "../../session/types.ts"
 import { type Tab, TabbedDialog } from "../dialog/tabbed-dialog.tsx"
 import { hasShared, mcpEntries } from "../mcp/servers.ts"
 import { type AgentSettings, ConfigTab } from "./config-tab.tsx"
-import type { AgentOption } from "./options.ts"
+import type { AgentOption, SettingsAgent } from "./options.ts"
 import { mods } from "../../mods/mods.ts"
 import { KeysTab } from "./keys-tab.tsx"
 import { ModsTab } from "./mods-tab.tsx"
@@ -38,7 +38,7 @@ export function SettingsDialog(props: {
   // the way back from a dialog it opened.
   row?: string
   // The agent whose session this is.
-  agent: AgentOption
+  agent: SettingsAgent
   // The agents installed here, for the default agent.
   agents: AgentOption[]
   // Live only.

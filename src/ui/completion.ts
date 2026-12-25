@@ -488,6 +488,11 @@ export function useCompletion(options: CompletionOptions) {
       key.preventDefault()
       const count = entries().length
       select((index() + (key.name === "up" ? count - 1 : 1)) % count)
+    } else if (pressed("page-up", key) || pressed("page-down", key)) {
+      // Home and End stay with the text cursor.
+      key.preventDefault()
+      const page = pressed("page-up", key) ? -rows.length : rows.length
+      select(Math.max(0, Math.min(entries().length - 1, index() + page)))
     } else if (key.name === "tab" || (plain && key.name === "return")) {
       key.preventDefault()
       const entry = entries()[index()]

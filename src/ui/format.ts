@@ -3,6 +3,8 @@ export const SAVED_NOTICE = "Not available in a saved conversation"
 // Shown in place of a title when a session has no words to name it by.
 export const NO_PROMPT = "(no prompt)"
 
+export const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`
+
 export function formatClock(ms: number): string {
   const date = new Date(ms)
   return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`

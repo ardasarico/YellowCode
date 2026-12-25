@@ -1,4 +1,4 @@
-import { setSetting, settings } from "../session/settings.ts"
+import { setActionKeys, settings } from "../session/settings.ts"
 import { type KeyBinding, matches, parseKey, showKey } from "./keys.ts"
 
 type KeyEvent = Parameters<typeof matches>[1]
@@ -64,10 +64,7 @@ export function hinted(id: KeyAction, word: string): string[] {
 }
 
 // `keys` null goes back to the defaults.
-export function setKeys(id: KeyAction, keys: string[] | null): void {
-  const { [id]: _, ...others } = settings.keys
-  setSetting("keys", keys === null ? others : { ...others, [id]: keys })
-}
+export const setKeys = (id: KeyAction, keys: string[] | null): void => setActionKeys(id, keys)
 
 const same = (a: KeyBinding, b: KeyBinding) =>
   a.name === b.name && a.ctrl === b.ctrl && a.shift === b.shift && a.meta === b.meta && a.super === b.super

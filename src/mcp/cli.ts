@@ -1,3 +1,4 @@
+import { done, problem, say, usage, warn } from "../cli-style.ts"
 import { tildePath } from "../rewind/common.ts"
 import { configText } from "../source/safe-text.ts"
 import { folderTrusted } from "../trust/folder.ts"
@@ -19,11 +20,11 @@ import {
 import { loadShared, recordTrust, trustState, type TrustState } from "./trust.ts"
 
 export const MCP_USAGE = [
-  "       yellowcode mcp add <name> [--project] [-e KEY]... -- <command> [args...]",
-  "       yellowcode mcp add <name> [--project] --url <url> [--transport http|sse] [-H 'Name: ${VAR}']...",
-  "       yellowcode mcp list",
-  "       yellowcode mcp remove <name> [--project]",
-].join("\n")
+  "yellowcode mcp add <name> [--project] [-e KEY]... -- <command> [args...]",
+  "yellowcode mcp add <name> [--project] --url <url> [--transport http|sse] [-H 'Name: ${VAR}']...",
+  "yellowcode mcp list",
+  "yellowcode mcp remove <name> [--project]",
+]
 
 const ENV_KEY = /^[A-Za-z_][A-Za-z0-9_]*$/
 const HEADER_NAME = /^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/
@@ -41,21 +42,17 @@ function carriesSecret(url: string): boolean {
   )
 }
 
-const say = (line: string) => process.stdout.write(`${line}\n`)
-
 function fail(line: string): number {
-  process.stderr.write(`${line}\n`)
+  problem(line)
   return 1
 }
-
-const usage = () => fail(`Usage:\n${MCP_USAGE.replaceAll("       ", "  ")}`)
 
 export function runMcpCommand(args: string[], cwd = process.cwd()): number {
   const [command, ...rest] = args
   if (command === "add") return add(rest, cwd)
   if (command === "list" && rest.length === 0) return list(cwd)
   if (command === "remove") return remove(rest, cwd)
-  return usage()
+  return usage(MCP_USAGE)
 }
 
 export type AddRequest = { name: string; project: boolean; entry: Record<string, unknown> }
@@ -92,8 +89,8 @@ export function parseAdd(args: string[]): AddRequest | { problem: string } | "us
   const [name, positionalUrl, ...extra] = positionals
   if (name === undefined || extra.length > 0 || (url !== undefined && positionalUrl !== undefined)) return "usage"
   url ??= positionalUrl
-  const problem = nameProblem(name)
-  if (problem) return { problem: `${problem}.` }
+  const badName = nameProblem(name)
+  if (badName) return { problem: `${badName}.` }
 
   if (url !== undefined) {
     if (command.length > 0) return { problem: "A server takes a command or a URL, not both." }
@@ -148,7 +145,7 @@ export function parseAdd(args: string[]): AddRequest | { problem: string } | "us
 
 function add(args: string[], cwd: string): number {
   const request = parseAdd(args)
-  if (request === "usage") return usage()
+  if (request === "usage") return usage(MCP_USAGE)
   if ("problem" in request) return fail(request.problem)
   const path = request.project ? (findProjectFile(cwd) ?? newProjectFile(cwd)) : globalFile()
   const before = readMcpFile(path)
@@ -158,12 +155,14 @@ function add(args: string[], cwd: string): number {
   const written = writeServer(path, request.name, request.entry)
   if (!written.ok) return fail(written.problem)
   if (trusted) recordTrust({ ...before, fingerprint: written.fingerprint }, true)
-  say(
+  say()
+  done(
     `${written.replaced ? "Replaced" : "Added"} ${request.name} ${written.replaced ? "in" : "to"} ${tildePath(path)}.`,
   )
   if (request.project && !folderTrusted(cwd)) say("YellowCode uses it once you trust this folder.")
   else if (request.project && !trusted)
     say("YellowCode asks you about this project's .mcp.json before it uses its servers.")
+  say()
   return 0
 }
 
@@ -171,7 +170,7 @@ function remove(args: string[], cwd: string): number {
   const project = args.includes("--project")
   const names = args.filter((arg) => arg !== "--project")
   const [name] = names
-  if (name === undefined || names.length > 1 || name.startsWith("-")) return usage()
+  if (name === undefined || names.length > 1 || name.startsWith("-")) return usage(MCP_USAGE)
   const path = project ? findProjectFile(cwd) : globalFile()
   if (path === null) return fail("This project has no .mcp.json.")
   const before = readMcpFile(path)
@@ -180,7 +179,9 @@ function remove(args: string[], cwd: string): number {
   const written = writeServer(path, name, null)
   if (!written.ok) return fail(written.problem)
   if (wasTrusted) recordTrust({ ...before, fingerprint: written.fingerprint }, true)
-  say(`Removed ${name} from ${tildePath(path)}.`)
+  say()
+  done(`Removed ${name} from ${tildePath(path)}.`)
+  say()
   return 0
 }
 
@@ -221,11 +222,13 @@ function list(cwd: string): number {
       row(name, scope, entry, scope === "project" && Object.hasOwn(global.servers, name)),
     ),
   )
+  say()
   if (rows.length === 0) say("No MCP servers.")
   for (const line of rows) say(line)
-  say("")
+  say()
   say(`Global: ${tildePath(global.path)}${global.found ? "" : " (not there yet)"}`)
   say(project && trust ? `Project: ${tildePath(project.path)} · ${TRUST_TEXT[trust]}` : "Project: no .mcp.json")
-  for (const problem of [...global.problems, ...(project?.problems ?? [])]) say(`⚠ ${printable(problem)}`)
+  for (const found of [...global.problems, ...(project?.problems ?? [])]) warn(printable(found))
+  say()
   return 0
 }

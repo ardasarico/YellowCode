@@ -4,6 +4,7 @@ import { shownTools } from "../session/shells.ts"
 import { type TodoChange, todoChanges } from "../session/todos.ts"
 import { isBackgroundShell } from "../session/tool-summary.ts"
 import type { Ask, Item, ItemId, Session, ToolCall } from "../session/types.ts"
+import { plural } from "./format.ts"
 
 // The band that stands for the items a rewind hides.
 export const REWOUND_ROW = "rewound"
@@ -232,10 +233,6 @@ export function runLabel(session: Session, rows: Row[]): { tools: number; files:
     if (tool.files.length === 0 && (tool.toolKind === "edit" || tool.toolKind === "write")) files.add(tool.summary)
   }
   return { tools: tools.length, files: files.size, failed: tools.filter((tool) => tool.status === "error").length }
-}
-
-function plural(n: number, noun: string): string {
-  return `${n} ${noun}${n === 1 ? "" : "s"}`
 }
 
 export function groupLabel(session: Session, members: ItemId[]): { text: string; failed: number } {

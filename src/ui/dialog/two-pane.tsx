@@ -10,6 +10,7 @@ import {
   dialogLines,
   filterSections,
   isRow,
+  jumpStep,
   moveSelection,
   selectableIds,
 } from "./list.ts"
@@ -147,7 +148,9 @@ export function TwoPane(props: TwoPaneProps) {
     const row = selectedRow()
     if (props.onKey?.(key, row, query())) return true
     const id = selectedId()
-    if (key.name === "up") {
+    const jump = jumpStep(key, listRows() - 2)
+    if (jump !== null) setChosen(moveSelection(ids(), id, jump))
+    else if (key.name === "up") {
       if (id === undefined) props.api.toStrip()
       else setChosen(ids().indexOf(id) <= 0 ? undefined : moveSelection(ids(), id, -1))
     } else if (key.name === "down") setChosen(moveSelection(ids(), id, 1))
@@ -168,51 +171,39 @@ export function TwoPane(props: TwoPaneProps) {
   // A detail with nothing to select scrolls with ↑↓ when it is taller than its room.
   let detailScroll: ScrollBoxRenderable | undefined
 
-  // ←→ move along the actions, ↑↓ between them and the rows above them.
+  // ←→ move along the actions. ↑↓ move between them and the rows, which are above them or, with the actions on top,
+  // under them.
   const detailKeys = (key: KeyEvent) => {
     const owner = selectedRow()
     if (owner && props.onDetailKey?.(key, owner, focusedItem())) return true
-    if (props.actionsOnTop) return topDetailKeys(key)
-    const id = focusId()
-    const onActions = id !== undefined && actionIds().includes(id)
     const body = bodyIds()
-    if (key.name === "escape") setPane("list")
-    else if (key.name === "left") {
-      if (onActions && actionIds().indexOf(id) > 0) setFocus(moveSelection(actionIds(), id, -1))
-      else setPane("list")
-    } else if (key.name === "right") {
-      if (onActions) setFocus(moveSelection(actionIds(), id, 1))
-    } else if ((key.name === "up" || key.name === "down") && body.length === 0)
-      detailScroll?.scrollBy({ x: 0, y: key.name === "up" ? -1 : 1 })
-    else if (key.name === "up") setFocus(onActions ? (body.at(-1) ?? id) : moveSelection(body, id, -1))
-    else if (key.name === "down") {
-      if (!onActions) setFocus(id === body.at(-1) ? (actionIds()[0] ?? id) : moveSelection(body, id, 1))
-    } else if (key.name === "return") {
-      const row = selectedRow()
-      const item = focusedItem()
-      if (row && item) props.onAction(row, item)
+    const jump = jumpStep(key, props.api.rows() - ACTION_ROWS - 2)
+    if (jump !== null) {
+      if (body.length === 0) detailScroll?.scrollBy({ x: 0, y: jump })
+      else setFocus(moveSelection(body, focusId(), jump))
+      return true
     }
-    return true
-  }
-
-  // With the actions on top, ↓ leaves them for the rows under them and ↑ from the first row comes back.
-  const topDetailKeys = (key: KeyEvent) => {
     const id = focusId()
     const onActions = id !== undefined && actionIds().includes(id)
-    const body = bodyIds()
     if (key.name === "escape") setPane("list")
     else if (key.name === "left") {
       if (onActions && actionIds().indexOf(id) > 0) setFocus(moveSelection(actionIds(), id, -1))
       else setPane("list")
     } else if (key.name === "right") {
       if (onActions) setFocus(moveSelection(actionIds(), id, 1))
-    } else if (key.name === "down") setFocus(onActions ? (body[0] ?? id) : moveSelection(body, id, 1))
-    else if (key.name === "up") {
-      if (!onActions) setFocus(id === body[0] ? (actionIds()[0] ?? id) : moveSelection(body, id, -1))
+    } else if (key.name === "up" || key.name === "down") {
+      const step = key.name === "up" ? -1 : 1
+      const towardRows = key.name === (props.actionsOnTop ? "down" : "up")
+      // The row next to the actions.
+      const near = props.actionsOnTop ? body[0] : body.at(-1)
+      if (body.length === 0) detailScroll?.scrollBy({ x: 0, y: step })
+      else if (onActions) {
+        if (towardRows) setFocus(near)
+      } else if (!towardRows && id === near) setFocus(actionIds()[0] ?? id)
+      else setFocus(moveSelection(body, id, step))
     } else if (key.name === "return") {
-      const row = selectedRow()
       const item = focusedItem()
-      if (row && item) props.onAction(row, item)
+      if (owner && item) props.onAction(owner, item)
     }
     return true
   }

@@ -1,3 +1,4 @@
+import type { Capabilities } from "../../agent/capabilities.ts"
 import type { AgentKindId } from "../../agent/ids.ts"
 import type { ModeRow } from "../../agent/lists.ts"
 import {
@@ -93,9 +94,12 @@ const defaultMode = (agent: AgentKindId, modes: ModeRow[]): SettingDefinition =>
   reset: () => resetDefaultMode(agent),
 })
 
-// An agent YellowCode can open, by its name. `ownMcpOff`, `pluginsOff`: it can leave its own MCP servers, its plugins
-// off.
-export type AgentOption = { id: AgentKindId; name: string; ownMcpOff?: boolean; pluginsOff?: boolean }
+// An agent YellowCode can open, by its name.
+export type AgentOption = { id: AgentKindId; name: string }
+
+// The provider in use, with what decides which rows do something for it. `makesTitles`: it answers YellowCode's
+// request for a session title.
+export type SettingsAgent = AgentOption & { caps: Capabilities; makesTitles: boolean }
 
 const SIDEBAR = stored<"sidebar">({
   key: "sidebar",
@@ -222,45 +226,30 @@ const REWIND: SettingDefinition = {
 
 const NEXT_SESSION = "Applies from the next session."
 
-const ownMcp = (agent: AgentOption) =>
-  stored<"ownMcpServers">({
-    key: "ownMcpServers",
-    section: "Session",
-    label: "Providers' own MCP servers",
-    options: [
-      { value: "on", label: "On", note: `Each provider also runs the servers in its own config. ${NEXT_SESSION}` },
-      {
-        value: "off",
-        label: "Off",
-        note:
-          agent.ownMcpOff === false
-            ? `${agent.name} cannot switch its own MCP servers off.`
-            : `Only the shared servers, the mods' and YellowCode's own tools. ${NEXT_SESSION}`,
-      },
-    ],
-  })
+const OWN_MCP = stored<"ownMcpServers">({
+  key: "ownMcpServers",
+  section: "Session",
+  label: "Providers' own MCP servers",
+  options: [
+    { value: "on", label: "On", note: `Each provider also runs the servers in its own config. ${NEXT_SESSION}` },
+    {
+      value: "off",
+      label: "Off",
+      note: `Only the shared servers, the mods' and YellowCode's own tools. ${NEXT_SESSION}`,
+    },
+  ],
+})
 
-const plugins = (agent: AgentOption) =>
-  stored<"providerPlugins">({
-    key: "providerPlugins",
-    section: "Session",
-    label: "Providers' plugins",
-    options: [
-      {
-        value: "on",
-        label: "On",
-        note: `Each provider loads the plugins installed in it. ${NEXT_SESSION}`,
-      },
-      {
-        value: "off",
-        label: "Off",
-        note:
-          agent.pluginsOff === false
-            ? `${agent.name} cannot switch its plugins off.`
-            : `Your own skills, hooks and MCP servers stay. ${NEXT_SESSION}`,
-      },
-    ],
-  })
+const PLUGINS = stored<"providerPlugins">({
+  key: "providerPlugins",
+  section: "Session",
+  label: "Providers' plugins",
+  options: [
+    { value: "on", label: "On", note: `Each provider loads the plugins installed in it. ${NEXT_SESSION}` },
+    { value: "off", label: "Off", note: `Your own skills, hooks and MCP servers stay. ${NEXT_SESSION}` },
+  ],
+})
+
 const MEMORY = stored<"memory">({
   key: "memory",
   section: "Session",
@@ -302,25 +291,29 @@ const UPDATES: SettingDefinition = {
   },
 }
 
-// YellowCode's own settings, with what it keeps for the agent among them.
-export const settingsFor = (agent: AgentOption, modes: ModeRow[]): SettingDefinition[] => [
-  THEME,
-  SIDEBAR,
-  THINKING,
-  FINISHED_TURNS,
-  sessionTitle(agent.name),
-  defaultMode(agent.id, modes),
-  EDITOR,
-  NOTIFICATIONS,
-  SUBAGENTS,
-  ownMcp(agent),
-  plugins(agent),
-  MEMORY,
-  REWIND,
-  PEER_MESSAGES,
-  PEER_VISIBLE,
-  UPDATES,
-]
+// YellowCode's own settings, with what it keeps for the agent among them. A row that does nothing for this provider is
+// left out; its saved value stays for the others.
+export const settingsFor = ({ id, name, caps, makesTitles }: SettingsAgent, modes: ModeRow[]): SettingDefinition[] =>
+  [
+    THEME,
+    SIDEBAR,
+    caps.thinking && THINKING,
+    FINISHED_TURNS,
+    // An agent that titles its own sessions leaves a choice only where YellowCode can title them too.
+    (caps.titles === "none" || makesTitles) && sessionTitle(name),
+    modes.length > 1 && defaultMode(id, modes),
+    EDITOR,
+    NOTIFICATIONS,
+    caps.subagents && SUBAGENTS,
+    caps.ownMcpOff && OWN_MCP,
+    caps.pluginsOff && PLUGINS,
+    // The memory reaches an agent through such tools or through an MCP server.
+    (caps.clientTools !== "none" || caps.mcpServers !== "none") && MEMORY,
+    REWIND,
+    PEER_MESSAGES,
+    PEER_VISIBLE,
+    UPDATES,
+  ].filter((row) => row !== false)
 
 export const LONG = 3
 

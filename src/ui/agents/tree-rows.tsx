@@ -11,7 +11,7 @@ const CLEAR = RGBA.fromValues(0, 0, 0, 0)
 const MARGIN = 2
 const MIN_NAME = 8
 
-export const agentColor = (index: number) => theme.agents[index % theme.agents.length] ?? theme.accent
+export const colorAt = (index: number) => theme.agents[index % theme.agents.length] ?? theme.accent
 
 type RowsProps = {
   selected: string | null
@@ -67,7 +67,7 @@ function Row(props: Omit<RowsProps, "selected"> & { node: TreeNode; selected: bo
         </Match>
         <Match when={hasMark()}>
           <AgentMark
-            color={agentColor(props.node.colorIndex)}
+            color={colorAt(props.node.colorIndex)}
             state={props.node.state === "queued" ? "running" : props.node.state}
             size="small"
             background={background() ?? theme.band ?? theme.background}

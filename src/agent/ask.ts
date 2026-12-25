@@ -135,6 +135,8 @@ export type Ask = {
   safety: boolean
   // The subagent that asks; null for the main agent.
   by: TaskId | null
+  // Its name, for a subagent of YellowCode's own, which has no task here; only where the view shows no title.
+  from?: string
   // A call to YellowCode's own ask tool; `handle` is the adapter's id for the call it answers.
   own: { handle: string | number } | null
   // An ask of YellowCode's own whose no lasts: Esc closes it with no answer (a declined reply).

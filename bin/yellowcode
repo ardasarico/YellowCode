@@ -16,4 +16,4 @@ if [ ! -f "$preload" ]; then
   echo "YellowCode: run \`bun install\` in $repo" >&2
   exit 1
 fi
-exec bun --no-install --no-env-file --config=/dev/null --preload "$preload" "$repo/src/index.tsx" "$@"
+exec bun --no-install --no-env-file --config=/dev/null --preload "$preload" "$repo/src/cli/main.ts" "$@"

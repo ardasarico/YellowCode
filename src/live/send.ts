@@ -1,5 +1,5 @@
 // What goes to the agent of the running session: messages in the order they were typed, each after the rewinds before
-// it, and the `!` commands run since.
+// it, and the `!` commands run since. Only what the user sends ends a rewind; what comes by itself waits.
 import { createSignal } from "solid-js"
 import type { Prompt, RestartOptions } from "../agent/agent.ts"
 import type { PromptId } from "../agent/ids.ts"
@@ -10,6 +10,7 @@ import { showEarly } from "../session/follow.ts"
 import type { Handoff } from "../session/handoff.ts"
 import { hiddenPrompts, keptReplies } from "../session/rewind.ts"
 import type { SessionStore } from "../session/session.ts"
+import type { ItemId } from "../session/types.ts"
 import { setControlProblem } from "../session/settings.ts"
 import { foregroundTasks } from "../session/shells.ts"
 import { runShell, shellsText, type ShellRun } from "../source/shell-command.ts"
@@ -37,6 +38,9 @@ export type Outgoing = Message & { delivery?: Prompt["delivery"] }
 export type Carried = { store: SessionStore; handoff: Pick<Handoff, "textFor" | "images"> }
 
 const HELD_LOG_MS = 1000
+
+// One that came by itself, for the session it was for. `about`: a chat item of the turn it comes out of, when it does.
+type Posted = { session: SessionStore; message: Outgoing; about: ItemId | undefined; lost: () => void }
 
 // What the main agent wrote since the user's last message.
 function lastReply(session: SessionStore): string[] {
@@ -253,11 +257,56 @@ export function createSends(deps: SendDeps) {
 
   // The prompt is already cleared when this runs, so a failure gives the text back.
   function sendRewound(target: Live, message: Outgoing, giveBack: () => void): void {
-    void queueRewind(() => sendAfterRewinds(target, message, giveBack)).catch((error: unknown) => {
+    void queueRewind(async () => {
+      await sendAfterRewinds(target, message, giveBack)
+      // Claude's /clear, under any of its names, takes the turns with it.
+      await sendPosted(target.runner.clears && /^\/(clear|reset|new)(\s|$)/.test(message.text))
+    }).catch((error: unknown) => {
       log.error("cannot send after the rewind", error)
       giveBack()
       setControlProblem({ text: "The message did not go out" })
     })
+  }
+
+  // What came by itself and has not gone out, in the order it came.
+  const posted: Posted[] = []
+
+  // A subagent's result, a late answer, another session's message, a `!` command an idle claude would read: none of
+  // these ends a rewind. While one is open they wait for the user's next message, or a redo, and go after it. False
+  // when the agent cannot take it; `only` as for send.
+  function post(message: Outgoing, lost: () => void, about?: ItemId, only?: Live): boolean {
+    if (deps.switcher.active()) {
+      deps.switcher.after(() => {
+        if ((only && live() !== only) || !post(message, lost, about, only)) lost()
+      })
+      return true
+    }
+    const target = live()
+    if (target.hooks.accepts?.() === false) return false
+    // It never goes into a turn the user started.
+    const one: Posted = { session: target.store, message: { ...message, delivery: "queue" }, about, lost }
+    void queueRewind(() => {
+      posted.push(one)
+      return sendPosted()
+    }).catch((error: unknown) => log.error("cannot send what came by itself", error))
+    return true
+  }
+
+  async function sendPosted(cleared = false): Promise<void> {
+    while (posted.length > 0 && !live().store.state.rewound) {
+      const target = live()
+      const next = posted.shift()
+      if (!next) return
+      const { session, message, about, lost } = next
+      if (session !== target.store) lost()
+      // The turn it comes out of was undone for good.
+      else if (about !== undefined && (cleared || !session.state.byId[about]))
+        log.info("kept back what came out of an undone turn")
+      // The `!` commands it was sent for went with a message before it.
+      else if (message.text !== "" || message.images.length > 0 || untoldShells?.session === session)
+        // oxlint-disable-next-line no-await-in-loop -- in the order they came
+        await sendAfterRewinds(target, message, lost)
+    }
   }
 
   // A message goes out after the rewinds before it: the conversation goes back to the rewound prompt first, and the
@@ -313,7 +362,7 @@ export function createSends(deps: SendDeps) {
       const restore = () => {
         if (untoldShells === null) untoldShells = pending
       }
-      if (!send({ text: "", images: [], to: null }, restore, target)) restore()
+      if (!post({ text: "", images: [], to: null }, restore, undefined, target)) restore()
     })
   }
 
@@ -331,6 +380,11 @@ export function createSends(deps: SendDeps) {
 
   return {
     send,
+    post,
+    // After a redo: what waited for it goes out.
+    redone(): void {
+      void queueRewind(() => sendPosted()).catch((error: unknown) => log.error("cannot send what waited", error))
+    },
     restart,
     restartRefused,
     withdraw,

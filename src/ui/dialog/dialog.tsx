@@ -11,10 +11,13 @@ import {
   dialogLines,
   filterSections,
   isRow,
+  jumpStep,
   moveSelection,
   selectableIds,
+  stepThrough,
 } from "./list.ts"
-import { Footer, type FooterAction, Line, ListView, PAD_X, SearchRow } from "./list-view.tsx"
+import { Footer, type FooterAction, Line, ListView, PAD_X } from "./list-view.tsx"
+import { SearchField } from "./search-field.tsx"
 import { clearsSearch, editText, usePastedLine } from "./typing.ts"
 
 export type { FooterAction }
@@ -48,9 +51,14 @@ type DialogProps = {
 
 const WIDTH = 64
 const FULL_WIDTH_MARGIN = 6
+
+// A dialog takes the whole width once the terminal leaves too little beside it.
+export const panelWidth = (columns: number, width: number = WIDTH) =>
+  columns < width + FULL_WIDTH_MARGIN ? columns : width
 // The title and the blank under it, the footer, and one padding row on each side.
 const FIXED_ROWS = 2 + 1 + 2
-const SEARCH_ROWS = 2
+// The search field and the blank under it.
+const SEARCH_ROWS = 3
 
 export function Dialog(props: DialogProps) {
   const dimensions = useTerminalDimensions()
@@ -88,11 +96,8 @@ export function Dialog(props: DialogProps) {
     }),
   )
 
-  const panelWidth = () => {
-    const panel = props.width ?? WIDTH
-    return dimensions().width < panel + FULL_WIDTH_MARGIN ? dimensions().width : panel
-  }
-  const inner = () => Math.max(0, panelWidth() - PAD_X * 2)
+  const width = () => panelWidth(dimensions().width, props.width)
+  const inner = () => Math.max(0, width() - PAD_X * 2)
   const lines = createMemo((): DialogLine[] => {
     const body = dialogLines(visible(), selectedId())
     const nothing = query() ? `No matches for "${query()}".` : undefined
@@ -112,8 +117,24 @@ export function Dialog(props: DialogProps) {
 
   // The top edge stays where the tallest view put it, so views grow and shrink at the bottom.
   const tallest = createMemo((previous: number) => Math.max(previous, height()), 0)
-  const left = () => Math.floor((dimensions().width - panelWidth()) / 2)
+  const left = () => Math.floor((dimensions().width - width()) / 2)
   const top = () => Math.max(0, Math.floor((dimensions().height - Math.min(tallest(), dimensions().height - 2)) / 2))
+  // Set while the view is scrolled past long text, which the selection cannot rest on.
+  const [reveal, setReveal] = createSignal<number>()
+  createEffect(on([selectedId, () => props.view, query], () => setReveal(undefined), { defer: true }))
+  let inView = { start: 0, end: 0 }
+  const move = (step: number) => {
+    // Home and End go to the ends of the view, lines without a row included.
+    if (!Number.isFinite(step)) {
+      setChosen(moveSelection(ids(), selectedId(), step))
+      setReveal(step > 0 ? lines().length - 1 : 0)
+      return
+    }
+    const next = stepThrough(lines(), selectedId(), step, inView, lineRows())
+    setReveal(next.reveal)
+    if (next.reveal === undefined) setChosen(next.select)
+  }
+
   const footer = () => {
     const actions = typeof props.footer === "function" ? props.footer(selectedRow(), query()) : props.footer
     const shown = actions.filter((item) => !item.needsRow || ids().length > 0)
@@ -131,9 +152,11 @@ export function Dialog(props: DialogProps) {
     key.stopPropagation()
     key.preventDefault()
     if (props.onKey(key, row, query())) return
-    if (key.name === "up" || key.name === "down")
-      setChosen(moveSelection(ids(), selectedId(), key.name === "up" ? -1 : 1))
+    // Two rows of a page are its "more" lines.
+    const step = key.name === "up" ? -1 : key.name === "down" ? 1 : jumpStep(key, lineRows() - 2)
+    if (step !== null) move(step)
     else if (key.name === "return") {
+      setReveal(undefined)
       if (row) props.onEnter(row)
     } else if (key.name === "escape") {
       if (escClears()) setQuery("")
@@ -142,7 +165,7 @@ export function Dialog(props: DialogProps) {
   })
 
   return (
-    <Frame panel={{ x: left(), y: top(), width: panelWidth(), height: height() }}>
+    <Frame panel={{ x: left(), y: top(), width: width(), height: height() }}>
       <Line
         left={{ text: props.title, fg: theme.text }}
         right={{ text: "esc", fg: theme.panelMuted }}
@@ -151,7 +174,7 @@ export function Dialog(props: DialogProps) {
       />
       <box height={1} />
       <Show when={searching()}>
-        <SearchRow query={query()} placeholder={props.searchPlaceholder} width={inner()} />
+        <SearchField query={query()} placeholder={props.searchPlaceholder ?? "Search"} focused width={inner()} />
         <box height={1} />
       </Show>
       <box height={areaRows()} flexDirection="column" overflow="hidden">
@@ -162,6 +185,8 @@ export function Dialog(props: DialogProps) {
           view={props.view}
           rows={lineRows()}
           width={inner()}
+          reveal={reveal()}
+          onShown={(window) => (inView = window)}
         />
         <ListView
           sections={[]}

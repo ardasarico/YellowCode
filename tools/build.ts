@@ -93,7 +93,7 @@ export async function build(platform: Platform, options: BuildOptions): Promise<
   thirdPartyLicenses(folder)
   const outfile = join(DIST, `yellowcode-${platform}`)
   const result = await Bun.build({
-    entrypoints: [join(folder, "src/index.tsx")],
+    entrypoints: [join(folder, "src/cli/main.ts")],
     compile: {
       target: TARGETS[platform],
       outfile,
@@ -115,7 +115,7 @@ export async function build(platform: Platform, options: BuildOptions): Promise<
 export async function bundleHash(source = REPO): Promise<string> {
   const folder = stage("darwin-arm64", source, "bundle")
   const result = await Bun.build({
-    entrypoints: [join(folder, "src/index.tsx")],
+    entrypoints: [join(folder, "src/cli/main.ts")],
     target: "bun",
     // Native packages differ per platform and are not the app's code.
     external: ["@opentui/core-*", "@resvg/resvg-js-*"],

@@ -59,6 +59,12 @@ test("a child's ask opens, is answered and closes in the parent", () => {
   expect(asks.take(child, { type: "todos", items: [], at: 3 })).toBe(false)
 })
 
+test("a child's plan says whose it is, as its view shows no title", () => {
+  const { events, child, asks } = setup()
+  asks.take(child, { type: "ask.open", ask: { ...edit("a1"), kind: "plan" }, at: 1 })
+  expect(events[0]).toMatchObject({ ask: { from: "worker · opencode" } })
+})
+
 test("a child that ends with an ask open closes the parent's copy", () => {
   const { events, child, asks } = setup()
   asks.take(child, { type: "ask.open", ask: edit("a1"), at: 1 })

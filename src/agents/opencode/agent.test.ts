@@ -490,3 +490,49 @@ test("a close while a restart looks for the service opens no new stream", async 
   expect(await restarting).toMatchObject({ ok: false })
   expect(second.asked).toEqual([])
 })
+
+test("a side question runs the session's model, and takes no tool socket or server of the session's", async () => {
+  const shared = service({
+    ...ANSWERS,
+    "POST /api/session/ses_1/fork": () => {
+      shared.send({ id: "evt_fork", type: "session.forked", data: { sessionID: "ses_2", parentID: "ses_1" } })
+      return { data: { ...SESSION, id: "ses_2" } }
+    },
+    "GET /api/session/ses_2/message": { data: [], cursor: {} },
+    "GET /api/model": { data: [{ id: "m", modelID: "m", providerID: "lab", name: "M" }] },
+    "GET /api/provider": { data: [] },
+    "GET /api/model/default": { data: null },
+    "POST /api/session/ses_2/model": {},
+    "DELETE /api/session/ses_2": {},
+  })
+  let sockets = 0
+  const socket = () => {
+    sockets += 1
+    return Promise.reject(new Error("no socket"))
+  }
+  const kind = opencodeKind(deps([shared, { ...shared, socket }]).deps)
+  const from = { agent: OPENCODE, id: "ses_1" }
+  // Nothing answers the rules here, so the question stops before it is asked.
+  expect(await kind.oneShot?.("why?", "/work", { from, model: { provider: "lab", id: "m" } })).toBeNull()
+  expect(shared.asked).toContain("POST /api/session/ses_2/model")
+  expect(sockets).toBe(0)
+  expect(shared.asked.filter((one) => one.includes("/api/mcp") || one.includes("ses_1/model"))).toEqual([])
+})
+
+test("a model the folder lists late is picked once it is there, and one it never lists is said", async () => {
+  let reads = 0
+  const loading = service({
+    ...ANSWERS,
+    "GET /api/model": () => ({ data: ++reads < 3 ? [] : [{ id: "m", modelID: "m", providerID: "lab", name: "M" }] }),
+    "GET /api/provider": { data: [] },
+    "GET /api/model/default": { data: null },
+    "POST /api/session/ses_1/model": {},
+  })
+  const agent = await startOpencode(OPTIONS, deps([loading]).deps)
+  expect(await agent.setModel({ provider: "lab", id: "m" })).toEqual({ ok: true, note: null })
+  expect(await agent.setModel({ provider: "lab", id: "gone" })).toEqual({
+    ok: false,
+    problem: "opencode has no model gone",
+  })
+  await agent.close()
+})

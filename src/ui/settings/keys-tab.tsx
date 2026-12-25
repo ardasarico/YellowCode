@@ -13,7 +13,7 @@ import {
 } from "../../keys/keymap.ts"
 import { modKeys } from "../../mods/registry.ts"
 import { theme } from "../../theme/theme.ts"
-import { type DialogRow, type DialogSection, dialogLines, moveSelection } from "../dialog/list.ts"
+import { type DialogRow, type DialogSection, dialogLines, jumpStep, moveSelection } from "../dialog/list.ts"
 import { type FooterAction, ListView } from "../dialog/list-view.tsx"
 import type { TabApi } from "../dialog/tabbed-dialog.tsx"
 import type { SettingsTab } from "./settings-dialog.tsx"
@@ -82,7 +82,9 @@ export function KeysTab(props: { api: TabApi<SettingsTab> }) {
         else if (also.length > 0) props.api.notify(`${showKey(text)} is also: ${also.join(", ")}`)
         return true
       }
-      if (key.name === "up") {
+      const jump = jumpStep(key, props.api.rows() - 2)
+      if (jump !== null) setChosen(moveSelection(ids, action.id, jump))
+      else if (key.name === "up") {
         if (ids.indexOf(action.id) <= 0) props.api.toStrip()
         else setChosen(moveSelection(ids, action.id, -1))
       } else if (key.name === "down") setChosen(moveSelection(ids, action.id, 1))

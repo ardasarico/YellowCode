@@ -3,10 +3,14 @@ import { createStore } from "solid-js/store"
 import type { AgentKindId, EffortId, ModeId, ModelRef } from "../agent/ids.ts"
 import type { EffortRow, ModeKind, ModelRow, ModeRow } from "../agent/lists.ts"
 import {
+  type AgentPrefs,
+  changedList,
   DEFAULT_SETTINGS,
   type ModelMarks,
   modelKey,
   saveChange,
+  saveFailed,
+  settingsNow,
   startModeIn,
   type StoredSettings,
 } from "./settings-file.ts"
@@ -90,8 +94,31 @@ const [settings, setSettings] = createStore<Settings>({
 
 export { settings }
 
+// The start mode last picked in this window, which its running session goes to as well. One that came from another window
+// is for new sessions only.
+const [pickedMode, setPickedMode] = createSignal<{ agent: AgentKindId; mode: ModeId | null } | null>(null)
+export { pickedMode }
+
 export function initSettings(stored: StoredSettings): void {
   setSettings(stored)
+}
+
+// Settings that could not be saved, which last until the app quits.
+const unsaved = new Set<string>()
+
+// Takes over what another window saved. A session that runs keeps its permission mode: only pickedMode changes it.
+export function refreshSettings(): void {
+  const now = settingsNow()
+  if (!now) return
+  const mine = new Map<string, unknown>(Object.entries(settings))
+  const others = Object.entries(now).filter(
+    ([key, value]) =>
+      !unsaved.has(key) &&
+      // A file without any would leave this window none.
+      !(key === "providers" && value === undefined) &&
+      JSON.stringify(value) !== JSON.stringify(mine.get(key)),
+  )
+  if (others.length > 0) setSettings(Object.fromEntries(others))
 }
 
 // What the agent says the session uses, or nothing shown while that is unknown.
@@ -103,48 +130,72 @@ export function setSessionSettings(patch: Partial<SessionSettings>): void {
   setSettings(patch)
 }
 
-export function setSetting<K extends keyof StoredSettings>(key: K, value: StoredSettings[K]): void {
+// Saves what `update` makes of the value in the file, and goes on with the result: what another window saved there since
+// comes with it.
+function change<K extends keyof StoredSettings>(
+  key: K,
+  update: (saved: StoredSettings[K]) => StoredSettings[K] | undefined,
+): void {
+  const { value, saved } = saveChange(key, update, settings)
   setSettings({ [key]: value })
-  saveChange(key, settings)
+  if (saved) return void unsaved.delete(key)
+  unsaved.add(key)
+  // Last: a changed setting clears the notice this shows.
+  saveFailed()
+}
+
+export function setSetting<K extends keyof StoredSettings>(key: K, value: StoredSettings[K]): void {
+  change(key, () => value)
 }
 
 export function resetSetting(key: keyof StoredSettings): void {
-  setSetting(key, DEFAULT_SETTINGS[key])
+  change(key, () => undefined)
+}
+
+// A mod's id goes on or off the list; `ids` is this window's list after that.
+export function setDisabledMods(ids: string[]): void {
+  const before = settings.disabledMods
+  change("disabledMods", (saved) => changedList(saved, before, ids))
+}
+
+// `keys` null goes back to the action's defaults.
+export function setActionKeys(action: string, keys: string[] | null): void {
+  change("keys", (saved) => {
+    const { [action]: _, ...others } = saved
+    return keys === null ? others : { ...others, [action]: keys }
+  })
 }
 
 export const defaultModeOf = (agent: AgentKindId): ModeId | null => startModeIn(settings, agent)
 
-// The saved mode the agent already has changes nothing, so the running session is not switched again; null drops it.
-// A path setter would merge into the object the store started with, DEFAULT_SETTINGS' own, so the entries are
-// replaced at the top.
+const changePrefs = (agent: AgentKindId, update: (prefs: AgentPrefs) => AgentPrefs): void =>
+  change("agents", (saved) => ({ ...saved, [agent]: update(saved[agent] ?? {}) }))
+
+// The mode the agent already has changes nothing, so the running session is not switched again; null drops the saved one.
 export function setDefaultMode(agent: AgentKindId, mode: ModeId | null): void {
-  if (defaultModeOf(agent) !== mode)
-    setSettings({
-      agents: { ...settings.agents, [agent]: { ...settings.agents[agent], defaultMode: mode ?? undefined } },
-    })
-  saveChange("agents", settings)
+  const next = mode ?? startModeIn(DEFAULT_SETTINGS, agent)
+  if (defaultModeOf(agent) !== next) setPickedMode({ agent, mode: next })
+  changePrefs(agent, (prefs) => ({ ...prefs, defaultMode: mode ?? undefined }))
 }
 
 // Whether the agent's one-time warning is still to show; asking marks it shown.
 export function firstWarning(agent: AgentKindId): boolean {
   if (settings.agents[agent]?.warned === true) return false
-  setSettings({ agents: { ...settings.agents, [agent]: { ...settings.agents[agent], warned: true } } })
-  saveChange("agents", settings)
+  changePrefs(agent, (prefs) => ({ ...prefs, warned: true }))
   return true
 }
 
 // Whether the notice about the shared `name` over the agent's own is still to show; asking marks it shown.
 export function firstReplaced(agent: AgentKindId, name: string): boolean {
-  const told = settings.agents[agent]?.replacedTold ?? []
-  if (told.includes(name)) return false
-  setSettings({ agents: { ...settings.agents, [agent]: { ...settings.agents[agent], replacedTold: [...told, name] } } })
-  saveChange("agents", settings)
+  if (settings.agents[agent]?.replacedTold?.includes(name) === true) return false
+  changePrefs(agent, ({ replacedTold: told = [], ...prefs }) => ({
+    ...prefs,
+    replacedTold: told.includes(name) ? told : [...told, name],
+  }))
   return true
 }
 
-// Back to what nothing saved gives.
-export const resetDefaultMode = (agent: AgentKindId): void =>
-  setDefaultMode(agent, startModeIn(DEFAULT_SETTINGS, agent))
+export const resetDefaultMode = (agent: AgentKindId): void => setDefaultMode(agent, null)
 
 // A pick says what changed, so only a change goes to the agent; null when nothing did.
 export function pickModel(id: string): string | null {
@@ -177,8 +228,7 @@ function toggleMark(marks: keyof ModelMarks, provider: AgentKindId, ref: ModelRe
   const key = modelKey(provider, ref)
   const saved = settings.models[marks]
   const next = saved.includes(key) ? saved.filter((one) => one !== key) : [...saved, key]
-  setSettings({ models: { ...settings.models, [marks]: next } })
-  saveChange("models", settings)
+  change("models", (models) => ({ ...models, [marks]: changedList(models[marks], saved, next) }))
 }
 
 export const isFavorite = (provider: AgentKindId, ref: ModelRef): boolean => isMarked("favorites", provider, ref)
@@ -189,8 +239,7 @@ export const toggleHidden = (provider: AgentKindId, ref: ModelRef): void => togg
 export function addProvider(provider: AgentKindId): void {
   const added = settings.providers ?? []
   if (added.includes(provider)) return
-  setSettings({ providers: [...added, provider] })
-  saveChange("providers", settings)
+  change("providers", (saved = added) => changedList(saved, added, [...added, provider]))
 }
 
 // Why the provider stays, or null once it is removed. The one in use and the last one left stay.
@@ -199,9 +248,12 @@ export function removeProvider(provider: AgentKindId, inUse: AgentKindId): strin
   if (!added.includes(provider)) return null
   if (provider === inUse) return "cannot remove the provider in use"
   if (added.length === 1) return "cannot remove the last provider"
-  setSettings({ providers: added.filter((one) => one !== provider) })
-  saveChange("providers", settings)
-  return null
+  // Another window may have removed the others.
+  change("providers", (saved = added) => {
+    const left = saved.filter((one) => one !== provider)
+    return left.length > 0 ? left : saved
+  })
+  return settings.providers?.includes(provider) === true ? "cannot remove the last provider" : null
 }
 
 // The model a start opens. A provider that is not added runs only the session it was opened for, so its models are
@@ -210,8 +262,7 @@ export function keepLastModel(provider: AgentKindId, ref: ModelRef): void {
   const last = settings.lastModel
   if (ref.id === "" || !(settings.providers ?? []).includes(provider)) return
   if (last?.provider === provider && last.ref.provider === ref.provider && last.ref.id === ref.id) return
-  setSettings({ lastModel: { provider, ref: { provider: ref.provider, id: ref.id } } })
-  saveChange("lastModel", settings)
+  setSetting("lastModel", { provider, ref: { provider: ref.provider, id: ref.id } })
 }
 
 // What the user sees for a mode: its label in the agent's list, or the id the agent reported.

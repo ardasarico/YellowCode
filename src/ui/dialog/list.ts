@@ -1,4 +1,5 @@
-import type { RGBA } from "@opentui/core"
+import type { KeyEvent, RGBA } from "@opentui/core"
+import { pressed } from "../../keys/keymap.ts"
 import type { Span } from "../notice.ts"
 
 export type DialogRow = {
@@ -57,10 +58,19 @@ export function selectableIds(sections: DialogSection[]): string[] {
   return sections.flatMap((section) => section.rows.filter(isRow).map((row) => row.id))
 }
 
+// Without a current row a step counts from above the first one.
 export function moveSelection(ids: string[], current: string | undefined, step: number): string | undefined {
   const index = current === undefined ? -1 : ids.indexOf(current)
-  if (index === -1) return ids[0]
   return ids[Math.max(0, Math.min(ids.length - 1, index + step))]
+}
+
+// The step of the keys that move further than ↑↓, in a list or a scrolled view: a page, or Home and End all the way.
+// Null for any other key.
+export function jumpStep(key: KeyEvent, page: number): number | null {
+  if (pressed("page-up", key)) return -Math.max(1, page)
+  if (pressed("page-down", key)) return Math.max(1, page)
+  if (key.name === "home" && !key.ctrl && !key.meta && !key.shift) return -Infinity
+  return pressed("bottom", key) ? Infinity : null
 }
 
 // A section's title rides on its first item, and a titled section is followed by a gap unless it is the last.
@@ -80,6 +90,45 @@ export function dialogLines(sections: DialogSection[], selected: string | undefi
     if (section.title && section.rows.length > 0 && position < sections.length - 1) lines.push({ kind: "gap" })
   }
   return lines
+}
+
+// One move of ↑↓ or a page key, `step` rows, in the lines of a list whose view shows the lines of `view` in `rows`. Text
+// between two rows that is longer than the view, such as an opened category's entries, cannot be selected: the view
+// scrolls through it (`reveal`, the line to bring into view) before the selection moves on.
+export function stepThrough(
+  lines: DialogLine[],
+  selected: string | undefined,
+  step: number,
+  view: { start: number; end: number },
+  rows: number,
+): { select?: string; reveal?: number } {
+  const found = lines.flatMap((line, index) => (line.kind === "row" ? [{ index, id: line.row.id }] : []))
+  const current = found.findIndex((row) => row.id === selected)
+  const at = found[current]?.index
+  // A move from `from` to `to` would leave some of these lines unseen.
+  const long = (from: number, to: number) => to - from >= Math.max(1, rows - 2)
+  let to = current
+  if (step > 0) {
+    const next = found[current + 1]?.index
+    if (at !== undefined && at >= view.end) return { reveal: Math.min(view.end - 1 + step, at) }
+    if (view.end < lines.length && (next === undefined || long(view.end, next)))
+      return { reveal: Math.min(view.end - 1 + step, (next ?? lines.length) - 1) }
+    // A page stops at a row with long text under it.
+    while (to < Math.min(found.length - 1, current + step)) {
+      if (to !== current && long((found[to]?.index ?? 0) + 1, found[to + 1]?.index ?? 0)) break
+      to++
+    }
+  } else {
+    const previous = found[current - 1]?.index
+    if (at !== undefined && at < view.start) return { reveal: Math.max(view.start + step, at) }
+    if (view.start > 0 && (previous === undefined || long(previous + 1, view.start)))
+      return { reveal: Math.max(view.start + step, (previous ?? -1) + 1) }
+    while (to > Math.max(0, current + step)) {
+      if (to !== current && long((found[to - 1]?.index ?? 0) + 1, found[to]?.index ?? 0)) break
+      to--
+    }
+  }
+  return { select: found[Math.max(0, to)]?.id }
 }
 
 // Below this many rows a list has no room for its "N more" lines.

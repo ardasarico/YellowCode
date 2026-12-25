@@ -1,4 +1,3 @@
-import { movedLines } from "./moved.ts"
 import { appVersion } from "./build-info.ts"
 import {
   addDefaultParsers,
@@ -10,11 +9,11 @@ import {
 import { render } from "@opentui/solid"
 import { constants } from "node:os"
 import { basename } from "node:path"
-import { parseArgs } from "node:util"
 import { createEffect, createRoot, createSignal, on, Show } from "solid-js"
 import {
   SignInNeeded,
   type Agent,
+  type AgentKind,
   type ClientTool,
   type Detection,
   type McpLaunch,
@@ -24,13 +23,17 @@ import {
 import type { AskReply } from "./agent/ask.ts"
 import type { Capabilities } from "./agent/capabilities.ts"
 import type { AgentEvent } from "./agent/events.ts"
-import type { AgentKindId, EffortId, ModelRef, Outcome } from "./agent/ids.ts"
+import type { AgentKindId, EffortId, ModeId, ModelRef, Outcome } from "./agent/ids.ts"
 import type { ModeKind, ModelGroup, ModelRow, ModeRow } from "./agent/lists.ts"
 import { createRegistry, type SessionKind } from "./agent/registry.ts"
 import type { SessionEntry, SessionRef } from "./agent/sessions.ts"
+import { acpKind } from "./agents/acp/agent.ts"
+import type { Profile as AcpProfile } from "./agents/acp/profile.ts"
+import { COPILOT } from "./agents/acp/profiles/copilot.ts"
+import { GROK } from "./agents/acp/profiles/grok.ts"
+import { acpProvider } from "./agents/acp/provider.ts"
 import { claudeKind, showPrompt } from "./agents/claude/agent.ts"
 import { CLAUDE, CLAUDE_NAME } from "./agents/claude/caps.ts"
-import { detect as detectClaude } from "./agents/claude/detect.ts"
 import { CLAUDE_MODES } from "./agents/claude/lists.ts"
 import { mcpRows } from "./agents/claude/mcp-rows.ts"
 import { stopOneShots } from "./agents/claude/one-shot.ts"
@@ -39,24 +42,23 @@ import { codexKind } from "./agents/codex/agent.ts"
 import { Crashed } from "./agents/codex/transport.ts"
 import { modeRows } from "./agents/codex/modes.ts"
 import { CODEX, CODEX_NAME } from "./agents/codex/caps.ts"
-import { detect as detectCodex } from "./agents/codex/detect.ts"
 import { opencodeKind } from "./agents/opencode/agent.ts"
 import { OPENCODE, OPENCODE_NAME } from "./agents/opencode/caps.ts"
-import { detect as detectOpencode } from "./agents/opencode/detect.ts"
 import { BUILD } from "./agents/opencode/modes.ts"
 import { listedProvider, opencodeProvider } from "./agents/opencode/provider.ts"
 import { NO_APPROVALS, piKind } from "./agents/pi/agent.ts"
 import { PI, PI_NAME } from "./agents/pi/caps.ts"
 import { piProvider } from "./agents/pi/provider.ts"
-import { detect as detectPi } from "./agents/pi/detect.ts"
 import { gitRead, gitSync } from "./git.ts"
 import type { Draft } from "./input/draft.ts"
 import { forgetFiles } from "./input/files.ts"
 import { type Live, type Runner, sameSession, type View } from "./live/live.ts"
 import { createRelay } from "./live/relay.ts"
+import { keptAcross, modeNow } from "./live/keep.ts"
 import { createSends } from "./live/send.ts"
 import { createStartAsks } from "./live/start-asks.ts"
-import { createSwitch } from "./live/switch.ts"
+import { createSwitch, type Knob } from "./live/switch.ts"
+import { modelNamed, questionOpen, sessionNamed, startFirst } from "./live/first.ts"
 import { log } from "./log/log.ts"
 import { readCatalog, saveListed, saveWindow } from "./models/catalog.ts"
 import { moveAsk, moveOf, movedNote } from "./models/move.ts"
@@ -81,6 +83,8 @@ import type { ChildActions, ChildView } from "./ui/agents/tree.ts"
 import { tildePath } from "./rewind/common.ts"
 import { follow } from "./session/follow.ts"
 import { createSession, loadHistory, type SessionStore } from "./session/session.ts"
+import { pickerModel } from "./ui/model-picker.tsx"
+import type { PickerModel } from "./models/picker.ts"
 import {
   controlProblem,
   defaultModeOf,
@@ -88,28 +92,23 @@ import {
   firstWarning,
   initSettings,
   keepLastModel,
+  modelChoices,
+  pickedMode,
+  refreshSettings,
   setControlProblem,
   setKnobs,
   setSessionSettings,
   settings,
 } from "./session/settings.ts"
-import {
-  agentVersions,
-  folderFact,
-  hostFacts,
-  logTail,
-  reportMarkdown,
-  settingsFacts,
-  sharedListFact,
-  terminalFacts,
-} from "./report.ts"
-import { fallbackAgents, loadSettings, pickAgent, type StoredSettings } from "./session/settings-file.ts"
-import { NO_PROVIDER, runProvidersCommand, settleProviders } from "./setup/providers.ts"
+import { fallbackAgents, loadSettings, pickAgent } from "./session/settings-file.ts"
+import { commandLine } from "./cli/command-line.ts"
+import { addedIds, KNOWN_AGENTS, lastProvider } from "./cli/known-agents.ts"
+import { NO_PROVIDER, settleProviders } from "./setup/providers.ts"
 import { modOfError, mods, modsFor, startModUpdates, startMods } from "./mods/mods.ts"
 import { answerImport, claudeMemoryFolder, importAsk, importCount, importOf } from "./memory/import.ts"
 import { memoryInstructions } from "./memory/prompt.ts"
 import { listMemories, memoryFolder } from "./memory/store.ts"
-import { MEMORY_COMMAND, memoryLaunch, runMemoryServer } from "./memory/server.ts"
+import { memoryLaunch } from "./memory/server.ts"
 import { tidy, TIDY_TIMEOUT_MS, tidyDue, tidyLine } from "./memory/tidy.ts"
 import { memoryClientTools } from "./memory/tools.ts"
 import { watchMemory } from "./memory/watch.ts"
@@ -117,13 +116,8 @@ import { modInstructions } from "./mods/registry.ts"
 import { folderTrusted } from "./trust/folder.ts"
 import { guardPath, placeLaunch } from "./trust/outside.ts"
 import { createFolderQuestion } from "./trust/question.ts"
-import { apiVersion } from "./mods/version.ts"
-import { runUpdateCommand, UPDATE_USAGE } from "./update/cli.ts"
 import { defaultChannel } from "./update/method.ts"
 import { startUpdater } from "./update/updater.ts"
-import { MOD_USAGE, runModCommand } from "./mods/install/cli.ts"
-import { MCP_USAGE, runMcpCommand } from "./mcp/cli.ts"
-import { runThemeCommand, THEME_USAGE } from "./theme/cli.ts"
 import {
   hiddenPrompts,
   loadRewindExtras,
@@ -163,134 +157,14 @@ import { deletedText } from "./ui/rewind/start-ask-dialog.tsx"
 import { firstCapabilities, TerminalCheck, terminalProblem } from "./ui/terminal-check.tsx"
 import { builtInSkills } from "./skills/skills.ts"
 
-const USAGE = [
-  "Usage: yellowcode [--skip-terminal-check] [--no-mods]",
-  "       yellowcode providers",
-  "       yellowcode --report",
-  "       yellowcode --version",
-  "       yellowcode --help",
-  MOD_USAGE,
-  THEME_USAGE,
-  MCP_USAGE,
-  UPDATE_USAGE,
-  "       yellowcode --replay <file.jsonl> [--speed <number|instant>] [--titles] [--sessions <folder>] [--skip-terminal-check] [--no-mods]",
-  "yellowcode is bin/yellowcode in the repo; there, bun run dev takes the same options.",
-].join("\n")
-
 function fail(message: string): never {
   process.stderr.write(`${message}\n`)
   process.exit(1)
 }
 
-function readArgs() {
-  try {
-    return parseArgs({
-      options: {
-        replay: { type: "string" },
-        speed: { type: "string" },
-        // Session titles cost a Haiku request per user message, so replays only make them when asked.
-        titles: { type: "boolean" },
-        sessions: { type: "string" },
-        "skip-terminal-check": { type: "boolean", default: false },
-        "no-mods": { type: "boolean", default: false },
-        report: { type: "boolean" },
-        version: { type: "boolean" },
-        help: { type: "boolean", short: "h" },
-      },
-    }).values
-  } catch (error) {
-    return fail(`${error instanceof Error ? error.message : String(error)}\n${USAGE}`)
-  }
-}
-
-// Commands that end before the app shows say on stderr what the app says in its notice row.
-function tellMoved(): void {
-  for (const line of movedLines.splice(0)) process.stderr.write(`${line}\n`)
-}
-guardPath(process.cwd())
-if (["mod", "theme", "mcp", "update", "providers"].includes(process.argv[2] ?? "")) tellMoved()
-if (process.argv[2] === "mcp") process.exit(runMcpCommand(process.argv.slice(3)))
-if (process.argv[2] === "theme") process.exit(await runThemeCommand(process.argv.slice(3)))
-if (process.argv[2] === "update") process.exit(await runUpdateCommand(process.argv.slice(3)))
-if (process.argv[2] === MEMORY_COMMAND) process.exit(await runMemoryServer(process.argv[3]))
-const KNOWN_AGENTS = [
-  { id: CLAUDE, name: CLAUDE_NAME, detect: () => detectClaude() },
-  { id: OPENCODE, name: OPENCODE_NAME, detect: () => detectOpencode() },
-  { id: CODEX, name: CODEX_NAME, detect: () => detectCodex() },
-  { id: PI, name: PI_NAME, detect: () => detectPi() },
-]
-// The added providers in YellowCode's order; every one while none is added, which only happens with none installed.
-function addedIds(saved: StoredSettings): AgentKindId[] {
-  const ids = KNOWN_AGENTS.map(({ id }) => id)
-  const { providers } = saved
-  return providers === undefined ? ids : ids.filter((id) => providers.includes(id))
-}
-// The provider of the last used model, while it is added.
-function lastProvider(saved: StoredSettings): AgentKindId | undefined {
-  const last = saved.lastModel?.provider
-  return last !== undefined && addedIds(saved).includes(last) ? last : undefined
-}
-// The agent a start opens, as pickFirst finds it, without starting it.
-function openingAgent(saved: StoredSettings): Promise<AgentKindId | undefined> {
-  return pickAgent(lastProvider(saved), addedIds(saved), async (id) => {
-    const detection = await KNOWN_AGENTS.find((agent) => agent.id === id)?.detect()
-    return detection?.installed === true && detection.blocked === null
-  })
-}
-if (process.argv[2] === "mod")
-  process.exit(
-    await runModCommand(process.argv.slice(3), {
-      opening: () => openingAgent(loadSettings(undefined, false).settings),
-      name: (id) => KNOWN_AGENTS.find((agent) => agent.id === id)?.name ?? id,
-    }),
-  )
-if (process.argv[2] === "providers" && process.argv.length === 3) process.exit(await runProvidersCommand(KNOWN_AGENTS))
-
-const values = readArgs()
-if (values.replay === undefined && (values.speed !== undefined || values.titles !== undefined)) fail(USAGE)
-if (values.replay === undefined && values.sessions !== undefined) fail("--sessions only works with --replay")
-if (values.report && values.replay !== undefined) fail(USAGE)
-if (values.help || values.version || values.report) tellMoved()
-if (values.help) {
-  process.stdout.write(`${USAGE}\n`)
-  process.exit(0)
-}
-if (values.version) {
-  const agents = (await agentVersions(KNOWN_AGENTS)).map(({ name, version }) => `${name} ${version ?? "not found"}`)
-  process.stdout.write(`yellowcode ${appVersion} (mod API ${apiVersion})\n${agents.join("\n")}\n`)
-  process.exit(0)
-}
-if (values.report) {
-  const loaded = loadSettings(undefined, false)
-  const running = await openingAgent(loaded.settings)
-  process.stdout.write(
-    reportMarkdown({
-      environment: [...hostFacts(await agentVersions(KNOWN_AGENTS)), ...terminalFacts(null)],
-      settings: [
-        ...settingsFacts(
-          loaded.settings,
-          {
-            id: running ?? CLAUDE,
-            name: KNOWN_AGENTS.find((agent) => agent.id === running)?.name ?? CLAUDE_NAME,
-            modes: running === undefined || running === CLAUDE ? CLAUDE_MODES : [],
-          },
-          [
-            { id: CLAUDE, name: CLAUDE_NAME },
-            { id: OPENCODE, name: OPENCODE_NAME },
-            { id: CODEX, name: CODEX_NAME },
-            { id: PI, name: PI_NAME },
-          ],
-          loaded.problem,
-        ),
-        folderFact(process.cwd()),
-        sharedListFact(loadShared(process.cwd())),
-      ],
-      log: logTail(50),
-    }),
-  )
-  process.exit(0)
-}
-
+// A command that only prints or manages something ends here.
+const cli = await commandLine()
+const values = cli.args
 // The agent starts with the saved settings, so they are read first.
 const { settings: stored, problem, backup } = loadSettings()
 if (values.replay === undefined) stored.providers = await settleProviders(stored, KNOWN_AGENTS)
@@ -387,8 +261,9 @@ const extensions: Pick<Agent, "mcp" | "skills"> = {
 // What was picked in a session, for one that takes its place before the first message.
 type Picks = Partial<Pick<StartOptions, "model" | "mode" | "effort" | "extraEffort">>
 const picks = new WeakMap<Live, Picks>()
-function pick(picked: Picks, set: (agent: Agent) => Promise<Outcome>): Promise<Outcome> {
-  const target = live
+// The mode asked for in a session that it has not said it runs yet.
+const askedModes = new WeakMap<Live, ModeId>()
+function pickOn(target: Live, picked: Picks, set: (agent: Agent) => Promise<Outcome>): Promise<Outcome> {
   const before = picks.get(target)
   const now = { ...before, ...picked }
   picks.set(target, now)
@@ -397,17 +272,30 @@ function pick(picked: Picks, set: (agent: Agent) => Promise<Outcome>): Promise<O
     return done
   })
 }
+// A session that is starting gets it too: it would be lost with the one on the screen.
+function pick(knob: Knob, picked: Picks, set: (agent: Agent) => Promise<Outcome>): Promise<Outcome> {
+  switcher.picked(knob, (next) => pickOn(next, picked, set))
+  return pickOn(live, picked, set)
+}
 const knobs: KnobActions = {
-  setMode: (mode) => pick({ mode }, (agent) => agent.setMode(mode)),
+  setMode: (mode) => {
+    const target = live
+    if (mode !== target.store.state.permissionMode || askedModes.has(target)) askedModes.set(target, mode)
+    return pick("mode", { mode }, (agent) => agent.setMode(mode)).then((done) => {
+      if (!done.ok && askedModes.get(target) === mode) askedModes.delete(target)
+      return done
+    })
+  },
   setModel: (model) => {
     const { id } = live.runner.kind
-    return pick({ model }, (agent) => agent.setModel(model)).then((done) => {
+    return pick("model", { model }, (agent) => agent.setModel(model)).then((done) => {
       if (done.ok) keepLastModel(id, model)
       return done
     })
   },
-  setEffort: (effort) => pick({ effort }, (agent) => agent.setEffort(effort)),
-  setExtraEffort: (ultracode) => pick({ extraEffort: ultracode }, (agent) => agent.setExtraEffort(ultracode)),
+  setEffort: (effort) => pick("effort", { effort }, (agent) => agent.setEffort(effort)),
+  setExtraEffort: (ultracode) =>
+    pick("extraEffort", { extraEffort: ultracode }, (agent) => agent.setExtraEffort(ultracode)),
   setThinking: (shown) => live.agent.setThinking(shown),
 }
 const infoReads: Pick<Agent, "context" | "usage" | "settings"> = {
@@ -448,7 +336,7 @@ const opencodeRunner: Runner = {
     opencode.start(options).then((agent) => {
       // opencode tells its lists, the model the session runs and its saved rules once asked.
       for (const list of ["models", "rules", "commands", "skills", "mcp"] as const) agent.refresh(list)
-      startModel(agent, options.model)
+      startModel(agent, store, options.model)
       startEffort(agent, options.effort)
       return {
         agent,
@@ -490,7 +378,7 @@ const piRunner: Runner = {
   start: (options, store) =>
     pi.start(options).then((agent) => {
       for (const list of ["commands", "models"] as const) agent.refresh(list)
-      startModel(agent, options.model)
+      startModel(agent, store, options.model)
       startEffort(agent, options.effort)
       if (firstWarning(PI))
         tellOnce(store, {
@@ -499,17 +387,55 @@ const piRunner: Runner = {
           text: "Pi runs every tool without asking first, file edits and shell commands included.",
           at: Date.now(),
         })
-      return { agent, hooks: {} }
+      // The cut goes in before the oldest prompt the store hides.
+      const goBack = () =>
+        agent.goBack(
+          hiddenPrompts(store.state)
+            .toReversed()
+            .filter((id) => id !== undefined),
+        )
+      return { agent, hooks: {}, goBack }
     }),
   takesShells: false,
   takesCommands: false,
   clears: false,
 }
-// For an agent that takes no model at start: the switch right after.
-function startModel(agent: Agent, model: ModelRef | null): void {
+// The agents that speak ACP. They tell their lists, their model and their mode by themselves.
+function acpRunner(profile: AcpProfile): Runner {
+  const kind = acpKind(profile)
+  return {
+    kind,
+    provider: acpProvider(
+      () => chat().session,
+      (query) => live.agent.files(query),
+    ),
+    start: (options) =>
+      kind.start({ ...options, askFolder: () => folderQuestion.wait() }).then((agent) => ({ agent, hooks: {} })),
+    refusal: () => {
+      const gate = profile.gate(cwd)
+      return gate?.trust === "refused" ? gate.refusal : null
+    },
+    ...(profile.startsProjectServers ? { startsProjectServers: true } : {}),
+    takesShells: false,
+    takesCommands: false,
+    clears: false,
+  }
+}
+const acpRunners = [COPILOT, GROK].map(acpRunner)
+
+// For an agent that takes no model at start: the switch right after. One it does not take is told in the chat, as the
+// next message runs on the agent's own.
+function startModel(agent: Agent, store: SessionStore, model: ModelRef | null): void {
   if (model === null) return
   void agent.setModel(model).then((done) => {
-    if (!done.ok) log.warn(`${agent.kind} did not take the last model`, done.problem)
+    if (done.ok) return
+    log.warn(`${agent.kind} did not take the last model`, done.problem)
+    tellOnce(store, {
+      type: "notice",
+      level: "warning",
+      text: `${done.problem}, so this session runs its default model`,
+      at: Date.now(),
+    })
   })
 }
 
@@ -529,7 +455,7 @@ function tellOnce(store: SessionStore, notice: AgentEvent): void {
 }
 
 // The agents YellowCode can run, Claude first.
-const runners: Runner[] = [claudeRunner, opencodeRunner, codexRunner, piRunner]
+const runners: Runner[] = [claudeRunner, opencodeRunner, codexRunner, piRunner, ...acpRunners]
 
 // For an agent that takes no model at start, in a subagent: the first prompt waits for the switch.
 async function withModel(starting: Promise<Agent>, model: ModelRef | null): Promise<Agent> {
@@ -572,6 +498,8 @@ const launchers: Launcher[] = [
   },
 ]
 
+const runsSubagents = (id: AgentKindId) => launchers.some((launcher) => launcher.id === id)
+
 // The modes a subagent's mode is picked from; empty when not known.
 function childModes(id: AgentKindId): Promise<ModeRow[]> {
   if (id === CLAUDE) return Promise.resolve(CLAUDE_MODES)
@@ -581,7 +509,13 @@ function childModes(id: AgentKindId): Promise<ModeRow[]> {
   return Promise.resolve([])
 }
 
-const listing = [claude, opencode, codex, pi]
+const listing: Pick<AgentKind, "id" | "detect" | "listModels">[] = [
+  claude,
+  opencode,
+  codex,
+  pi,
+  ...acpRunners.map(({ kind }) => kind),
+]
 // null: the provider has no catalog entry.
 const listedRows = (id: AgentKindId): ModelRow[] | null =>
   readCatalog().providers[id]?.groups.flatMap((group) => group.models) ?? null
@@ -630,6 +564,13 @@ const runnerById = (id: AgentKindId | undefined) => runners.find((runner) => run
 // The provider of the last used model when it runs here, with that model, else the first added one that does, with a
 // notice saying why the last one did not open. The last added one is started unchecked and says itself why it cannot.
 async function pickFirst(): Promise<{ runner: Runner; model: ModelRef | null; notice: string | null; none: boolean }> {
+  const named = firstAsked.provider === undefined ? undefined : runnerById(firstAsked.provider)
+  if (named) {
+    const detection = await detect(named.kind)
+    if (!detection.installed) fail(`${named.kind.name} is not installed`)
+    if (detection.blocked !== null) fail(`${named.kind.name} ${detection.version} ${detection.blocked}`)
+    return { runner: named, model: firstAsked.model, notice: null, none: false }
+  }
   const found = new Map<AgentKindId, Detection>()
   const saved = lastProvider(stored)
   const first = await pickAgent(saved, addedIds(stored), async (id) => {
@@ -642,13 +583,57 @@ async function pickFirst(): Promise<{ runner: Runner; model: ModelRef | null; no
   // With nothing saved, the first added provider is the one meant to open.
   const meant = saved ?? addedIds(stored)[0]
   const why = meant !== undefined && meant !== runner.kind.id ? found.get(meant) : undefined
-  const reason = why === undefined ? null : why.installed ? why.blocked : "is not installed"
+  const blocked = why?.installed && why.blocked !== null ? `${why.version} ${why.blocked}` : null
+  const reason = why === undefined ? null : why.installed ? blocked : "is not installed"
   const name = runnerById(meant)?.kind.name
   // The last added provider starts unchecked, so with every one missing it is the one that fails.
   const none = [...found.values()].every((detection) => !detection.installed) && !found.has(runner.kind.id)
   const notice = name && reason !== null ? `${name} ${reason} · opened ${runner.kind.name}` : null
   return { runner, model, notice, none }
 }
+
+// --continue and --resume <id> name a session, --model a model. Both are found before anything starts, so a wrong one
+// ends here.
+async function askedStart() {
+  // --resume without an id names no session: the list opens once the app runs.
+  const wanted = values.resume?.id ?? null
+  const session = values.continue || wanted !== null ? await sessionAsked(wanted) : null
+  const model = values.model === null ? null : await modelAsked(values.model)
+  if (session && model && model.provider !== session.ref.agent) {
+    const name = (id: AgentKindId) => runnerById(id)?.kind.name ?? id
+    fail(`${values.model} is a model of ${name(model.provider)}, and the session is ${name(session.ref.agent)}'s`)
+  }
+  return { open: session, model: model?.ref ?? null, provider: session?.ref.agent ?? model?.provider }
+}
+
+async function sessionAsked(id: string | null): Promise<SessionEntry> {
+  const usable = await Promise.all(
+    runners.map(async ({ kind }) => {
+      const found = await detect(kind)
+      return found.installed && found.blocked === null ? [kind] : []
+    }),
+  )
+  // Longer than /resume waits, as a list left out here would open another session.
+  const entries = await createRegistry(usable.flat(), 20_000).sessions(cwd)
+  const found = sessionNamed(entries, id)
+  return "problem" in found ? fail(found.problem) : found
+}
+
+async function modelAsked(name: string): Promise<PickerModel> {
+  const providers = addedProviders()
+  const slow = setTimeout(() => process.stderr.write("Reading the providers' model lists…\n"), 1000)
+  await Promise.all(providers.map(({ id }) => ensureListed(id)))
+  clearTimeout(slow)
+  const groups = providers.map((provider) => {
+    const rows = catalogOf(provider.id)
+    const models = modelChoices(rows).map((one) => pickerModel(provider.id, one.id, one.ref, rows))
+    return { provider: provider.id, name: provider.name, models }
+  })
+  const found = modelNamed(groups, name, lastProvider(stored))
+  return "problem" in found ? fail(found.problem) : found
+}
+
+const firstAsked = values.replay === undefined ? await askedStart() : { open: null, model: null, provider: undefined }
 
 // A replay is a Claude recording.
 const picked =
@@ -675,6 +660,16 @@ function sharedFor(runner: Runner, shared = loadShared(cwd)): Handover {
 // (syncModServers).
 const modLaunches = (runner: Runner) =>
   runner.kind.caps.mcpServers === "start" ? mods.launches().map((server) => placeLaunch(server, cwd)) : []
+
+// The providers whose old version was told of in this run.
+const versionWarned = new Set<AgentKindId>()
+async function warnOfVersion({ kind }: Runner, store: SessionStore): Promise<void> {
+  if (versionWarned.has(kind.id)) return
+  const found = await detect(kind)
+  if (!found.installed || !found.warning || versionWarned.has(kind.id)) return
+  versionWarned.add(kind.id)
+  tellOnce(store, { type: "notice", level: "warning", text: found.warning, at: Date.now() })
+}
 
 // Every session the user sees starts here: the first one, and the one of each switch. Something that must hold a start
 // goes here; what the user sends during a switch waits as long.
@@ -703,6 +698,7 @@ async function startLive(runner: Runner, options: StartOptions, store: SessionSt
     store,
   )
   void follow(agent.events, store, runner.kind.name)
+  void warnOfVersion(runner, store)
   const { own } = mcp.handover
   if (runner === claudeRunner && own.on && own.unsure)
     store.event({ type: "notice", level: "warning", text: own.unsure, at: Date.now() })
@@ -712,6 +708,7 @@ async function startLive(runner: Runner, options: StartOptions, store: SessionSt
     store,
     hooks,
     goBack,
+    startMode: options.defaultMode,
     subagents: subagentsOf(runner, store, () => started),
     mcp,
   }
@@ -726,11 +723,15 @@ const hasMessage = (state: Session) =>
     return item?.kind === "user" && !item.held
   })
 
+// Whether the questions after the folder's have been asked.
+const [allAsked, setAllAsked] = createSignal(false)
+
 // What a start asks once the folder has its answer.
 function offerOthers(store: SessionStore, shared = loadShared(cwd)): void {
   startAsks.offer(() => {
     offerTrust(store, shared)
     offerImport(store)
+    setAllAsked(true)
   })
 }
 
@@ -741,6 +742,7 @@ const folderQuestion = createFolderQuestion({
   startAgain: () => startAgain("use your answer about this folder"),
   later: () => live.mcp.later(),
   next: offerOthers,
+  refusal: () => live.runner.refusal?.() ?? null,
 })
 
 // A new session of the same agent with what was picked in this one, for one without a message yet.
@@ -848,7 +850,7 @@ function answerTrust(ask: { requestId: string }, reply: AskReply): void {
   const target = live
   const next = sharedFor(target.runner)
   const cap = target.runner.kind.caps.mcpServers
-  if (!yes || cap === "none") return target.mcp.set(next)
+  if (!yes || (cap === "none" && !target.runner.startsProjectServers)) return target.mcp.set(next)
   if (cap === "live") {
     target.mcp.set(next)
     void target.agent.setMcpServers(next.launches).then((done) => {
@@ -907,7 +909,10 @@ const childActions: ChildActions = {
 const definitions = () =>
   loadDefinitions(
     cwd,
-    (provider, model) => addedIds(settings).includes(provider) && rowOf(catalogOf(provider), model) !== undefined,
+    (provider, model) =>
+      addedIds(settings).includes(provider) &&
+      runsSubagents(provider) &&
+      rowOf(catalogOf(provider), model) !== undefined,
   )
 
 function subagentsOf(runner: Runner, store: SessionStore, owner: () => Live): Subagents {
@@ -916,7 +921,7 @@ function subagentsOf(runner: Runner, store: SessionStore, owner: () => Live): Su
     relay: relayCall,
     skills: builtInSkills(),
     parent: store,
-    providers: addedProviders,
+    providers: () => addedProviders().filter(({ id }) => runsSubagents(id)),
     launcher: (id) => launchers.find((one) => one.id === id) ?? null,
     modes: childModes,
     parentMode: (): ModeKind => {
@@ -939,8 +944,15 @@ function subagentsOf(runner: Runner, store: SessionStore, owner: () => Live): Su
       }),
     plugins: () => settings.providerPlugins === "on",
     limit: () => settings.maxSubagents,
-    // A result waits for the turn that runs, where the agent can queue it. One that cannot go out stays in the chat.
-    tell: (text) => {
+    // The prompt of the turn the agent is on.
+    turn: () =>
+      store.state.items.findLast((id) => {
+        const item = store.state.byId[id]
+        return item?.kind === "user" && item.queue === null && !item.held
+      }),
+    // A result waits for the turn that runs, where the agent can queue it, and for the user while the chat is rewound.
+    // One that cannot go out stays in the chat.
+    tell: (text, about) => {
       if (live !== owner()) return
       const lost = () => {
         const message = readSubagentMessage(text)
@@ -951,7 +963,7 @@ function subagentsOf(runner: Runner, store: SessionStore, owner: () => Live): Su
           at: Date.now(),
         })
       }
-      if (!sends.send({ text, images: [], to: null, delivery: "queue" }, lost, live)) lost()
+      if (!sends.post({ text, images: [], to: null }, lost, about, live)) lost()
     },
     close: switcher.stop,
     onChange: () => {
@@ -961,35 +973,42 @@ function subagentsOf(runner: Runner, store: SessionStore, owner: () => Live): Su
   return made
 }
 
-// An agent starts with the saved thinking display and mode, and its own model and effort.
-const startOptions = (runner: Runner, resume: StartOptions["resume"]): StartOptions => ({
-  cwd,
-  resume,
-  mode: null,
-  defaultMode: defaultModeOf(runner.kind.id),
-  model: null,
-  effort: null,
-  extraEffort: false,
-  ephemeral: false,
-  plain: false,
-  thinking: settings.thinking !== "hidden",
-  instructions: [...modInstructions(), ...memoryNotes(runner)],
-  skills: builtInSkills(),
-  clientTools: clientTools(),
-  mcpServers: [...modLaunches(runner), ...memoryLaunches(runner)],
-  ownMemory: settings.memory === "provider",
-  relay: relayCall,
-  followUp: (text) => {
-    const lost = () =>
-      live.store.event({
-        type: "notice",
-        level: "warning",
-        text: `This did not reach the agent:\n${text}`,
-        at: Date.now(),
-      })
-    if (!sends.send({ text, images: [], to: null, delivery: "queue" }, lost, live)) lost()
-  },
-})
+// An agent starts with the thinking display and mode saved by now, in any window, and its own model and effort.
+function startOptions(runner: Runner, resume: StartOptions["resume"]): StartOptions {
+  refreshSettings()
+  // --model for the session of --continue or --resume, the first time it opens.
+  const model = resume && firstAsked.open && sameSession(resume.ref, firstAsked.open.ref) ? firstAsked.model : null
+  if (model !== null) firstAsked.model = null
+  return {
+    cwd,
+    resume,
+    mode: null,
+    defaultMode: defaultModeOf(runner.kind.id),
+    model,
+    effort: null,
+    extraEffort: false,
+    ephemeral: false,
+    plain: false,
+    thinking: settings.thinking !== "hidden",
+    instructions: [...modInstructions(), ...memoryNotes(runner)],
+    skills: builtInSkills(),
+    clientTools: clientTools(),
+    mcpServers: [...modLaunches(runner), ...memoryLaunches(runner)],
+    ownMemory: settings.memory === "provider",
+    relay: relayCall,
+    followUp: (text, ask) => {
+      const lost = () =>
+        live.store.event({
+          type: "notice",
+          level: "warning",
+          text: `This did not reach the agent:\n${text}`,
+          at: Date.now(),
+        })
+      const about = ask === undefined ? undefined : `ask-${ask}`
+      if (!sends.post({ text, images: [], to: null }, lost, about, live)) lost()
+    },
+  }
+}
 
 const relayCall = createRelay({ running: liveNow, others: () => peers })
 
@@ -1070,8 +1089,8 @@ function restartOptions(): RestartOptions {
   const next = sharedFor(live.runner)
   live.mcp.set(next)
   return {
-    mode: modePicked ? defaultModeOf(live.runner.kind.id) : null,
-    defaultMode: defaultModeOf(live.runner.kind.id),
+    mode: modePicked ? live.startMode : null,
+    defaultMode: live.startMode,
     thinking: settings.thinking !== "hidden",
     mcpServers: [...modLaunches(live.runner), ...memoryLaunches(live.runner), ...next.launches],
     ownMcp: next.own,
@@ -1108,7 +1127,7 @@ function closeSource(): void {
 }
 
 // The App that comes with another session starts with what the prompt of the last one held.
-const draft: { current: Draft | undefined } = { current: undefined }
+const draft: { current: Draft | undefined } = { current: cli.draft }
 
 const problemOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
@@ -1137,7 +1156,9 @@ async function liveMode() {
   const { name } = meant.kind
   const said = startProblem(meant, error)
   log.warn(`${name} did not start`, said.text)
-  for (const id of fallbackAgents(lastProvider(stored), addedIds(stored), meant.kind.id)) {
+  const others =
+    firstAsked.provider === undefined ? fallbackAgents(lastProvider(stored), addedIds(stored), meant.kind.id) : []
+  for (const id of others) {
     const runner = runnerById(id)
     // oxlint-disable-next-line no-await-in-loop
     const detection = runner ? await detect(runner.kind) : null
@@ -1167,7 +1188,7 @@ async function liveMode() {
 
 async function replayMode(file: string) {
   const speed = parseSpeed(values.speed ?? "1")
-  if (speed === null) fail(`Invalid speed "${values.speed}". ${USAGE}`)
+  if (speed === null) fail(`Invalid speed "${values.speed}"; see yellowcode --help`)
   const recording = await loadRecording(file).catch((error: unknown) => {
     fail(error instanceof RecordingError ? `Cannot load replay: ${error.message}` : String(error))
   })
@@ -1397,15 +1418,21 @@ const [runningKind, setRunningKind] = createSignal(firstRunner.kind.id)
 let modePicked = false
 createRoot(() => {
   createEffect(
-    on([runningKind, () => defaultModeOf(runningKind())], ([kind], before) => {
-      // Another agent starts with its own saved mode; nothing was picked for it.
-      if (before?.[0] === kind) modePicked = true
-    }),
+    on(
+      pickedMode,
+      (choice) => {
+        if (mode.kind !== "live" || choice?.agent !== live.runner.kind.id) return
+        live.startMode = choice.mode
+        modePicked = true
+      },
+      { defer: true },
+    ),
   )
   createEffect(
     on(
       () => chat().session.state.permissionMode,
-      () => {
+      (now) => {
+        if (mode.kind === "live" && askedModes.get(live) === now) askedModes.delete(live)
         modePicked = false
         // Running subagents now wider than the session are stopped.
         if (mode.kind === "live") live.subagents.modeChanged()
@@ -1565,11 +1592,47 @@ function resumeRewind(target: Live, shown: View): void {
 function clearLive(typed: Submission): boolean {
   const waits = "start a new session"
   if (switcher.working(waits)) return false
-  // The new session goes on with the model the cleared one used.
+  const old = live
+  // The new session goes on with the model, effort and mode of the cleared one, as Claude's own /clear does.
   switcher
-    .startNew(live.runner, { waits, model: live.store.state.model, cleared: true, typed })
+    .startNew(old.runner, {
+      waits,
+      model: old.store.state.model,
+      cleared: true,
+      typed,
+      picked: {
+        mode: modeOf(old)?.id ?? old.store.state.permissionMode,
+        effort: picks.get(old)?.effort ?? old.store.state.effort ?? null,
+        extraEffort: picks.get(old)?.extraEffort ?? false,
+      },
+      inherit: (next) => keepMode(old, next),
+    })
     .catch((error: unknown) => log.error("cannot start a new session", error))
   return true
+}
+
+// The mode a session runs; the one on the screen only.
+function modeOf(target: Live): ModeRow | null {
+  const { state } = target.store
+  const rows = state.modes ?? target.runner.provider.modes()
+  return modeNow(rows, state.permissionMode, askedModes.get(target))
+}
+
+// Puts on `next` what it keeps of the mode of `old`, the session on the screen: all of it for the same agent, else one
+// that changes nothing.
+async function keepMode(old: Live, next: Live): Promise<Outcome> {
+  const { kind } = next.runner
+  const set = (id: ModeId) => pickOn(next, { mode: id }, (agent) => agent.setMode(id))
+  if (kind.id === old.runner.kind.id) {
+    const id = modeOf(old)?.id ?? old.store.state.permissionMode
+    return id === null ? { ok: true, note: null } : set(id)
+  }
+  const rows = await childModes(kind.id)
+  const from = modeOf(old)
+  const kept = keptAcross(from, rows)
+  if (kept === null) return { ok: true, note: null }
+  if (kept.id !== null) return set(kept.id)
+  return { ok: false, problem: `YellowCode cannot start ${kind.name} in ${from?.label.toLowerCase()} mode` }
 }
 
 const moveWaiting = new Map<string, (yes: boolean) => void>()
@@ -1617,7 +1680,8 @@ const modelSource: ModelSource = {
       if (first) switcher.giveBack(first)
       return
     }
-    const from = live.runner.kind.name
+    const old = live
+    const from = old.runner.kind.name
     // A session left before its first message hands on the conversation it was given.
     const carried = handoff ?? sends.carriedBy(live.store)
     const said = handoff ? movedNote(handoff, from) : "The moved conversation came along"
@@ -1626,6 +1690,7 @@ const modelSource: ModelSource = {
         waits: `switch to ${runner.kind.name}`,
         model,
         first,
+        inherit: (next) => keepMode(old, next),
         ready: ({ store }) => {
           if (!carried) return
           sends.carry({ store, handoff: carried })
@@ -1709,7 +1774,7 @@ peers?.takeWith((call, signal, claim) => live.agent.take?.(call, signal, claim) 
 // A message from another session goes out as a prompt of the session running now.
 peers?.sendWith((message) => {
   const text = sessionMessage({ ...message.from, broadcast: message.broadcast, text: message.text })
-  return sends.send({ text, images: message.images, to: null }, () => {})
+  return sends.post({ text, images: message.images, to: null }, () => {})
 })
 
 // The warning a rewind or /redo left; the next one replaces it, or clears it when it has nothing to say.
@@ -1812,6 +1877,7 @@ async function redoLive(target: Live): Promise<void> {
   redoFailed = null
   target.store.redo()
   const undone = await target.agent.undoCut()
+  sends.redone()
   const notUndone = undone.ok ? null : undone.problem
   if (files.kind === "failed") noticeRewind(sentences([`Cannot bring the files back: ${files.reason}`, notUndone]))
   else noticeRewind(sentences([files.kind === "done" ? keptNotice(files.kept) : null, notUndone]))
@@ -2067,11 +2133,10 @@ function Main() {
   )
 }
 
-// What the start has to say once the App shows: the folders that moved, why the saved default agent did not open.
+// What the start has to say once the App shows: why the saved default agent did not open.
 function tellPicked(): void {
-  const lines = [...movedLines, ...(pickedNotice === null ? [] : [pickedNotice])]
-  if (lines.length === 0) return
-  startNotice = { text: lines.join(" · ") }
+  if (pickedNotice === null) return
+  startNotice = { text: pickedNotice }
   setControlProblem(startNotice)
 }
 
@@ -2095,6 +2160,15 @@ await render(
   renderer,
 )
 if (terminal === null) tellPicked()
+if (mode.kind === "live")
+  startFirst(
+    { open: firstAsked.open, list: values.resume?.id === null, send: cli.send },
+    {
+      ready: () => allAsked() && startAsks.ask() === null && !questionOpen(chat().session.state),
+      switcher,
+      store: () => live.store,
+    },
+  )
 // The terminal check takes its own keys, so early keys there are dropped rather than taken as a choice.
 if (terminal === null) setTimeout(() => typeEarly(renderer), 0)
 // After the first frame, or a second when the renderer stays busy, so the network never holds up the start.

@@ -274,7 +274,8 @@ async function changedBetween(
     }
     for (const segment of list) {
       if (!shown.has(segment)) continue
-      compare(blob(beforeOf(segment, path), path))
+      // What a file put back held was the user's to give up then.
+      if (segment.kind !== "back") compare(blob(beforeOf(segment, path), path))
       previous = segment.kind === "imported" ? segment.left?.[path] : blob(segment.after, path)
     }
     if (pending?.paths.has(path)) compare(blob(pending.after, path))
@@ -289,7 +290,7 @@ function outsideBetween(manifests: (Manifest | null)[], pending: Pending | null)
   for (const manifest of manifests) {
     const segments = manifest?.segments ?? []
     // Every segment of a prompt names what the file held before the prompt's first call.
-    for (const { path, before } of segments.flatMap((segment) => segment.outside))
+    for (const { path, before } of segments.flatMap((segment) => (segment.kind === "back" ? [] : segment.outside)))
       if (left.has(path) && !found.has(path) && before !== left.get(path)) found.add(path)
     for (const { path, after } of segments.flatMap((segment) => segment.outside)) left.set(path, after)
   }
@@ -341,6 +342,22 @@ export type Check = RewindDry & {
   left: string[]
 }
 
+// The manifest as if the prompt had changed only these files.
+function limited(manifest: Manifest, only: ReadonlySet<string>): Manifest {
+  const wanted = (path: string) => only.has(path)
+  const segments = manifest.segments.map((segment) => ({
+    ...segment,
+    changes: segment.changes.filter((change) => wanted(change.path)),
+    writes: segment.writes.filter((write) => wanted(write.path)),
+    outside: segment.outside.filter((file) => wanted(file.path)),
+    outsideKept: segment.outsideKept.filter(wanted),
+    yours: segment.yours?.filter(wanted),
+    unsure: segment.unsure?.filter(wanted),
+    unheld: segment.unheld?.filter(wanted),
+  }))
+  return { ...manifest, segments }
+}
+
 // Null when the prompt has no full snapshots; a failure rejects, so the dialog can say the files were not checked.
 export async function checkRewind(
   snapshots: Snapshots,
@@ -349,9 +366,12 @@ export async function checkRewind(
   prompt: number,
   safety: Taken,
   pending: Pending | null,
+  // Only these of the files, as the manifests name them.
+  only?: ReadonlySet<string>,
 ): Promise<Check | null> {
   const prompts = promptsOf(session)
-  const manifests = promptManifests(snapshots.store, prompts)
+  const whole = promptManifests(snapshots.store, prompts)
+  const manifests = only ? whole.map((manifest) => manifest && limited(manifest, only)) : whole
   const input = prompt < 0 ? null : await restoreInput(snapshots, manifests, prompt)
   if (!input) return null
   const plan = await planRestore({ ...input, safety, after: input.after ?? safety })
@@ -463,8 +483,8 @@ async function preview(
             path: shown(change.path),
             plus: change.plus ?? 0,
             minus: change.minus ?? 0,
-            // An imported path no call in the chat names was written by a subagent's call.
-            edit: segment.kind === "imported",
+            // An imported path no call in the chat names was written by a subagent's call, and no command put a file back.
+            edit: segment.kind === "imported" || segment.kind === "back",
           })
       }
     }

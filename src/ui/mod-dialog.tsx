@@ -4,7 +4,7 @@ import { createComponent, createSignal, ErrorBoundary, Match, Switch, untrack } 
 import type { ModChooseOptions, ModConfirmOptions, ModDialogOptions, ModInputOptions } from "../mods/api.ts"
 import { guarded, type ModDialogRequest, reportModError } from "../mods/registry.ts"
 import { Dialog } from "./dialog/dialog.tsx"
-import { SearchRow } from "./dialog/list-view.tsx"
+import { InputRow } from "./dialog/list-view.tsx"
 import { CHROME_ROWS, ConfirmPanel, Panel, WIDTH } from "./dialog/panel.tsx"
 import { editText, usePastedLine } from "./dialog/typing.ts"
 
@@ -64,7 +64,7 @@ function Input(props: { options: ModInputOptions; close: Close }) {
         { key: "esc", action: "cancel" },
       ]}
     >
-      {(inner) => <SearchRow query={text()} placeholder={props.options.placeholder ?? ""} pad={0} width={inner()} />}
+      {(inner) => <InputRow text={text()} placeholder={props.options.placeholder ?? ""} width={inner()} />}
     </Panel>
   )
 }

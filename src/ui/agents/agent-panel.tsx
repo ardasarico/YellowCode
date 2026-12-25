@@ -6,7 +6,7 @@ import { AgentMark } from "../figures.tsx"
 import { cut, formatDuration } from "../format.ts"
 import { failure, useDuration, WorkflowFields, workflowMark, useWorkflowRow } from "./agent-line.tsx"
 import { activeNodes, type TreeNode } from "./tree.ts"
-import { agentColor } from "./tree-rows.tsx"
+import { colorAt } from "./tree-rows.tsx"
 
 const CLEAR = RGBA.fromValues(0, 0, 0, 0)
 const MAX_ROWS = 5
@@ -67,7 +67,7 @@ export function NodeRow(props: { node: TreeNode; selected: boolean; width: numbe
   const workflow = () => props.node.kind === "workflow"
   const row = useWorkflowRow(() => props.node, duration, room)
   const shownName = () => (workflow() ? row.name() : name())
-  const mark = () => (workflow() ? workflowMark(props.node, agentColor(props.node.colorIndex)) : null)
+  const mark = () => (workflow() ? workflowMark(props.node, colorAt(props.node.colorIndex)) : null)
   return (
     <box
       flexDirection="row"
@@ -85,7 +85,7 @@ export function NodeRow(props: { node: TreeNode; selected: boolean; width: numbe
         {props.selected ? "▎" : " "}
       </text>
       <AgentMark
-        color={mark()?.color ?? agentColor(props.node.colorIndex)}
+        color={mark()?.color ?? colorAt(props.node.colorIndex)}
         state={mark()?.state ?? (props.node.state === "queued" ? "running" : props.node.state)}
         size="medium"
         background={background() ?? theme.background}

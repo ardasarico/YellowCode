@@ -30,12 +30,7 @@ export function createSettings(id: string, definitions: ModSettingDefinitions, s
   const saved: Record<string, unknown> = typeof stored === "object" && stored !== null ? { ...stored } : {}
   const initial: Record<string, ModSettingValue> = {}
   for (const [key, definition] of Object.entries(definitions)) {
-    // Before options had ids, the label was stored.
-    const value =
-      definition.type === "choice"
-        ? (definition.options.find((option) => option.label === saved[key] && option.id !== saved[key])?.id ??
-          saved[key])
-        : saved[key]
+    const value = saved[key]
     if (value !== undefined && !valid(definition, value))
       log.warn(`mod ${id}: setting ${key} is invalid, using the default`)
     initial[key] = value !== undefined && valid(definition, value) ? value : definition.default

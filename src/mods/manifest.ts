@@ -77,9 +77,6 @@ export function readManifest(folder: string): ManifestResult {
   if (!json.ok) return { ok: false, problem: `${MANIFEST} is not valid JSON` }
   const parsed = Manifest.safeParse(json.value)
   const value = json.value
-  const old = typeof value === "object" && value !== null && "yellowcode" in value && !("api" in value)
-  if (!parsed.success && old)
-    return { ok: false, problem: `${MANIFEST}: "yellowcode" is now "api", like "api": "^0.2"` }
   const noAgents = typeof value === "object" && value !== null && !("agents" in value)
   if (!parsed.success && noAgents && parsed.error.issues.every((issue) => issue.path[0] === "agents"))
     return { ok: false, problem: `${MANIFEST}: needs an "agents" list, like "agents": ["claude"], or "any"` }

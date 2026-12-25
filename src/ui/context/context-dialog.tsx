@@ -4,7 +4,7 @@ import { createSignal, onMount } from "solid-js"
 import type { ContextReport } from "../../agent/agent.ts"
 import { tildePath } from "../../rewind/common.ts"
 import { theme } from "../../theme/theme.ts"
-import { Dialog } from "../dialog/dialog.tsx"
+import { Dialog, panelWidth } from "../dialog/dialog.tsx"
 import { PAD_X } from "../dialog/list-view.tsx"
 import type { DialogItem, DialogRow, DialogSection } from "../dialog/list.ts"
 import { mix } from "../color.ts"
@@ -172,7 +172,7 @@ export function ContextDialog(props: { load: () => Promise<ContextReport>; total
   const [open, setOpen] = createSignal(new Set<string>())
   // The bar fills the dialog, which narrows with a narrow terminal.
   const dimensions = useTerminalDimensions()
-  const bar = () => Math.max(8, Math.min(WIDTH, dimensions().width) - 2 * PAD_X)
+  const bar = () => Math.max(8, panelWidth(dimensions().width, WIDTH) - 2 * PAD_X)
   onMount(() => {
     props.load().then(setUsage, (error: unknown) => setProblem(error instanceof Error ? error.message : String(error)))
   })

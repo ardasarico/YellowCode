@@ -1,6 +1,28 @@
-import { expect, test } from "bun:test"
+import { afterEach, expect, test } from "bun:test"
+import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
+import { dirname } from "node:path"
+import { createEffect, createRoot, on } from "solid-js"
+import { unwrap } from "solid-js/store"
 import { CLAUDE_MODES } from "../agents/claude/lists.ts"
-import { modelChoices, nextMode } from "./settings.ts"
+import { homePath } from "../paths.ts"
+import {
+  addProvider,
+  defaultModeOf,
+  firstReplaced,
+  initSettings,
+  modelChoices,
+  nextMode,
+  pickedMode,
+  refreshSettings,
+  removeProvider,
+  resetDefaultMode,
+  setDefaultMode,
+  setDisabledMods,
+  setSetting,
+  settings,
+  toggleFavorite,
+} from "./settings.ts"
+import { DEFAULT_SETTINGS, loadSettings, type StoredSettings } from "./settings-file.ts"
 
 const next = (mode: string | null) => nextMode(CLAUDE_MODES, mode)
 
@@ -34,4 +56,88 @@ test("claude's models are those before its older ones, a new one without a famil
     "claude-fable-5-1",
     "claude-haiku-5-5",
   ])
+})
+
+afterEach(() => {
+  initSettings(DEFAULT_SETTINGS)
+  rmSync(homePath("settings.json"), { force: true })
+})
+
+const START: StoredSettings = {
+  ...DEFAULT_SETTINGS,
+  providers: ["claude", "codex"],
+  models: { favorites: ["claude:haiku"], hidden: [] },
+  disabledMods: ["clock"],
+}
+
+// This window starts from START; another one has saved `other` since.
+function anotherSaved(other: Partial<StoredSettings>): void {
+  initSettings(START)
+  mkdirSync(dirname(homePath("settings.json")), { recursive: true })
+  writeFileSync(homePath("settings.json"), JSON.stringify({ version: 1, ...START, ...other }))
+}
+
+test("a window's saves keep what another one put in the same lists, and take it over", () => {
+  anotherSaved({
+    providers: ["claude", "codex", "pi"],
+    models: { favorites: ["claude:opus", "claude:haiku"], hidden: ["pi:a"] },
+    disabledMods: ["clock", "notes"],
+    agents: { codex: { defaultMode: "full" } },
+  })
+  toggleFavorite("claude", { provider: null, id: "haiku" })
+  setDisabledMods([])
+  expect(removeProvider("codex", "claude")).toBeNull()
+  addProvider("opencode")
+  firstReplaced("codex", "gh")
+  const expected = {
+    providers: ["claude", "pi", "opencode"],
+    models: { favorites: ["claude:opus"], hidden: ["pi:a"] },
+    disabledMods: ["notes"],
+    agents: { codex: { defaultMode: "full", replacedTold: ["gh"] } },
+  }
+  expect(loadSettings().settings).toMatchObject(expected)
+  expect(unwrap(settings)).toMatchObject(expected)
+})
+
+test("the last provider another window left stays", () => {
+  anotherSaved({ providers: ["codex"] })
+  expect(removeProvider("codex", "claude")).toBe("cannot remove the last provider")
+  expect(loadSettings().settings.providers).toEqual(["codex"])
+})
+
+test("a start mode from another window is for new sessions, only one picked here switches the running session", () => {
+  anotherSaved({ agents: { claude: { defaultMode: "bypassPermissions" } } })
+  const switched: (string | null | undefined)[] = []
+  const dispose = createRoot((done) => {
+    createEffect(on(pickedMode, (picked) => switched.push(picked?.mode), { defer: true }))
+    return done
+  })
+  expect(defaultModeOf("claude")).toBe("auto")
+  refreshSettings()
+  expect(defaultModeOf("claude")).toBe("bypassPermissions")
+  firstReplaced("claude", "gh")
+  expect(switched).toEqual([])
+
+  setDefaultMode("claude", "plan")
+  setDefaultMode("claude", "plan")
+  resetDefaultMode("claude")
+  expect(switched).toEqual(["plan", "auto"])
+  expect(loadSettings().settings.agents).toEqual({ claude: { replacedTold: ["gh"] } })
+  dispose()
+})
+
+test("reading the file again takes over what another window saved, but not over what could not be saved here", () => {
+  const folder = dirname(homePath("settings.json"))
+  anotherSaved({ sidebar: "hidden", disabledMods: [] })
+  chmodSync(folder, 0o500)
+  setSetting("editor", "zed")
+  chmodSync(folder, 0o700)
+  refreshSettings()
+  expect(unwrap(settings)).toMatchObject({ sidebar: "hidden", disabledMods: [], editor: "zed" })
+
+  // A file that is gone or broken says nothing.
+  writeFileSync(homePath("settings.json"), "{")
+  refreshSettings()
+  expect(settings.sidebar).toBe("hidden")
+  setSetting("editor", "default")
 })

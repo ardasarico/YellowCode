@@ -1,4 +1,4 @@
-// How the commands that print and exit (update, mod) look. The terminal's own colors are used, so the lines read on
+// How the commands that print and exit (help, update, mod) look. The terminal's own colors are used, so the lines read on
 // a light and a dark background; output that is not a terminal gets plain text.
 const tty = process.stdout.isTTY && !process.env["NO_COLOR"] && process.env["TERM"] !== "dumb"
 const paint = (code: number, off: number) => (text: string) => (tty ? `\x1b[${code}m${text}\x1b[${off}m` : text)
@@ -13,6 +13,15 @@ export const say = (line = "") => process.stdout.write(line ? `  ${line}\n` : "\
 export const done = (line: string) => say(`${good("✓")} ${line}`)
 export const warn = (line: string) => say(`${accent("⚠")} ${line}`)
 export const problem = (line: string) => process.stderr.write(`  ${bad("✗")} ${line}\n`)
+// A line beside a problem, or while something is waited for.
+export const note = (line: string) => process.stderr.write(`  ${line}\n`)
+
+// What a command takes: on stdout when asked for, on stderr after words it cannot take. Returns the exit code.
+export function usage(lines: string[], asked = false): number {
+  const out = asked ? process.stdout : process.stderr
+  out.write(`\n  Usage\n${lines.map((line) => `    ${line}\n`).join("")}\n`)
+  return asked ? 0 : 1
+}
 export const title = (rest: string) => say(`${accent("●")} ${bold("YellowCode")}  ${rest}`)
 
 const BAR = 30

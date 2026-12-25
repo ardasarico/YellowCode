@@ -24,13 +24,24 @@ test.each([
   ["v2.2.0", "2.2.0", null],
   ["2.2.0", "2.2.0", null],
   ["3.0.0-beta.1", "3.0.0-beta.1", null],
-  ["1.4.3", "1.4.3", "needs opencode 2"],
+  ["1.4.3", "1.4.3", "needs opencode 2, run `opencode upgrade`"],
 ])("%s on PATH", async (output, version, blocked) => {
   expect(await detect(await fake(output), empty)).toEqual({ installed: true, version, blocked, signedIn: null })
 })
 
-test("garbage or a failing binary is not installed", async () => {
-  expect(await detect(await fake("command not found"), empty)).toEqual({ installed: false })
+test("a version that cannot be read still opens, and one older than any tried is warned about", async () => {
+  expect(await detect(await fake("command not found"), empty)).toEqual({
+    installed: true,
+    version: "unknown",
+    blocked: null,
+    signedIn: null,
+  })
+  const old = await detect(await fake("2.1.0"), empty)
+  expect(old).toMatchObject({ blocked: null })
+  expect(old.installed && old.warning).toContain("Update it with `opencode upgrade`")
+})
+
+test("a failing binary is not installed", async () => {
   expect(await detect(await fake("2.2.0", 1), empty)).toEqual({ installed: false })
 })
 

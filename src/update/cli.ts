@@ -13,9 +13,9 @@ import {
   runsOnce,
 } from "./method.ts"
 import { channelFor } from "./updater.ts"
-import { accent, bold, dim, done, live, problem, say, title } from "../cli-style.ts"
+import { accent, bold, dim, done, live, problem, say, title, usage } from "../cli-style.ts"
 
-export const UPDATE_USAGE = "       yellowcode update [<version>]"
+export const UPDATE_USAGE = ["yellowcode update [<version>]"]
 const DOWNLOADS = "https://github.com/ardasarico/YellowCode/releases/download"
 const RUNS_ONCE = "This YellowCode was not installed, only run, so there is nothing to update."
 const OFFLINE = "Couldn't reach GitHub. Check the connection and try again."
@@ -115,10 +115,7 @@ async function switchTo(version: string): Promise<number> {
 }
 
 export async function runUpdateCommand(args: string[]): Promise<number> {
-  if (args.length > 1 || args[0]?.startsWith("-")) {
-    process.stdout.write(`Usage:\n${UPDATE_USAGE}\n`)
-    return 1
-  }
+  if (args.length > 1 || args[0]?.startsWith("-")) return usage(UPDATE_USAGE)
   say()
   const method = installMethod()
   if (method === "none") {

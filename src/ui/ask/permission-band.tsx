@@ -10,7 +10,7 @@ import { theme } from "../../theme/theme.ts"
 import { folderOf } from "../../trust/ask.ts"
 import { type DiffRow, diffRows } from "../diff.ts"
 import { DiffView } from "../diff-view.tsx"
-import { cut, cutPath, plain } from "../format.ts"
+import { cut, cutPath, plain, plural } from "../format.ts"
 import { covered } from "../images.ts"
 import { barChars } from "../user-message.tsx"
 import { AskScroll } from "./ask-scroll.tsx"
@@ -62,8 +62,6 @@ function mcpArguments(input: unknown): string {
 function target(ask: Ask): string {
   return ask.toolKind === "mcp" ? mcpArguments(ask.input) : ask.target
 }
-
-const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`
 
 // What a cut leaves out, on one row that keeps the key that shows it.
 function foldRow(hidden: string[], width: number, see = "v see all"): string {

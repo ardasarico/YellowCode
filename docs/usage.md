@@ -4,7 +4,10 @@
 
 - macOS or Linux. On Windows, run it inside WSL. Linux with musl, such as Alpine, is not supported yet.
 - At least one [supported provider](../README.md#supported-providers), installed and logged in. For Claude Code, that
-  means `claude` is on your `PATH`; for Codex, `codex`; for opencode, `opencode` 2 or newer; for Pi, `pi`.
+  means `claude` is on your `PATH`; for Codex, `codex`; for opencode, `opencode` 2 or newer; for Pi, `pi`; for GitHub
+  Copilot, `copilot` 1.0.129 or newer; for Grok Build, `grok` 2.0.25 or newer.
+- YellowCode is tested with Claude Code 2.1.293, Codex 0.165.0, opencode 2.2.0, Pi 1.4.0 and newer. An older one still
+  opens, with a line in the chat saying how to update it. opencode 1 does not open.
 - For images, a terminal that can draw them, such as [Ghostty](https://ghostty.org) or
   [kitty](https://sw.kovidgoyal.net/kitty/). Other terminals and tmux work without images. YellowCode says so when it
   starts, and `--skip-terminal-check` skips that screen.
@@ -15,26 +18,40 @@ Run `yellowcode` in the folder you want to work in. The agent starts there too. 
 used last, and so on its provider.
 
 ```text
-yellowcode [--skip-terminal-check] [--no-mods]
+yellowcode [options] ["message"]
 yellowcode providers
-yellowcode --report
-yellowcode --version
-yellowcode --help
 yellowcode update [<version>]
 yellowcode mod <command>
 yellowcode theme <command>
 yellowcode mcp <command>
 ```
 
-- `--no-mods` starts without loading any mods.
-- `yellowcode providers` opens the list of providers in the terminal. See [Providers](#providers).
-- `--report` prints a summary for bug reports and exits: versions, terminal, YellowCode settings and the last lines of
-  the log. `/report` inside the app copies the same text.
-- `--version` prints the versions of YellowCode, its mod API and all four providers, or `not found` for one that is
-  not installed.
-- `--help` prints these options.
+| Option                  | What it does                                                        |
+| ----------------------- | ------------------------------------------------------------------- |
+| `-c`, `--continue`      | Opens this folder's last session, on any provider.                  |
+| `-r`, `--resume [id]`   | Opens the session with that id, or the `/resume` list without one.  |
+| `--model <name>`        | Starts on a model of any provider in use, by a name `/model` finds. |
+| `--no-mods`             | Starts without loading any mods.                                    |
+| `--skip-terminal-check` | Skips the screen about your terminal.                               |
+| `--report`              | Prints a summary for bug reports and exits.                         |
+| `-v`, `--version`       | Prints the versions and exits.                                      |
+| `-h`, `--help`          | Prints the options and commands.                                    |
+
+- A message on the command line, such as `yellowcode "why does the build fail"`, is sent once the app has started. It
+  waits for the questions a start asks, such as [the folder's](#trusting-a-folder). Put it in quotes; after `--`, a word
+  that looks like an option or a command is a message too.
+- Piped input goes with the message, under it: `bun test 2>&1 | yellowcode "fix this"`. Without a message it waits in
+  the prompt, unsent. YellowCode reads it to its end before it starts, and keeps the first 30 KB and the last 70 KB of a
+  longer one.
+- `--model` with a name no model has, or several have, ends with the close ones. With `--continue` or `--resume <id>`
+  it has to be a model of the session's provider.
+- `--report` has versions, the terminal, YellowCode settings and the last lines of the log. `/report` inside the app
+  copies the same text.
+- `--version` prints the versions of YellowCode, its mod API and every provider, `not found` for one that is not
+  installed, or `unknown` for one whose version it cannot read.
 - `YELLOWCODE_RECORDING=1` hides the key hints above the prompt and the version on the welcome screen, for a screen
   recording.
+- `yellowcode providers` opens the list of providers in the terminal. See [Providers](#providers).
 - `yellowcode update` installs the newest version now, or the one you name. See
   [Updating and uninstalling](#updating-and-uninstalling).
 - `yellowcode mod` installs and manages mods. See [Mods](mods.md).
@@ -50,7 +67,8 @@ off, on every provider. Yours stay on, but for the MCP servers [below](#your-own
 
 - **Yes** starts the session again with them on. It also covers the servers of the project's `.mcp.json`, which the
   question lists. When that file changes later, YellowCode [asks about it again](#shared-mcp-servers).
-- **No** keeps them off, and you can work on. `/trust` asks again.
+- **No** keeps them off, and you can work on, except with [Copilot in some projects](#github-copilot-and-grok-build).
+  `/trust` asks again.
 - Esc leaves the question for the next start.
 
 One answer covers a Git repository with its subfolders and worktrees. A repository inside it, and a folder outside Git,
@@ -180,6 +198,10 @@ It does not open while the agent waits for your answer or another dialog is open
 | `/permissions` | The rules you allowed for good, where the agent lists them                      |
 | `/report`      | Copy a summary of your setup for a bug report                                   |
 
+A rewind is final only once you send something. Until then, what would reach the agent by itself waits: a subagent's
+result, a late answer to a question, a message from another session, and the output of a `!` command. It goes after your
+next message, or at `/redo`. What came out of a rewound turn goes only with `/redo`.
+
 `/btw` asks a copy of the session that the agent does not keep, so the answer never enters the conversation. The copy
 cannot change files: Claude Code, opencode and Pi get no tools, and Codex reads only.
 The band under the answer takes your next question, which knows the ones before it. Ctrl+Y copies the last answer and
@@ -189,6 +211,7 @@ Esc closes them all.
 one.
 
 `/settings` has four tabs: Status, Config, Keys and Mods. Config lists your provider's own settings under YellowCode's.
+A YellowCode setting that does nothing with your provider is left out; its saved value stays for the others.
 A change there is saved by the provider in its own config, so it also applies outside YellowCode: Codex writes
 `~/.codex/config.toml` and takes the change in a new session, opencode writes its global `opencode.json` (only Shell
 can be changed), and Claude Code gets the change as `/config key=value`. `e` on a row opens the file its value comes
@@ -212,9 +235,8 @@ skills.
 
 ## Providers
 
-Claude Code, Codex, opencode and Pi are providers. The first time you run `yellowcode`, it lists the installed ones in
-the terminal: space selects, Enter goes on. If you used YellowCode before, the providers you used are added without
-asking. `yellowcode providers` opens the same list later.
+Claude Code, Codex, opencode, Pi, GitHub Copilot and Grok Build are providers. The first time you run `yellowcode`, it lists the installed ones in
+the terminal: space selects, Enter goes on. `yellowcode providers` opens the same list later.
 
 Inside the app, `/providers` lists the installed providers, and space adds or removes one. The provider in use and the
 last one left cannot be removed. A newly installed provider is not added until you add it. Sessions of a removed
@@ -223,6 +245,27 @@ provider stay in `/resume` and still open.
 When the provider meant to open cannot start, for example because you are not signed in to it, the next added one
 that is installed opens instead and says why. With none left, YellowCode exits. When you are not signed in, it says
 what to run; otherwise it prints `Cannot start` with the provider's name and its error.
+
+### GitHub Copilot and Grok Build
+
+Both run through their own CLI and its login: `copilot login` and `grok login` sign in, in a terminal. They ask before
+they edit a file or run a command.
+
+- Copilot runs the hooks in a project's `.github/hooks` in every folder, trusted or not. So in a project that has some,
+  your first message waits until you answer the question about the folder, and after a No Copilot takes no message there.
+- Copilot and Grok each keep a list of folders you trusted in them. Where that list has the folder and YellowCode has no
+  yes, YellowCode does not start them, as they would run the project's hooks and servers at once.
+- "Always" for a command counts in Copilot for every command of that name, for the session. In Grok it counts for that
+  exact line, in this project for good.
+- Grok follows the permissions in your Claude Code settings. The `allow` rules there let what they name through without
+  an ask, in Grok too; those of a project count only once you trust its folder. The modes `auto`, `acceptEdits` and
+  `bypassPermissions` do not: Grok asks here all the same. With `dontAsk` it refuses what it would ask about.
+- Grok starts the servers of a trusted project's `.mcp.json` itself. While that file has no yes, Grok leaves all of the
+  project's files off.
+
+They do not have everything yet. Missing are `/rewind`, `/resume`, effort levels, plan mode, the agent's own questions,
+messages into a running turn (they wait for it to end), subagents, the shared MCP servers, YellowCode's memory and the
+tools of mods.
 
 ## Models
 
@@ -243,6 +286,10 @@ and the conversation moves there as text with your next message:
 - The images you pasted or attached, the newest four, attached to your next message. Images from tools do not move,
   and neither do those of a resumed session that YellowCode no longer has.
 - When the conversation is too long for the new model, the oldest messages are left out. The first one stays.
+
+A session in a mode that changes nothing, plan or read only, stays in one on the new provider. Where YellowCode cannot
+start it in such a mode, it says so and your message stays in the prompt. `/clear` keeps the model, effort and
+permission mode of the session it clears.
 
 The old session stays in `/resume`. When Shift+← or Shift+→ lands on another provider's model, the prompt shows it and
 nothing switches yet. Once the conversation has messages, sending one asks first, with what will move, and switches
@@ -332,7 +379,7 @@ provider loads its plugins as it does by itself. It applies from the next sessio
 | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Claude Code | Every installed plugin is off for the session, and the folders in `CLAUDE_CODE_PLUGIN_DIRS` are not loaded. Its built-in plugins and the skills synced with your account stay.    |
 | Codex       | Plugins are off for the session. Your hooks and apps stay.                                                                                                                        |
-| opencode    | Nothing changes. opencode loads plugins in its service, which your other opencode screens share, so YellowCode cannot leave them off for one session. The setting's note says so. |
+| opencode    | Nothing changes. opencode loads plugins in its service, which your other opencode screens share, so YellowCode cannot leave them off for one session. The row is not shown there. |
 | Pi          | Pi starts with `--no-extensions`. Its built-in extensions (MCP, local models, codemode and tool search) and the skills of a package stay. Needs Pi 1.4 or later.                  |
 
 YellowCode has no list of plugins. Install, remove and update them in the provider's own CLI, such as `claude plugin`
@@ -427,29 +474,21 @@ somewhere else.
 | `memory/`                                  | Each project's [memory](#memory): one Markdown file for each entry, and `MEMORY.md`, their list.                                                                                                                                                                                                                             |
 | `pi-prompts/`                              | One small file per Pi session. Rewind snapshots are filed under a prompt id that Pi does not keep, so YellowCode saves it here.                                                                                                                                                                                              |
 | `pi-extensions/`                           | The extension that gives Pi the shared MCP servers. It holds no servers; they reach Pi in an environment variable.                                                                                                                                                                                                           |
+| `grok-asks/`                               | The small plugin that makes Grok Build ask. It holds the paths of your Claude Code settings files.                                                                                                                                                                                                                           |
+| `copilot-instructions/`                    | What YellowCode tells GitHub Copilot about itself, one folder for each open session.                                                                                                                                                                                                                                         |
+| `acp/`                                     | An empty folder in which GitHub Copilot and Grok Build list their models.                                                                                                                                                                                                                                                    |
 | `skills/`                                  | YellowCode's own skills: these docs and the Mod API. Each start brings them up to date and deletes any other file here, so keep your own skills [elsewhere](#skills-on-every-provider).                                                                                                                                      |
 | `cache/`                                   | The mod list and the release list. Safe to delete; they are fetched again.                                                                                                                                                                                                                                                   |
 | `update-state.json`, `update-hold.json`    | The state of the last update.                                                                                                                                                                                                                                                                                                |
 | `versions/`, `install.json`                | The versions the install script put there, and its channel.                                                                                                                                                                                                                                                                  |
-| `moved.json`                               | Says that the files of older versions were brought here, so it is not tried again.                                                                                                                                                                                                                                           |
+
+A setting that is not in `settings.json` has its default. Another open window takes over a change when it starts a new
+session or opens `/settings`, `/model` or `/providers`; the session it runs keeps its permission mode.
 
 A few things go to the system's temporary folder instead, in folders whose names start with `yellowcode-`: pictures you
 paste into an answer or open from the chat, the empty folder a title request runs in, and the copy of a Pi session a
 `/btw` question reads. YellowCode removes the opened pictures and the copy itself, but not the pasted ones. When the
 path of `~/.yellowcode` is too long for a socket, the `sessions/` folder is `/tmp/yellowcode-<uid>-<hash>` instead.
-
-Earlier versions kept these in `~/.config/yellowcode`, `~/.local/share/yellowcode` and `~/.cache/yellowcode` (or
-where `XDG_CONFIG_HOME`, `XDG_DATA_HOME` and `XDG_CACHE_HOME` pointed). The first start of this version moves them
-into `~/.yellowcode` once and removes the old folders that end up empty. When something stays behind, YellowCode
-names the folder once, and the rest is yours to move or delete:
-
-- A file that is already in `~/.yellowcode` is never replaced; the old one stays in its old folder.
-- An old folder that is a link to somewhere else (a dotfiles repository) is left as it is.
-- Rewind snapshots of a project that an older YellowCode has open at that moment are copied, and the originals stay
-  with that session. Restart sessions of the older version after updating: they still write to the old folders, which
-  YellowCode never reads again.
-
-With `YELLOWCODE_HOME` set nothing is moved. The XDG variables are no longer followed.
 
 Your agent keeps its own sessions and settings where it always does: `~/.claude` for Claude Code, `~/.codex` for Codex,
 opencode's own service for opencode and `~/.pi/agent` for Pi. `/resume` lists the sessions of every installed provider.

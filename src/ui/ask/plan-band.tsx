@@ -3,6 +3,7 @@ import { useKeyboard } from "@opentui/solid"
 import { createSignal, Index, Show } from "solid-js"
 import { keyHint, pressed } from "../../keys/keymap.ts"
 import { theme } from "../../theme/theme.ts"
+import { cut } from "../format.ts"
 import { covered } from "../images.ts"
 import { Markdown } from "../markdown/markdown.tsx"
 import { barChars } from "../user-message.tsx"
@@ -28,6 +29,7 @@ export function PlanBand(props: AskViewProps) {
     const path = props.ask.plan?.path
     return path ? `_The plan is in ${path}._` : `_${props.agent} sent no plan text._`
   }
+  const from = () => (props.ask.agent ? cut(`  from ${props.ask.agent}`, props.width - 18) : "")
   const [cursor, setCursor] = createSignal(0)
   const [noting, setNoting] = createSignal(false)
   const [overflows, setOverflows] = createSignal(false)
@@ -103,8 +105,9 @@ export function PlanBand(props: AskViewProps) {
       customBorderChars={barChars}
       overflow="hidden"
     >
-      <text wrapMode="none" flexShrink={0} fg={theme.accent} attributes={TextAttributes.BOLD}>
-        Ready to code?
+      <text wrapMode="none" flexShrink={0}>
+        <span style={{ fg: theme.accent, bold: true }}>Ready to code?</span>
+        <span style={{ fg: theme.muted }}>{from()}</span>
       </text>
       <box flexDirection="column" flexShrink={100} minHeight={0} marginTop={1}>
         <AskScroll focus={null} scrollRef={(element) => (scroll = element)} onOverflow={setOverflows}>

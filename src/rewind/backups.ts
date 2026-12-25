@@ -90,7 +90,7 @@ export function createBackups({ root, days, limit = BACKUP_LIMIT, open = openSes
     try {
       return tildePath(readFileSync(join(root, store, PROJECT_FILE), "utf8"))
     } catch {
-      return store.replace(/^-/, "")
+      return store
     }
   }
 

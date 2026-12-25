@@ -19,13 +19,14 @@ import { lstat } from "node:fs/promises"
 import { homedir } from "node:os"
 import { dirname, join, resolve as resolvePath } from "node:path"
 import { log } from "../log/log.ts"
-import { snapshotsRoot } from "../paths.ts"
-import { projectKey } from "../project-key.ts"
-import { alive, type GitRun, gitEnv, runGit } from "./common.ts"
+import { projectFolder, snapshotsRoot } from "../paths.ts"
+import { alive, BIG_FILE, type GitRun, gitEnv, runGit } from "./common.ts"
 
 // Paths are relative to `root`, with `/` separators, as git prints them.
 export type Change = { path: string; status: "A" | "D" | "M" | "T"; plus: number | null; minus: number | null }
 export type TreeEntry = { mode: string; sha: string }
+// A path in two trees, null where it is not there.
+export type Sides = { before: TreeEntry | null; after: TreeEntry | null }
 // `unknown` lists the paths git could not read or left out for size: the snapshot does not hold what was on disk there.
 // A path ending in "/" stands for everything under it. `modes` holds the permissions a tree does not: those of the files
 // that have others than 0644 or 0755.
@@ -57,6 +58,13 @@ export type Snapshots = {
   ignored: (paths: readonly string[]) => Promise<Set<string>>
   // A tree under refs/yc/<id> that holds each path with the bytes of its source file (the agent's own backups).
   plant: (id: string, files: readonly Planted[]) => Promise<Taken>
+  // The paths that differ between the two trees of each pair, in one git call. A pair may start from emptyTree.
+  sides: (pairs: readonly (readonly [string, string])[]) => Promise<Map<string, Sides>[]>
+  emptyTree: string
+  // Two trees with only these paths, under no ref, and git's `--raw --numstat -z` of them with renames paired.
+  compare: (files: ReadonlyMap<string, Sides>) => Promise<{ from: string; to: string; listing: string }>
+  // The diff of these paths between two trees.
+  patch: (from: string, to: string, paths: readonly string[]) => Promise<string>
 }
 
 export type Planted = { path: string; source: string; mode: "100644" | "100755" }
@@ -64,7 +72,7 @@ export type Planted = { path: string; source: string; mode: "100644" | "100755" 
 type Project = { root: string; gitDir: string; commonDir: string; format: string }
 
 const FIRST_LISTING_MS = 3000
-// The project's folder, for naming the store: its own name does not tell the folder.
+// The project's folder, for naming the store: its own name tells only the end of it.
 export const PROJECT_FILE = "project"
 const UNTRACKED_LIMIT = 10 * 1024 * 1024
 // Past this much of files the project's git does not hold, snapshots turn off rather than copy them all.
@@ -84,6 +92,12 @@ export function ownStore(store: string): boolean {
 const CONFIG = "[gc]\n\tauto = 0\n[core]\n\tautocrlf = false\n"
 const ARGS_CHUNK = 500
 const TOO_MUCH = "over 1 GB of files Git does not track"
+// The tree git knows without having it, by the length of the ids.
+const EMPTY_TREES = {
+  sha1: "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+  sha256: "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321",
+}
+export const emptyTree = (format: string | undefined) => (format === "sha256" ? EMPTY_TREES.sha256 : EMPTY_TREES.sha1)
 
 const queues = new Map<string, Promise<unknown>>()
 
@@ -106,6 +120,8 @@ async function git(
   return run
 }
 
+// As a raw diff gives a side: zeros for no file.
+const treeEntry = (mode: string, sha: string): TreeEntry | null => (/^0+$/.test(mode) ? null : { mode, sha })
 const failed = (what: string, result: GitRun) => new Error(`git ${what} failed: ${result.stderr}`)
 const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes)
 const fields = (bytes: Uint8Array) => text(bytes).split("\0").filter(Boolean)
@@ -131,7 +147,7 @@ function folderOf(cwd: string, gitDir: string): string | null {
 
 // `project` is null for a folder outside git, and for a repository whose own config names another folder as its files
 // (core.worktree): that could be anyone's folder, so the one the repository is in is taken as a plain folder.
-async function findProject(cwd: string): Promise<{ root: string; project: Project | null }> {
+export async function findProject(cwd: string): Promise<{ root: string; project: Project | null }> {
   const run = await git(
     ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-dir", "--git-common-dir", "--show-object-format"],
     { cwd, env: gitEnv({}) },
@@ -278,7 +294,7 @@ export async function openSnapshots(cwd: string, onOff?: (reason: string) => voi
   if (root === "/") return off("the folder is /")
   if (root === home) return off("the folder is the home directory")
 
-  const store = join(snapshotsRoot(), projectKey(root))
+  const store = join(snapshotsRoot(), projectFolder(root))
   const gitDir = join(store, "git")
   const work = join(store, `index-${process.pid}`)
   const index = join(work, "index")
@@ -684,9 +700,30 @@ export async function openSnapshots(cwd: string, onOff?: (reason: string) => voi
     return { tree: sha, unknown, modes, big: left, trackedMs, bigCheckMs, nestedMs }
   }
 
+  // A tree of just these entries, whose blobs may be the project's only.
+  const treeOf = async (entries: readonly (readonly [string, TreeEntry | null])[]): Promise<string> => {
+    const temp = join(work, "compare")
+    rmSync(temp, { force: true })
+    try {
+      const info = entries.map(([path, entry]) => (entry ? `${entry.mode} ${entry.sha}\t${path}\0` : "")).join("")
+      const added = await run(["update-index", "-z", "--add", "--replace", "--index-info"], {
+        writes: true,
+        index: temp,
+        input: info,
+      })
+      if (added.code !== 0) throw failed("update-index", added)
+      const tree = await run(["write-tree", "--missing-ok"], { writes: true, index: temp })
+      if (tree.code !== 0) throw failed("write-tree", tree)
+      return text(tree.stdout).trim()
+    } finally {
+      rmSync(temp, { force: true })
+    }
+  }
+
   return {
     root,
     store,
+    emptyTree: emptyTree(project?.format),
     take: (id, skip) =>
       queued(store, async () => {
         if (skip?.()) return null
@@ -848,6 +885,45 @@ export async function openSnapshots(cwd: string, onOff?: (reason: string) => voi
         } finally {
           rmSync(temp, { force: true })
         }
+      }),
+
+    sides: (pairs) =>
+      queued(store, async () => {
+        const found = pairs.map(() => new Map<string, Sides>())
+        if (pairs.length === 0) return found
+        const input = pairs.map(([from, to]) => `${from} ${to}\n`).join("")
+        const raw = await run(["diff-tree", "--stdin", "-r", "-z", "--no-renames", "--raw", "--no-abbrev"], { input })
+        if (raw.code !== 0) throw failed("diff-tree", raw)
+        const tokens = text(raw.stdout).split("\0")
+        let pair = -1
+        for (let at = 0; at < tokens.length; at += 2) {
+          // Each pair starts with its two ids on a line of their own, also one with no changes.
+          const [, heads = "", entry = ""] = /^((?:[0-9a-f]+ [0-9a-f]+\n)*)([\s\S]*)$/.exec(tokens[at] ?? "") ?? []
+          pair += heads.split("\n").length - 1
+          const [, was, is, from, to] = /^:(\d+) (\d+) (\w+) (\w+) \w$/.exec(entry) ?? []
+          const path = tokens[at + 1]
+          if (!was || !is || !from || !to || path === undefined) continue
+          found[pair]?.set(path, { before: treeEntry(was, from), after: treeEntry(is, to) })
+        }
+        return found
+      }),
+
+    compare: (files) =>
+      queued(store, async () => {
+        const from = await treeOf([...files].map(([path, sides]) => [path, sides.before]))
+        const to = await treeOf([...files].map(([path, sides]) => [path, sides.after]))
+        const args = [...BIG_FILE, "diff-tree", "-r", "-z", "-M", "--raw", "--numstat", "--no-abbrev", from, to]
+        const listing = await run(args)
+        if (listing.code !== 0) throw failed("diff-tree", listing)
+        return { from, to, listing: text(listing.stdout) }
+      }),
+
+    patch: (from, to, paths) =>
+      queued(store, async () => {
+        const args = [...BIG_FILE, "diff-tree", "-r", "-M", "-p", "-U3", "--no-ext-diff", "--no-textconv", from, to]
+        const patch = await run([...args, "--", ...paths])
+        if (patch.code !== 0) throw failed("diff-tree", patch)
+        return text(patch.stdout)
       }),
   }
 }

@@ -25,8 +25,19 @@ test.each([
   expect(await detect(await fake(output))).toEqual({ installed: true, version, blocked: null, signedIn: null })
 })
 
-test("garbage, a failing binary or no binary is not installed", async () => {
-  expect(await detect(await fake("command not found"))).toEqual({ installed: false })
+test("a version that cannot be read still opens, and one older than any tried is warned about", async () => {
+  expect(await detect(await fake("command not found"))).toEqual({
+    installed: true,
+    version: "unknown",
+    blocked: null,
+    signedIn: null,
+  })
+  const old = await detect(await fake("0.9.0"))
+  expect(old).toMatchObject({ blocked: null })
+  expect(old.installed && old.warning).toContain("Update it with `pi update`")
+})
+
+test("a failing binary or no binary is not installed", async () => {
   expect(await detect(await fake("1.4.0", 1))).toEqual({ installed: false })
   const empty = join(root, "empty")
   await mkdir(empty)

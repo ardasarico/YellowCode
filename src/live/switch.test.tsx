@@ -109,7 +109,7 @@ async function app() {
       own: { on: true, project: [] },
       session: { servers: [], held: [], replaced: [] },
     })
-    return { runner: from, agent, store, hooks: {}, subagents, mcp }
+    return { runner: from, agent, store, hooks: {}, startMode: null, subagents, mcp }
   }
 
   const one = runner("One")
@@ -389,4 +389,46 @@ test("a second switch and a quit leave no agent of an unfinished one running", a
   await starts[2]?.ok()
   expect(quit).toBe(true)
   expect(agents[3]?.closed).toBe(true)
+})
+
+test("a mode picked while a session starts goes to the new one before what waits, and holds it back if refused", async () => {
+  const { starts, switcher, enter, texts, screen } = await app()
+  const taken: number[] = []
+  await enter("/clear")
+  await enter("hello")
+  switcher.picked("mode", () => {
+    taken.push(texts()[1]?.length ?? -1)
+    return Promise.resolve({ ok: true, note: null })
+  })
+  await starts[0]?.ok()
+  expect(taken).toEqual([0])
+  expect(texts()).toEqual([[], ["hello"]])
+
+  await enter("/clear")
+  await enter("careful")
+  switcher.picked("mode", () => Promise.resolve({ ok: false, problem: "no plan mode here" }))
+  await starts[1]?.ok()
+  expect(texts()).toEqual([[], ["hello"], []])
+  const shown = await screen()
+  expect(shown).toContain("no plan mode here")
+  expect(shown).toContain("careful")
+})
+
+test("what a session keeps of the old one's mode is on the new one before anything waiting goes out", async () => {
+  const { starts, switcher, two, enter, texts, screen } = await app()
+  const first = { text: "read only, please", images: [], draft: { text: "", chips: [] }, checked: true }
+  const seen: number[] = []
+  const inherit = () => {
+    seen.push(texts()[1]?.length ?? -1)
+    return Promise.resolve({ ok: false as const, problem: "cannot start Two in plan mode" })
+  }
+  void switcher.startNew(two, { waits: "switch", first, inherit })
+  await settle()
+  await starts[0]?.ok()
+  expect(seen).toEqual([0])
+  expect(texts()).toEqual([[], []])
+  const shown = await screen()
+  expect(shown).toContain("cannot start Two in plan mode")
+  expect(shown).toContain("read only, please")
+  await enter(" ")
 })

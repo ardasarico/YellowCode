@@ -6,10 +6,13 @@ import { OWN_ASK } from "../../protocol/messages.ts"
 import { mcpToolError, NOT_SHOWN } from "../../protocol/outgoing.ts"
 import { parse } from "../../protocol/parse.ts"
 import { createSession } from "../../session/session.ts"
+import { recordFolder, trustRoot } from "../../trust/folder.ts"
 import type { Ask } from "../../session/types.ts"
 import { ownAskProblem } from "./ask-input.ts"
-import { subjectOf } from "./asks.ts"
+import { createAsks, subjectOf } from "./asks.ts"
 import { resultOutcome } from "./outcome.ts"
+import { createRelay } from "./relay.ts"
+import { createTools } from "./tools.ts"
 import { feed } from "./translate.ts"
 
 const numbered = (count: number) => Array.from({ length: count }, (_, i) => ({ label: `Option ${i + 1}` }))
@@ -115,6 +118,26 @@ test("an ask holds the whole input, not the row's short form", () => {
   const url = `https://example.com/${"a".repeat(200)}`
   expect(asked("WebFetch", { url, prompt: "Read it\ntwice" }).target).toBe(`${url}\nprompt: Read it\ntwice`)
   expect(asked("Grep", { pattern: "key", path: "/etc" }).target).toBe("key\npath: /etc")
+})
+
+test("in a folder without a yes a lasting yes is for the session, and goes to claude as that", () => {
+  const dir = mkdtempSync(join(tmpdir(), "yc-refused-"))
+  const rules = [{ toolName: "Bash", ruleContent: "npm test" }]
+  const update = { type: "addRules", rules, destination: "localSettings" }
+  const request = { subtype: "can_use_tool", tool_name: "Bash", tool_use_id: "t1", input: { command: "npm test" } }
+  const line = { type: "control_request", request_id: "r1", request: { ...request, permission_suggestions: [update] } }
+  const parsed = parse(JSON.stringify(line))
+  if (parsed.kind !== "message" || parsed.message.type !== "control_request") throw new Error("unreadable")
+  const message = parsed.message
+  const lasting = () => {
+    const [opened] = createAsks(createTools(createRelay()), () => dir).request(message)
+    const option = opened?.type === "ask.open" ? opened.ask.options[1] : undefined
+    return [option?.lasts, option?.grant]
+  }
+  expect(lasting()).toEqual(["session", { ...update, destination: "session" }])
+  recordFolder(trustRoot(dir), true)
+  expect(lasting()).toEqual(["project", update])
+  rmSync(dir, { recursive: true })
 })
 
 test("a stock question's answers read back from its result, and a failed call is no answer", () => {

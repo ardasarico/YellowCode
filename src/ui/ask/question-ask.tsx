@@ -4,6 +4,7 @@ import { createSignal, Index, Show, untrack } from "solid-js"
 import { createStore } from "solid-js/store"
 import type { Answers, QuestionPage } from "../../agent/ask.ts"
 import { theme } from "../../theme/theme.ts"
+import { cut } from "../format.ts"
 import { covered } from "../images.ts"
 import { AskPicture, askImage, PICTURE_MIN_WIDTH, shownPicture } from "./ask-picture.tsx"
 import { AskScroll } from "./ask-scroll.tsx"
@@ -321,6 +322,11 @@ export function QuestionAsk(props: AskViewProps & { pages: QuestionPage[] }) {
   return (
     <box flexDirection="column" flexShrink={1}>
       <Rule width={props.width} color={theme.frame} />
+      <Show when={props.ask.agent}>
+        <text fg={theme.muted} wrapMode="none" flexShrink={0}>
+          {cut(`  from ${props.ask.agent}`, props.width)}
+        </text>
+      </Show>
       <Show when={paged()}>
         <PageBar
           questions={questions()}

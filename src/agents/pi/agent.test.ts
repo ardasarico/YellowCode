@@ -10,6 +10,7 @@ import { memoryLaunch } from "../../memory/server.ts"
 import { MEMORY_SERVER } from "../../memory/tools.ts"
 import { queue, type Transport } from "../codex/transport.ts"
 import { openArgs, piKind, pluginArgs } from "./agent.ts"
+import { keptReply } from "../../protocol/outgoing.ts"
 import { PI } from "./caps.ts"
 import { piMcp } from "./mcp.ts"
 import { promptMap } from "./prompts.ts"
@@ -101,19 +102,15 @@ test("a rewind to a prompt known only by pi's entry id forks there, and the prom
     resume: { ref: { agent: PI, id: "s1" }, fork: false, at: null },
   })
   try {
-    expect(await agent.cut("gone")).toMatchObject({ ok: false })
-    expect(await agent.cut("e1")).toEqual({ ok: true, note: null })
-    await agent.send({
-      id: "p1",
-      text: "again",
-      images: [],
-      command: null,
-      to: null,
-      delivery: "queue",
-      kept: [],
-      context: null,
-      shells: [],
-    })
+    // Refused before the message shows, so it stays in the prompt and /redo stays.
+    expect(await agent.goBack(["gone"])).toMatchObject({ ok: false })
+    expect(pi.sent.map((message) => message["type"])).not.toContain("fork")
+    expect(await agent.goBack(["e1"])).toEqual({ ok: true, note: null })
+    await agent.send({ ...prompt("p1"), text: "again", kept: ["Build done."] })
+    // What a kept run said while rewound goes out with it.
+    expect(pi.sent.find((message) => message["type"] === "prompt")?.["message"]).toBe(
+      `${keptReply("Build done.")}\n\nagain`,
+    )
     expect(pi.sent.find((message) => message["type"] === "fork")).toMatchObject({ entryId: "e1" })
     expect(agent.session.id).toBe("s2")
     expect(prompts.read("s2").get("e0")).toBe("prompt-0")
@@ -171,10 +168,11 @@ test("a message sent right after a model switch goes out once the switch and its
   }
 })
 
-// A pi the test drives: it answers every command, `say` sends its events and `exit` ends its output.
+// A pi the test drives: it answers every command but compact, `say` sends its lines and `exit` ends its output.
 function scripted() {
   const messages = queue<unknown>()
   const sent: string[] = []
+  const lines: Record<string, unknown>[] = []
   const state = { closes: 0, gate: Promise.resolve() }
   const exited = Promise.withResolvers<{ code: number; signal: null; stderr: string[] }>()
   const exit = () => {
@@ -184,8 +182,11 @@ function scripted() {
   const transport: Transport = {
     messages: messages.items,
     send(message) {
-      const { id, type } = z.object({ id: z.string(), type: z.string() }).parse(message)
+      const line = z.looseObject({ id: z.string(), type: z.string() }).parse(message)
+      const { id, type } = line
       sent.push(type)
+      lines.push(line)
+      if (type === "compact") return
       const data = type === "get_state" ? { sessionId: "s1" } : {}
       void state.gate.then(() => messages.push({ type: "response", id, command: type, success: true, data }))
     },
@@ -195,7 +196,7 @@ function scripted() {
       return Promise.resolve(messages.end())
     },
   }
-  return { transport, sent, state, say: (event: unknown) => messages.push(event), exit }
+  return { transport, sent, lines, state, say: (event: unknown) => messages.push(event), exit }
 }
 
 async function started(...pis: ReturnType<typeof scripted>[]) {
@@ -285,6 +286,29 @@ test("a pi that exits as its turn settles ends the turn and the session at once"
   expect(events.find((event) => event.type === "ended")).toMatchObject({
     problem: { text: "Pi exited with code 1", detail: ["extension broke"] },
   })
+  await agent.close()
+  done()
+})
+
+test("/compact takes its instructions, and what is sent meanwhile goes out after it", async () => {
+  const pi = scripted()
+  const { agent, events, done } = await started(pi)
+  await agent.send({
+    ...prompt("c"),
+    text: "/compact keep the API",
+    command: { name: "compact", args: "keep the API" },
+  })
+  await agent.send(prompt("p1"))
+  await Bun.sleep(5)
+  expect(pi.lines.at(-1)).toMatchObject({ type: "compact", customInstructions: "keep the API" })
+
+  pi.say({ type: "compaction_start" })
+  pi.say({ type: "compaction_end", aborted: false, result: { tokensBefore: 900, estimatedTokensAfter: 100 } })
+  pi.say({ type: "response", id: pi.lines.at(-1)?.["id"], command: "compact", success: true })
+  await Bun.sleep(5)
+  expect(pi.lines.at(-1)).toMatchObject({ type: "prompt", message: "p1" })
+  const told = events.map((event) => event.type).filter((type) => /^(user|turn|compact)/.test(type))
+  expect(told).toEqual(["user", "compaction", "compaction", "compacted", "turn.end"])
   await agent.close()
   done()
 })

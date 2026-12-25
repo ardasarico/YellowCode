@@ -17,7 +17,14 @@ import { useCompletion } from "./completion.ts"
 import { ContextRing } from "./figures.tsx"
 import { cut, formatTokens, modelName } from "./format.ts"
 import { ImageStrip } from "./image-strip.tsx"
-import { type InputBlockProps, modeWord, promptKeyBindings, unfoldHint, UnfoldHint } from "./input-block.tsx"
+import {
+  type InputBlockProps,
+  mentionWidth,
+  modeWord,
+  promptKeyBindings,
+  unfoldHint,
+  UnfoldHint,
+} from "./input-block.tsx"
 import { levelColor } from "./meters.tsx"
 import { type NewLines, NewLinesPill } from "./new-lines-pill.tsx"
 import type { Notice, Span } from "./notice.ts"
@@ -131,7 +138,7 @@ function PromptInput(
   const completion = useCompletion({
     focused,
     provider: () => props.provider,
-    width: () => Math.max(0, props.width - 2),
+    width: () => Math.max(0, props.width - 2 - mentionWidth(props.messageTo)),
     room: () =>
       dimensions().height -
       3 -
@@ -223,7 +230,13 @@ function PromptInput(
         />
         <Show when={completion.hint()}>
           {(hint) => (
-            <text position="absolute" top={0} left={2 + hint().left} zIndex={1} fg={theme.muted}>
+            <text
+              position="absolute"
+              top={0}
+              left={2 + mentionWidth(props.messageTo) + hint().left}
+              zIndex={1}
+              fg={theme.muted}
+            >
               {hint().text}
             </text>
           )}

@@ -18,8 +18,8 @@ const RECORD = z.object({
   status: z.enum(["busy", "idle"]),
   hidden: z.boolean(),
   socket: z.string(),
-  // The app version the window runs, which the updater keeps on disk. Older versions did not record it.
-  version: z.string().optional(),
+  // The app version the window runs, which the updater keeps on disk.
+  version: z.string(),
 })
 
 export type PeerRecord = z.infer<typeof RECORD>

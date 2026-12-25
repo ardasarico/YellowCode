@@ -244,6 +244,8 @@ test("a rewind to the second prompt puts the files of the second and third back,
       keep: () => {},
       asked: async () => {},
       adopt: () => {},
+      running: () => Promise.resolve(undefined),
+      add: () => Promise.resolve(false),
     }
     const second = points[1]?.userId
     if (!second) throw new Error("no second prompt")

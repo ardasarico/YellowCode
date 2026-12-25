@@ -49,8 +49,10 @@ export type SubagentDeps = {
   // The @ names in the user's own messages of the session.
   mentioned(): string[]
   limit(): number
-  // A message for the parent's model, sent as a prompt.
-  tell(text: string): void
+  // A message for the parent's model, sent as a prompt. `about`: the chat item of the turn that asked for the work.
+  tell(text: string, about?: string): void
+  // The chat item of the turn the session is on.
+  turn?(): string | undefined
   close(agent: Agent): Promise<void>
   // A child started, changed state or closed.
   onChange?(): void
@@ -159,15 +161,25 @@ function resultText(child: Child, result: ChildResult): string {
           `Stopped${result.durationMs > 0 ? ` after ${took}` : ""}: ${result.stopped}. It stays open: send goes on with it in the new mode, close ends it.`
         : `${result.error === null ? "Finished" : `Ended with an error (${result.error})`} after ${took}. It stays open: ` +
           `send gives it more work, close ends it.`
+  const ended = result.ended?.length
+    ? ["Its background work was stopped:", ...result.ended.map((one) => `- ${one}`)]
+    : []
   return [
     result.text || "(no reply)",
     "",
     `Files edited: ${result.files.length > 0 ? result.files.join(", ") : "none"}`,
+    ...ended,
     how,
   ].join("\n")
 }
 
-type Target = { definition: Definition | null; provider: Provider; row: ModelRow; task: string }
+type Target = {
+  definition: Definition | null
+  provider: Provider
+  row: ModelRow
+  task: string
+  about: string | undefined
+}
 type Begun = { kind: "started"; child: Child } | { kind: "waiting" } | { kind: "failed"; problem: string }
 
 function begunText(begun: Begun, provider: Provider): ToolResult {
@@ -187,9 +199,12 @@ export function createSubagents(deps: SubagentDeps) {
   const waiting = new Map<string, (reply: AskReply | null) => void>()
   let closed = false
 
-  const tell = (id: string, name: string, provider: string, text: string) => {
+  // The turn each child's work was last asked for in.
+  const asked = new Map<string, string | undefined>()
+
+  const tell = (id: string, name: string, provider: string, text: string, about = asked.get(id)) => {
     const shown = provider ? (deps.launcher(provider)?.name ?? provider) : ""
-    if (!closed) deps.tell(subagentMessage({ id, name, provider: shown, text }))
+    if (!closed) deps.tell(subagentMessage({ id, name, provider: shown, text }), about)
   }
 
   function ask(make: (id: string) => Ask): Promise<AskReply | null> {
@@ -225,7 +240,7 @@ export function createSubagents(deps: SubagentDeps) {
     plugins: deps.plugins,
   })
 
-  async function begin({ definition, provider, row, task }: Target): Promise<Begun> {
+  async function begin({ definition, provider, row, task, about }: Target): Promise<Begun> {
     const launcher = deps.launcher(provider.id)
     if (!launcher) return { kind: "failed", problem: `${provider.name} cannot run a subagent` }
     const modes = await deps.modes(provider.id)
@@ -234,7 +249,7 @@ export function createSubagents(deps: SubagentDeps) {
       return { kind: "failed", problem: `${provider.name} did not say which modes it has, so none can be picked` }
     const name = definition?.name ?? modelText(row.ref)
     return new Promise((resolve) => {
-      let asked = false
+      let deferred = false
       void children
         .spawn({
           launcher,
@@ -245,16 +260,17 @@ export function createSubagents(deps: SubagentDeps) {
           cwd: deps.cwd,
           modes,
           asking: () => {
-            asked = true
+            deferred = true
             resolve({ kind: "waiting" })
           },
         })
         .then((spawned) => {
-          if (!asked)
+          if (spawned.ok) asked.set(spawned.child.id, about)
+          if (!deferred)
             resolve(
               spawned.ok ? { kind: "started", child: spawned.child } : { kind: "failed", problem: spawned.problem },
             )
-          else if (!spawned.ok) tell("", name, provider.id, `Did not run: ${spawned.problem}.`)
+          else if (!spawned.ok) tell("", name, provider.id, `Did not run: ${spawned.problem}.`, about)
         })
     })
   }
@@ -269,6 +285,8 @@ export function createSubagents(deps: SubagentDeps) {
     const parsed = RUN.safeParse(input)
     if (!parsed.success) return error(`Invalid input: ${parsed.error.message}`)
     const { agent, model, task } = parsed.data
+    // Read now: the user may be asked first, and answer in a later turn.
+    const about = deps.turn?.()
     if (agent !== undefined) {
       const named = () => deps.definitions().find((one) => one.name === agent)
       const first = named()
@@ -281,7 +299,7 @@ export function createSubagents(deps: SubagentDeps) {
         return error(`${agent} has no model on an added provider yet; the user assigns one.`)
       const row = rowOf(await deps.models(provider.id), definition.model)
       if (!row) return error(`${provider.name} no longer lists ${definition.model}.`)
-      return begunText(await begin({ definition, provider, row, task }), provider)
+      return begunText(await begin({ definition, provider, row, task, about }), provider)
     }
     if (model === undefined) return error("Give agent or model.")
     const all = await allChoices()
@@ -297,7 +315,7 @@ export function createSubagents(deps: SubagentDeps) {
     const named = choices.filter((choice) => mentioned.has(choice))
     if (named.length === 1 && named[0]) {
       const { provider, row } = named[0]
-      return begunText(await begin({ definition: null, provider, row, task }), provider)
+      return begunText(await begin({ definition: null, provider, row, task, about }), provider)
     }
     // The user's pick both confirms the run and chooses among same-named models.
     void ask((id) => modelAsk(id, model, task, choices)).then(async (reply) => {
@@ -306,10 +324,10 @@ export function createSubagents(deps: SubagentDeps) {
       if (!choice) {
         const providers = new Set(choices.map((one) => one.provider.id))
         const [only = ""] = providers.size === 1 ? providers : []
-        return tell("", model, only, "Did not run: the user chose not to run it.")
+        return tell("", model, only, "Did not run: the user chose not to run it.", about)
       }
-      const begun = await begin({ definition: null, provider: choice.provider, row: choice.row, task })
-      if (begun.kind === "failed") tell("", model, choice.provider.id, `Did not run: ${begun.problem}.`)
+      const begun = await begin({ definition: null, provider: choice.provider, row: choice.row, task, about })
+      if (begun.kind === "failed") tell("", model, choice.provider.id, `Did not run: ${begun.problem}.`, about)
     })
     return done(`The user is asked which ${model} runs, if any. ${LATER}`)
   }
@@ -356,7 +374,7 @@ export function createSubagents(deps: SubagentDeps) {
     if (!children.get(id)) return error(`There is no subagent ${id}; give the id run returned, such as c1.`)
     if (name === "send") {
       if (message === undefined) return error("Give the message.")
-      const sent = children.send(id, message)
+      const sent = send(id, message)
       return sent.ok ? done(`Sent to ${id}. ${LATER}`) : error(sent.problem)
     }
     if (name === "stop") {
@@ -368,6 +386,13 @@ export function createSubagents(deps: SubagentDeps) {
       return done(`Closed ${id}.`)
     }
     return error(`Unknown tool ${name}.`)
+  }
+
+  // More work for an open child; its result then belongs to this turn.
+  function send(id: string, message: string) {
+    const sent = children.send(id, message)
+    if (sent.ok) asked.set(id, deps.turn?.())
+    return sent
   }
 
   // True when the ask was a subagent's or one of ours about a subagent.
@@ -404,7 +429,7 @@ export function createSubagents(deps: SubagentDeps) {
     modeChanged: children.modeChanged,
     list: children.list,
     // The user's own, from the agent panel.
-    send: children.send,
+    send,
     stop: children.stop,
     close: children.close,
   }

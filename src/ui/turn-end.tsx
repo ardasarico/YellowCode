@@ -8,7 +8,7 @@ import ocLightPng from "../../assets/opencode-mark-light.png" with { type: "file
 import { createContext, createSignal, Match, Show, Switch, useContext } from "solid-js"
 import type { TurnEnd } from "../session/types.ts"
 import { theme } from "../theme/theme.ts"
-import { ClaudeMark } from "./figures.tsx"
+import { PawMark } from "./figures.tsx"
 import { cut, formatClock, formatDuration } from "./format.ts"
 import { blank, onBackground, trackImage } from "./images.ts"
 
@@ -90,7 +90,7 @@ function TurnEndRowBase(props: TurnEndRowProps) {
         </Match>
         <Match when={!last()?.error && (props.waiting > 0 || (props.shells?.length ?? 0) > 0)}>
           <box flexDirection="row">
-            <ClaudeMark running />
+            <PawMark running />
             <text fg={theme.accent} wrapMode="none">
               {` ${cut(waitingText(props.waiting, props.shells ?? []), Math.max(1, width() - 3))}`}
             </text>

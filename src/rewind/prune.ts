@@ -78,7 +78,7 @@ export async function pruneStore(store: string, limits: PruneLimits): Promise<Pr
       unreadRecent = true
       continue
     }
-    if (!heldByProcess(record) && (!record.redo || (record.redo.doing === null && record.createdAt < redoCutoff))) {
+    if (!heldByProcess(record) && record.redo.doing === null && record.createdAt < redoCutoff) {
       removeRecord(store, record.id)
       for (const id of record.refs) oldRefs.add(`refs/yc/${id}`)
       for (const blob of record.blobs) oldRefs.add(`refs/yc-outside/${blob}`)
@@ -99,11 +99,10 @@ export async function pruneStore(store: string, limits: PruneLimits): Promise<Pr
     return { manifests, refs: 0, gc: "done", removed: true }
   }
 
-  // A window of an older version does not name the snapshots no manifest has yet, so strays stay while one runs.
   const remove = (await refs(gitDir)).filter((ref) => {
     if (keptRefs.has(ref) || ref === WARM_UP_REF) return false
     if (oldRefs.has(ref)) return true
-    return !windows.silent && !unreadRecent && now - refTime(gitDir, ref, now) > DAY_MS
+    return !unreadRecent && now - refTime(gitDir, ref, now) > DAY_MS
   })
   if (remove.length > 0) {
     const input = remove.map((ref) => `delete ${ref}\n`).join("")
@@ -143,7 +142,7 @@ export async function freeable(store: string, open: ReadonlySet<string>): Promis
         for (const point of [before, after, base?.before]) if (point) trees.push(point.tree)
   }
   for (const record of readRecords(store))
-    for (const { safety, after } of record?.redo?.done ?? []) trees.push(safety.tree, ...(after ? [after.tree] : []))
+    for (const { safety, after } of record?.redo.done ?? []) trees.push(safety.tree, ...(after ? [after.tree] : []))
   if (trees.length === 0) return { ages: ages.toSorted((a, b) => a - b), needed: 0 }
   const args = ["rev-list", "--objects", "--disk-usage", "--missing=allow-any", "--stdin"]
   const input = `${[...new Set(trees)].join("\n")}\n`
@@ -154,8 +153,8 @@ export async function freeable(store: string, open: ReadonlySet<string>): Promis
 
 const openFile = z.object({
   prompts: z.array(z.string()),
-  sessions: z.array(z.string()).default([]),
-  snapshots: z.array(z.string()).default([]),
+  sessions: z.array(z.string()),
+  snapshots: z.array(z.string()),
 })
 
 // The windows that have the store open, by their index folders; those of ended ones are removed. Each names the prompts
@@ -166,8 +165,6 @@ function windowsOf(store: string) {
   const prompts = new Set<string>()
   const sessions = new Set<string>()
   const snapshots: string[] = []
-  // A window of an older version names none.
-  let silent = false
   for (const name of listDir(store)) {
     const pid = Number(/^index-(\d+)$/.exec(name)?.[1])
     if (!Number.isInteger(pid)) continue
@@ -178,10 +175,7 @@ function windowsOf(store: string) {
     pids.push(pid)
     const json = parseJson(readText(join(store, name, OPEN_FILE)))
     const held = json.ok ? openFile.safeParse(json.value).data : undefined
-    if (!held) {
-      silent = true
-      continue
-    }
+    if (!held) continue
     for (const prompt of held.prompts) prompts.add(prompt)
     for (const session of held.sessions) sessions.add(session)
     snapshots.push(...held.snapshots)
@@ -189,10 +183,9 @@ function windowsOf(store: string) {
   return {
     pids,
     snapshots,
-    silent,
     holds(uuid: string, manifest: Manifest | null, open: ReadonlySet<string>): boolean {
       const session = manifest?.sessionId ?? null
-      return prompts.has(uuid) || (session === null ? silent : open.has(session) || sessions.has(session))
+      return prompts.has(uuid) || (session !== null && (open.has(session) || sessions.has(session)))
     },
   }
 }

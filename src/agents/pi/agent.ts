@@ -9,6 +9,7 @@ import type { CommandRow, ListName, ModeRow } from "../../agent/lists.ts"
 import { suggestFiles } from "../../input/files.ts"
 import { log } from "../../log/log.ts"
 import { homePath } from "../../paths.ts"
+import { keptReply } from "../../protocol/outgoing.ts"
 import { folderTrusted } from "../../trust/folder.ts"
 import { Crashed, crashOf, queue, startFailure, stdioTransport, type Exit, type Transport } from "../codex/transport.ts"
 import { createAsks } from "./asks.ts"
@@ -89,8 +90,20 @@ const problemOf = (error: unknown) => (error instanceof Error ? error.message : 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 
+// Pi runs /compact over its own RPC command; get_commands does not list it.
+const COMPACT: CommandRow = {
+  name: "compact",
+  description: "Summarize the conversation to free up context",
+  argumentHint: "[instructions]",
+  aliases: [],
+  builtin: true,
+  setting: null,
+  knob: null,
+}
+
 type Client = {
-  command(type: string, fields?: Record<string, unknown>): Promise<unknown>
+  // `ms`: how long to wait for the answer, null as long as pi runs.
+  command(type: string, fields?: Record<string, unknown>, ms?: number | null): Promise<unknown>
   // Answers an extension UI request; pi sends no response to it.
   answer(id: string, reply: Record<string, unknown>): void
   // pi's lines that are not responses, in order. Ends when pi does.
@@ -112,6 +125,8 @@ function client(transport: Transport): Client {
         lines.push(raw)
         continue
       }
+      // The answer to a compaction ends its turn, so it is also read in its place among the events.
+      if (reply.data.command === "compact") lines.push(raw)
       const id = reply.data.id
       const pending = id === undefined ? undefined : waiting.get(id)
       if (!pending || id === undefined) {
@@ -128,14 +143,15 @@ function client(transport: Transport): Client {
     lines.end()
   })()
   return {
-    command(type, fields = {}) {
+    command(type, fields = {}, ms = REQUEST_MS) {
       if (done) return Promise.reject(new Error(DOWN))
       const id = `yc-${++next}`
       return new Promise((resolve, reject) => {
-        const timer = setTimeout(() => {
+        const late = () => {
           waiting.delete(id)
           reject(new Error(`pi did not answer ${type}`))
-        }, REQUEST_MS)
+        }
+        const timer = ms === null ? undefined : setTimeout(late, ms)
         waiting.set(id, {
           type,
           resolve: (data) => {
@@ -260,6 +276,12 @@ function mcpLaunch(
   }
 }
 
+export type PiAgent = Agent & {
+  // Goes back before the first of `hidden`, the prompts a rewind hides, oldest first. Taken before the next message
+  // shows, so one that pi refuses leaves the message in the prompt and /redo in place.
+  goBack(hidden: readonly PromptId[]): Promise<Outcome>
+}
+
 const entryOf = (map: Map<string, PromptId>, prompt: PromptId) =>
   [...map].find(([, known]) => known === prompt)?.[0] ?? null
 
@@ -268,7 +290,7 @@ const shown = (list: string[]) => (list.length === 1 && list[0] === "off" ? [] :
 
 const waitingVia = (prompt: Prompt): Via => (prompt.delivery === "queue" ? "queue" : "steer")
 
-async function start(options: StartOptions, deps: Deps): Promise<Agent> {
+async function start(options: StartOptions, deps: Deps): Promise<PiAgent> {
   const version = await usable(deps)
   const mcp = mcpLaunch(options, version, deps)
   let { pi, state } = await open(deps, options.cwd, [...openArgs(options), ...mcp.args], mcp.env)
@@ -285,8 +307,16 @@ async function start(options: StartOptions, deps: Deps): Promise<Agent> {
   let used = 0
   // The prompts of user messages told since the session opened here, in order; null for one that is not ours.
   let told: (PromptId | null)[] = []
-  // The entry a rewind goes back to before, taken with the next send.
-  let pendingCut: string | null = null
+  // The prompt a rewind goes back to before, taken before the next message goes.
+  let pendingCut: PromptId | null = null
+  // Prompts pi keeps no entry for: its own commands and /compact.
+  const noEntry = new Set<PromptId>()
+  // While pi compacts, it takes no prompt, so they wait here; null while it does not compact.
+  let compacting: Prompt[] | null = null
+  // Whether pi said how the compaction went.
+  let compactionTold = false
+  // A command has to start its message, so what pi should hear again waits for the next one.
+  let heldReplies: string[] = []
   // The session's name; pi's copy of a session has none.
   let named = state.sessionName
   const tell = (...events: AgentEvent[]) => {
@@ -369,7 +399,61 @@ async function start(options: StartOptions, deps: Deps): Promise<Agent> {
     return events.map((one) => (one.type === "turn.end" ? { ...one, sessionCostUsd: cost } : one))
   }
 
+  const turnEnd = (error: string | null): AgentEvent => ({
+    type: "turn.end",
+    error,
+    interrupted: false,
+    local: true,
+    durationMs: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    tokens: 0,
+    sessionCostUsd: null,
+    prompts: [],
+    at: now(),
+  })
+
+  // The compaction's turn ends, and what waited for it does not go out.
+  function lostCompaction(error: string | null): void {
+    if (compacting === null) return
+    const waiting = compacting
+    compacting = null
+    tell(turnEnd(error), ...waiting.map((prompt) => ({ type: "user.dropped" as const, prompt: prompt.id, at: now() })))
+  }
+
+  // What waited goes out in order; what is sent meanwhile joins the end.
+  async function goOn(): Promise<void> {
+    let first = true
+    while (compacting !== null && compacting.length > 0) {
+      const prompt = compacting.shift()
+      if (!prompt) break
+      if (prompt.command?.name === COMPACT.name) {
+        const rest = compacting
+        compacting = null
+        tell({ type: "user.taken", prompts: [prompt.id], at: now() })
+        compact(prompt).push(...rest)
+        return
+      }
+      try {
+        // oxlint-disable-next-line no-await-in-loop -- they go out in the order they were sent
+        await go(prompt, first ? "start" : waitingVia(prompt), true)
+        first = false
+      } catch {
+        tell({ type: "user.dropped", prompt: prompt.id, at: now() })
+      }
+    }
+    compacting = null
+  }
+
   async function handle(raw: unknown): Promise<void> {
+    const answer = response.safeParse(raw)
+    if (answer.success) {
+      if (compacting === null) return
+      const error = answer.data.success || compactionTold ? null : (answer.data.error ?? "Pi did not compact")
+      tell(...(await settled([turnEnd(error)])))
+      void goOn().catch((failure: unknown) => log.error("pi: cannot send what waited", failure))
+      return
+    }
     if (isRecord(raw) && raw["type"] === "extension_ui_request") {
       tell(...request(raw))
       return
@@ -388,6 +472,7 @@ async function start(options: StartOptions, deps: Deps): Promise<Agent> {
       tell({ type: "effort", effort: parsed.data.level, at: now() })
       return
     }
+    if (parsed.data.type === "compaction_end") compactionTold = true
     const events = translator.event(parsed.data, now())
     for (const one of events) if (one.type === "user" && !one.history) told.push(one.prompt)
     tell(...(await settled(events)))
@@ -418,6 +503,7 @@ async function start(options: StartOptions, deps: Deps): Promise<Agent> {
     ended = true
     const problem = await crashOf("Pi", own.exited)
     if (closed) return
+    lostCompaction(problem.text)
     tell(...asks.gone(now()), ...translator.gone(now(), problem.text), { type: "ended", problem, at: now() })
   }
 
@@ -435,6 +521,7 @@ async function start(options: StartOptions, deps: Deps): Promise<Agent> {
       } catch (failure) {
         log.error("pi: cannot settle the open steps", failure)
       }
+      lostCompaction(GONE.text)
       tell(...left, { type: "ended", problem: GONE, at: now() })
     })
 
@@ -455,7 +542,8 @@ async function start(options: StartOptions, deps: Deps): Promise<Agent> {
 
   async function readCommands(): Promise<void> {
     try {
-      commandList = commandRows(await pi.command("get_commands"))
+      const listed = commandRows(await pi.command("get_commands"))
+      commandList = [...listed.filter((row) => row.name !== COMPACT.name), COMPACT]
       info.commands = commandList.map((row) => row.name)
       tell({ type: "lists", lists: { commands: commandList }, at: now() })
     } catch (error) {
@@ -513,7 +601,8 @@ async function start(options: StartOptions, deps: Deps): Promise<Agent> {
 
   async function go(prompt: Prompt, via: Via, late = false): Promise<Outcome> {
     // pi says the prompt back whole, and the translator knows it by that text.
-    const text = prompt.context === null ? prompt.text : `${prompt.context}\n\n${prompt.text}`
+    const ahead = [...(prompt.context === null ? [] : [prompt.context]), ...prompt.kept.map(keptReply)]
+    const text = [...ahead, prompt.text].join("\n\n")
     translator.sent(prompt, text, via, late || prompt.waits === true)
     const type = via === "start" ? "prompt" : via === "steer" ? "steer" : "follow_up"
     const images = prompt.images.map((image) => ({ type: "image", data: image.base64, mimeType: image.mediaType }))
@@ -524,6 +613,7 @@ async function start(options: StartOptions, deps: Deps): Promise<Agent> {
       )
       if (reply.success && reply.data.disposition === "handled") {
         if (starting === own) starting = null
+        noEntry.add(prompt.id)
         tell(...translator.handled(prompt.id, text, now()))
       }
       return { ok: true, note: null }
@@ -537,9 +627,15 @@ async function start(options: StartOptions, deps: Deps): Promise<Agent> {
     }
   }
 
-  // A rewind's cut: pi copies the session up to before the entry, and the conversation goes on in the copy. The
-  // session left behind stays in /resume.
-  async function takeCut(entry: string): Promise<void> {
+  // A rewind's cut: pi copies the session up to before the prompt's entry, and the conversation goes on in the copy.
+  // The session left behind stays in /resume.
+  async function takeCut(before: PromptId): Promise<void> {
+    let entry = entryOf(deps.prompts.read(session), before)
+    if (entry === null) {
+      await learnEntries().catch(() => undefined)
+      entry = entryOf(deps.prompts.read(session), before) ?? (await listedEntry(before))
+    }
+    if (entry === null) throw new Error("Pi has no record of that prompt to go back to")
     const copied = forked.safeParse(await pi.command("fork", { entryId: entry }))
     if (!copied.success || copied.data.cancelled) throw new Error("Pi did not go back")
     const next = stateOf(await pi.command("get_state"))
@@ -547,19 +643,73 @@ async function start(options: StartOptions, deps: Deps): Promise<Agent> {
     deps.prompts.add(next.sessionId, [...deps.prompts.read(session)])
     session = next.sessionId
     told = []
+    heldReplies = []
     pendingCut = null
     if (named !== null) await pi.command("set_session_name", { name: named }).catch(() => undefined)
     info.id = session
     tell({ type: "info", info: { ...info }, at: now() })
   }
 
+  async function goBack(hidden: readonly PromptId[]): Promise<Outcome> {
+    await changing
+    pendingCut = hidden.find((id) => !noEntry.has(id)) ?? null
+    if (pendingCut === null) return { ok: true, note: null }
+    if (ended || closed) return { ok: false, problem: DOWN }
+    // An extension can start a run while the chat is rewound, and pi forks between runs.
+    // oxlint-disable-next-line no-await-in-loop -- another run may have started meanwhile
+    while (translator.running()) await new Promise<void>((resolve) => runEnd.push(resolve))
+    try {
+      await takeCut(pendingCut)
+      return { ok: true, note: null }
+    } catch (error) {
+      return { ok: false, problem: problemOf(error) }
+    }
+  }
+
+  // The turn it shows is told from here, since pi answers only once the summary is written, which can take minutes.
+  // Gives the list of what waits for it.
+  function compact(prompt: Prompt): Prompt[] {
+    const waiting: Prompt[] = []
+    compacting = waiting
+    compactionTold = false
+    noEntry.add(prompt.id)
+    tell({
+      type: "user",
+      prompt: prompt.id,
+      text: prompt.text,
+      images: [],
+      to: null,
+      history: false,
+      cutPoint: false,
+      at: now(),
+    })
+    const instructions = prompt.command?.args
+    // A pi that goes away ends the turn from the event pump.
+    void pi.command("compact", instructions ? { customInstructions: instructions } : {}, null).catch(() => undefined)
+    return waiting
+  }
+
   // While a turn runs a prompt is steered into it or queued after it; a turn that ended meanwhile leaves it to start
   // one of its own.
-  async function send(prompt: Prompt): Promise<Outcome> {
+  async function send(sent: Prompt): Promise<Outcome> {
     await changing
     if (ended || closed) return { ok: false, problem: DOWN }
     try {
       if (pendingCut !== null) await takeCut(pendingCut)
+      // What a kept run said while the chat was rewound goes with the next message that is not a command.
+      const replies = [...heldReplies, ...sent.kept]
+      const command = sent.to === null && sent.text.startsWith("/")
+      heldReplies = command ? replies : []
+      const prompt: Prompt = { ...sent, kept: command ? [] : replies }
+      if (compacting !== null) {
+        compacting.push(prompt)
+        return { ok: true, note: null }
+      }
+      if (prompt.command?.name === COMPACT.name) {
+        if (translator.running() || starting !== null) return { ok: false, problem: "Pi compacts between turns only" }
+        compact(prompt)
+        return { ok: true, note: null }
+      }
       if (!translator.running()) return await go(prompt, "start")
       try {
         return await go(prompt, waitingVia(prompt))
@@ -572,20 +722,16 @@ async function start(options: StartOptions, deps: Deps): Promise<Agent> {
     }
   }
 
-  async function cut(before: PromptId): Promise<Outcome> {
-    if (ended || closed) return { ok: false, problem: DOWN }
-    let entry = entryOf(deps.prompts.read(session), before)
-    if (entry === null) {
-      await learnEntries().catch(() => undefined)
-      entry = entryOf(deps.prompts.read(session), before) ?? (await listedEntry(before))
-    }
-    if (entry === null) return { ok: false, problem: "Pi has no record of that prompt to go back to" }
-    pendingCut = entry
-    return { ok: true, note: null }
+  // The cut is taken by goBack, or else with the next send.
+  function cut(before: PromptId): Promise<Outcome> {
+    pendingCut = before
+    return Promise.resolve({ ok: true, note: null })
   }
 
   async function interrupt(): Promise<Outcome> {
     if (ended || closed) return { ok: false, problem: DOWN }
+    // The compaction stops, and what waited for it goes out.
+    if (compacting !== null) return act("stopping the compaction", () => pi.command("abort"))
     const running = translator.running()
     if (!running && starting === null) {
       tell({ type: "interrupt", state: "refused", at: now() })
@@ -637,6 +783,12 @@ async function start(options: StartOptions, deps: Deps): Promise<Agent> {
 
   // pi clears its queue whole, so the rest of it is sent again in order.
   async function withdraw(id: PromptId): Promise<boolean> {
+    const kept = compacting?.findIndex((prompt) => prompt.id === id) ?? -1
+    if (compacting !== null && kept >= 0) {
+      compacting.splice(kept, 1)
+      tell({ type: "user.withdrawn", prompt: id, at: now() })
+      return true
+    }
     if (ended || closed || !translator.running()) return false
     const cleared = clearedQueue.safeParse(await pi.command("clear_queue").catch(() => null))
     if (!cleared.success) return false
@@ -792,6 +944,7 @@ async function start(options: StartOptions, deps: Deps): Promise<Agent> {
     setThinking: later("thinking on and off"),
     rename,
     cut,
+    goBack,
     undoCut() {
       pendingCut = null
       return Promise.resolve({ ok: true, note: null })
@@ -819,7 +972,9 @@ async function start(options: StartOptions, deps: Deps): Promise<Agent> {
   }
 }
 
-export function piKind(deps: Partial<Deps> = {}): AgentKind {
+export function piKind(deps: Partial<Deps> = {}): Omit<AgentKind, "start"> & {
+  start(options: StartOptions): Promise<PiAgent>
+} {
   const merged = { ...realDeps, ...deps }
   return {
     id: PI,

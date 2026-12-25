@@ -18,6 +18,7 @@ import { mix } from "../color.ts"
 import { cutPath } from "../format.ts"
 import type { FileRef } from "../markdown/refs.ts"
 import { Frame, useViewPanel } from "./frame.tsx"
+import { jumpStep } from "./list.ts"
 import { fill, Footer, PAD_X } from "./list-view.tsx"
 import { editorName, openFile } from "./open-file.ts"
 
@@ -171,12 +172,11 @@ export function CodeView(props: {
   useKeyboard((key) => {
     key.stopPropagation()
     key.preventDefault()
+    const jump = jumpStep(key, (scroll?.viewport.height ?? 1) - 1)
+    if (jump !== null) return scroll?.scrollBy(jump)
     if (key.ctrl || key.meta) return
-    const page = Math.max(1, (scroll?.viewport.height ?? 1) - 1)
     if (key.name === "up") scroll?.scrollBy(-1)
     else if (key.name === "down") scroll?.scrollBy(1)
-    else if (key.name === "pageup") scroll?.scrollBy(-page)
-    else if (key.name === "pagedown") scroll?.scrollBy(page)
     else if (key.name === "left") props.onIndex(Math.max(0, props.index - 1))
     else if (key.name === "right") props.onIndex(Math.min(props.refs.length - 1, props.index + 1))
     else if (key.name === "o") {

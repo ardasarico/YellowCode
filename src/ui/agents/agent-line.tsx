@@ -3,7 +3,7 @@ import { createMemo, Index, Show } from "solid-js"
 import type { Session, TaskState, ToolCall } from "../../session/types.ts"
 import { theme } from "../../theme/theme.ts"
 import { AgentMark } from "../figures.tsx"
-import { cut, formatDuration } from "../format.ts"
+import { cut, formatDuration, formatTokens, plural } from "../format.ts"
 import { useTicker } from "../ticker.ts"
 import { agentNode, barCells, barSize, type TreeNode, workflowNode } from "./tree.ts"
 
@@ -11,8 +11,6 @@ const MARK_WIDTH = 3
 const MORE = " ›"
 // A docked row's live progress is in the agent panel below the prompt.
 const DOCKED = "running below"
-
-export const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`
 
 type Timed = Pick<TreeNode, "state" | "durationMs" | "startedAt">
 
@@ -109,8 +107,8 @@ export function AgentLine(props: {
   const room = () => props.width - MARK_WIDTH - 1 - Bun.stringWidth(node().name) - 3 - MORE.length
   const tools = () => Math.max(0, node().toolUses - inner().filter((child) => child.depth === 2).length)
   const work = () => {
-    const agents = inner().length > 0 ? count(inner().length, "agent") : ""
-    const own = tools() > 0 || !agents ? count(tools(), "tool") : ""
+    const agents = inner().length > 0 ? plural(inner().length, "agent") : ""
+    const own = tools() > 0 || !agents ? plural(tools(), "tool") : ""
     return [agents, own].filter(Boolean).join(" · ")
   }
   const stats = () => (props.docked ? DOCKED : outcome(node(), `${work()} · ${formatDuration(duration())}`, room()))
@@ -129,18 +127,12 @@ export function AgentLine(props: {
 
 type Part = { text: string; color: RGBA }
 
-function tokenCount(n: number): string {
-  if (n < 1000) return `${n} tok`
-  if (n < 1_000_000) return `${(n / 1000).toFixed(1)}k tok`
-  return `${(n / 1_000_000).toFixed(1)}M tok`
-}
-
 function workflowParts(node: TreeNode, duration: number, docked: boolean): Part[] {
   if (docked) return [{ text: DOCKED, color: theme.muted }]
   if (node.scriptLines !== undefined)
     return [
       { text: "writing script", color: theme.muted },
-      { text: count(node.scriptLines, "line"), color: theme.text },
+      { text: plural(node.scriptLines, "line"), color: theme.text },
     ]
   const bar = node.progress
   const running = node.state === "running"
@@ -152,7 +144,7 @@ function workflowParts(node: TreeNode, duration: number, docked: boolean): Part[
     parts.push({ text: node.state, color: shellColor(node.state) })
   if (!running || node.startedAt !== null)
     parts.push({ text: formatDuration(duration), color: running ? theme.accent : theme.muted })
-  if (bar && bar.tokens > 0) parts.push({ text: tokenCount(bar.tokens), color: theme.muted })
+  if (bar && bar.tokens > 0) parts.push({ text: `${formatTokens(bar.tokens)} tokens`, color: theme.muted })
   return parts
 }
 

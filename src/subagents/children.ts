@@ -4,6 +4,7 @@ import type { AgentKindId, ModeId, ModelRef, Outcome } from "../agent/ids.ts"
 import type { ModeKind, ModeRow } from "../agent/lists.ts"
 import { follow, showEarly } from "../session/follow.ts"
 import { createSession, type SessionStore } from "../session/session.ts"
+import { oneLine } from "../session/tool-summary.ts"
 import type { Definition } from "./definitions.ts"
 import { childMode, narrower, type Permissions } from "./mode.ts"
 
@@ -40,13 +41,14 @@ export type Child = {
 }
 
 // At each turn end. `files`: what the child's edit and write calls changed; a shell command's changes are missed.
-// `stopped`: why YellowCode stopped the turn itself.
+// `stopped`: why YellowCode stopped the turn itself. `ended`: the background work it stopped with that.
 export type ChildResult = {
   text: string
   files: string[]
   durationMs: number
   error: string | null
   stopped?: string
+  ended?: string[]
 }
 
 export type SpawnRequest = {
@@ -151,8 +153,9 @@ type Run = {
   halt: Halt | null
   // Its work was stopped for a narrower mode, and it has had no message since.
   halted: boolean
-  // Why that was, until the main agent is told.
+  // Why that was, until the main agent is told, and the background work that went with it.
   untold: string | null
+  ended: string[]
   // It began a turn by itself in a mode too wide, and has not been switched since.
   itself: boolean
   // Its provider's calls that are not answered yet.
@@ -443,6 +446,7 @@ export function createChildren(options: ChildrenOptions) {
     if (run.halted) return
     run.halted = true
     run.untold = reason
+    run.ended = []
     options.halted?.(child)
     child.store.event({ type: "notice", level: "warning", text: `Stopped: ${reason}`, at: now() })
   }
@@ -464,6 +468,8 @@ export function createChildren(options: ChildrenOptions) {
       for (const key of left) {
         if (halt.asked.has(key) || run.calls.has(key) || (key === TURN && prompt?.ended && !run.open)) continue
         halt.asked.add(key)
+        const task = key === TURN ? undefined : entry.child.store.state.tasks[key]
+        if (task) run.ended.push(oneLine(task.command || task.description || task.name))
         call(entry, key, () => (key === TURN ? agent.interrupt() : agent.tasks.stop(key)))
       }
       return what
@@ -562,7 +568,8 @@ export function createChildren(options: ChildrenOptions) {
     run.untold = null
     if (run.prompt) run.prompt.taken = true
     child.endedAt = now()
-    const result = { ...done(entry), error: stopped === null ? error : null, ...(stopped !== null && { stopped }) }
+    const why = stopped === null ? null : { stopped, ended: run.ended }
+    const result = { ...done(entry), error: stopped === null ? error : null, ...why }
     run.prompt = null
     rest(entry, result)
   }
@@ -581,7 +588,8 @@ export function createChildren(options: ChildrenOptions) {
   function tellStopped({ child, run }: Entry): void {
     const { untold } = run
     run.untold = null
-    if (untold !== null) options.onResult(child, { text: "", files: [], durationMs: 0, error: null, stopped: untold })
+    if (untold === null) return
+    options.onResult(child, { text: "", files: [], durationMs: 0, error: null, stopped: untold, ended: run.ended })
   }
 
   function fail(entry: Entry, what: string): void {
@@ -756,6 +764,7 @@ export function createChildren(options: ChildrenOptions) {
       halt: null,
       halted: false,
       untold: null,
+      ended: [],
       itself: false,
       calls: new Set(),
       waiting: null,

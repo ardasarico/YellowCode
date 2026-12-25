@@ -301,17 +301,6 @@ test("manifest servers become launches, other fields fail the manifest, and an a
   host.unloadAll()
 })
 
-test("a manifest with the old yellowcode field says to use api", () => {
-  const folder = join(mkdtempSync(join(tmpdir(), "yellowcode-mods-")), "old")
-  mkdirSync(folder, { recursive: true })
-  const manifest = { id: "old", name: "old", version: "1.0.0", yellowcode: ">=0.0.0", entry: "index.ts" }
-  writeFileSync(join(folder, "yellowcode-mod.json"), JSON.stringify(manifest))
-  expect(readManifest(folder)).toEqual({
-    ok: false,
-    problem: 'yellowcode-mod.json: "yellowcode" is now "api", like "api": "^0.2"',
-  })
-})
-
 test("a manifest whose api is not a version range is refused", () => {
   const folder = join(mkdtempSync(join(tmpdir(), "yellowcode-mods-")), "ranged")
   mkdirSync(folder, { recursive: true })

@@ -93,6 +93,9 @@ export const event = z.discriminatedUnion("type", [
     type: z.literal("compaction_end"),
     aborted: z.boolean().optional(),
     errorMessage: z.string().optional(),
+    result: z
+      .looseObject({ tokensBefore: z.number().optional(), estimatedTokensAfter: z.number().optional() })
+      .nullish(),
   }),
   z.looseObject({ type: z.literal("session_info_changed"), name: z.string().optional() }),
   z.looseObject({ type: z.literal("thinking_level_changed"), level: z.string() }),

@@ -240,6 +240,46 @@ test("Claude's plan ask goes to the agent as before, and its plan mode keeps the
   }
 })
 
+test("a subagent's plan names it, and its Yes leaves the session's mode alone", async () => {
+  const store = planning()
+  const caps = { ...memoryCaps, planSignal: "ask" as const }
+  const { setup, screen, picked } = await render(store, caps, CLAUDE_MODES)
+  const ask: AgentAsk = {
+    id: "child-1",
+    kind: "plan",
+    call: null,
+    tool: { name: "ExitPlanMode", kind: "plan", mcp: null },
+    title: "worker · Claude Code has a plan",
+    input: {},
+    target: "",
+    preview: null,
+    writes: [],
+    detail: "",
+    reason: "",
+    options: [option("yes", "allow"), option("no", "deny")],
+    questions: null,
+    plan: { text: "1. Add the flag", path: null },
+    defaultNo: false,
+    safety: false,
+    by: null,
+    from: "worker · Claude Code",
+    own: null,
+  }
+  try {
+    store.event({ type: "ask.open", ask, at: 3 })
+    expect(await screen()).toContain("Ready to code?  from worker · Claude Code")
+    wait()
+    setup.mockInput.pressEnter()
+    await screen()
+    // The session's own next mode report is not an approved plan's.
+    store.event({ type: "mode", mode: "default", at: 4 })
+    await screen()
+    expect(picked).toEqual([])
+  } finally {
+    setup.renderer.destroy()
+  }
+})
+
 test("a question of the start gives the welcome screen back with its draft, which its Enter does not send", async () => {
   const store = createSession({ starting: false })
   const { setup, screen, sent, answered } = await render(store, memoryCaps, CLAUDE_MODES)

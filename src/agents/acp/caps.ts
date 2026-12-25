@@ -1,0 +1,42 @@
+import type { Capabilities } from "../../agent/capabilities.ts"
+
+// What both ACP agents have here so far. Each stage turns on only what it built, so the UI never offers what is not
+// there yet.
+export const ACP_CAPS: Capabilities = {
+  // A message sent while a turn runs waits here and goes out after it: a second prompt would replace the first.
+  steer: false,
+  queue: true,
+  images: true,
+  fileSuggestions: true,
+  askNote: false,
+  ownQuestions: false,
+  clientTools: "none",
+  mcpServers: "none",
+  ownMcpOff: false,
+  pluginsOff: false,
+  instructions: true,
+  planSignal: "none",
+  cut: false,
+  fork: false,
+  restart: false,
+  subagents: false,
+  backgroundTasks: false,
+  backgroundNow: false,
+  stopTask: false,
+  taskOutput: false,
+  effort: false,
+  extraEffort: null,
+  thinking: false,
+  rename: false,
+  titles: "agent",
+  context: "none",
+  usageReport: false,
+  limits: false,
+  cost: false,
+  heldElsewhere: { atOpen: false, live: false },
+  lists: ["commands", "models", "modes"],
+  mcp: { toggle: false, reconnect: false, login: false, reach: null, failNotice: false },
+  skills: { toggle: false, reload: false },
+  settings: false,
+  features: [],
+}

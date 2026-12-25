@@ -1,7 +1,7 @@
 import { createEffect, createSignal, on, Show } from "solid-js"
 import type { Session } from "../session/types.ts"
 import { theme } from "../theme/theme.ts"
-import { ClaudeMark } from "./figures.tsx"
+import { PawMark } from "./figures.tsx"
 import { cut, formatDuration } from "./format.ts"
 import { useTicker } from "./ticker.ts"
 
@@ -50,7 +50,7 @@ export function WorkingRow(props: { session: Session; width: number }) {
   return (
     <Show when={text() !== null}>
       <box flexDirection="row" marginTop={1} flexShrink={0}>
-        <ClaudeMark running />
+        <PawMark running />
         <text fg={theme.muted} wrapMode="none">
           {` ${line()}`}
         </text>

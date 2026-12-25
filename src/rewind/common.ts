@@ -68,6 +68,9 @@ export const SAFE_CONFIG = [
   "core.splitIndex=false",
 ]
 
+// For a diff: files past 10 MB count as binary, which gives no lines but also no wait.
+export const BIG_FILE = ["-c", "core.bigFileThreshold=10m"]
+
 export type GitRun = { code: number; stdout: Uint8Array; stderr: string; timedOut: boolean; killed: string | null }
 
 export function gitEnv(extra: Record<string, string>): Record<string, string> {

@@ -1,5 +1,17 @@
 import { expect, test } from "bun:test"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs"
+import {
+  chmodSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { parseJson } from "../json.ts"
@@ -7,18 +19,25 @@ import {
   DEFAULT_SETTINGS,
   fallbackAgents,
   loadSettings,
-  modelKey,
   pickAgent,
   saveChange,
-  saveSettings,
+  type StoredSettings,
   UNREADABLE_PROBLEM,
-  usedProviders,
 } from "./settings-file.ts"
 
 function fileWith(content: string | null): string {
   const path = join(mkdtempSync(join(tmpdir(), "yellowcode-settings-")), "settings.json")
   if (content !== null) writeFileSync(path, content)
   return path
+}
+
+function inFile(path: string): unknown {
+  const parsed = parseJson(readFileSync(path, "utf8"))
+  return parsed.ok ? parsed.value : null
+}
+
+function save<K extends keyof StoredSettings>(path: string, key: K, value: StoredSettings[K] | undefined): boolean {
+  return saveChange(key, () => value, DEFAULT_SETTINGS, path).saved
 }
 
 test("a missing file gives the defaults and no problem", () => {
@@ -34,7 +53,16 @@ test("a truncated file keeps the keys it can read, archives the old bytes and wr
   expect(loaded.problem).toBe("settings.json repaired")
   expect(loaded.backup).toBe(`${path}.bak`)
   expect(readFileSync(`${path}.bak`, "utf8")).toBe(TRUNCATED)
-  expect(parseJson(readFileSync(path, "utf8"))).toEqual({ ok: true, value: { theme: "dusk", sidebar: "auto" } })
+  expect(parseJson(readFileSync(path, "utf8"))).toEqual({
+    ok: true,
+    value: { version: 1, theme: "dusk", sidebar: "auto" },
+  })
+})
+
+test("a truncated file keeps its version and its numbers", () => {
+  const path = fileWith('{"version": 1, "maxSubagents": 3, "rewindDays": 1')
+  expect(loadSettings(path).settings.maxSubagents).toBe(3)
+  expect(inFile(path)).toEqual({ version: 1, maxSubagents: 3 })
 })
 
 test("a truncated file keeps the lists and objects written before the cut", () => {
@@ -56,23 +84,10 @@ test("a file with comments and trailing commas is read and replaced", () => {
   expect(loaded.problem).toBe("settings.json repaired")
 })
 
-test("a byte order mark is ignored and a mode saved as manual reads as claude's default", () => {
-  const loaded = loadSettings(fileWith('﻿{"agents":{"claude":{"defaultMode":"manual"}}}'))
+test("a byte order mark is ignored", () => {
+  const loaded = loadSettings(fileWith('﻿{"agents":{"claude":{"defaultMode":"default"}}}'))
   expect(loaded.settings).toEqual({ ...DEFAULT_SETTINGS, agents: { claude: { defaultMode: "default" } } })
   expect(loaded.problem).toBeNull()
-})
-
-test("a session title saved as claude-code reads as the agent's own", () => {
-  expect(loadSettings(fileWith('{"sessionTitle":"claude-code"}')).settings.sessionTitle).toBe("agent")
-})
-
-test("the saved mode of a file from before agents had entries becomes Claude's, and saves under it", () => {
-  const path = fileWith('{"permissionMode":"plan","theme":"dusk"}')
-  const loaded = loadSettings(path)
-  expect(loaded.settings).toEqual({ ...DEFAULT_SETTINGS, theme: "dusk", agents: { claude: { defaultMode: "plan" } } })
-  saveSettings(loaded.settings, path)
-  expect(loadSettings(path).settings).toEqual(loaded.settings)
-  expect(readFileSync(path, "utf8")).not.toContain("permissionMode")
 })
 
 test("a bad agent entry is reset alone, and another agent's own mode names are kept", () => {
@@ -93,19 +108,18 @@ test("a bad field is reset, the other fields are kept and the file is not archiv
 })
 
 test("what the file has that this version cannot read stays through other saves, until that setting is saved", () => {
-  const path = fileWith('{"theme":"no-such-theme","extra":1,"permissionMode":"plan"}')
-  const { settings } = loadSettings(path)
-  saveChange("sidebar", { ...settings, sidebar: "hidden" }, path)
+  const path = fileWith('{"theme":"no-such-theme","extra":1}')
+  save(path, "sidebar", "hidden")
   expect(parseJson(readFileSync(path, "utf8"))).toMatchObject({
-    value: { theme: "no-such-theme", extra: 1, sidebar: "hidden", agents: { claude: { defaultMode: "plan" } } },
+    value: { theme: "no-such-theme", extra: 1, sidebar: "hidden" },
   })
-  expect(readFileSync(path, "utf8")).not.toContain("permissionMode")
-  saveChange("theme", settings, path)
+  save(path, "theme", "default-dark")
   expect(parseJson(readFileSync(path, "utf8"))).toMatchObject({ value: { theme: "default-dark", extra: 1 } })
 })
 
 test("saves keep what an agent's entry and the models hold that this version cannot read, and so does a repair", () => {
   const file = {
+    version: 1,
     agents: {
       claude: { defaultMode: "someNewMode", replacedTold: ["gh"], extra: 1 },
       codex: { defaultMode: "x", newKey: 5 },
@@ -117,12 +131,12 @@ test("saves keep what an agent's entry and the models hold that this version can
   const path = fileWith(JSON.stringify(file))
   const { settings } = loadSettings(path)
   expect(settings.agents["claude"]).toEqual({ replacedTold: ["gh"] })
-  saveChange("sidebar", { ...settings, sidebar: "hidden" }, path)
+  save(path, "sidebar", "hidden")
   expect(parseJson(readFileSync(path, "utf8"))).toEqual({ ok: true, value: { ...file, sidebar: "hidden" } })
 
   // Codex's mode is reset, and a model is hidden.
-  saveChange("agents", { ...settings, agents: { ...settings.agents, codex: { warned: true } } }, path)
-  saveChange("models", { ...settings, models: { favorites: [], hidden: ["claude:a"] } }, path)
+  save(path, "agents", { ...settings.agents, codex: { warned: true } })
+  save(path, "models", { favorites: [], hidden: ["claude:a"] })
   const saved = {
     ...file,
     sidebar: "hidden",
@@ -136,20 +150,127 @@ test("saves keep what an agent's entry and the models hold that this version can
   expect(parseJson(readFileSync(broken, "utf8"))).toEqual({ ok: true, value: file })
 })
 
-test("a save writes only its own setting over the file, so what another window saved since stays", () => {
-  const path = fileWith('{"sidebar":"hidden"}')
-  const first = loadSettings(path).settings
-  const second = loadSettings(path).settings
-  saveChange("theme", { ...first, theme: "dusk" }, path)
-  saveChange("editor", { ...second, editor: "zed" }, path)
-  expect(loadSettings(path).settings).toEqual({ ...DEFAULT_SETTINGS, sidebar: "hidden", theme: "dusk", editor: "zed" })
+test("a first save writes the version and that setting alone, and a reset takes it out again", () => {
+  const path = fileWith(null)
+  save(path, "providers", ["claude"])
+  expect(inFile(path)).toEqual({ version: 1, providers: ["claude"] })
+  // Picked, so it stays when the default changes.
+  save(path, "theme", DEFAULT_SETTINGS.theme)
+  expect(inFile(path)).toEqual({ version: 1, providers: ["claude"], theme: DEFAULT_SETTINGS.theme })
+  save(path, "theme", undefined)
+  expect(inFile(path)).toEqual({ version: 1, providers: ["claude"] })
+})
+
+test("a file deleted while the app runs comes back with what the window has changed", () => {
+  const path = fileWith(null)
+  const settings: StoredSettings = { ...DEFAULT_SETTINGS, editor: "zed", agents: { claude: { defaultMode: "plan" } } }
+  saveChange("sidebar", () => "hidden", settings, path)
+  expect(inFile(path)).toEqual({
+    version: 1,
+    editor: "zed",
+    agents: { claude: { defaultMode: "plan" } },
+    sidebar: "hidden",
+  })
+})
+
+// Written by 0.8.1's saveSettings.
+const FROM_0_8_1: Omit<StoredSettings, "rewindDays"> = {
+  theme: "dusk",
+  sidebar: "auto",
+  thinking: "summarized",
+  finishedTurns: "fold",
+  sessionTitle: "yellowcode",
+  editor: "default",
+  notifications: "all",
+  disabledMods: ["clock"],
+  providers: ["claude", "codex"],
+  models: { favorites: ["claude:opus"], hidden: [] },
+  lastModel: { provider: "claude", ref: { provider: null, id: "opus" } },
+  agents: { claude: { defaultMode: "plan", replacedTold: ["gh"] }, pi: { warned: true } },
+  maxSubagents: 6,
+  ownMcpServers: "on",
+  providerPlugins: "off",
+  memory: "on",
+  keys: { sidebar: ["f3"] },
+}
+
+test("a file of 0.8.1 opens with all it says, and a save changes that setting alone", () => {
+  const path = fileWith(JSON.stringify(FROM_0_8_1, null, 2))
+  expect(loadSettings(path)).toEqual({
+    settings: { ...DEFAULT_SETTINGS, ...FROM_0_8_1 },
+    problem: null,
+    backup: null,
+  })
+  save(path, "sidebar", "hidden")
+  expect(inFile(path)).toEqual({ version: 1, ...FROM_0_8_1, sidebar: "hidden" })
+})
+
+test("a file of a newer version opens, and a save keeps its version and all this one does not know", () => {
+  const newer = {
+    version: 2,
+    theme: { light: "a", dark: "b" },
+    agents: { claude: { defaultMode: "plan", effort: "high" } },
+    models: { favorites: ["claude:opus"], hidden: [], order: ["x"] },
+    projects: { "/a": { memory: "off" } },
+  }
+  const path = fileWith(JSON.stringify(newer))
+  expect(loadSettings(path).settings.models.favorites).toEqual(["claude:opus"])
+  save(path, "sidebar", "hidden")
+  saveChange("agents", (saved) => ({ ...saved, pi: { warned: true } }), DEFAULT_SETTINGS, path)
+  expect(inFile(path)).toEqual({ ...newer, sidebar: "hidden", agents: { ...newer.agents, pi: { warned: true } } })
+})
+
+test("saves of two processes at the same moment all stay", async () => {
+  const path = fileWith(null)
+  const module = JSON.stringify(join(import.meta.dir, "settings-file.ts"))
+  const saves = (name: string) => `
+    import { DEFAULT_SETTINGS, saveChange } from ${module}
+    for (let at = 0; at < 100; at++) {
+      const add = (saved) => ({ ...saved, favorites: [...saved.favorites, "${name}:" + at] })
+      if (!saveChange("models", add, DEFAULT_SETTINGS, ${JSON.stringify(path)}).saved) process.exit(1)
+      // Two people's windows leave the lock free between saves; a loop without a pause does not.
+      Bun.sleepSync(3)
+    }`
+  const names = ["a", "b"]
+  const exits = names.map((name) => Bun.spawn([process.execPath, "-e", saves(name)], { stderr: "inherit" }).exited)
+  expect(await Promise.all(exits)).toEqual([0, 0])
+  const { favorites } = loadSettings(path).settings.models
+  expect(favorites.toSorted()).toEqual(
+    names.flatMap((name) => Array.from({ length: 100 }, (_, at) => `${name}:${at}`)).toSorted(),
+  )
+  expect(readdirSync(join(path, ".."))).toEqual(["settings.json"])
+})
+
+test("a lock another window holds or left behind stops no save", () => {
+  const path = fileWith("{}")
+  writeFileSync(`${path}.lock`, "")
+  expect(save(path, "sidebar", "hidden")).toBe(true)
+  expect(existsSync(`${path}.lock`)).toBe(true)
+  utimesSync(`${path}.lock`, 1, 1)
+  expect(save(path, "editor", "zed")).toBe(true)
+  expect(existsSync(`${path}.lock`)).toBe(false)
+  expect(inFile(path)).toEqual({ version: 1, sidebar: "hidden", editor: "zed" })
+})
+
+test("a save keeps the file's mode and its link, also a link to a file that is not there yet", () => {
+  const path = fileWith("{}")
+  chmodSync(path, 0o600)
+  save(path, "sidebar", "hidden")
+  expect(statSync(path).mode & 0o777).toBe(0o600)
+  const folder = mkdtempSync(join(tmpdir(), "yellowcode-link-"))
+  const link = join(folder, "settings.json")
+  symlinkSync("dotfiles.json", link)
+  save(link, "sidebar", "hidden")
+  save(link, "editor", "zed")
+  expect(lstatSync(link).isSymbolicLink()).toBe(true)
+  expect(inFile(join(folder, "dotfiles.json"))).toEqual({ version: 1, sidebar: "hidden", editor: "zed" })
 })
 
 test("a file that cannot be read is reported and never saved over", () => {
   const path = fileWith(null)
   mkdirSync(path)
   expect(loadSettings(path)).toEqual({ settings: DEFAULT_SETTINGS, problem: UNREADABLE_PROBLEM, backup: null })
-  expect(saveSettings({ theme: "dusk" }, path)).toBe(false)
+  expect(save(path, "theme", "dusk")).toBe(false)
   expect(statSync(path).isDirectory()).toBe(true)
 })
 
@@ -164,46 +285,12 @@ test("each repair backs up the broken file it found, over no earlier backup", ()
 
 test("a save over a file broken by hand while the app runs keeps what it says and backs it up", () => {
   const path = fileWith('{"theme":"dusk"}')
-  const { settings } = loadSettings(path)
+  loadSettings(path)
   const typo = '{\n  // fewer at once\n  "theme": "dusk",\n  "maxSubagents": 3,\n  "keys": {"quit": ["ctrl+q"]},\n}'
   writeFileSync(path, typo)
-  expect(saveChange("sidebar", { ...settings, sidebar: "hidden" }, path)).toBe(true)
+  expect(save(path, "sidebar", "hidden")).toBe(true)
   expect(loadSettings(path).settings).toMatchObject({ sidebar: "hidden", maxSubagents: 3, keys: { quit: ["ctrl+q"] } })
   expect(readFileSync(`${path}.bak`, "utf8")).toBe(typo)
-})
-
-const KNOWN = ["claude", "opencode", "codex", "pi"]
-
-test("old favorites move to models, the providers used before are found, and the old fields are not saved", () => {
-  const path = fileWith(
-    JSON.stringify({
-      defaultAgent: "codex",
-      agents: {
-        claude: { defaultMode: "plan", favoriteModels: ["opus"] },
-        opencode: { favoriteModels: ["anthropic/claude-opus-5-5"] },
-      },
-    }),
-  )
-  const { settings } = loadSettings(path)
-  expect(settings.models).toEqual({
-    favorites: [
-      modelKey("claude", { provider: null, id: "opus" }),
-      modelKey("opencode", { provider: "anthropic", id: "claude-opus-5-5" }),
-    ],
-    hidden: [],
-  })
-  expect(settings.agents).toEqual({ claude: { defaultMode: "plan" }, opencode: {} })
-  expect(usedProviders(settings, KNOWN)).toEqual(["claude", "opencode", "codex"])
-  saveSettings(settings, path)
-  const text = readFileSync(path, "utf8")
-  expect(text).not.toContain("favoriteModels")
-  expect(text).not.toContain("defaultAgent")
-  expect(loadSettings(path).settings.models).toEqual(settings.models)
-
-  const plain = loadSettings(fileWith('{"theme":"dusk"}')).settings
-  expect(plain.models).toEqual({ favorites: [], hidden: [] })
-  expect(plain.providers).toBeUndefined()
-  expect(usedProviders(plain, KNOWN)).toEqual([])
 })
 
 test("a start opens the saved agent when it runs here, else the first installed one", async () => {

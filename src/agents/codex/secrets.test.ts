@@ -7,8 +7,8 @@ import { secretsIn } from "./fixture.ts"
 const FIXTURES = join(import.meta.dir, "..", "..", "..", "fixtures")
 const line = (value: unknown) => JSON.stringify({ kind: "in", t: 0, after: 0, msg: { id: 1, result: value } })
 
-test("no Codex or pi fixture holds a secret, the home folder or the user's name", () => {
-  for (const agent of ["codex", "pi"]) {
+test("no Codex, pi or ACP fixture holds a secret, the home folder or the user's name", () => {
+  for (const agent of ["codex", "pi", "acp/copilot", "acp/grok"]) {
     const dir = join(FIXTURES, agent)
     const files = readdirSync(dir).filter((name) => name.endsWith(".jsonl"))
     expect(files.length).toBeGreaterThan(0)

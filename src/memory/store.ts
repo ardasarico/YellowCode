@@ -1,8 +1,7 @@
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { basename, join } from "node:path"
 import { log } from "../log/log.ts"
-import { memoryRoot } from "../paths.ts"
-import { projectKey } from "../project-key.ts"
+import { memoryRoot, projectFolder } from "../paths.ts"
 import { trustRoot } from "../trust/folder.ts"
 
 export const MEMORY_TYPES = ["user", "feedback", "project", "reference"] as const
@@ -72,7 +71,7 @@ export const holdsSecret = (text: string) =>
 // names it back. "/" as home: a home folder that is a repository keeps its one memory.
 export const memoryProject = (cwd: string): string => trustRoot(cwd, "/")
 
-export const memoryFolder = (cwd: string, root = memoryRoot()): string => join(root, projectKey(memoryProject(cwd)))
+export const memoryFolder = (cwd: string, root = memoryRoot()): string => join(root, projectFolder(memoryProject(cwd)))
 
 const fileOf = (folder: string, name: string) => join(folder, `${name}.md`)
 

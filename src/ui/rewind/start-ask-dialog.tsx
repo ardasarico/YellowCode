@@ -4,8 +4,8 @@ import type { Deleted } from "../../rewind/backups.ts"
 import { settings } from "../../session/settings.ts"
 import { Dialog } from "../dialog/dialog.tsx"
 import type { DialogItem } from "../dialog/list.ts"
-import { cutPath, formatClock } from "../format.ts"
-import { blank, enterGuard, fileLines, muted, plural } from "./parts.ts"
+import { cutPath, formatClock, plural } from "../format.ts"
+import { blank, enterGuard, fileLines, muted } from "./parts.ts"
 
 const WIDTH = 72
 const INNER = WIDTH - 6

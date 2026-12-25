@@ -5,7 +5,7 @@ import { theme } from "../theme/theme.ts"
 import { AgentLine, WorkflowLine } from "./agents/agent-line.tsx"
 import { NodeRow } from "./agents/agent-panel.tsx"
 import { agentNode, innerNodes, isWorkflowCall, type TreeNode } from "./agents/tree.ts"
-import { agentColor } from "./agents/tree-rows.tsx"
+import { colorAt } from "./agents/tree-rows.tsx"
 
 const CLEAR = RGBA.fromValues(0, 0, 0, 0)
 const MAX_INNER = 3
@@ -38,7 +38,7 @@ export function AgentRow(props: {
   const line = () => ({
     session: props.session,
     tool: props.item,
-    color: agentColor(props.index),
+    color: colorAt(props.index),
     width: width(),
     background: background(),
     docked: props.docked,

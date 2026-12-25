@@ -1,5 +1,6 @@
 import type { Accessor, Setter } from "solid-js"
 import type { Agent, AgentKind, Prompt, StartOptions } from "../agent/agent.ts"
+import type { ModeId } from "../agent/ids.ts"
 import type { SessionKind } from "../agent/registry.ts"
 import type { HistoryCursor, SessionEntry, SessionRef } from "../agent/sessions.ts"
 import type { ClaudeHooks } from "../agents/claude/agent.ts"
@@ -12,7 +13,7 @@ export type Back = { ok: true } | { ok: false; problem: string | null }
 
 // How the app runs one kind of agent.
 export type Runner = {
-  kind: SessionKind & Pick<AgentKind, "detect" | "heldElsewhere" | "oneShot" | "fileHistory">
+  kind: SessionKind & Pick<AgentKind, "detect" | "heldElsewhere" | "oneShot" | "fileHistory" | "listModels">
   provider: InputProvider
   // The store follows the agent's events. Claude's agent still feeds the store itself, and brings the hooks the app
   // still needs of it; an agent of another kind brings none. `goBack` takes the cut before a message after a rewind
@@ -22,6 +23,10 @@ export type Runner = {
     options: StartOptions,
     store: SessionStore,
   ): Promise<{ agent: Agent; hooks: Partial<ClaudeHooks>; goBack?: () => Promise<Back> }>
+  // Why the agent takes no message in a folder the user said no to; null where it does. Absent: it always does.
+  refusal?: () => string | null
+  // It starts the servers of a trusted project's .mcp.json itself, so a yes to them needs a new session.
+  startsProjectServers?: true
   // The prompt in the chat at Enter, before it goes out; the store's own showEarly for an agent without one.
   show?: (store: SessionStore, prompt: Prompt) => void
   // The agent puts the `!` commands of Prompt.shells into the message itself; for one that does not, they go ahead of
@@ -40,6 +45,8 @@ export type Live = {
   store: SessionStore
   hooks: Partial<ClaudeHooks>
   goBack?: () => Promise<Back>
+  // The saved mode it started with, or the one picked since in this window; another window's is not for it.
+  startMode: ModeId | null
   // The subagents its model started; a claude that clears itself gets new ones.
   subagents: Subagents
   // The shared MCP servers it was given.

@@ -24,10 +24,11 @@ export type PiMcp = {
   held: Held[]
 }
 
-// Our stand-in for pi's own MCP extension (createMcpExtension with our loadConfig) is checked on these versions only.
+// Pi 1.4 or later: our stand-in for its own MCP extension (createMcpExtension with our loadConfig) and the names of
+// its built-in extensions. A newer major is held to them too, or what the user turned off would come back on.
 export function replaces(version: string): boolean {
-  const [major, minor] = version.split(".").map((part) => Number.parseInt(part, 10))
-  return major === 1 && minor !== undefined && minor >= 4
+  const [major = 0, minor = 0] = version.split(".").map((part) => Number.parseInt(part, 10))
+  return major > 1 || (major === 1 && minor >= 4)
 }
 
 // Pi reads `$NAME`, `${NAME}` and a leading `!` in env and header values; ours are already the values themselves.

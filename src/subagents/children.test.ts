@@ -396,7 +396,7 @@ test("a narrowed idle child has its background work stopped, and a turn it start
   await tick()
   expect(stoppedTasks).toEqual(["sh"])
   expect(started[0]?.modes).toEqual(["default"])
-  expect(results[1]).toMatchObject({ stopped: "the session moved to manual mode" })
+  expect(results[1]).toMatchObject({ stopped: "the session moved to manual mode", ended: ["watch"] })
 
   // It was stopped, so a turn it begins itself, as on the shell's end, is interrupted.
   store!.event({ type: "turn.open", prompts: [], endedTasks: [], at })

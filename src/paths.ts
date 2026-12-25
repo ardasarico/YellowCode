@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto"
 import { homedir } from "node:os"
-import { isAbsolute, join } from "node:path"
+import { basename, isAbsolute, join } from "node:path"
 
 type Env = Record<string, string | undefined>
 
@@ -33,15 +33,13 @@ export function sessionsDir(env: Env = process.env, home = homedir()): string {
   return `/tmp/yellowcode-${process.getuid?.() ?? 0}-${key}`
 }
 
-// Where YellowCode kept its files before they all went under one folder, as that code resolved them.
-export function oldFolders(env: Env = process.env, home = homedir()): { config: string; data: string; cache: string } {
-  const absolute = (name: string) => {
-    const value = env[name]
-    return value && isAbsolute(value) ? value : null
-  }
-  return {
-    config: join(absolute("XDG_CONFIG_HOME") ?? join(home, ".config"), "yellowcode"),
-    data: join(env["XDG_DATA_HOME"] || join(home, ".local", "share"), "yellowcode"),
-    cache: join(absolute("XDG_CACHE_HOME") ?? join(home, ".cache"), "yellowcode"),
-  }
+// The name of a project's folder in memory/ and snapshots/: the end of its path to read, and a hash of the whole path, so
+// no two projects share one. `project` is its real path.
+export function projectFolder(project: string): string {
+  const name = basename(project)
+    .replace(/[^\p{L}\p{N}._-]+/gu, "-")
+    .replace(/^[-.]+/, "")
+    .replace(/^(.{40}).*$/u, "$1")
+  const key = createHash("sha256").update(project).digest("hex").slice(0, 12)
+  return name === "" ? key : `${name}-${key}`
 }

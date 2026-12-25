@@ -1,5 +1,5 @@
 import { RGBA, TextAttributes } from "@opentui/core"
-import { createMemo, Index, Show } from "solid-js"
+import { createEffect, createMemo, Index, Show } from "solid-js"
 import { theme } from "../../theme/theme.ts"
 import { cut, cutStart } from "../format.ts"
 import type { Span } from "../notice.ts"
@@ -81,20 +81,21 @@ export function Line(props: { left: Span; right?: Span; bold?: boolean; width: n
 
 const Cursor = () => <span style={{ bg: theme.text }}> </span>
 
-export function SearchRow(props: { query: string; placeholder?: string; pad?: number; width: number }) {
+// A line of text being typed, with the cursor at its end; the placeholder while it is empty.
+export function InputRow(props: { text: string; placeholder: string; width: number }) {
   return (
-    <box height={1} paddingLeft={props.pad ?? PAD_X}>
+    <box height={1}>
       <Show
-        when={props.query}
+        when={props.text}
         fallback={
           <text wrapMode="none">
             <Cursor />
-            <span style={{ fg: theme.panelMuted }}>{props.placeholder ?? "Search"}</span>
+            <span style={{ fg: theme.panelMuted }}>{props.placeholder}</span>
           </text>
         }
       >
         <text wrapMode="none">
-          <span style={{ fg: theme.text }}>{cutStart(props.query, Math.max(0, props.width - 1))}</span>
+          <span style={{ fg: theme.text }}>{cutStart(props.text, Math.max(0, props.width - 1))}</span>
           <Cursor />
         </text>
       </Show>
@@ -173,6 +174,10 @@ export type ListViewProps = {
   pad?: number
   detailColumn?: number
   inset?: boolean
+  // A line to keep in view in place of the selected row.
+  reveal?: number
+  // Told which lines are in view.
+  onShown?: (shown: { start: number; end: number }) => void
 }
 
 // The selected row's bar reaches three columns past the text on both sides and draws ● for a row with no marker.
@@ -202,7 +207,9 @@ export function ListView(props: ListViewProps) {
     // With too few rows the row itself stays in view: its title and notes give way first.
     const more = props.lines.length > props.rows && props.rows >= MORE_MIN_ROWS ? 2 : 0
     const fit = Math.max(1, props.rows - more)
-    const from = props.lines[index - 1]?.kind === "title" && fit > 1 ? index - 1 : index
+    // The first row brings the lines above it back, such as a heading with a bar.
+    const top = index < fit && props.lines.findIndex((line) => line.kind === "row") === index
+    const from = top ? 0 : props.lines[index - 1]?.kind === "title" && fit > 1 ? index - 1 : index
     let to = index
     while (props.lines[to + 1]?.kind === "note") to++
     const last = props.lines.findLastIndex((line) => line.kind === "row") === index
@@ -211,9 +218,11 @@ export function ListView(props: ListViewProps) {
   }
   const scroll = createMemo<{ view: string; window: ReturnType<typeof scrollWindow> }>((previous) => {
     const start = previous?.view === props.view ? previous.window.start : 0
-    const { from, to } = focus()
+    const at = props.reveal === undefined ? undefined : Math.min(props.reveal, props.lines.length - 1)
+    const { from, to } = at === undefined ? focus() : { from: at, to: at }
     return { view: props.view, window: scrollWindow(props.lines, props.rows, from, to, start) }
   })
+  createEffect(() => props.onShown?.(scroll().window))
   const shown = () => props.lines.slice(scroll().window.start, scroll().window.end)
 
   const TextLine = (textProps: { text: DialogText }) => {

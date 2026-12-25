@@ -190,6 +190,11 @@ export function MatrixAsk(props: AskViewProps & { matrix: Matrix }) {
   return (
     <box flexDirection="column" flexShrink={1}>
       <Rule width={props.width} />
+      <Show when={props.ask.agent}>
+        <text fg={theme.muted} wrapMode="none" flexShrink={0}>
+          {cut(`  from ${props.ask.agent}`, props.width)}
+        </text>
+      </Show>
       <AskScroll
         focus={`row-${state.row - first()}`}
         fromTop={state.row === first()}

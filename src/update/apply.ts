@@ -177,17 +177,16 @@ const gone = (socket: string) =>
     )
   })
 
-// The versions the open windows run; null when one of them is too old to say which.
-async function runningVersions(sessions: string): Promise<string[] | null> {
+// The versions the open windows run.
+async function runningVersions(sessions: string): Promise<string[]> {
   const open = await Promise.all(
     listPeers(sessions).map(async (record) => {
-      if (!(await gone(record.socket))) return [record]
+      if (!(await gone(record.socket))) return [record.version]
       forgetPeer(record.socket)
       return []
     }),
   )
-  const versions = open.flat().map((record) => record.version)
-  return versions.every((version) => version !== undefined) ? versions : null
+  return open.flat()
 }
 
 // Unpacks the release next to the installed versions and moves the launcher link to it in one rename. The new version
@@ -238,7 +237,6 @@ export async function installScript(
     rmSync(temp, { recursive: true, force: true })
   }
   const open = await runningVersions(paths.sessions)
-  if (!open) return
   const keep = new Set([release.version, basename(dirname(paths.running)), ...open])
   for (const name of readdirSync(versions)) {
     if (!keep.has(name) && !name.startsWith(".")) rmSync(join(versions, name), { recursive: true, force: true })

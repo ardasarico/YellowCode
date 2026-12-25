@@ -108,8 +108,12 @@ export type StartOptions = {
   asks?: boolean
   // Passes a call whose caller is not this session's on to the YellowCode that runs it; null when none does.
   relay?(call: RelayedCall, signal: AbortSignal): Promise<RelayedReply | null>
+  // Asks the user about the folder while it has no answer, for an agent that cannot take a message without one; resolves
+  // once the question closed. Absent: nobody is there to ask.
+  askFolder?(): Promise<void>
   // Sends `text` as the user's next message, such as answers to an ask whose call the agent already gave up on.
-  followUp?(text: string): void
+  // `ask`: the one it answers.
+  followUp?(text: string, ask?: AskId): void
 }
 
 // The app's saved settings of the moment, for a session that goes on in a new agent process. `mode` null: it goes on
@@ -119,8 +123,9 @@ export type RestartOptions = Pick<StartOptions, "mode" | "defaultMode" | "thinki
 
 export type Detection =
   | { installed: false }
-  // `blocked` names a protocol YellowCode cannot speak, such as "needs opencode 2".
-  | { installed: true; version: string; blocked: string | null; signedIn: boolean | null }
+  // `blocked` names a protocol YellowCode cannot speak, such as "needs opencode 2". `warning` tells of a version
+  // older than any tried, which opens all the same.
+  | { installed: true; version: string; blocked: string | null; signedIn: boolean | null; warning?: string }
 
 // A start refused because nobody is signed in to the agent; `command` signs in.
 export class SignInNeeded extends Error {

@@ -4,13 +4,13 @@ import { unwrap } from "solid-js/store"
 import type { Item, Session, ToolCall } from "../../session/types.ts"
 import { theme } from "../../theme/theme.ts"
 import { AgentMark } from "../figures.tsx"
-import { cut, formatDuration, formatTokens, modelName } from "../format.ts"
+import { cut, formatDuration, formatTokens, modelName, plural } from "../format.ts"
 import { Markdown } from "../markdown/markdown.tsx"
 import { ThinkingRow } from "../thinking.tsx"
 import { ToolCallRow } from "../tool-call.tsx"
 import { barChars } from "../user-message.tsx"
-import { AgentLine, count, useDuration, WorkflowLine } from "./agent-line.tsx"
-import { agentColor } from "./tree-rows.tsx"
+import { AgentLine, useDuration, WorkflowLine } from "./agent-line.tsx"
+import { colorAt } from "./tree-rows.tsx"
 import { isAgentCall, isWorkflowCall, type TreeNode } from "./tree.ts"
 
 export type PageProps = {
@@ -42,7 +42,7 @@ export function PageHeader(props: { node: TreeNode; stats: string; right: string
     <box flexDirection="column" flexShrink={0}>
       <box flexDirection="row" height={1}>
         <AgentMark
-          color={agentColor(props.node.colorIndex)}
+          color={colorAt(props.node.colorIndex)}
           state={props.node.state === "queued" ? "running" : props.node.state}
           size={props.node.state === "running" ? undefined : "medium"}
         />
@@ -163,7 +163,7 @@ export function AgentPage(props: PageProps) {
   }
   const duration = useDuration(() => props.node)
   const running = () => props.node.state === "running"
-  const color = () => agentColor(props.node.colorIndex)
+  const color = () => colorAt(props.node.colorIndex)
   const inner = () => props.width - 2
   // Kinds never change once a step is added, so only the step count and each thinking block's streaming are tracked.
   // A finished thinking block leaves nothing to draw.
@@ -221,7 +221,7 @@ export function AgentPage(props: PageProps) {
     <box flexDirection="column" flexGrow={1}>
       <PageHeader
         node={props.node}
-        stats={`${count(props.node.toolUses, "tool")} · ${formatDuration(duration())}`}
+        stats={`${plural(props.node.toolUses, "tool")} · ${formatDuration(duration())}`}
         right={agent()?.task ?? ""}
         width={props.width}
       />

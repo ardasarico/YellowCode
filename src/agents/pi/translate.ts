@@ -329,7 +329,15 @@ export function createTranslator(cwd: string, exists: (path: string) => boolean 
           ]
         return [
           { type: "compaction", running: false },
-          ...(event.aborted ? [] : [{ type: "compacted" as const, before: null, after: null }]),
+          ...(event.aborted
+            ? []
+            : [
+                {
+                  type: "compacted" as const,
+                  before: event.result?.tokensBefore ?? null,
+                  after: event.result?.estimatedTokensAfter ?? null,
+                },
+              ]),
         ]
       case "session_info_changed":
         return event.name ? [{ type: "title", title: event.name }] : []

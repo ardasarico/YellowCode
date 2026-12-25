@@ -1,20 +1,35 @@
+import { useRenderer } from "@opentui/solid"
 import { Show } from "solid-js"
 import { theme } from "../../theme/theme.ts"
+import { SearchMark } from "../figures.tsx"
 import { cut, cutStart } from "../format.ts"
 import { fill, PAD_X } from "./list-view.tsx"
 
-// The two rows of `⌕` with the query over an underline; the search mark and the line take the accent while it
-// has the focus. A long query shows its end.
+// The two rows of a magnifier and the query over an underline, which take the accent while the field has the focus.
+// A long query shows its end. A terminal without images gets "/" for the magnifier.
 export function SearchField(props: { query: string; placeholder: string; focused: boolean; width: number }) {
+  const renderer = useRenderer()
+  const drawn = () => renderer.capabilities?.kitty_graphics === true
   const color = () => (props.focused ? theme.accent : theme.frame)
-  const room = () => Math.max(0, props.width - 3)
-  const placeholder = () => cut(props.placeholder, props.width - 2)
+  // The mark and the space after it.
+  const lead = () => (drawn() ? 3 : 2)
+  const room = () => Math.max(0, props.width - lead() - 1)
+  const placeholder = () => cut(props.placeholder, props.width - lead())
 
   return (
     <box flexDirection="column" paddingLeft={PAD_X}>
-      <box height={1}>
-        <text wrapMode="none">
-          <span style={{ fg: color() }}>{"⌕ "}</span>
+      <box height={1} flexDirection="row">
+        <Show
+          when={drawn()}
+          fallback={
+            <text fg={color()} wrapMode="none" flexShrink={0}>
+              /
+            </text>
+          }
+        >
+          <SearchMark color={color()} background={fill()} />
+        </Show>
+        <text wrapMode="none" marginLeft={1}>
           <Show
             when={props.query}
             fallback={

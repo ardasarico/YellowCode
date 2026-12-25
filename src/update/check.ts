@@ -33,9 +33,9 @@ export function pickUpdate(
 
 const cacheFile = () => cachePath("update.json")
 
-const Cached = z.object({ checkedAt: z.number(), channel: z.enum(CHANNELS).optional(), text: z.string() })
+const Cached = z.object({ checkedAt: z.number(), channel: z.enum(CHANNELS), text: z.string() })
 
-export function lastCheck(): { checkedAt: number; channel?: Channel; channels: Channels } | null {
+export function lastCheck(): { checkedAt: number; channel: Channel; channels: Channels } | null {
   let text: string
   try {
     text = readFileSync(cacheFile(), "utf8")

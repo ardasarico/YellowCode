@@ -8,15 +8,15 @@ import { editedLocally, listedEntry, modFolders, revokedCommit, revokedListing }
 import { installAt, type InstallResult } from "./install.ts"
 import { type ModList, readCachedList, refreshList, REPO, SHA } from "./list.ts"
 import { type InstallRecord, readRecord, recordPath } from "./record.ts"
-import { bold, dim, done, problem, say, warn } from "../../cli-style.ts"
+import { bold, dim, done, problem, say, usage, warn } from "../../cli-style.ts"
 
 export const MOD_USAGE = [
-  "       yellowcode mod add <id>",
-  "       yellowcode mod add github:<owner>/<repo>[@<ref>]",
-  "       yellowcode mod update [<id>]",
-  "       yellowcode mod remove <id>",
-  "       yellowcode mod list",
-].join("\n")
+  "yellowcode mod add <id>",
+  "yellowcode mod add github:<owner>/<repo>[@<ref>]",
+  "yellowcode mod update [<id>]",
+  "yellowcode mod remove <id>",
+  "yellowcode mod list",
+]
 
 const GITHUB = /^github:([\w.-]+\/[\w.-]+)(?:@([\w./-]+))?$/
 const UNLISTED_WARNING =
@@ -36,10 +36,7 @@ export async function runModCommand(args: string[], agents: ModCommandAgents): P
   const [command, target, ...rest] = args
   const mods = homePath("mods")
   const run = rest.length === 0 ? commandFor(command, target, mods, agents) : null
-  if (!run) {
-    process.stderr.write(`Usage:\n${MOD_USAGE.replaceAll("       ", "  ")}\n`)
-    return 1
-  }
+  if (!run) return usage(MOD_USAGE)
   say()
   const code = await run()
   say()

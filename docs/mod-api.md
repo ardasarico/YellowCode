@@ -177,7 +177,7 @@ working through every 0.2.x and stops at 0.3.
 ### Agents
 
 YellowCode runs one agent at a time, and `agents` says which ones the mod is made for, by id: `"claude"`, `"codex"`,
-`"opencode"` or `"pi"`.
+`"opencode"`, `"pi"`, `"copilot"` or `"grok"`.
 On an agent the list leaves out, the mod does not load at all, and `/mods` shows it as "not for this agent". A mod that
 uses only YellowCode's own API, such as commands, panes, fences or the sidebar, can say `"any"` to load with every
 agent; YellowCode does not check that it stays out of the agent-bound parts. Those are the tools a mod gives the agent
@@ -326,9 +326,7 @@ the real path), outside the mod's folder, so replacing the folder with a new ver
 `unknown`: check the value before you use it. Each `set` writes the file.
 
 The same file holds the mod's setting values and the open or closed state of its sidebar sections, under keys starting
-with `__yellowcode.`; `mod.storage` refuses those keys. Do not use the plain keys `settings` and `sections` either:
-older versions kept the same data there, and the app still reads them and removes them when it saves.
-`set(key, undefined)` removes a key.
+with `__yellowcode.`; `mod.storage` refuses those keys. `set(key, undefined)` removes a key.
 
 ## Commands
 

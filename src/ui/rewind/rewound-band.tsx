@@ -2,13 +2,11 @@ import { TextAttributes } from "@opentui/core"
 import type { Rewound } from "../../session/rewind.ts"
 import { createSignal, For, Show } from "solid-js"
 import { theme } from "../../theme/theme.ts"
-import { cut, pad } from "../format.ts"
+import { cut, pad, plural } from "../format.ts"
 
 const HINT = "/redo to bring back"
 // A longer list shows this many files and a "+N more" line.
 const MAX_FILES = 6
-
-const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`
 
 // Closes the chat while prompts are rewound, with the files that went back; a click brings them back, like /redo.
 export function RewoundBand(props: { rewound: Rewound; onRedo: () => void }) {

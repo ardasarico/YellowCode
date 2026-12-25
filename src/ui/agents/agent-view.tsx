@@ -5,6 +5,8 @@ import type { Agent } from "../../agent/agent.ts"
 import type { Session } from "../../session/types.ts"
 import { theme } from "../../theme/theme.ts"
 import { cut, SAVED_NOTICE } from "../format.ts"
+import { jumpStep } from "../dialog/list.ts"
+import { covered } from "../images.ts"
 import { AgentPage, type PageProps } from "./agent-page.tsx"
 import { ChildPage } from "./child-page.tsx"
 import { ShellPage } from "./shell-page.tsx"
@@ -319,12 +321,13 @@ export function AgentView(props: {
   }
 
   useKeyboard((key) => {
-    if (key.ctrl || key.meta) return
-    const page = () => Math.max(1, (scroll?.viewport.height ?? 0) - 2)
-    if (key.name === "up") move(-1)
+    // A dialog over the view, such as a mod's, takes the keys.
+    if (covered()) return
+    const jump = jumpStep(key, (scroll?.viewport.height ?? 0) - 2)
+    if (jump === null && (key.ctrl || key.meta)) return
+    if (jump !== null) scroll?.scrollBy({ x: 0, y: jump })
+    else if (key.name === "up") move(-1)
     else if (key.name === "down") move(1)
-    else if (key.name === "pageup") scroll?.scrollBy({ x: 0, y: -page() })
-    else if (key.name === "pagedown") scroll?.scrollBy({ x: 0, y: page() })
     else if (key.name === "escape") {
       if (armed() === null) props.onClose()
       else setArmed(null)

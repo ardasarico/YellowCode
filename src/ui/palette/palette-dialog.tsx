@@ -2,8 +2,9 @@ import { useKeyboard, useTerminalDimensions } from "@opentui/solid"
 import { createMemo, createSignal, Index, Show } from "solid-js"
 import { theme } from "../../theme/theme.ts"
 import { pressed } from "../../keys/keymap.ts"
+import { panelWidth } from "../dialog/dialog.tsx"
 import { Frame } from "../dialog/frame.tsx"
-import { type DialogLine, scrollWindow } from "../dialog/list.ts"
+import { type DialogLine, jumpStep, scrollWindow } from "../dialog/list.ts"
 import { Footer, Line, onAccent, PAD_X } from "../dialog/list-view.tsx"
 import { SearchField } from "../dialog/search-field.tsx"
 import { clearsSearch, editText, usePastedLine } from "../dialog/typing.ts"
@@ -11,7 +12,6 @@ import { cut } from "../format.ts"
 import { type PaletteRow, type RankedRow, rankRows } from "./rows.ts"
 
 const WIDTH = 88
-const FULL_WIDTH_MARGIN = 6
 const LIST_ROWS = 14
 // The title and the blank under it, the search field and its blank, the blank over the footer, the footer, and one
 // padding row on each side.
@@ -79,8 +79,8 @@ export function PaletteDialog(props: { rows: PaletteRow[]; onRun: (row: PaletteR
     setChosen(null)
   }
 
-  const panelWidth = () => (dimensions().width < WIDTH + FULL_WIDTH_MARGIN ? dimensions().width : WIDTH)
-  const inner = () => Math.max(0, panelWidth() - PAD_X * 2)
+  const panel = () => panelWidth(dimensions().width, WIDTH)
+  const inner = () => Math.max(0, panel() - PAD_X * 2)
   const listRows = () => Math.max(1, Math.min(LIST_ROWS, dimensions().height - 2 - FIXED_ROWS))
   const height = () => FIXED_ROWS + listRows()
   const shortcutWidth = createMemo(() => Math.max(0, ...props.rows.map((row) => width(row.shortcut ?? ""))))
@@ -98,11 +98,13 @@ export function PaletteDialog(props: { rows: PaletteRow[]; onRun: (row: PaletteR
   useKeyboard((key) => {
     key.stopPropagation()
     key.preventDefault()
+    const jump = jumpStep(key, listRows() - 1)
     if (pressed("palette", key)) props.onClose()
     else if (key.name === "escape") {
       if (query()) search("")
       else props.onClose()
-    } else if (key.name === "up") choose(Math.max(0, selected() - 1))
+    } else if (jump !== null) choose(Math.max(0, Math.min(ranked().length - 1, selected() + jump)))
+    else if (key.name === "up") choose(Math.max(0, selected() - 1))
     else if (key.name === "down") choose(Math.min(ranked().length - 1, selected() + 1))
     else if (key.name === "return") {
       const row = ranked()[selected()]?.row
@@ -149,9 +151,9 @@ export function PaletteDialog(props: { rows: PaletteRow[]; onRun: (row: PaletteR
   return (
     <Frame
       panel={{
-        x: Math.floor((dimensions().width - panelWidth()) / 2),
+        x: Math.floor((dimensions().width - panel()) / 2),
         y: Math.max(0, Math.floor((dimensions().height - height()) / 2)),
-        width: panelWidth(),
+        width: panel(),
         height: height(),
       }}
     >

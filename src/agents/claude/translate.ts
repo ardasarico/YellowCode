@@ -36,7 +36,7 @@ function createTranslator(session?: SessionStore): ClaudeTranslator {
   const tools = createTools(relay)
   const tasks = createTasks(tools, (task) => (session ? agentCallOf(session.state, task) : null))
   const stream = createStream(tools, relay, tasks)
-  const asks = createAsks(tools)
+  const asks = createAsks(tools, () => session?.state.info?.cwd ?? null)
   const system = createSystem()
   // The next line in is the first one since claude (re)started.
   let fresh = true

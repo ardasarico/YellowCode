@@ -1,3 +1,7 @@
+import { join } from "node:path"
+import { shellFolder } from "../agents/claude/ask-folder.ts"
+import { CLAUDE_PROJECTS, projectFolder } from "../agents/claude/projects.ts"
+import { otherFolder } from "../agents/folder.ts"
 import { endSession, feed, openHeldAsk } from "../agents/claude/translate.ts"
 import type { LiveProvider } from "../agents/claude/provider.ts"
 import { log } from "../log/log.ts"
@@ -61,7 +65,13 @@ const invalidCounts = new Map<string, number>()
 export async function pump(
   source: Source,
   session: SessionStore,
-  live: { requests: Requests; controls: Controls; asks: AskServer } | null,
+  live: {
+    requests: Requests
+    controls: Controls
+    asks: AskServer
+    // A Bash call claude asks about.
+    asked?: (requestId: string, toolUseId: string) => void
+  } | null,
 ): Promise<void> {
   let yielded = performance.now()
   try {
@@ -110,6 +120,15 @@ export async function pump(
             source.send(reply)
           }
         }
+        if (
+          live?.asked &&
+          event.dir === "in" &&
+          parsed.kind === "message" &&
+          parsed.message.type === "control_request" &&
+          parsed.message.request.subtype === "can_use_tool" &&
+          parsed.message.request.tool_name === "Bash"
+        )
+          live.asked(parsed.message.request_id, parsed.message.request.tool_use_id)
         // A user's settings rule can still ask about our own ask; its tools/call follows and opens it.
         if (
           live &&
@@ -226,6 +245,18 @@ export function connect(options: {
     extensions.dispose()
   }
 
+  // A `cd` of an earlier call moves claude's shell, which its ask does not say. A claude that keeps no session writes no
+  // transcript.
+  function tellFolder(requestId: string, toolUseId: string): void {
+    const id = session.state.info?.id
+    if (!id || lean?.ephemeral) return
+    const transcript = join(projectFolder(CLAUDE_PROJECTS, cwd), `${id}.jsonl`)
+    void shellFolder(transcript, toolUseId).then((shell) => {
+      const folder = otherFolder(shell, cwd)
+      if (folder !== null) session.askFolder(requestId, folder)
+    })
+  }
+
   function initialize(): void {
     const started = performance.now()
     // With perTaskStopAffordance an interrupt leaves background agents running; x stops one task at a time.
@@ -266,7 +297,7 @@ export function connect(options: {
     })
     if (carry) controls.carry(carry)
     tasks.start()
-    await pump(source, session, { requests, controls, asks })
+    await pump(source, session, { requests, controls, asks, asked: tellFolder })
     stopWork()
     requests.close("Claude Code exited")
     // A process claude started can keep its stderr open after claude itself has gone.

@@ -105,7 +105,7 @@ export type OwnMcpDeps = {
   version: string
   tell(events: AgentEvent[]): void
   // The answers to an ask whose call was already answered with STILL_OPEN.
-  late(said: string): void
+  late(said: string, ask: AskId): void
   // ANSWER_BY_MS unless a test says otherwise.
   answerByMs?: number
   at(): number
@@ -123,6 +123,17 @@ export type OwnMcp = {
   // The event stream connected again: a socket that is down opens again now.
   wake(): void
   close(): void
+}
+
+// For a session that takes no tools. opencode gives a server's calls to whoever connected last, so a socket of its
+// own would take them from the session the user sees.
+export const NO_OWN_MCP: OwnMcp = {
+  attached: () => Promise.resolve(),
+  answer: () => false,
+  setTools: () => {},
+  take: () => Promise.resolve(null),
+  wake: () => {},
+  close: () => {},
 }
 
 type McpHandlers = {
@@ -364,7 +375,7 @@ export function startOwnMcp(deps: OwnMcpDeps): OwnMcp {
       if (!known) return false
       if (reply.type === "answers") {
         const { said, answers, notes } = ownAskAnswered(known.input, reply.answers)
-        if (known.late) deps.late(said)
+        if (known.late) deps.late(said, id)
         else known.reply(text(said))
         settle(id, { status: "answered", answers, notes })
         return true

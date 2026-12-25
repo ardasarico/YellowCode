@@ -2,7 +2,7 @@
 // starts waits here and goes to it once it runs; when it does not start, the old one stays and the prompt gets it back.
 import { batch, createEffect, createRoot, createSignal } from "solid-js"
 import type { Agent, StartOptions } from "../agent/agent.ts"
-import type { ModelRef } from "../agent/ids.ts"
+import type { AgentKindId, ModelRef, Outcome } from "../agent/ids.ts"
 import type { SessionEntry, SessionRef } from "../agent/sessions.ts"
 import { log } from "../log/log.ts"
 import type { Capture } from "../rewind/live-rewind.ts"
@@ -44,6 +44,8 @@ export type NewSession = {
   picked?: Partial<Pick<StartOptions, "mode" | "effort" | "extraEffort">>
   // Called just before the session takes the screen.
   ready?: (next: Live) => void
+  // Puts on the new session what it takes over of the mode of the one it replaces, before anything waiting goes out.
+  inherit?: (next: Live) => Promise<Outcome>
 }
 
 type Held = {
@@ -56,6 +58,15 @@ type Held = {
   // Where it shows as waiting.
   shown: SessionStore | null
 }
+
+// What a key or a list changes in the session on the screen.
+export type Knob = "mode" | "model" | "effort" | "extraEffort"
+
+// One picked while another session started, for a new session of the same agent.
+type Picked = { agent: AgentKindId; apply: (next: Live) => Promise<Outcome> }
+
+const attempt = (apply: Picked["apply"], next: Live): Promise<Outcome> =>
+  apply(next).catch((error: unknown) => ({ ok: false as const, problem: String(error) }))
 
 // A list that never comes must not hold the messages for good.
 const LIST_MS = 10_000
@@ -83,6 +94,8 @@ export function createSwitch(deps: SwitchDeps) {
   const running = new Set<Promise<unknown>>()
   const opening = new Set<{ ref: SessionRef; done: Promise<unknown> }>()
   const held: Held[] = []
+  // The last pick of each knob during the switch.
+  const picks = new Map<Knob, Picked>()
   const [handed, setHanded] = createSignal<Held | null>(null)
   // The App sends what it was handed.
   let passing = false
@@ -196,6 +209,7 @@ export function createSwitch(deps: SwitchDeps) {
 
   function settle(started: boolean, typed: Submission | null): void {
     switching = false
+    picks.clear()
     if (!started) {
       for (const entry of held) entry.send = false
       if (typed) {
@@ -213,13 +227,37 @@ export function createSwitch(deps: SwitchDeps) {
     for (const run of after.splice(0)) run()
   }
 
+  // Puts what the session keeps and what was picked meanwhile on the new one, before anything waiting goes out. Gives
+  // the knobs it refused.
+  async function carry(next: Live, gone: () => boolean, inherit: NewSession["inherit"]): Promise<Map<Knob, string>> {
+    const refused = new Map<Knob, string>()
+    const kept = inherit && (await attempt(inherit, next))
+    if (kept && !kept.ok) refused.set("mode", kept.problem)
+    const done = new Set<Picked>()
+    for (;;) {
+      const todo = [...picks].find(([, one]) => !done.has(one))
+      if (!todo || gone()) return refused
+      const [knob, one] = todo
+      done.add(one)
+      if (one.agent !== next.runner.kind.id) continue
+      // oxlint-disable-next-line no-await-in-loop -- one pick can depend on the one before
+      const outcome = await attempt(one.apply, next)
+      if (outcome.ok) refused.delete(knob)
+      else refused.set(knob, outcome.problem)
+    }
+  }
+
   // `gone` says whether the session has no place any more; its agent then closes.
   async function begin(
     runner: Runner,
     options: StartOptions,
     session: SessionStore,
     gone: () => boolean,
-    { resumed = null, ready }: { resumed?: View | null; ready?: NewSession["ready"] },
+    {
+      resumed = null,
+      ready,
+      inherit,
+    }: { resumed?: View | null; ready?: NewSession["ready"]; inherit?: NewSession["inherit"] },
   ): Promise<boolean> {
     const { kind } = runner
     const capture = deps.capture()
@@ -243,21 +281,27 @@ export function createSwitch(deps: SwitchDeps) {
         deps.live().store.event({ type: "notice", level: "error", text, detail: said.detail, at: Date.now() })
       return false
     }
-    if (gone()) {
+    const refused = gone() ? null : await carry(next, gone, inherit)
+    if (refused === null || gone()) {
       void stop(next.agent)
       following?.()
       return false
     }
+    // The mode may be narrower than the one the new session runs, so nothing that waited runs in that one.
+    if (refused.has("mode")) for (const entry of held) entry.send = false
     ready?.(next)
     for (const entry of held) show(entry, next.store)
     deps.show(next, following, resumed)
+    // Told now, as the screen of the new session shows only what is told after it came.
+    const [problem] = refused.values()
+    if (problem !== undefined) setControlProblem({ text: problem })
     return true
   }
 
   // A new session of the agent takes the screen. False when it did not.
   async function startNew(
     runner: Runner,
-    { waits, model = null, cleared = false, first, typed, picked, ready }: NewSession,
+    { waits, model = null, cleared = false, first, typed, picked, ready, inherit }: NewSession,
   ): Promise<boolean> {
     if (working(waits)) {
       if (first) giveBack(first)
@@ -268,7 +312,8 @@ export function createSwitch(deps: SwitchDeps) {
       await Promise.all([deps.modsFor(runner.kind), deps.settled()])
       if (gone()) return false
       const session = createSession({ starting: true, cleared })
-      return begin(runner, { ...deps.startOptions(runner, null), model, ...picked }, session, gone, { ready })
+      const options = { ...deps.startOptions(runner, null), model, ...picked }
+      return begin(runner, options, session, gone, { ready, inherit })
     })
   }
 
@@ -323,6 +368,10 @@ export function createSwitch(deps: SwitchDeps) {
     stop,
     // A switch is going on, so nothing may go to the agent of the moment.
     active: () => switching,
+    // A knob picked on the screen. While another session starts it goes to that one too; `apply` puts it there.
+    picked(knob: Knob, apply: (next: Live) => Promise<Outcome>): void {
+      if (switching) picks.set(knob, { agent: deps.live().runner.kind.id, apply })
+    },
     // Runs once no switch is going on.
     after(run: () => void): void {
       if (switching) after.push(run)
@@ -339,6 +388,11 @@ export function createSwitch(deps: SwitchDeps) {
     handed,
     takeHanded,
     giveBack,
+    // The App sends it as if it were typed there: the message of the command line.
+    typed(submission: Submission): void {
+      held.push({ id: crypto.randomUUID(), submission, send: true, first: false, shown: null })
+      handNext()
+    },
     // Takes back one that still waits.
     withdraw(id: string): boolean {
       const at = held.findIndex((entry) => entry.id === id)

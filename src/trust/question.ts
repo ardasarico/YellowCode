@@ -19,6 +19,8 @@ export type FolderQuestionDeps = {
   later(): void
   // The other questions of a start, which wait for this one.
   next(store: SessionStore): void
+  // What the chat says after a no when the agent cannot work here at all; null when it can.
+  refusal?(): string | null
   files?: { folders: string; mcp: string }
 }
 
@@ -37,6 +39,8 @@ export function createFolderQuestion(deps: FolderQuestionDeps) {
   // The sessions that started with the project's things on; another window may have answered since.
   const on = new WeakSet<SessionStore>()
   let offered = false
+  // Messages held until the question that is open closes.
+  let held: (() => void)[] = []
 
   function open(store: SessionStore, asked: boolean): void {
     const root = trustRoot(cwd)
@@ -62,6 +66,8 @@ export function createFolderQuestion(deps: FolderQuestionDeps) {
 
   async function no(): Promise<void> {
     if (!recordFolder(trustRoot(cwd), false, files.folders)) return tell(NOT_SAVED)
+    const refusal = deps.refusal?.() ?? null
+    if (refusal !== null) return tell(refusal)
     if (!on.has(deps.store())) return tell(OFF, OFF_BRIEF)
     if (deps.begun() || !(await deps.startAgain())) return tell(OFF_LATER, OFF_LATER_BRIEF)
     tell(OFF, OFF_BRIEF)
@@ -88,6 +94,15 @@ export function createFolderQuestion(deps: FolderQuestionDeps) {
     ask(): void {
       if (waiting.size === 0) open(deps.store(), true)
     },
+    // For a message that must not go out without an answer: opens the question when there is none and it is not open,
+    // and resolves once it closed.
+    wait(): Promise<void> {
+      if (waiting.size === 0) {
+        if (folderTrust(cwd, files.folders) !== "new") return Promise.resolve()
+        open(deps.store(), true)
+      }
+      return new Promise((resolve) => held.push(resolve))
+    },
     // Esc leaves it unanswered, for the next start.
     async answer(askId: string, reply: AskReply): Promise<void> {
       const entry = waiting.get(askId)
@@ -105,8 +120,11 @@ export function createFolderQuestion(deps: FolderQuestionDeps) {
               : { status: "cancelled" },
         at: Date.now(),
       })
+      const release = held
+      held = []
       if (option === "yes") await yes(entry)
       else if (option === "no") await no()
+      for (const go of release) go()
       // A session that took this one's place has asked them itself.
       if (!entry.asked && deps.store() === entry.store) deps.next(entry.store)
     },

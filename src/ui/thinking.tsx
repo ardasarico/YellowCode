@@ -4,7 +4,7 @@ import { Show } from "solid-js"
 import type { Thinking } from "../session/types.ts"
 import { theme } from "../theme/theme.ts"
 import { useElapsedSeconds } from "./elapsed.ts"
-import { ClaudeMark } from "./figures.tsx"
+import { PawMark } from "./figures.tsx"
 import { FoldHint } from "./fold-hint.tsx"
 import { formatDuration } from "./format.ts"
 
@@ -41,7 +41,7 @@ function ThinkingLine() {
   const purr = PURRS[Math.floor(Math.random() * PURRS.length)]
   return (
     <box flexDirection="row">
-      <ClaudeMark running />
+      <PawMark running />
       <text fg={theme.muted}>{` ${purr}… ${seconds()}s`}</text>
     </box>
   )

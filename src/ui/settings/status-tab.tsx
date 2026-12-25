@@ -2,7 +2,14 @@ import { createMemo, createSignal, untrack } from "solid-js"
 import { homePath } from "../../paths.ts"
 import { tildePath } from "../../rewind/common.ts"
 import { theme } from "../../theme/theme.ts"
-import { type DialogItem, type DialogLine, dialogLines, moveSelection, selectableIds } from "../dialog/list.ts"
+import {
+  type DialogItem,
+  type DialogLine,
+  dialogLines,
+  jumpStep,
+  moveSelection,
+  selectableIds,
+} from "../dialog/list.ts"
 import { type FooterAction, ListView } from "../dialog/list-view.tsx"
 import { openFile } from "../dialog/open-file.ts"
 import type { TabApi } from "../dialog/tabbed-dialog.tsx"
@@ -130,7 +137,9 @@ export function StatusTab(props: {
     footer: () => FOOTER,
     keys: (key) => {
       const id = selectedId()
-      if (key.name === "up") {
+      const jump = jumpStep(key, props.api.rows() - 2)
+      if (jump !== null) setChosen(moveSelection(ids(), id, jump))
+      else if (key.name === "up") {
         if (ids().indexOf(id ?? "") <= 0) props.api.toStrip()
         else setChosen(moveSelection(ids(), id, -1))
       } else if (key.name === "down") setChosen(moveSelection(ids(), id, 1))

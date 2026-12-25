@@ -27,12 +27,23 @@ test.each([
   ["codex-cli 0.1.0", "0.1.0"],
 ])("%s on PATH", async (output, version) => {
   const dir = await fake(output)
-  expect(await detect(dir)).toEqual({ installed: true, version, blocked: null, signedIn: null })
+  expect(await detect(dir)).toMatchObject({ installed: true, version, blocked: null, signedIn: null })
   expect(await Bun.file(join(dir, "started")).exists()).toBe(false)
 })
 
-test("garbage, a failing binary or no binary is not installed", async () => {
-  expect(await detect(await fake("command not found"))).toEqual({ installed: false })
+test("a version that cannot be read still opens, and one older than any tried is warned about", async () => {
+  expect(await detect(await fake("command not found"))).toEqual({
+    installed: true,
+    version: "unknown",
+    blocked: null,
+    signedIn: null,
+  })
+  const old = await detect(await fake("0.9.0"))
+  expect(old).toMatchObject({ blocked: null })
+  expect(old.installed && old.warning).toContain("Update it with `codex update`")
+})
+
+test("a failing binary or no binary is not installed", async () => {
   expect(await detect(await fake("codex-cli 0.165.0", 1))).toEqual({ installed: false })
   const empty = join(root, "empty")
   await mkdir(empty)

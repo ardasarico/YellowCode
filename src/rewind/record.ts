@@ -39,7 +39,7 @@ const redo = z.object({
     })
     .nullable(),
   // Stands in for the snapshot after the latest rewind when that could not be taken: what the rewind did.
-  left: files.default([]),
+  left: files,
 })
 
 const recordFile = z.looseObject({
@@ -47,15 +47,12 @@ const recordFile = z.looseObject({
   // The process that can still /redo; null once its session was left.
   pid: z.number().nullable(),
   // startOf that process.
-  started: z.string().default(""),
-  // The project's folder: two projects may share a store.
-  root: z.string().default(""),
-  sessionId: z.string().nullable().default(null),
-  createdAt: z.number().default(0),
+  started: z.string(),
+  sessionId: z.string().nullable(),
+  createdAt: z.number(),
   refs: z.array(z.string()),
   blobs: z.array(z.string()),
-  // Absent in a record of an older version, which only its own process could use.
-  redo: redo.optional(),
+  redo,
 })
 
 export type RewindRecord = z.infer<typeof recordFile>
@@ -99,12 +96,9 @@ export function heldByProcess({ pid, started }: RewindRecord): boolean {
   return now === "" || now === started
 }
 
-// The records of the project a session or a start may take up: their process left them or is gone. One of our own is
-// known to who asks.
-export function leftRecords(store: string, root: string): (RewindRecord & { redo: SavedRedo })[] {
+// The records a session or a start may take up: their process left them or is gone. One of our own is known to who asks.
+export function leftRecords(store: string): RewindRecord[] {
   return readRecords(store).flatMap((record) =>
-    record?.redo && record.root === root && (record.pid === process.pid || !heldByProcess(record))
-      ? [{ ...record, redo: record.redo }]
-      : [],
+    record && (record.pid === process.pid || !heldByProcess(record)) ? [record] : [],
   )
 }
