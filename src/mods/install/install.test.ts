@@ -19,9 +19,11 @@ import { dirEntries, hashEntries } from "./tree-hash.ts"
 
 const root = mkdtempSync(join(tmpdir(), "yellowcode-install-"))
 const tarballs = new Map<string, Uint8Array>()
+let duringDownload = () => {}
 const server = Bun.serve({
   port: 0,
   fetch(request) {
+    duringDownload()
     const sha = new URL(request.url).pathname.match(/^\/someone\/demo\/tar\.gz\/([0-9a-f]{40})$/)?.[1]
     const bytes = sha && tarballs.get(sha)
     return bytes ? new Response(bytes) : new Response("not found", { status: 404 })
@@ -188,4 +190,16 @@ test("a failed install into a new mods folder removes the folder again", async (
   )
   expect(result).toEqual({ ok: false, problem: "couldn't download it from GitHub (HTTP 404)" })
   expect(existsSync(join(root, "fresh"))).toBe(false)
+})
+
+test("a failed install keeps what was written into a folder it created", async () => {
+  const home = join(root, "new-home")
+  duringDownload = () => writeFileSync(join(home, "settings.json"), "{}")
+  const result = await installAt(
+    { id: "demo", repo: "someone/demo", sha: "e".repeat(40), treeHash: null, listed: false },
+    join(home, "mods"),
+  )
+  duringDownload = () => {}
+  expect(result.ok).toBe(false)
+  expect(readdirSync(home)).toEqual(["settings.json"])
 })

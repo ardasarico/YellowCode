@@ -75,7 +75,7 @@ export async function fetchChannels(channel: Channel, now = Date.now()): Promise
   for (const problem of parsed.problems) log.warn(`update check: ${problem}`)
   const file = cacheFile()
   try {
-    mkdirSync(dirname(file), { recursive: true })
+    mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
     const temp = `${file}.${process.pid}.tmp`
     writeFileSync(temp, JSON.stringify({ checkedAt: now, channel, text }))
     renameSync(temp, file)

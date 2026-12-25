@@ -4,6 +4,8 @@ import type { McpServerRow } from "../agent/lists.ts"
 import { createComponent, createMemo, createSignal, ErrorBoundary, For, Index, Show, untrack } from "solid-js"
 import type { ModSidebarZone } from "../mods/api.ts"
 import { DEFAULT_SECTION_ORDER, modSections, type RegisteredSection, reportModError } from "../mods/registry.ts"
+import { FileLine } from "./changes/file-row.tsx"
+import type { FileRow } from "./changes/rows.ts"
 import type { SessionTitle } from "../session/titler.ts"
 import type { Session, Window } from "../session/types.ts"
 import { shownText } from "../session/agent-message.ts"
@@ -18,6 +20,7 @@ import {
   formatSpan,
   formatUntil,
   plain,
+  plural,
   shownText as oneRow,
   wrapLines,
 } from "./format.ts"
@@ -45,6 +48,8 @@ export type SidebarProps = {
   overlay: boolean
   resizing: boolean
   onResizeStart: () => void
+  // The files git has not committed, and what a click on one opens; null for the rest of them.
+  changes?: { files: FileRow[]; onOpen: (path: string | null) => void }
 }
 
 type ServerStatus = { mark: string; color: RGBA; name: RGBA; word: string; problem: boolean; running: boolean }
@@ -252,6 +257,43 @@ function Mcp(props: { session: Session; servers: McpServerRow[]; width: number }
   )
 }
 
+const MAX_CHANGES = 8
+
+function ChangedFiles(props: { files: FileRow[]; onOpen: (path: string | null) => void; width: number }) {
+  const [open, setOpen] = createSignal(true)
+  const more = () => props.files.length - MAX_CHANGES
+  const pick = (event: MouseEvent, path: string | null) => {
+    event.preventDefault()
+    props.onOpen(path)
+  }
+  return (
+    <box flexDirection="column" marginTop={SECTION_GAP} flexShrink={0}>
+      <Heading
+        left={open() ? "▾ Changes" : "▸ Changes"}
+        right={plural(props.files.length, "file")}
+        onMouseDown={(event) => {
+          event.preventDefault()
+          setOpen((value) => !value)
+        }}
+      />
+      <Show when={open()}>
+        <Index each={props.files.slice(0, MAX_CHANGES)}>
+          {(file) => (
+            <box height={1} onMouseDown={(event) => pick(event, file().id)}>
+              <FileLine file={file()} width={props.width} faint={theme.faint} />
+            </box>
+          )}
+        </Index>
+        <Show when={more() > 0}>
+          <text fg={theme.muted} wrapMode="none" onMouseDown={(event) => pick(event, null)}>
+            {`+${more()} more ›`}
+          </text>
+        </Show>
+      </Show>
+    </box>
+  )
+}
+
 function Tasks(props: { todos: Todo[]; width: number }) {
   const [open, setOpen] = createSignal(true)
   const done = () => props.todos.filter((todo) => todo.state === "done").length
@@ -374,9 +416,12 @@ function ModSection(props: { section: RegisteredSection; width: number; above: n
 }
 
 const TASKS_ORDER = 10
+const CHANGES_ORDER = 15
 const MCP_ORDER = 20
+// The official Git mod lists the same files, so its section stands in for the built-in one.
+const GIT_MOD = "git"
 
-type BodyEntry = { order: number; builtin: "tasks" | "mcp" } | { order: number; section: RegisteredSection }
+type BodyEntry = { order: number; builtin: "tasks" | "changes" | "mcp" } | { order: number; section: RegisteredSection }
 
 const zoneSections = (zone: ModSidebarZone) =>
   modSections()
@@ -395,6 +440,7 @@ export function Sidebar(props: SidebarProps) {
   // Every section keeps its entry, so For does not remount the others when a mod section comes or goes.
   const builtins: BodyEntry[] = [
     { order: TASKS_ORDER, builtin: "tasks" },
+    { order: CHANGES_ORDER, builtin: "changes" },
     { order: MCP_ORDER, builtin: "mcp" },
   ]
   const entries = new WeakMap<RegisteredSection, BodyEntry>()
@@ -402,6 +448,12 @@ export function Sidebar(props: SidebarProps) {
     let entry = entries.get(section)
     if (!entry) entries.set(section, (entry = { order: section.order ?? DEFAULT_SECTION_ORDER, section }))
     return entry
+  }
+  const changes = () => {
+    const found = props.changes
+    return found && found.files.length > 0 && !modSections().some((section) => section.mod === GIT_MOD)
+      ? found
+      : undefined
   }
   const todos = createMemo(() => todoList(props.session))
   const body = createMemo(() =>
@@ -469,6 +521,8 @@ export function Sidebar(props: SidebarProps) {
                 <Show when={todos().length > 0}>
                   <Tasks todos={todos()} width={inner()} />
                 </Show>
+              ) : entry.builtin === "changes" ? (
+                <Show when={changes()}>{(found) => <ChangedFiles {...found()} width={inner()} />}</Show>
               ) : (
                 <Show when={(props.servers ?? []).some((server) => server.state !== "off")}>
                   <Mcp session={props.session} servers={props.servers ?? []} width={inner()} />

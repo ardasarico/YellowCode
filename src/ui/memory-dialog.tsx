@@ -2,11 +2,12 @@ import { join } from "node:path"
 import { createSignal, Show } from "solid-js"
 import { forgetMemory, listMemories, MAX_MEMORIES, type Memory, writeIndex } from "../memory/store.ts"
 import { canUndoTidy, undoTidy } from "../memory/tidy.ts"
+import { settings } from "../session/settings.ts"
 import { theme } from "../theme/theme.ts"
 import { CodeView } from "./dialog/code-view.tsx"
 import { Dialog } from "./dialog/dialog.tsx"
 import type { DialogRow } from "./dialog/list.ts"
-import { openFile } from "./dialog/open-file.ts"
+import { editorName, openFile } from "./dialog/open-file.ts"
 import { formatAgo } from "./format.ts"
 
 // /memory: the project's memories. Enter shows one in full, `e` opens its file, `d` twice deletes it, `t` runs a
@@ -100,7 +101,9 @@ export function MemoryDialog(props: {
             const memory = find(row)
             if (!memory) return false
             if (key.name === "e") {
-              void openFile(join(props.folder, `${memory.name}.md`))
+              void openFile(join(props.folder, `${memory.name}.md`)).then((opened) => {
+                if (!opened) setSaid(`${editorName(settings.editor)} could not open it`)
+              })
               return true
             }
             if (key.name !== "d") return false

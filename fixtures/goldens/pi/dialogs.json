@@ -1,0 +1,45 @@
+{
+  "info": null,
+  "status": "running",
+  "items": [
+    "user-1"
+  ],
+  "byId": {
+    "user-1": {
+      "kind": "user",
+      "id": "user-1",
+      "text": "/ask-all",
+      "images": [],
+      "to": null,
+      "queue": null,
+      "uuid": "prompt-1"
+    }
+  },
+  "tasks": {},
+  "mcpServers": null,
+  "plugins": null,
+  "usage": {
+    "startedAt": 1800000000000,
+    "tokens": 0,
+    "costUsd": 0,
+    "context": {
+      "used": 0,
+      "window": null
+    },
+    "limits": {
+      "fiveHour": null,
+      "week": null,
+      "models": {}
+    },
+    "warning": null
+  },
+  "rewound": null,
+  "interrupting": false,
+  "turn": "user",
+  "permissionMode": null,
+  "agentTitle": null,
+  "conversation": 0,
+  "compacting": false,
+  "carried": [],
+  "unfinished": []
+}

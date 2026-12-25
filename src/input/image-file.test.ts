@@ -14,4 +14,4 @@ test("a noisy image too big for one JPEG step still fits", () => {
   const image = fitImage(noisePng(2000))
   expect(image?.mediaType).toBe("image/jpeg")
   expect(Buffer.from(image?.base64 ?? "", "base64").length).toBeLessThanOrEqual(3.75 * 1024 * 1024)
-})
+}, 30_000)

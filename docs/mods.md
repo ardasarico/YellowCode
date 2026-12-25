@@ -75,6 +75,7 @@ This repo has three mods you can copy into your mods folder, the official ones i
 [`official/mods/`](../official/mods) and an example in [`examples/`](../examples):
 
 - `git`: the changed files in the sidebar, with a diff on click, and `/git` to pick one by keyboard. In a diff, `n`
-  writes a note on a line and `s` puts every note in the prompt for the agent.
+  writes a note on a line and `s` puts every note in the prompt for the agent. YellowCode does this
+  [by itself](usage.md#what-changed) now; while the mod is installed, its section takes the place of the built-in one.
 - `csv`: draws `csv` and `tsv` blocks as tables.
 - `terminal`: shells in a pane.

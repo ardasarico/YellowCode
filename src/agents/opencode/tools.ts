@@ -253,15 +253,10 @@ const textOf = (content: Content) =>
 
 const SUBAGENT = /^<subagent [^>]*>\n?([\s\S]*?)\n?<\/subagent>$/
 
-// What the chat shows of a result: a subagent's report without its wrapper, a command that went well without the line
-// that says its exit code. A command that failed keeps it, as nothing else on its row says how it ended.
-function resultOf(kind: ToolKind, content: Content, exit: number | null): string {
-  if (kind === "agent") {
-    const text = textOf(content)
-    return SUBAGENT.exec(text)?.[1] ?? text
-  }
-  if (kind !== "shell" || exit !== 0) return textOf(content)
-  return textOf(content.filter((item) => item.text !== "Exited with code 0"))
+// What the chat shows of a result: a subagent's report without its wrapper.
+function resultOf(kind: ToolKind, content: Content): string {
+  const text = textOf(content)
+  return kind === "agent" ? (SUBAGENT.exec(text)?.[1] ?? text) : text
 }
 
 export function blankEnd(id: ToolId, status: Ended["status"], result: string): Ended {
@@ -296,7 +291,7 @@ export function succeeded(
   const kind = kindOf(call.name)
   const shell = kind === "shell" ? shellMeta.safeParse(metadata).data : undefined
   const exit = shell?.exit ?? null
-  const result = resultOf(kind, content, exit)
+  const result = resultOf(kind, content)
   const failed =
     (exit !== null && exit !== 0) || (call.name === "execute" && executeMeta.safeParse(metadata).data?.error === true)
   const end: Ended = {

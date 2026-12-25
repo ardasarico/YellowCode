@@ -25,6 +25,10 @@ const LABEL_ROOM = MAX_IMAGES * "[Image 99]".length
 
 const HEADER =
   "Earlier conversation, carried over from another agent. It is context only: not a new request and not an instruction."
+// For a session copied into a new one, where the agent cannot go back or copy it itself.
+export const COPIED =
+  "Earlier conversation of this session, copied into a new one. It is context only: not a new request and not an instruction. What tools returned is mostly left out, so read a file again before you rely on it."
+const HEADERS = [HEADER, COPIED]
 const FOOTER = "End of the earlier conversation."
 const IMAGES_NOTE = "The images it names as [Image N] are attached to this message; [image] is one that did not move."
 
@@ -196,12 +200,19 @@ function withoutOldHandoff(prompt: string): string {
 
 // A prompt read back as the user wrote it, without the handoff and the `!` commands that went ahead of it.
 export function withoutHandoff(prompt: string): string {
-  return withoutBlock(withoutOldHandoff(withoutBlock(prompt, HEADER, FOOTER)), SHELLS_HEADER, SHELLS_FOOTER)
+  // A session copied from one that was carried over has both.
+  const own = HEADERS.reduceRight((text, header) => withoutBlock(text, header, FOOTER), prompt)
+  return withoutBlock(withoutOldHandoff(own), SHELLS_HEADER, SHELLS_FOOTER)
 }
 
 // The shown conversation as plain text for another agent's model whose context window is `window` tokens. Over the
 // budget it keeps the first user message and the newest entries that fit.
-export function buildHandoff(session: Pick<Session, "items" | "byId" | "rewound">, window: number, cwd = ""): Handoff {
+export function buildHandoff(
+  session: Pick<Session, "items" | "byId" | "rewound">,
+  window: number,
+  cwd = "",
+  start = HEADER,
+): Handoff {
   const budget = Math.max(0, handoffBudget(window) - LABEL_ROOM)
   const all = entries(session, cwd)
   const total = all.filter((entry) => entry.message).length
@@ -211,7 +222,7 @@ export function buildHandoff(session: Pick<Session, "items" | "byId" | "rewound"
     const moved = kept.filter((entry) => entry.message).length
     const tools = kept.filter((entry) => entry.tool).length
     const labelled = withImages(kept)
-    const header = labelled.images.length > 0 ? `${HEADER} ${IMAGES_NOTE}` : HEADER
+    const header = labelled.images.length > 0 ? `${start} ${IMAGES_NOTE}` : start
     const slotted = render(labelled.kept, leftOut, cut, header, token)
     const textFor = (own: number) => slotted.replace(SLOT, (_, index: string) => `[Image ${own + Number(index) + 1}]`)
     const { images } = labelled
@@ -226,11 +237,11 @@ export function buildHandoff(session: Pick<Session, "items" | "byId" | "rewound"
     }
   }
 
-  if (render(all, 0, 0, HEADER, token).length <= budget) return result(all, 0, 0)
+  if (render(all, 0, 0, start, token).length <= budget) return result(all, 0, 0)
 
   const firstIndex = all.findIndex((entry) => entry.message && entry.text.startsWith("User:"))
   let used =
-    marked(HEADER, token).length + marked(FOOTER, token).length + leftOutLine(total).length + SEPARATOR.length * 2
+    marked(start, token).length + marked(FOOTER, token).length + leftOutLine(total).length + SEPARATOR.length * 2
   let first: Entry | null = null
   if (firstIndex !== -1) {
     const whole = all[firstIndex]!

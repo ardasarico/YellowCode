@@ -27,7 +27,7 @@ export type SeenLimits = { limits: AccountLimits; at: number }
 export type LimitsSource = {
   // The one in use first.
   providers: () => { id: AgentKindId; name: string }[]
-  // `never`: it has none to tell. `session`: it tells them only in a session of its own.
+  // `never`: it has none to tell. `session`: it tells them only with an answer in a session of its own.
   reads: (id: AgentKindId) => "now" | "session" | "never"
   seen: (id: AgentKindId) => SeenLimits | null
   // Asks the provider now; rejects with why it did not say.
@@ -199,7 +199,7 @@ export function UsageDialog(props: {
         : reads === "never"
           ? `${name} does not tell any`
           : reads === "session"
-            ? `${name} tells them only in a session of its own`
+            ? `${name} tells them with an answer in a session of its own`
             : "Reading them…"
     const old = last && rows.length > 0 ? [note("as-of", `As of ${formatClock(last.at)}`)] : []
     return { title, rows: [...rows, ...old, note("why", why)] }

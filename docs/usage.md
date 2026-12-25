@@ -101,7 +101,10 @@ A program found by name can be the project's too: in the project's folder, `npx 
 - Your MCP servers in Codex's and Pi's own config are treated the same way. Pi older than 1.4 runs none of them.
 - Your MCP servers in Claude Code's and opencode's own config that start a program are off, and so is a shared one of the
   same name, since those cannot be started elsewhere. The ones with a URL stay on. Put a server in the shared list to
-  have it in every folder.
+  have it in every folder. In Copilot's own config they are off too, and a shared one of the same name runs.
+- Grok starts the servers of its own config in the project's folder, and nothing turns them off for one session. So with
+  one there that starts a program, YellowCode starts Grok only after a yes, and after a No it stays off in that folder.
+  The servers Grok takes from Claude Code and Cursor are off.
 - YellowCode, your provider and what they start do not look for programs in entries of your `PATH` that are relative or
   in the project.
 - Hooks and plugins you set up in your provider, and your mods, still run in the project's folder. One that starts a
@@ -117,7 +120,7 @@ A program found by name can be the project's too: in the project's folder, `npx 
 | Shift+Enter / Ctrl+J         | New line                                                                                               |
 | Esc                          | Stop the agent's turn or a running `!` command, or close what is open                                  |
 | Esc twice on an empty prompt | Open the timeline to rewind, once the agent is done                                                    |
-| Ctrl+C                       | Stop the running turn or `!` command. Otherwise clear the prompt; twice quits                          |
+| Ctrl+C                       | Stop the running turn or `!` command. Otherwise close the dialog or clear the prompt; twice quits      |
 | ↑ on an empty prompt         | Take the last waiting message back into the prompt. Otherwise your earlier messages                    |
 | ↓ on an empty prompt         | Your later messages, then the running shells and the agents below the prompt. Enter opens, Esc returns |
 | Tab                          | Move between the prompt and the chat                                                                   |
@@ -136,6 +139,7 @@ A program found by name can be the project's too: in the project's folder, `npx 
 | Ctrl+O                       | After `/report`, open the report it copied                                                             |
 | Ctrl+G                       | Write the prompt in your editor; in a [mod pane](mods.md), leave the pane                              |
 | Ctrl+S / F3                  | Show or hide the sidebar                                                                               |
+| F2                           | See [what changed](#what-changed) in your files                                                        |
 | F4                           | Turn ultracode on or off (Claude Code only)                                                            |
 
 On the welcome screen, ↓ moves into your recent sessions and Enter opens one.
@@ -143,6 +147,9 @@ On the welcome screen, ↓ moves into your recent sessions and Enter opens one.
 `/help` shows the keys and commands you need most, with your own keys in place of the defaults.
 
 In a dialog the wheel scrolls the list. A click on a row selects it, and a click on the selected row is Enter.
+
+While a dialog is open every key is the dialog's: your own shortcuts, the app's and the mods', wait until it closes.
+While the agent asks something, the keys are the question's, and the mods' shortcuts and Ctrl+O wait for the answer.
 
 Ctrl+F searches the whole conversation: messages, replies, thoughts and tool output. What is folded opens while the
 search is at a match inside it. A long conversation from `/resume` is read on as far as the search needs.
@@ -203,6 +210,7 @@ It does not open while the agent waits for your answer or another dialog is open
 | `/help`        | The main keys and commands, on one screen                                       |
 | `/rewind`      | Open the timeline of the session to go back to before a prompt, with your files |
 | `/redo`        | Bring back what the last rewind undid, until your next message                  |
+| `/diff`        | See [what changed](#what-changed) in your files                                 |
 | `/resume`      | Open, search, pin or delete [earlier sessions](#earlier-sessions)               |
 | `/fork`        | Go on in a [copy of this session](#copies-of-a-session)                         |
 | `/providers`   | Add or remove providers                                                         |
@@ -224,7 +232,8 @@ It does not open while the agent waits for your answer or another dialog is open
 
 A rewind is final only once you send something. Until then, what would reach the agent by itself waits: a subagent's
 result, a late answer to a question, a message from another session, and the output of a `!` command. It goes after your
-next message, or at `/redo`. What came out of a rewound turn goes only with `/redo`.
+next message, or at `/redo`. What came out of a rewound turn goes only with `/redo`. A subagent whose work a rewound
+turn asked for is stopped, with its background commands; `/redo` does not start it again.
 
 `/btw` asks a copy of the session that the agent does not keep, so the answer never enters the conversation. The copy
 cannot change files: Claude Code, opencode and Pi get no tools, and Codex reads only.
@@ -297,16 +306,44 @@ it was made.
 ### Usage limits
 
 `/usage` opens on the provider in use: what is left of its limits, when they start over, and what this session used. ←
-and → show the other providers you added. Claude Code, Codex and opencode (OpenCode Go) are asked as you get there,
-which takes a moment and sends no prompt; when one does not answer you see what it last told since YellowCode started.
-Nothing is kept for later. GitHub Copilot and Grok Build tell their limits only in a session of their own, and Pi tells
-none.
+and → show the other providers you added. Claude Code, Codex, opencode (OpenCode Go) and Grok Build are asked as you get
+there, which takes a moment and sends no prompt; when one does not answer you see what it last told since YellowCode
+started. Nothing is kept for later. GitHub Copilot tells its limits only in a session of its own, and Pi tells none.
 
 When a limit cuts your turn off, YellowCode stops there. Set When a limit runs out in `/settings` to Wait and go on, and
 it counts down to the reset instead, then sends the refused message again in the same session. When the agent had
 already started on it, "Continue where you stopped." goes out instead. Esc cancels, and so does a message of your own.
 A reset that moved is waited for too, and a computer that slept goes on once it is awake. Closing the window ends the
-wait: nothing is sent after that. Pi has no such setting, as it tells no reset time.
+wait: nothing is sent after that. Pi has no such setting, as it tells no reset time, and Copilot none, as its limits last
+a month.
+
+## What changed
+
+The row that ends a turn says how many files the turn changed, as in `3 files +48 −12 ›`. Click it, press F2 or type
+`/diff` to see them. The window has three views, and Tab goes through them:
+
+- This turn: what the latest turn changed, also while it still runs. `[` and `]`, or Shift+← and Shift+→, go to the older
+  turns that changed files and back.
+- This session: what is left of all its turns together.
+- Not committed: what differs from the last commit, new files included. It needs git; the other two do not, as they come
+  from the snapshots a rewind uses.
+
+↑ and ↓ pick a file, and → goes into its diff, where Esc or ← leads back. In a narrow terminal the diff takes the place of
+the files. A `!` marks a file that also holds changes the agent did not make. `o` opens the file in your editor.
+
+In a diff, `n` writes a note on the selected line. `s` puts all your notes in the prompt, each with its file, its line
+number and the line, so you can tell the agent what to change.
+
+`x` puts one file back to what it held before the turn, or in This session to before the session. A renamed file gets its
+old name back, and a new one goes away. `x` again brings the turn's version back. When the file holds changes the agent
+did not make, or a later turn changed it too, YellowCode asks first. `x` waits until the turn ends, and does nothing in
+Not committed. A file YellowCode has no copy of stays as it is, such as one git ignores.
+
+The sidebar lists what is not committed under Changes. Click a file to see its diff. With the `git` mod installed, the
+mod's own section stands there instead.
+
+YellowCode never runs a program the project's git config names. A file that a git filter such as git-lfs has to read is
+listed without its lines.
 
 ## Providers
 
@@ -335,12 +372,23 @@ they edit a file or run a command.
 - Grok follows the permissions in your Claude Code settings. The `allow` rules there let what they name through without
   an ask, in Grok too; those of a project count only once you trust its folder. The modes `auto`, `acceptEdits` and
   `bypassPermissions` do not: Grok asks here all the same. With `dontAsk` it refuses what it would ask about.
-- Grok starts the servers of a trusted project's `.mcp.json` itself. While that file has no yes, Grok leaves all of the
-  project's files off.
+- Grok starts the servers of a trusted project's `.mcp.json` itself, and those of every such file up to the git root.
+  While one has no yes, or has a server YellowCode cannot ask you about, Grok leaves all of the project's files off.
+- Copilot cannot go back in a session or copy one. After a rewind there, and in a copy, it goes on in a new session that
+  has the conversation as text: it knows what was said, and reads files again. The session before stays in `/resume`.
+  Grok does both itself.
+- Grok loads what makes it ask only into sessions YellowCode starts. In one that was made in Grok itself, or copied, your
+  Claude Code modes `acceptEdits` and `bypassPermissions` hold, and the prompt and a line in the chat say so.
+- Grok can go on by itself, such as when a command it left in the background ended. That shows as a turn of its own,
+  which Esc stops.
+- A turn of Copilot goes on while a command it left in the background runs. Your messages go into it, and Esc stops both.
+- Copilot tells its limits, requests in a month, only with an answer, so they are empty until the first one. Grok's weekly
+  limit is there from the start.
 
-They do not have everything yet. Missing are `/rewind`, `/resume`, effort levels, plan mode, the agent's own questions,
-messages into a running turn (they wait for it to end), subagents, the shared MCP servers, YellowCode's memory and the
-tools of mods.
+They run as [subagents](subagents.md#subagents) of any provider and start them, and they get the shared MCP servers and the
+project's memory. Side questions with `/btw` are not there yet, and the memory is not tidied while one of them runs.
+Copilot does not give the images of old messages back when a session opens again, and shows the sessions of its subagents
+in its own list.
 
 ## Models
 
@@ -432,30 +480,34 @@ given shows why in place of its state.
 
 What each provider does with them:
 
-| Provider    | Shared servers                                                                                                                                                                                                                                                                                                                                                                       |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Claude Code | Takes them at any time. A command server that sets its own folder (`cwd`) runs through `/bin/sh`, which goes into that folder first.                                                                                                                                                                                                                                                 |
-| Codex       | Takes them when a session starts. It cannot connect to an SSE server, and cannot replace one of its own of another kind, or with settings the shared one cannot override; that server is off. When Codex does not say which servers it has, the shared ones are off for that session. With the setting Off, its plugins' servers stay on while [Providers' plugins](#plugins) is On. |
-| opencode    | Takes them when a session starts, and cannot connect to an SSE server. The servers it gets, and its own switched off, apply to the whole folder in opencode's running service, your other opencode screens there included, until it restarts or reloads the folder.                                                                                                                  |
-| Pi          | Takes them when a session starts, through a small extension YellowCode keeps in `~/.yellowcode/pi-extensions/`. It cannot connect to an SSE server. With the setting On, Pi's own server of the same name wins, and `/mcp` says so.                                                                                                                                                  |
+| Provider       | Shared servers                                                                                                                                                                                                                                                                                                                                                                       |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Claude Code    | Takes them at any time. A command server that sets its own folder (`cwd`) runs through `/bin/sh`, which goes into that folder first.                                                                                                                                                                                                                                                 |
+| Codex          | Takes them when a session starts. It cannot connect to an SSE server, and cannot replace one of its own of another kind, or with settings the shared one cannot override; that server is off. When Codex does not say which servers it has, the shared ones are off for that session. With the setting Off, its plugins' servers stay on while [Providers' plugins](#plugins) is On. |
+| opencode       | Takes them when a session starts, and cannot connect to an SSE server. The servers it gets, and its own switched off, apply to the whole folder in opencode's running service, your other opencode screens there included, until it restarts or reloads the folder.                                                                                                                  |
+| Pi             | Takes them when a session starts, through a small extension YellowCode keeps in `~/.yellowcode/pi-extensions/`. It cannot connect to an SSE server. With the setting On, Pi's own server of the same name wins, and `/mcp` says so.                                                                                                                                                  |
+| GitHub Copilot | Takes them when a session starts. Its own server of the same name is off, and the shared one is called `<name>-shared` there. With the setting Off, its built-in GitHub server is off too, and its plugins' servers stay on while Providers' plugins is On.                                                                                                                          |
+| Grok Build     | Takes them when a session starts. It has no switch for its own servers, so the setting is not shown there and they run beside the shared ones; of two with one name the shared one answers.                                                                                                                                                                                          |
 
-[Subagents](subagents.md#subagents) get the shared servers when they keep the provider's own: on Codex and Pi, only with
-`plugins: true`.
+[Subagents](subagents.md#subagents) get the shared servers when they keep the provider's own: on Codex, Pi and Copilot,
+only with `plugins: true`.
 
 ## Plugins
 
-A provider's plugins are the extras installed in it: Claude Code's and Codex's plugins, opencode's plugins, and the
-extensions and packages Pi finds by itself. Providers' plugins in `/settings` decides whether your sessions load them.
+A provider's plugins are the extras installed in it: the plugins of Claude Code, Codex, opencode, Copilot and Grok, and
+the extensions and packages Pi finds by itself. Providers' plugins in `/settings` decides whether your sessions load them.
 Off, the default, a session starts without them, so their skills, commands, hooks, subagents and MCP servers are not
 there. Your own skills, the hooks in your settings files, your own MCP servers and the shared ones stay. On, each
 provider loads its plugins as it does by itself. It applies from the next session.
 
-| Provider    | With the setting Off                                                                                                                                                              |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Claude Code | Every installed plugin is off for the session, and the folders in `CLAUDE_CODE_PLUGIN_DIRS` are not loaded. Its built-in plugins and the skills synced with your account stay.    |
-| Codex       | Plugins are off for the session. Your hooks and apps stay.                                                                                                                        |
-| opencode    | Nothing changes. opencode loads plugins in its service, which your other opencode screens share, so YellowCode cannot leave them off for one session. The row is not shown there. |
-| Pi          | Pi starts with `--no-extensions`. Its built-in extensions (MCP, local models, codemode and tool search) and the skills of a package stay. Needs Pi 1.4 or later.                  |
+| Provider       | With the setting Off                                                                                                                                                              |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Claude Code    | Every installed plugin is off for the session, and the folders in `CLAUDE_CODE_PLUGIN_DIRS` are not loaded. Its built-in plugins and the skills synced with your account stay.    |
+| Codex          | Plugins are off for the session. Your hooks and apps stay.                                                                                                                        |
+| opencode       | Nothing changes. opencode loads plugins in its service, which your other opencode screens share, so YellowCode cannot leave them off for one session. The row is not shown there. |
+| Pi             | Pi starts with `--no-extensions`. Its built-in extensions (MCP, local models, codemode and tool search) and the skills of a package stay. Needs Pi 1.4 or later.                  |
+| GitHub Copilot | Plugins are off for the session.                                                                                                                                                  |
+| Grok Build     | Nothing changes, as Grok has no switch for it. The row is not shown there.                                                                                                        |
 
 YellowCode has no list of plugins. Install, remove and update them in the provider's own CLI, such as `claude plugin`
 or `pi install`. One installed while a session runs is left off from the next session on.
@@ -496,7 +548,8 @@ Each save, change and removal shows as a line in the chat.
   with anything saved since. A tidy-up is the only request memory adds.
 
 While this memory is on, the providers' own memories stay off in YellowCode's sessions, so nothing is kept twice. Their
-files are left as they are, and a provider you run outside YellowCode works as before. The first time you open a
+files are left as they are, and a provider you run outside YellowCode works as before. Copilot's memory is kept by GitHub:
+Copilot saves nothing to it, and may still know what is there. The first time you open a
 project that Claude Code has memories for, YellowCode asks whether to copy them in. Your answer is kept for that
 project.
 
@@ -553,6 +606,7 @@ somewhere else.
 | `pi-extensions/`                           | The extension that gives Pi the shared MCP servers. It holds no servers; they reach Pi in an environment variable.                                                                                                                                                                                                           |
 | `grok-asks/`                               | The small plugin that makes Grok Build ask. It holds the paths of your Claude Code settings files.                                                                                                                                                                                                                           |
 | `copilot-instructions/`                    | What YellowCode tells GitHub Copilot about itself, one folder for each open session.                                                                                                                                                                                                                                         |
+| `acp-prompts/`                             | One small file per GitHub Copilot or Grok Build session, for the same reason as `pi-prompts/`.                                                                                                                                                                                                                               |
 | `acp/`                                     | An empty folder in which GitHub Copilot and Grok Build list their models.                                                                                                                                                                                                                                                    |
 | `skills/`                                  | YellowCode's own skills: these docs and the Mod API. Each start brings them up to date and deletes any other file here, so keep your own skills [elsewhere](#skills-on-every-provider).                                                                                                                                      |
 | `cache/`                                   | The mod list and the release list. Safe to delete; they are fetched again.                                                                                                                                                                                                                                                   |

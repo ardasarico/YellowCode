@@ -115,7 +115,7 @@ export function recordFolder(root: string, trusted: boolean, store = folderFile(
   const answers = { ...readAnswers(store), [root]: { trusted, at: new Date().toISOString() } }
   const temp = `${store}.${process.pid}.tmp`
   try {
-    mkdirSync(dirname(store), { recursive: true })
+    mkdirSync(dirname(store), { recursive: true, mode: 0o700 })
     writeFileSync(temp, `${JSON.stringify(answers, null, 2)}\n`)
     renameSync(temp, store)
     return true

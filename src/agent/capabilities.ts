@@ -56,12 +56,16 @@ export type Capabilities = {
   // Thinking can be shown or left out per session.
   thinking: boolean
   rename: boolean
+  // A bare /rename goes to the agent, which makes a name itself; for any other YellowCode's titler makes it.
+  namesItself?: boolean
   // The agent titles its sessions itself; otherwise YellowCode does.
   titles: "agent" | "none"
   // The /context dialog: by category, the total only, or none.
   context: "categories" | "total" | "none"
   usageReport: boolean
   limits: boolean
+  // False: a limit of its own lasts too long to wait for, such as a month's.
+  limitWait?: boolean
   cost: boolean
   // The agent can tell that another program has the session: before it opens, and while it runs.
   heldElsewhere: { atOpen: boolean; live: boolean }

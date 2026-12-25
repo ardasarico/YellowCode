@@ -54,7 +54,7 @@ export function createClaudeSource(
   env = hostEnv(),
 ): ClaudeSource {
   const proc = Bun.spawn(command, { cwd, env, stdin: "pipe", stdout: "pipe", stderr: "pipe" })
-  log.info("claude started", { pid: proc.pid, cwd })
+  log.info("claude started", { pid: proc.pid })
   const alive = () => proc.exitCode === null && proc.signalCode === null
   const queue: SourceEvent[] = []
   let wake: (() => void) | null = null

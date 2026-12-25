@@ -55,7 +55,7 @@ export function recordTrust(file: McpFile, trusted: boolean, store = trustFile()
   answers[file.path] = { fingerprint: file.fingerprint, trusted }
   const temp = `${store}.${process.pid}.tmp`
   try {
-    mkdirSync(dirname(store), { recursive: true })
+    mkdirSync(dirname(store), { recursive: true, mode: 0o700 })
     writeFileSync(temp, `${JSON.stringify(answers, null, 2)}\n`)
     renameSync(temp, store)
     return true

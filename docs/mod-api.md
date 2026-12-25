@@ -363,7 +363,8 @@ A key of one character with no `ctrl` or `alt`, like `"g"`, is allowed but takes
 included; `/mods` warns about it. The key that leaves a focused pane, Ctrl+G unless the user
 changed it, cannot be a mod's key there.
 
-A key with `when: "always"`, the default, works anywhere but in a dialog, also while a pane has the focus. A key with
+A key with `when: "always"`, the default, works anywhere but in a dialog or a question of the agent, also while a
+pane has the focus. A key with
 `when: "pane"` works only while one of the mod's own panes has the focus. Pick keys YellowCode does not use: a mod's key
 can shadow one of the app's, and the Keys tab of `/settings` marks such a key.
 
@@ -471,7 +472,7 @@ view gets the sidebar's `width`.
 - `"body"`, the default: between the session title and usage,
 - `"bottom"`: under usage.
 
-`order` places it in its zone, lowest first. The built-in Tasks section is 10 and MCP is 20; a mod's section is 30 when
+`order` places it in its zone, lowest first. The built-in Tasks section is 10, Changes 15 and MCP 20; a mod's section is 30 when
 `order` is left out. This puts a section between Tasks and MCP, and another one at the very bottom:
 
 ```tsx
@@ -795,8 +796,8 @@ so check them yourself. It returns the text the agent reads, or `{ text, isError
 
 With Claude Code and opencode, the server is added to the agent when the mod loads and removed when it stops, without a
 restart. A tool added or removed later reaches the agent too: YellowCode hands it the server again so it lists the tools
-anew. Codex takes the tools only when a session starts, under the mod's namespace, and keeps them for that session; a
-change reaches it in the next one. Tools only work in a live session; a replay has no agent to call them.
+anew. Codex, Copilot and Grok take the tools only when a session starts and keep them for that session; a change reaches
+them in the next one. Tools only work in a live session; a replay has no agent to call them.
 
 ## MCP servers in the manifest
 
@@ -824,7 +825,7 @@ A server name may use letters, digits, `_` and `-`. Each one is given to the age
 it, as in `"args": ["${modDir}/server.ts"]`. It is filled in `command`, `args`, `env` values and `url`. With Claude
 Code, if a server cannot connect, `/mods` shows the error on the mod's page. On an agent that takes no MCP servers or
 tools from YellowCode, a mod that adds them does not load, and `/mods` says why. Claude Code takes a mod's MCP servers
-while it runs; Codex, opencode and Pi take them when a session starts, so a change reaches them in the next one.
+while it runs; the other providers take them when a session starts, so a change reaches them in the next one.
 
 ## Events
 

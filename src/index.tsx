@@ -28,6 +28,7 @@ import type { EffortRow, ModeKind, ModelGroup, ModelRow, ModeRow } from "./agent
 import { createRegistry, type SessionKind } from "./agent/registry.ts"
 import type { SessionEntry, SessionRef } from "./agent/sessions.ts"
 import { acpKind } from "./agents/acp/agent.ts"
+import { startModes } from "./agents/acp/options.ts"
 import type { Profile as AcpProfile } from "./agents/acp/profile.ts"
 import { COPILOT } from "./agents/acp/profiles/copilot.ts"
 import { GROK } from "./agents/acp/profiles/grok.ts"
@@ -75,7 +76,7 @@ import {
 } from "./mcp/handover.ts"
 import type { McpFile } from "./mcp/servers.ts"
 import { loadShared, recordTrust, type SharedList } from "./mcp/trust.ts"
-import { buildHandoff, handoffBudget } from "./session/handoff.ts"
+import { buildHandoff, COPIED, handoffBudget } from "./session/handoff.ts"
 import { ensureCatalog } from "./models/refresh.ts"
 import { type Launcher, modelText, nameOf } from "./subagents/children.ts"
 import { loadDefinitions } from "./subagents/definitions.ts"
@@ -135,7 +136,7 @@ import {
   type Rewound,
   rewoundTasks,
 } from "./session/rewind.ts"
-import type { Ask, Session, SessionEnd } from "./session/types.ts"
+import type { Ask, Session, SessionEnd, UserMessage } from "./session/types.ts"
 import { createCapture } from "./rewind/live-rewind.ts"
 import { snapshotsRoot } from "./paths.ts"
 import { createBackups } from "./rewind/backups.ts"
@@ -143,6 +144,7 @@ import { promptsOf } from "./rewind/prune.ts"
 import { pinned, setPinned } from "./session/pins.ts"
 import { createSaved } from "./live/saved.ts"
 import { listPeers } from "./peers/registry.ts"
+import { createChanges } from "./changes/changes.ts"
 import { livePreview } from "./rewind/preview.ts"
 import { createFileRewind } from "./rewind/rewind-files.ts"
 import { loadRecording, RecordingError, recordedInfo } from "./source/recording.ts"
@@ -163,6 +165,7 @@ import { mentionNames } from "./input/token.ts"
 import { readSubagentMessage, sessionMessage } from "./peers/envelope.ts"
 import { startPeers } from "./peers/host.ts"
 import { themeTextSelection } from "./ui/text-selection.ts"
+import { removeAnswerImages } from "./ui/ask/pasted-image.ts"
 import { removeViewedImages } from "./ui/dialog/image-view.tsx"
 import { forgetRefs } from "./ui/markdown/refs.ts"
 import { noteKey } from "./ui/ask/typing.ts"
@@ -445,19 +448,22 @@ function acpRunner(profile: AcpProfile): Runner {
       () => chat().session,
       (query) => live.agent.files(query),
     ),
-    start: (options) =>
-      kind.start({ ...options, askFolder: () => folderQuestion.wait() }).then((agent) => ({ agent, hooks: {} })),
+    start: async (options, store) => {
+      const copied = (window: number) => buildHandoff(store.state, window, cwd, COPIED)
+      const agent = await kind.start({ ...options, copy: copied, askFolder: () => folderQuestion.wait() })
+      return { agent, hooks: {}, goBack: () => agent.goBack(copied) }
+    },
     refusal: () => {
       const gate = profile.gate(cwd)
       return gate?.trust === "refused" ? gate.refusal : null
     },
-    ...(profile.startsProjectServers ? { startsProjectServers: true } : {}),
     takesShells: false,
     takesCommands: false,
     clears: false,
   }
 }
-const acpRunners = [COPILOT, GROK].map(acpRunner)
+const ACP_PROFILES = [COPILOT, GROK]
+const acpRunners = ACP_PROFILES.map(acpRunner)
 
 // For an agent that takes no model at start: the switch right after. One it does not take is told in the chat, as the
 // next message runs on the agent's own.
@@ -532,6 +538,17 @@ const launchers: Launcher[] = [
     plain: true,
     start: (options) => withModel(pi.start(options), options.model),
   },
+  ...ACP_PROFILES.map((profile): Launcher => {
+    const kind = acpKind(profile)
+    return {
+      id: kind.id,
+      name: kind.name,
+      caps: kind.caps,
+      // Grok has no switch for its own servers and plugins.
+      ...(profile.switches ? { plain: true } : {}),
+      start: (options) => kind.start(options),
+    }
+  }),
 ]
 
 const runsSubagents = (id: AgentKindId) => launchers.some((launcher) => launcher.id === id)
@@ -542,6 +559,8 @@ function childModes(id: AgentKindId): Promise<ModeRow[]> {
   if (id === CODEX) return Promise.resolve(modeRows(true, []))
   if (id === PI) return Promise.resolve([NO_APPROVALS])
   if (id === OPENCODE) return opencode.listModes(cwd).catch(() => [])
+  const acp = ACP_PROFILES.find((profile) => profile.id === id)
+  if (acp) return Promise.resolve(startModes(acp))
   return Promise.resolve([])
 }
 
@@ -915,7 +934,7 @@ function answerTrust(ask: { requestId: string }, reply: AskReply): void {
   const target = live
   const next = sharedFor(target.runner)
   const cap = target.runner.kind.caps.mcpServers
-  if (!yes || (cap === "none" && !target.runner.startsProjectServers)) return target.mcp.set(next)
+  if (!yes || cap === "none") return target.mcp.set(next)
   if (cap === "live") {
     target.mcp.set(next)
     void target.agent.setMcpServers(next.launches).then((done) => {
@@ -1001,12 +1020,21 @@ function subagentsOf(runner: Runner, store: SessionStore, owner: () => Live): Su
       ownMcp: owner().mcp.handover.own,
       ownMemory: settings.memory === "provider",
     }),
-    mentioned: () =>
-      store.state.items.flatMap((id) => {
-        const item = store.state.byId[id]
-        if (item?.kind !== "user" || item.from || item.to || readSubagentMessage(item.text)) return []
-        return mentionNames(item.text)
-      }),
+    // Of the user's newest message alone: a name from an earlier one is no yes for this run.
+    mentioned: () => {
+      const newest = store.state.items
+        .map((id) => store.state.byId[id])
+        .findLast(
+          (item): item is UserMessage =>
+            item?.kind === "user" &&
+            item.queue === null &&
+            !item.held &&
+            !item.from &&
+            !item.to &&
+            !readSubagentMessage(item.text),
+        )
+      return newest ? mentionNames(newest.text) : []
+    },
     plugins: () => settings.providerPlugins === "on",
     limit: () => settings.maxSubagents,
     // The prompt of the turn the agent is on.
@@ -1102,7 +1130,7 @@ function tidyMemory(): Promise<string> {
 // A save that brings the memory near its limit starts a tidy-up.
 function tellMemory(text: string): void {
   memoryNotice(text)
-  if (memoryTidying === null && tidyDue(memoryDir)) void tidyMemory()
+  if (memoryTidying === null && live.runner.kind.oneShot && tidyDue(memoryDir)) void tidyMemory()
 }
 const memoryTools = memoryClientTools(memoryDir, tellMemory)
 const ownMemory = () => settings.memory === "on" && values.replay === undefined
@@ -1336,6 +1364,7 @@ if (backups) {
   backups.watch()
   startAsks.ready(fileRewind, backups)
 }
+const changes = capture && createChanges(capture, cwd)
 const preview = livePreview(capture, cwd, (session) => fileRewind.pending(session))
 const firstInfo = mode.kind === "replay" ? recordedInfo(mode.recording) : null
 const firstServers = firstInfo && mcpRows(firstInfo.mcpServers, firstInfo.tools)
@@ -1467,6 +1496,7 @@ process.on("exit", () => {
   closeSource()
   stopOneShots()
   removeViewedImages()
+  removeAnswerImages()
 })
 for (const signal of QUIT_SIGNALS)
   process.on(signal, () => {
@@ -1537,8 +1567,8 @@ createRoot(() => {
     const windows = [
       ...(fiveHour ? [{ minutes: 300, model: null, ...fiveHour }] : []),
       ...(week ? [{ minutes: 10_080, model: null, ...week }] : []),
-      ...Object.entries(models).map(([model, { utilization, resetsAt }]) => ({
-        minutes: 10_080,
+      ...Object.entries(models).map(([model, { utilization, resetsAt, minutes }]) => ({
+        minutes: minutes ?? 10_080,
         model,
         utilization,
         resetsAt,
@@ -1805,10 +1835,12 @@ function modeOf(target: Live): ModeRow | null {
 // that changes nothing.
 async function keepMode(old: Live, next: Live): Promise<Outcome> {
   const { kind } = next.runner
-  const set = (id: ModeId) => pickOn(next, { mode: id }, (agent) => agent.setMode(id))
+  const set = (id: ModeId, under?: ModeId) => pickOn(next, { mode: id }, (agent) => agent.setMode(id, undefined, under))
   if (kind.id === old.runner.kind.id) {
     const id = modeOf(old)?.id ?? old.store.state.permissionMode
-    return id === null ? { ok: true, note: null } : set(id)
+    // What Plan keeps goes along, so leaving it lands where the old session would have.
+    const under = old.agent.modeBeneath?.()
+    return id === null ? { ok: true, note: null } : set(id, under)
   }
   const rows = await childModes(kind.id)
   const from = modeOf(old)
@@ -2017,6 +2049,10 @@ async function rewindLive(target: Live, rewound: Rewound, seen: string[]): Promi
     ),
   )
   const failed = stops.filter((name): name is string => name !== null)
+  // The subagents the undone turns asked for stop too, before the files go back.
+  const undone = new Set(session.state.items.slice(session.state.items.indexOf(rewound.userId)))
+  const halted = await target.subagents.rewound(undone)
+  const agentsStopped = halted.length > 0 ? `Stopped ${halted.join(", ")}, which /redo does not start again` : null
   const stoppedCount = stops.length - failed.length
   const notStopped = failed.length > 0 ? `Could not stop: ${failed.join(", ")}` : null
   const tasksStopped =
@@ -2027,11 +2063,11 @@ async function rewindLive(target: Live, rewound: Rewound, seen: string[]): Promi
   // still pending is staged again by goBack on the next send.
   if (files.kind === "failed" || files.kind === "changed") void target.agent.undoCut()
   if (files.kind === "failed") {
-    noticeRewind(sentences([`Cannot rewind the files: ${files.reason}`, tasksStopped, notStopped]))
+    noticeRewind(sentences([`Cannot rewind the files: ${files.reason}`, tasksStopped, agentsStopped, notStopped]))
     return false
   }
   if (files.kind === "changed") {
-    noticeRewind(sentences([tasksStopped, notStopped]))
+    noticeRewind(sentences([tasksStopped, agentsStopped, notStopped]))
     return files
   }
   session.rewind(
@@ -2043,7 +2079,8 @@ async function rewindLive(target: Live, rewound: Rewound, seen: string[]): Promi
     files.kind === "untracked" && files.which
       ? `Files were not rewound: ${files.which === "later" ? "a later" : "this"} prompt was not tracked`
       : null
-  noticeRewind(sentences([untracked, notStopped, files.kind === "done" ? keptNotice(files.kept) : null]))
+  const keptFiles = files.kind === "done" ? keptNotice(files.kept) : null
+  noticeRewind(sentences([untracked, agentsStopped, notStopped, keptFiles]))
   return true
 }
 
@@ -2301,6 +2338,16 @@ function Main() {
                   : undefined
               }
               startAsk={mode.kind === "live" ? startAsks.ask : undefined}
+              changes={
+                changes
+                  ? {
+                      ...changes,
+                      // A message sent meanwhile waits until the file is back.
+                      putBack: (...asked) => sends.queueRewind(() => changes.putBack(...asked)),
+                      bringBack: (...asked) => sends.queueRewind(() => changes.bringBack(...asked)),
+                    }
+                  : undefined
+              }
               rewind={
                 mode.kind === "replay"
                   ? {

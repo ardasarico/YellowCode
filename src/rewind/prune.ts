@@ -102,7 +102,7 @@ export async function pruneStore(store: string, limits: PruneLimits): Promise<Pr
     const away = join(dirname(store), goneName(now))
     renameSync(store, away)
     await rm(away, { recursive: true, force: true })
-    log.info("snapshot store removed", { store, manifests })
+    log.info("snapshot store removed", { manifests })
     return { manifests, refs: 0, gc: "done", removed: true }
   }
 
@@ -127,7 +127,7 @@ export async function pruneStore(store: string, limits: PruneLimits): Promise<Pr
   if (pruning.code !== 0) log.warn("snapshot prune failed, pruned refs only", pruning.stderr.trim())
 
   const pruned: Pruned = { manifests, refs: remove.length, gc: pruning.code === 0 ? "done" : "failed", removed: false }
-  log.info("snapshots pruned", { store, ...pruned })
+  log.info("snapshots pruned", pruned)
   return pruned
 }
 

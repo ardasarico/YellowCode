@@ -540,7 +540,7 @@ export function useCompletion(options: CompletionOptions) {
       key.preventDefault()
       const page = pressed("page-up", key) ? -rows.length : rows.length
       select(Math.max(0, Math.min(entries().length - 1, index() + page)))
-    } else if (key.name === "tab" || (plain && key.name === "return")) {
+    } else if (plain && (key.name === "tab" || key.name === "return")) {
       key.preventDefault()
       const entry = entries()[index()]
       // A typed name the row only matches inside, like /plan on /prova:planning, may be a command the list does

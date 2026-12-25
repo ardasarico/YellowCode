@@ -70,6 +70,8 @@ const planEntry = z.looseObject({ content: z.string(), status: text })
 const update = z.discriminatedUnion("sessionUpdate", [
   chunk.extend({ sessionUpdate: z.literal("agent_message_chunk") }),
   chunk.extend({ sessionUpdate: z.literal("agent_thought_chunk") }),
+  // A prompt given back as its session opens again.
+  chunk.extend({ sessionUpdate: z.literal("user_message_chunk"), _meta: extra }),
   toolCall.extend({ sessionUpdate: z.literal("tool_call") }),
   toolCall.extend({ sessionUpdate: z.literal("tool_call_update") }),
   z.looseObject({ sessionUpdate: z.literal("plan"), entries: rowsOf(planEntry) }),
@@ -138,6 +140,13 @@ export const opened = z.looseObject({
 })
 export type Opened = z.output<typeof opened>
 export const modelState = (value: unknown): Models | null => models.safeParse(value).data ?? null
+
+export const sessionList = z.looseObject({
+  sessions: rowsOf(
+    z.looseObject({ sessionId: z.string(), cwd: text, title: text.nullable(), updatedAt: text, _meta: extra }),
+  ),
+  nextCursor: text.nullable(),
+})
 
 const usage = z.looseObject({ inputTokens: count, outputTokens: count, totalTokens: count })
 export const promptEnd = z.looseObject({

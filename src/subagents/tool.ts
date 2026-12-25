@@ -15,6 +15,7 @@ import {
   type Launcher,
   modelText,
   nameOf,
+  UNDONE,
 } from "./children.ts"
 import type { Definition } from "./definitions.ts"
 import { resolveName } from "./mentions.ts"
@@ -158,7 +159,7 @@ function resultText(child: Child, result: ChildResult): string {
       ? `Failed after ${took}: ${result.error}`
       : result.stopped
         ? // No time for one whose background work alone was stopped.
-          `Stopped${result.durationMs > 0 ? ` after ${took}` : ""}: ${result.stopped}. It stays open: send goes on with it in the new mode, close ends it.`
+          `Stopped${result.durationMs > 0 ? ` after ${took}` : ""}: ${result.stopped}. It stays open: send goes on with it${result.stopped === UNDONE ? "" : " in the new mode"}, close ends it.`
         : `${result.error === null ? "Finished" : `Ended with an error (${result.error})`} after ${took}. It stays open: ` +
           `send gives it more work, close ends it.`
   const ended = result.ended?.length
@@ -179,14 +180,17 @@ type Target = {
   row: ModelRow
   task: string
   about: string | undefined
+  // The id the model was already told.
+  id?: string
 }
-type Begun = { kind: "started"; child: Child } | { kind: "waiting" } | { kind: "failed"; problem: string }
+type Begun = { kind: "started"; child: Child } | { kind: "waiting"; id: string } | { kind: "failed"; problem: string }
 
 function begunText(begun: Begun, provider: Provider): ToolResult {
   if (begun.kind === "failed") return error(`Did not run: ${begun.problem}.`)
   if (begun.kind === "waiting")
     return done(
-      `The user is asked first whether it may run on ${provider.name}; if not, that arrives as a message. ${LATER}`,
+      `The user is asked first whether it may run on ${provider.name}. If so it runs as ${begun.id}, which send and ` +
+        `stop take from then on; if not, that arrives as a message. ${LATER}`,
     )
   const { child } = begun
   const state = child.state === "queued" ? "is queued until a running subagent finishes" : "is running"
@@ -240,7 +244,7 @@ export function createSubagents(deps: SubagentDeps) {
     plugins: deps.plugins,
   })
 
-  async function begin({ definition, provider, row, task, about }: Target): Promise<Begun> {
+  async function begin({ definition, provider, row, task, about, id }: Target): Promise<Begun> {
     const launcher = deps.launcher(provider.id)
     if (!launcher) return { kind: "failed", problem: `${provider.name} cannot run a subagent` }
     const modes = await deps.modes(provider.id)
@@ -259,9 +263,10 @@ export function createSubagents(deps: SubagentDeps) {
           prompt: task,
           cwd: deps.cwd,
           modes,
-          asking: () => {
+          id,
+          asking: (reserved) => {
             deferred = true
-            resolve({ kind: "waiting" })
+            resolve({ kind: "waiting", id: reserved })
           },
         })
         .then((spawned) => {
@@ -318,7 +323,8 @@ export function createSubagents(deps: SubagentDeps) {
       return begunText(await begin({ definition: null, provider, row, task, about }), provider)
     }
     // The user's pick both confirms the run and chooses among same-named models.
-    void ask((id) => modelAsk(id, model, task, choices)).then(async (reply) => {
+    const id = children.reserve()
+    void ask((askId) => modelAsk(askId, model, task, choices)).then(async (reply) => {
       const index = reply === null ? null : pickedOf(reply)
       const choice = index === null ? undefined : choices[index]
       if (!choice) {
@@ -326,10 +332,12 @@ export function createSubagents(deps: SubagentDeps) {
         const [only = ""] = providers.size === 1 ? providers : []
         return tell("", model, only, "Did not run: the user chose not to run it.", about)
       }
-      const begun = await begin({ definition: null, provider: choice.provider, row: choice.row, task, about })
+      const begun = await begin({ definition: null, provider: choice.provider, row: choice.row, task, about, id })
       if (begun.kind === "failed") tell("", model, choice.provider.id, `Did not run: ${begun.problem}.`, about)
     })
-    return done(`The user is asked which ${model} runs, if any. ${LATER}`)
+    return done(
+      `The user is asked which ${model} runs, if any. If one does it is ${id}, which send and stop take from then on. ${LATER}`,
+    )
   }
 
   function agentsText(): string {
@@ -395,6 +403,15 @@ export function createSubagents(deps: SubagentDeps) {
     return sent
   }
 
+  // The user rewound the chat past `undone`: the subagents whose work those turns asked for stop. Their names.
+  async function rewound(undone: ReadonlySet<string>): Promise<string[]> {
+    const theirs = children.list().filter((child) => undone.has(asked.get(child.id) ?? ""))
+    const stopped = await Promise.all(
+      theirs.map((child) => children.undo(child.id).then((ran) => (ran ? nameOf(child) : null))),
+    )
+    return stopped.filter((name) => name !== null)
+  }
+
   // True when the ask was a subagent's or one of ours about a subagent.
   function answer(requestId: AskId, reply: AskReply): boolean {
     const own = ownAskOf(requestId)
@@ -426,6 +443,7 @@ export function createSubagents(deps: SubagentDeps) {
     call,
     answer,
     closeAll,
+    rewound,
     modeChanged: children.modeChanged,
     list: children.list,
     // The user's own, from the agent panel.

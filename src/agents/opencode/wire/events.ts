@@ -73,6 +73,9 @@ const events = z.discriminatedUnion("type", [
     inMessage({ agent: z.string(), model: modelRef, snapshot: z.string().optional(), started: z.number().optional() }),
   ),
   event("session.step.streamed", inMessage({})),
+  event("session.step.first-token", inMessage({})),
+  event("artifact.updated", z.looseObject({})),
+  event("experimental.job.updated", z.looseObject({})),
   // `attempt` is the try that comes next, so the first retry is attempt 2; `at` is when it starts.
   event("session.retry.scheduled", inMessage({ attempt: z.number(), at: z.number(), error: structuredError })),
   event("session.step.failed", inMessage({ error: structuredError, tokens: tokens.optional() })),

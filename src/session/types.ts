@@ -270,7 +270,8 @@ export type McpServer = {
 export type McpConfig = { command: string; package: string | null } | { url: string }
 
 // Times are epoch milliseconds; in replay they are shifted so recorded resets lie in the future.
-export type Window = { utilization: number; resetsAt: number }
+// `minutes`: of a window that is not the 5-hour or the weekly one.
+export type Window = { utilization: number; resetsAt: number; minutes?: number }
 
 export type Usage = {
   startedAt: number | null

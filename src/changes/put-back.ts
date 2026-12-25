@@ -101,27 +101,39 @@ export function createPutBack(capture: Capture, cwd: string) {
         used = false
         return { kind: "kept", reason: done.reason }
       }
-      const undoable = await note(snapshots, newest, { safety, beforeAt, undo: found.undo, ...done }).catch(
+      const noted = await note(snapshots, newest, { safety, beforeAt, undo: found.undo, ...done }).catch(
         (error: unknown) => {
           log.warn("file put back is not noted", String(error))
-          return false
+          return "not noted" as const
         },
       )
+      if (noted === "no change") {
+        used = false
+        return { kind: "kept", reason: "it is like that already" }
+      }
       const shown = chatPaths(snapshots.root, session.info?.cwd || cwd)
       const paths = [...done.inside.map(shown), ...done.outside.map((file) => file.path)]
-      return { kind: "done", paths, unsure: [], undoable }
+      return { kind: "done", paths, unsure: [], undoable: noted === "noted" }
     } finally {
       if (!used) capture.release(point)
     }
   }
 
-  const note = async (snapshots: Snapshots, uuid: string, done: Noted): Promise<boolean> => {
+  const note = async (
+    snapshots: Snapshots,
+    uuid: string,
+    done: Noted,
+  ): Promise<"noted" | "not noted" | "no change"> => {
     const { safety, beforeAt, undo, inside, outside } = done
     const point = capture.snapshot()
     const after = await point
-    if (!after) return false
+    if (!after) return "not noted"
     const ours = new Set(inside)
     const changes = (await snapshots.changes(safety.tree, after.tree)).filter((change) => ours.has(change.path))
+    if (changes.length + outside.length === 0) {
+      capture.release(point)
+      return "no change"
+    }
     const modes: Record<string, number> = {}
     for (const { path } of changes) {
       const mode = safety.modes?.get(path)
@@ -140,7 +152,7 @@ export function createPutBack(capture: Capture, cwd: string) {
       outsideKept: [],
       modes,
     }
-    return capture.add(uuid, segment)
+    return (await capture.add(uuid, segment)) ? "noted" : "not noted"
   }
 
   return {

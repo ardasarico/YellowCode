@@ -1061,7 +1061,9 @@ export function createSession(options?: { idPrefix?: string; starting?: boolean;
       "usage",
       produce((usage) => {
         for (const window of event.windows) {
-          if (window.model !== null) usage.limits.models[window.model] = shifted(window)
+          if (window.model !== null)
+            usage.limits.models[window.model] =
+              window.minutes === WEEK ? shifted(window) : { ...shifted(window), minutes: window.minutes }
           else if (window.minutes === FIVE_HOURS) usage.limits.fiveHour = shifted(window)
           else if (window.minutes === WEEK) usage.limits.week = shifted(window)
         }
@@ -1240,7 +1242,9 @@ export function createSession(options?: { idPrefix?: string; starting?: boolean;
     if (!state.tasks[id] && call)
       update(call, (item) => {
         if (item.kind !== "tool") return
-        if (item.status === "running") item.status = toolStatus(event.state)
+        // A background call read back says done, which only means it launched.
+        const launched = item.background && item.status === "done"
+        if (item.status === "running" || launched) item.status = toolStatus(event.state)
         if (!item.agent) return
         item.agent.state = event.state
         item.agent.report = report.summary

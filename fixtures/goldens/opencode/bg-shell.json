@@ -28,12 +28,12 @@
           }
         ]
       },
-      "at": 1793924105115
+      "at": 1798211271694
     },
     {
       "type": "mode",
       "mode": "build",
-      "at": 1793924105115
+      "at": 1798211271694
     },
     {
       "type": "info",
@@ -45,7 +45,7 @@
         },
         "mode": "build",
         "cwd": "<root>/project",
-        "version": "2.2.5",
+        "version": "2.4.3",
         "tools": [],
         "mcpServers": [],
         "skills": [],
@@ -54,7 +54,7 @@
         "plugins": [],
         "authSource": ""
       },
-      "at": 1793924105115
+      "at": 1798211271694
     },
     {
       "type": "user",
@@ -64,39 +64,39 @@
       "to": null,
       "history": false,
       "cutPoint": true,
-      "at": 1793924105585
+      "at": 1798211272459
     },
     {
       "type": "turn.open",
       "prompts": [],
       "endedTasks": [],
-      "at": 1793924105586
+      "at": 1798211272460
     },
     {
       "type": "user.taken",
       "prompts": [
         "prompt-1"
       ],
-      "at": 1793924105591
+      "at": 1798211272467
     },
     {
       "type": "title",
       "title": "Background work",
-      "at": 1793924105615
+      "at": 1798211272495
     },
     {
       "type": "reply",
-      "at": 1793924105903
+      "at": 1798211272781
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1793924105903
+      "at": 1798211272781
     },
     {
       "type": "context.window",
       "tokens": 200000,
-      "at": 1793924105903
+      "at": 1798211272781
     },
     {
       "type": "tool.start",
@@ -107,7 +107,7 @@
       "title": "shell",
       "mcp": null,
       "quiet": false,
-      "at": 1793924105905
+      "at": 1798211272783
     },
     {
       "type": "tool.called",
@@ -128,7 +128,7 @@
       "agent": null,
       "message": null,
       "todos": null,
-      "at": 1793924105908
+      "at": 1798211272788
     },
     {
       "type": "task.start",
@@ -144,13 +144,13 @@
       "prompt": "",
       "workflow": "",
       "agentType": "",
-      "at": 1793924105913
+      "at": 1798211272903
     },
     {
       "type": "tool.end",
       "id": "toolu_mock0001",
       "status": "done",
-      "result": "Command moved to the background (shell ID: sh_1).\nOutput is streaming to: <root>/data/opencode/shell/bfccc43888bc80db3d917259797c89828f93b2ae/sh_1.out\nYou will be notified automatically when the command finishes. The notification will include the command's output. Unless the user explicitly asks otherwise, DO NOT poll for completion, even if you need the final result to continue. Repeatedly sleeping and reading or searching the output file is polling, not useful work. You may read the current output if it lets you do useful work now, but do not repeatedly check it while waiting for the command to finish. Keep working on anything that does not depend on the result. If you have nothing else to do, end your response; you will be resumed automatically when the command finishes.",
+      "result": "Command moved to the background (shell ID: sh_1).\nPID: 26599\nOutput is streaming to: <root>/data/opencode/shell/bfccc43888bc80db3d917259797c89828f93b2ae/sh_1.out\nYou will be notified automatically when the command finishes. The notification will include the command's output. Unless the user explicitly asks otherwise, DO NOT poll for completion, even if you need the final result to continue. Repeatedly sleeping and reading or searching the output file is polling, not useful work. You may read the current output if it lets you do useful work now, but do not repeatedly check it while waiting for the command to finish. Keep working on anything that does not depend on the result. If you have nothing else to do, end your response; you will be resumed automatically when the command finishes.",
       "images": [],
       "patch": null,
       "created": false,
@@ -162,21 +162,21 @@
       "background": true,
       "task": "sh_1",
       "files": [],
-      "at": 1793924105914
+      "at": 1798211272904
     },
     {
       "type": "context.used",
       "tokens": 1200,
-      "at": 1793924105923
+      "at": 1798211272915
     },
     {
       "type": "reply",
-      "at": 1793924105939
+      "at": 1798211272931
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1793924105939
+      "at": 1798211272931
     },
     {
       "type": "text.start",
@@ -185,37 +185,37 @@
       "text": "",
       "local": false,
       "quiet": false,
-      "at": 1793924105940
+      "at": 1798211272933
     },
     {
       "type": "text.delta",
       "part": "msg_2:text:0",
       "text": "It runs in the background.",
-      "at": 1793924105949
+      "at": 1798211272941
     },
     {
       "type": "text.end",
       "part": "msg_2:text:0",
       "text": "It runs in the background.",
-      "at": 1793924105949
+      "at": 1798211272941
     },
     {
       "type": "context.used",
       "tokens": 1200,
-      "at": 1793924105958
+      "at": 1798211272951
     },
     {
       "type": "turn.end",
       "error": null,
       "interrupted": false,
       "local": false,
-      "durationMs": 373,
+      "durationMs": 493,
       "inputTokens": 2400,
       "outputTokens": 360,
       "tokens": 2760,
       "sessionCostUsd": 0.017009999999999997,
       "prompts": [],
-      "at": 1793924105959
+      "at": 1798211272953
     },
     {
       "type": "task.end",
@@ -229,7 +229,7 @@
         "exitCode": 0
       },
       "call": "toolu_mock0001",
-      "at": 1793924106924
+      "at": 1798211273914
     },
     {
       "type": "task.output",
@@ -237,7 +237,7 @@
       "text": "bg done\n",
       "bytes": 8,
       "truncated": false,
-      "at": 1793924106924
+      "at": 1798211273914
     },
     {
       "type": "turn.open",
@@ -245,16 +245,16 @@
       "endedTasks": [
         "sh_1"
       ],
-      "at": 1793924106927
+      "at": 1798211273919
     },
     {
       "type": "reply",
-      "at": 1793924106947
+      "at": 1798211273945
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1793924106947
+      "at": 1798211273945
     },
     {
       "type": "text.start",
@@ -263,37 +263,37 @@
       "text": "",
       "local": false,
       "quiet": false,
-      "at": 1793924106948
+      "at": 1798211273947
     },
     {
       "type": "text.delta",
       "part": "msg_4:text:0",
       "text": "The command finished.",
-      "at": 1793924106949
+      "at": 1798211273947
     },
     {
       "type": "text.end",
       "part": "msg_4:text:0",
       "text": "The command finished.",
-      "at": 1793924106949
+      "at": 1798211273947
     },
     {
       "type": "context.used",
       "tokens": 1200,
-      "at": 1793924106959
+      "at": 1798211273959
     },
     {
       "type": "turn.end",
       "error": null,
       "interrupted": false,
       "local": false,
-      "durationMs": 33,
+      "durationMs": 46,
       "inputTokens": 1200,
       "outputTokens": 180,
       "tokens": 1380,
       "sessionCostUsd": 0.025409999999999995,
       "prompts": [],
-      "at": 1793924106960
+      "at": 1798211273965
     },
     {
       "type": "user",
@@ -303,29 +303,29 @@
       "to": null,
       "history": false,
       "cutPoint": true,
-      "at": 1793924106963
+      "at": 1798211273970
     },
     {
       "type": "turn.open",
       "prompts": [],
       "endedTasks": [],
-      "at": 1793924106964
+      "at": 1798211273971
     },
     {
       "type": "user.taken",
       "prompts": [
         "prompt-2"
       ],
-      "at": 1793924106965
+      "at": 1798211273973
     },
     {
       "type": "reply",
-      "at": 1793924106976
+      "at": 1798211273991
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1793924106976
+      "at": 1798211273991
     },
     {
       "type": "tool.start",
@@ -336,7 +336,7 @@
       "title": "shell",
       "mcp": null,
       "quiet": false,
-      "at": 1793924106977
+      "at": 1798211273994
     },
     {
       "type": "tool.called",
@@ -356,7 +356,7 @@
       "agent": null,
       "message": null,
       "todos": null,
-      "at": 1793924106978
+      "at": 1798211273995
     },
     {
       "type": "task.start",
@@ -372,20 +372,20 @@
       "prompt": "",
       "workflow": "",
       "agentType": "",
-      "at": 1793924106980
+      "at": 1798211274002
     },
     {
       "type": "task.update",
       "id": "sh_2",
       "error": null,
       "background": true,
-      "at": 1793924106982
+      "at": 1798211274008
     },
     {
       "type": "tool.end",
       "id": "toolu_mock0002",
       "status": "done",
-      "result": "Command moved to the background (shell ID: sh_2).\nOutput is streaming to: <root>/data/opencode/shell/bfccc43888bc80db3d917259797c89828f93b2ae/sh_2.out\nYou will be notified automatically when the command finishes. The notification will include the command's output. Unless the user explicitly asks otherwise, DO NOT poll for completion, even if you need the final result to continue. Repeatedly sleeping and reading or searching the output file is polling, not useful work. You may read the current output if it lets you do useful work now, but do not repeatedly check it while waiting for the command to finish. Keep working on anything that does not depend on the result. If you have nothing else to do, end your response; you will be resumed automatically when the command finishes.",
+      "result": "Command moved to the background (shell ID: sh_2).\nPID: 26651\nOutput is streaming to: <root>/data/opencode/shell/bfccc43888bc80db3d917259797c89828f93b2ae/sh_2.out\nYou will be notified automatically when the command finishes. The notification will include the command's output. Unless the user explicitly asks otherwise, DO NOT poll for completion, even if you need the final result to continue. Repeatedly sleeping and reading or searching the output file is polling, not useful work. You may read the current output if it lets you do useful work now, but do not repeatedly check it while waiting for the command to finish. Keep working on anything that does not depend on the result. If you have nothing else to do, end your response; you will be resumed automatically when the command finishes.",
       "images": [],
       "patch": null,
       "created": false,
@@ -397,21 +397,21 @@
       "background": true,
       "task": "sh_2",
       "files": [],
-      "at": 1793924106982
+      "at": 1798211274008
     },
     {
       "type": "context.used",
       "tokens": 1200,
-      "at": 1793924106989
+      "at": 1798211274022
     },
     {
       "type": "reply",
-      "at": 1793924107027
+      "at": 1798211274081
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1793924107027
+      "at": 1798211274081
     },
     {
       "type": "text.start",
@@ -420,48 +420,42 @@
       "text": "",
       "local": false,
       "quiet": false,
-      "at": 1793924107027
+      "at": 1798211274083
     },
     {
       "type": "text.delta",
       "part": "msg_7:text:0",
       "text": "Moved on.",
-      "at": 1793924107032
+      "at": 1798211274086
     },
     {
       "type": "text.end",
       "part": "msg_7:text:0",
       "text": "Moved on.",
-      "at": 1793924107032
+      "at": 1798211274086
     },
     {
       "type": "context.used",
       "tokens": 1200,
-      "at": 1793924107040
+      "at": 1798211274107
     },
     {
       "type": "turn.end",
       "error": null,
       "interrupted": false,
       "local": false,
-      "durationMs": 77,
+      "durationMs": 144,
       "inputTokens": 2400,
       "outputTokens": 360,
       "tokens": 2760,
       "sessionCostUsd": 0.04220999999999999,
       "prompts": [],
-      "at": 1793924107041
+      "at": 1798211274115
     },
     {
       "type": "task.stopping",
       "id": "sh_2",
-      "at": 1793924107043
-    },
-    {
-      "type": "turn.open",
-      "prompts": [],
-      "endedTasks": [],
-      "at": 1793924107044
+      "at": 1798211274115
     },
     {
       "type": "task.end",
@@ -475,16 +469,24 @@
         "exitCode": null
       },
       "call": "toolu_mock0002",
-      "at": 1793924107048
+      "at": 1798211274129
+    },
+    {
+      "type": "turn.open",
+      "prompts": [],
+      "endedTasks": [
+        "sh_2"
+      ],
+      "at": 1798211274130
     },
     {
       "type": "reply",
-      "at": 1793924107056
+      "at": 1798211274169
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1793924107056
+      "at": 1798211274169
     },
     {
       "type": "text.start",
@@ -493,42 +495,42 @@
       "text": "",
       "local": false,
       "quiet": false,
-      "at": 1793924107057
+      "at": 1798211274173
     },
     {
       "type": "text.delta",
       "part": "msg_9:text:0",
       "text": "It was stopped.",
-      "at": 1793924107060
+      "at": 1798211274174
     },
     {
       "type": "text.end",
       "part": "msg_9:text:0",
       "text": "It was stopped.",
-      "at": 1793924107060
+      "at": 1798211274174
     },
     {
       "type": "context.used",
       "tokens": 1200,
-      "at": 1793924107068
+      "at": 1798211274191
     },
     {
       "type": "turn.end",
       "error": null,
       "interrupted": false,
       "local": false,
-      "durationMs": 25,
+      "durationMs": 63,
       "inputTokens": 1200,
       "outputTokens": 180,
       "tokens": 1380,
       "sessionCostUsd": 0.05060999999999999,
       "prompts": [],
-      "at": 1793924107069
+      "at": 1798211274193
     },
     {
       "type": "ended",
       "problem": null,
-      "at": 1793924107069
+      "at": 1798211274193
     }
   ],
   "outputs": [
@@ -543,22 +545,22 @@
             "to": null,
             "history": true,
             "cutPoint": true,
-            "at": 1793924105591
+            "at": 1798211272467
           },
           {
             "type": "turn.open",
             "prompts": [],
             "endedTasks": [],
-            "at": 1793924105599
+            "at": 1798211272476
           },
           {
             "type": "reply",
-            "at": 1793924105599
+            "at": 1798211272476
           },
           {
             "type": "turn.step",
             "prompts": [],
-            "at": 1793924105599
+            "at": 1798211272476
           },
           {
             "type": "tool.start",
@@ -569,7 +571,7 @@
             "title": "shell",
             "mcp": null,
             "quiet": false,
-            "at": 1793924105599
+            "at": 1798211272476
           },
           {
             "type": "tool.called",
@@ -590,13 +592,13 @@
             "agent": null,
             "message": null,
             "todos": null,
-            "at": 1793924105599
+            "at": 1798211272476
           },
           {
             "type": "tool.end",
             "id": "toolu_mock0001",
             "status": "done",
-            "result": "Command moved to the background (shell ID: sh_1).\nOutput is streaming to: <root>/data/opencode/shell/bfccc43888bc80db3d917259797c89828f93b2ae/sh_1.out\nYou will be notified automatically when the command finishes. The notification will include the command's output. Unless the user explicitly asks otherwise, DO NOT poll for completion, even if you need the final result to continue. Repeatedly sleeping and reading or searching the output file is polling, not useful work. You may read the current output if it lets you do useful work now, but do not repeatedly check it while waiting for the command to finish. Keep working on anything that does not depend on the result. If you have nothing else to do, end your response; you will be resumed automatically when the command finishes.",
+            "result": "Command moved to the background (shell ID: sh_1).\nPID: 26599\nOutput is streaming to: <root>/data/opencode/shell/bfccc43888bc80db3d917259797c89828f93b2ae/sh_1.out\nYou will be notified automatically when the command finishes. The notification will include the command's output. Unless the user explicitly asks otherwise, DO NOT poll for completion, even if you need the final result to continue. Repeatedly sleeping and reading or searching the output file is polling, not useful work. You may read the current output if it lets you do useful work now, but do not repeatedly check it while waiting for the command to finish. Keep working on anything that does not depend on the result. If you have nothing else to do, end your response; you will be resumed automatically when the command finishes.",
             "images": [],
             "patch": null,
             "created": false,
@@ -608,21 +610,21 @@
             "background": true,
             "task": "sh_1",
             "files": [],
-            "at": 1793924105599
+            "at": 1798211272476
           },
           {
             "type": "context.used",
             "tokens": 1200,
-            "at": 1793924105599
+            "at": 1798211272476
           },
           {
             "type": "reply",
-            "at": 1793924105930
+            "at": 1798211272922
           },
           {
             "type": "turn.step",
             "prompts": [],
-            "at": 1793924105930
+            "at": 1798211272922
           },
           {
             "type": "text.start",
@@ -631,33 +633,33 @@
             "text": "It runs in the background.",
             "local": false,
             "quiet": false,
-            "at": 1793924105930
+            "at": 1798211272922
           },
           {
             "type": "text.end",
             "part": "msg_2:text:0",
             "text": "It runs in the background.",
-            "at": 1793924105930
+            "at": 1798211272922
           },
           {
             "type": "context.used",
             "tokens": 1200,
-            "at": 1793924105930
+            "at": 1798211272922
           },
           {
             "type": "turn.open",
             "prompts": [],
             "endedTasks": [],
-            "at": 1793924106935
+            "at": 1798211273926
           },
           {
             "type": "reply",
-            "at": 1793924106935
+            "at": 1798211273926
           },
           {
             "type": "turn.step",
             "prompts": [],
-            "at": 1793924106935
+            "at": 1798211273926
           },
           {
             "type": "text.start",
@@ -666,18 +668,18 @@
             "text": "The command finished.",
             "local": false,
             "quiet": false,
-            "at": 1793924106935
+            "at": 1798211273926
           },
           {
             "type": "text.end",
             "part": "msg_4:text:0",
             "text": "The command finished.",
-            "at": 1793924106935
+            "at": 1798211273926
           },
           {
             "type": "context.used",
             "tokens": 1200,
-            "at": 1793924106935
+            "at": 1798211273926
           },
           {
             "type": "user",
@@ -687,22 +689,22 @@
             "to": null,
             "history": true,
             "cutPoint": true,
-            "at": 1793924106965
+            "at": 1798211273973
           },
           {
             "type": "turn.open",
             "prompts": [],
             "endedTasks": [],
-            "at": 1793924106968
+            "at": 1798211273977
           },
           {
             "type": "reply",
-            "at": 1793924106968
+            "at": 1798211273977
           },
           {
             "type": "turn.step",
             "prompts": [],
-            "at": 1793924106968
+            "at": 1798211273977
           },
           {
             "type": "tool.start",
@@ -713,7 +715,7 @@
             "title": "shell",
             "mcp": null,
             "quiet": false,
-            "at": 1793924106968
+            "at": 1798211273977
           },
           {
             "type": "tool.called",
@@ -733,13 +735,13 @@
             "agent": null,
             "message": null,
             "todos": null,
-            "at": 1793924106968
+            "at": 1798211273977
           },
           {
             "type": "tool.end",
             "id": "toolu_mock0002",
             "status": "done",
-            "result": "Command moved to the background (shell ID: sh_2).\nOutput is streaming to: <root>/data/opencode/shell/bfccc43888bc80db3d917259797c89828f93b2ae/sh_2.out\nYou will be notified automatically when the command finishes. The notification will include the command's output. Unless the user explicitly asks otherwise, DO NOT poll for completion, even if you need the final result to continue. Repeatedly sleeping and reading or searching the output file is polling, not useful work. You may read the current output if it lets you do useful work now, but do not repeatedly check it while waiting for the command to finish. Keep working on anything that does not depend on the result. If you have nothing else to do, end your response; you will be resumed automatically when the command finishes.",
+            "result": "Command moved to the background (shell ID: sh_2).\nPID: 26651\nOutput is streaming to: <root>/data/opencode/shell/bfccc43888bc80db3d917259797c89828f93b2ae/sh_2.out\nYou will be notified automatically when the command finishes. The notification will include the command's output. Unless the user explicitly asks otherwise, DO NOT poll for completion, even if you need the final result to continue. Repeatedly sleeping and reading or searching the output file is polling, not useful work. You may read the current output if it lets you do useful work now, but do not repeatedly check it while waiting for the command to finish. Keep working on anything that does not depend on the result. If you have nothing else to do, end your response; you will be resumed automatically when the command finishes.",
             "images": [],
             "patch": null,
             "created": false,
@@ -751,21 +753,21 @@
             "background": true,
             "task": "sh_2",
             "files": [],
-            "at": 1793924106968
+            "at": 1798211273977
           },
           {
             "type": "context.used",
             "tokens": 1200,
-            "at": 1793924106968
+            "at": 1798211273977
           },
           {
             "type": "reply",
-            "at": 1793924106994
+            "at": 1798211274032
           },
           {
             "type": "turn.step",
             "prompts": [],
-            "at": 1793924106994
+            "at": 1798211274032
           },
           {
             "type": "text.start",
@@ -774,33 +776,33 @@
             "text": "Moved on.",
             "local": false,
             "quiet": false,
-            "at": 1793924106994
+            "at": 1798211274032
           },
           {
             "type": "text.end",
             "part": "msg_7:text:0",
             "text": "Moved on.",
-            "at": 1793924106994
+            "at": 1798211274032
           },
           {
             "type": "context.used",
             "tokens": 1200,
-            "at": 1793924106994
+            "at": 1798211274032
           },
           {
             "type": "turn.open",
             "prompts": [],
             "endedTasks": [],
-            "at": 1793924107047
+            "at": 1798211274137
           },
           {
             "type": "reply",
-            "at": 1793924107047
+            "at": 1798211274137
           },
           {
             "type": "turn.step",
             "prompts": [],
-            "at": 1793924107047
+            "at": 1798211274137
           },
           {
             "type": "text.start",
@@ -809,18 +811,18 @@
             "text": "It was stopped.",
             "local": false,
             "quiet": false,
-            "at": 1793924107047
+            "at": 1798211274137
           },
           {
             "type": "text.end",
             "part": "msg_9:text:0",
             "text": "It was stopped.",
-            "at": 1793924107047
+            "at": 1798211274137
           },
           {
             "type": "context.used",
             "tokens": 1200,
-            "at": 1793924107047
+            "at": 1798211274137
           }
         ],
         "earlier": null
@@ -833,7 +835,7 @@
       "model": "",
       "permissionMode": "build",
       "cwd": "<root>/project",
-      "cliVersion": "2.2.5",
+      "cliVersion": "2.4.3",
       "tools": [],
       "mcpServers": [],
       "skills": [],
@@ -885,7 +887,7 @@
         "detail": null,
         "background": true,
         "status": "done",
-        "result": "Command moved to the background (shell ID: sh_1).\nOutput is streaming to: <root>/data/opencode/shell/bfccc43888bc80db3d917259797c89828f93b2ae/sh_1.out\nYou will be notified automatically when the command finishes. The notification will include the command's output. Unless the user explicitly asks otherwise, DO NOT poll for completion, even if you need the final result to continue. Repeatedly sleeping and reading or searching the output file is polling, not useful work. You may read the current output if it lets you do useful work now, but do not repeatedly check it while waiting for the command to finish. Keep working on anything that does not depend on the result. If you have nothing else to do, end your response; you will be resumed automatically when the command finishes.",
+        "result": "Command moved to the background (shell ID: sh_1).\nPID: 26599\nOutput is streaming to: <root>/data/opencode/shell/bfccc43888bc80db3d917259797c89828f93b2ae/sh_1.out\nYou will be notified automatically when the command finishes. The notification will include the command's output. Unless the user explicitly asks otherwise, DO NOT poll for completion, even if you need the final result to continue. Repeatedly sleeping and reading or searching the output file is polling, not useful work. You may read the current output if it lets you do useful work now, but do not repeatedly check it while waiting for the command to finish. Keep working on anything that does not depend on the result. If you have nothing else to do, end your response; you will be resumed automatically when the command finishes.",
         "children": [],
         "patch": null,
         "createdFile": false,
@@ -910,13 +912,13 @@
         "id": "turn-3",
         "by": "user",
         "costUsd": 0.017009999999999997,
-        "durationMs": 373,
+        "durationMs": 493,
         "inputTokens": 2400,
         "outputTokens": 360,
         "error": null,
         "retries": 0,
         "interrupted": false,
-        "endedAt": 1793924105959
+        "endedAt": 1798211272953
       },
       "shell-end-4": {
         "kind": "shell-end",
@@ -934,13 +936,13 @@
         "id": "turn-6",
         "by": "agent",
         "costUsd": 0.025409999999999995,
-        "durationMs": 33,
+        "durationMs": 46,
         "inputTokens": 1200,
         "outputTokens": 180,
         "error": null,
         "retries": 0,
         "interrupted": false,
-        "endedAt": 1793924106960
+        "endedAt": 1798211273965
       },
       "user-7": {
         "kind": "user",
@@ -966,7 +968,7 @@
         "detail": null,
         "background": false,
         "status": "stopped",
-        "result": "Command moved to the background (shell ID: sh_2).\nOutput is streaming to: <root>/data/opencode/shell/bfccc43888bc80db3d917259797c89828f93b2ae/sh_2.out\nYou will be notified automatically when the command finishes. The notification will include the command's output. Unless the user explicitly asks otherwise, DO NOT poll for completion, even if you need the final result to continue. Repeatedly sleeping and reading or searching the output file is polling, not useful work. You may read the current output if it lets you do useful work now, but do not repeatedly check it while waiting for the command to finish. Keep working on anything that does not depend on the result. If you have nothing else to do, end your response; you will be resumed automatically when the command finishes.",
+        "result": "Command moved to the background (shell ID: sh_2).\nPID: 26651\nOutput is streaming to: <root>/data/opencode/shell/bfccc43888bc80db3d917259797c89828f93b2ae/sh_2.out\nYou will be notified automatically when the command finishes. The notification will include the command's output. Unless the user explicitly asks otherwise, DO NOT poll for completion, even if you need the final result to continue. Repeatedly sleeping and reading or searching the output file is polling, not useful work. You may read the current output if it lets you do useful work now, but do not repeatedly check it while waiting for the command to finish. Keep working on anything that does not depend on the result. If you have nothing else to do, end your response; you will be resumed automatically when the command finishes.",
         "children": [],
         "patch": null,
         "createdFile": false,
@@ -991,13 +993,13 @@
         "id": "turn-9",
         "by": "user",
         "costUsd": 0.04220999999999999,
-        "durationMs": 77,
+        "durationMs": 144,
         "inputTokens": 2400,
         "outputTokens": 360,
         "error": null,
         "retries": 0,
         "interrupted": false,
-        "endedAt": 1793924107041
+        "endedAt": 1798211274115
       },
       "shell-end-10": {
         "kind": "shell-end",
@@ -1015,13 +1017,13 @@
         "id": "turn-12",
         "by": "agent",
         "costUsd": 0.05060999999999999,
-        "durationMs": 25,
+        "durationMs": 63,
         "inputTokens": 1200,
         "outputTokens": 180,
         "error": null,
         "retries": 0,
         "interrupted": false,
-        "endedAt": 1793924107069
+        "endedAt": 1798211274193
       }
     },
     "tasks": {

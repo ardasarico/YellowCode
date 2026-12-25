@@ -2,7 +2,7 @@
   "events": [
     {
       "type": "ready",
-      "at": 1793262959000
+      "at": 1798212025000
     },
     {
       "type": "info",
@@ -23,7 +23,7 @@
         "plugins": [],
         "authSource": "none"
       },
-      "at": 1793262959000
+      "at": 1798212025000
     },
     {
       "type": "model",
@@ -31,22 +31,22 @@
         "provider": "mock",
         "id": "gpt-5.5"
       },
-      "at": 1793262959000
+      "at": 1798212025000
     },
     {
       "type": "turn.open",
       "prompts": [],
       "endedTasks": [],
-      "at": 1793262959467
+      "at": 1798212025730
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1793262959467
+      "at": 1798212025730
     },
     {
       "type": "reply",
-      "at": 1793262959467
+      "at": 1798212025730
     },
     {
       "type": "user",
@@ -56,7 +56,7 @@
       "to": null,
       "history": false,
       "cutPoint": true,
-      "at": 1793262959503
+      "at": 1798212025837
     },
     {
       "type": "text.start",
@@ -65,57 +65,57 @@
       "text": "",
       "local": false,
       "quiet": false,
-      "at": 1793262959526
+      "at": 1798212025849
     },
     {
       "type": "text.delta",
       "part": "msg_mock0001",
       "text": "Read it.",
-      "at": 1793262959526
+      "at": 1798212025849
     },
     {
       "type": "text.end",
       "part": "msg_mock0001",
       "text": "Read it.",
-      "at": 1793262959534
+      "at": 1798212025859
     },
     {
       "type": "context.window",
       "tokens": 258400,
-      "at": 1793262959536
+      "at": 1798212025866
     },
     {
       "type": "context.used",
       "tokens": 1380,
-      "at": 1793262959536
+      "at": 1798212025866
     },
     {
       "type": "turn.end",
       "error": null,
       "interrupted": false,
       "local": false,
-      "durationMs": 129,
+      "durationMs": 306,
       "inputTokens": 1200,
       "outputTokens": 180,
       "tokens": 1380,
       "sessionCostUsd": null,
       "prompts": [],
-      "at": 1793262959546
+      "at": 1798212025892
     },
     {
       "type": "turn.open",
       "prompts": [],
       "endedTasks": [],
-      "at": 1793262959553
+      "at": 1798212025937
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1793262959553
+      "at": 1798212025937
     },
     {
       "type": "reply",
-      "at": 1793262959553
+      "at": 1798212025937
     },
     {
       "type": "user",
@@ -125,51 +125,51 @@
       "to": null,
       "history": false,
       "cutPoint": false,
-      "at": 1793262959553
+      "at": 1798212025937
     },
     {
       "type": "compaction",
       "running": true,
-      "at": 1793262959559
+      "at": 1798212025943
     },
     {
       "type": "context.used",
-      "tokens": 7900,
-      "at": 1793262959577
+      "tokens": 8698,
+      "at": 1798212026006
     },
     {
       "type": "compacted",
       "before": 1380,
-      "after": 7900,
-      "at": 1793262959577
+      "after": 8698,
+      "at": 1798212026011
     },
     {
       "type": "turn.end",
       "error": null,
       "interrupted": false,
       "local": true,
-      "durationMs": 29,
+      "durationMs": 117,
       "inputTokens": 1200,
       "outputTokens": 180,
       "tokens": 1380,
       "sessionCostUsd": null,
       "prompts": [],
-      "at": 1793262959579
+      "at": 1798212026023
     },
     {
       "type": "turn.open",
       "prompts": [],
       "endedTasks": [],
-      "at": 1793262959585
+      "at": 1798212026185
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1793262959585
+      "at": 1798212026185
     },
     {
       "type": "reply",
-      "at": 1793262959585
+      "at": 1798212026185
     },
     {
       "type": "user",
@@ -179,7 +179,7 @@
       "to": null,
       "history": false,
       "cutPoint": true,
-      "at": 1793262959592
+      "at": 1798212026227
     },
     {
       "type": "text.start",
@@ -188,79 +188,79 @@
       "text": "",
       "local": false,
       "quiet": false,
-      "at": 1793262959598
+      "at": 1798212026269
     },
     {
       "type": "text.delta",
       "part": "msg_mock0003",
       "text": "That was lon",
-      "at": 1793262959598
+      "at": 1798212026269
     },
     {
       "type": "text.delta",
       "part": "msg_mock0003",
       "text": "g.",
-      "at": 1793262959604
+      "at": 1798212026274
     },
     {
       "type": "text.end",
       "part": "msg_mock0003",
       "text": "That was long.",
-      "at": 1793262959610
+      "at": 1798212026300
     },
     {
       "type": "context.used",
       "tokens": 24300,
-      "at": 1793262959611
+      "at": 1798212026315
     },
     {
       "type": "turn.end",
       "error": null,
       "interrupted": false,
       "local": false,
-      "durationMs": 31,
+      "durationMs": 156,
       "inputTokens": 24000,
       "outputTokens": 300,
       "tokens": 24300,
       "sessionCostUsd": null,
       "prompts": [],
-      "at": 1793262959613
+      "at": 1798212026349
     },
     {
       "type": "turn.open",
       "prompts": [],
       "endedTasks": [],
-      "at": 1793262959617
+      "at": 1798212026466
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1793262959617
+      "at": 1798212026466
     },
     {
       "type": "reply",
-      "at": 1793262959617
+      "at": 1798212026466
     },
     {
       "type": "compaction",
       "running": true,
-      "at": 1793262959619
+      "at": 1798212026497
     },
     {
       "type": "context.used",
       "tokens": 1380,
-      "at": 1793262959673
+      "at": 1798212026534
     },
     {
       "type": "context.used",
-      "tokens": 7903,
-      "at": 1793262959674
+      "tokens": 8701,
+      "at": 1798212026569
     },
     {
       "type": "compacted",
       "before": 24300,
-      "after": 7903,
-      "at": 1793262959675
+      "after": 8701,
+      "at": 1798212026579
     },
     {
       "type": "user",
@@ -270,7 +270,7 @@
       "to": null,
       "history": false,
       "cutPoint": true,
-      "at": 1793262959678
+      "at": 1798212026600
     },
     {
       "type": "text.start",
@@ -279,42 +279,42 @@
       "text": "",
       "local": false,
       "quiet": false,
-      "at": 1793262959682
+      "at": 1798212026764
     },
     {
       "type": "text.delta",
       "part": "msg_mock0005",
       "text": "Still here.",
-      "at": 1793262959682
+      "at": 1798212026764
     },
     {
       "type": "text.end",
       "part": "msg_mock0005",
       "text": "Still here.",
-      "at": 1793262959688
+      "at": 1798212026778
     },
     {
       "type": "context.used",
       "tokens": 1380,
-      "at": 1793262959690
+      "at": 1798212026789
     },
     {
       "type": "turn.end",
       "error": null,
       "interrupted": false,
       "local": false,
-      "durationMs": 74,
+      "durationMs": 364,
       "inputTokens": 2400,
       "outputTokens": 360,
       "tokens": 2760,
       "sessionCostUsd": null,
       "prompts": [],
-      "at": 1793262959693
+      "at": 1798212026823
     },
     {
       "type": "ended",
       "problem": null,
-      "at": 1793262959693
+      "at": 1798212026823
     }
   ],
   "outputs": [
@@ -329,7 +329,7 @@
             "to": null,
             "history": true,
             "cutPoint": true,
-            "at": 1793262959000
+            "at": 1798212025000
           },
           {
             "type": "text.start",
@@ -338,19 +338,19 @@
             "text": "Read it.",
             "local": false,
             "quiet": false,
-            "at": 1793262959000
+            "at": 1798212025000
           },
           {
             "type": "text.end",
             "part": "msg_mock0001",
             "text": null,
-            "at": 1793262959000
+            "at": 1798212025000
           },
           {
             "type": "compacted",
             "before": null,
             "after": null,
-            "at": 1793262959000
+            "at": 1798212025000
           },
           {
             "type": "user",
@@ -360,7 +360,7 @@
             "to": null,
             "history": true,
             "cutPoint": true,
-            "at": 1793262959000
+            "at": 1798212026000
           },
           {
             "type": "text.start",
@@ -369,19 +369,19 @@
             "text": "That was long.",
             "local": false,
             "quiet": false,
-            "at": 1793262959000
+            "at": 1798212026000
           },
           {
             "type": "text.end",
             "part": "msg_mock0003",
             "text": null,
-            "at": 1793262959000
+            "at": 1798212026000
           },
           {
             "type": "compacted",
             "before": null,
             "after": null,
-            "at": 1793262959000
+            "at": 1798212026000
           },
           {
             "type": "user",
@@ -391,7 +391,7 @@
             "to": null,
             "history": true,
             "cutPoint": true,
-            "at": 1793262959000
+            "at": 1798212026000
           },
           {
             "type": "text.start",
@@ -400,13 +400,13 @@
             "text": "Still here.",
             "local": false,
             "quiet": false,
-            "at": 1793262959000
+            "at": 1798212026000
           },
           {
             "type": "text.end",
             "part": "msg_mock0005",
             "text": null,
-            "at": 1793262959000
+            "at": 1798212026000
           }
         ],
         "earlier": null
@@ -464,13 +464,13 @@
         "id": "turn-3",
         "by": "user",
         "costUsd": 0,
-        "durationMs": 129,
+        "durationMs": 306,
         "inputTokens": 1200,
         "outputTokens": 180,
         "error": null,
         "retries": 0,
         "interrupted": false,
-        "endedAt": 1793262959546
+        "endedAt": 1798212025892
       },
       "user-4": {
         "kind": "user",
@@ -488,7 +488,7 @@
         "level": "info",
         "tokens": {
           "before": 1380,
-          "after": 7900
+          "after": 8698
         }
       },
       "user-6": {
@@ -511,13 +511,13 @@
         "id": "turn-8",
         "by": "user",
         "costUsd": 0,
-        "durationMs": 31,
+        "durationMs": 156,
         "inputTokens": 24000,
         "outputTokens": 300,
         "error": null,
         "retries": 0,
         "interrupted": false,
-        "endedAt": 1793262959613
+        "endedAt": 1798212026349
       },
       "user-9": {
         "kind": "user",
@@ -535,7 +535,7 @@
         "level": "info",
         "tokens": {
           "before": 24300,
-          "after": 7903
+          "after": 8701
         }
       },
       "text-11": {
@@ -549,13 +549,13 @@
         "id": "turn-12",
         "by": "user",
         "costUsd": 0,
-        "durationMs": 74,
+        "durationMs": 364,
         "inputTokens": 2400,
         "outputTokens": 360,
         "error": null,
         "retries": 0,
         "interrupted": false,
-        "endedAt": 1793262959693
+        "endedAt": 1798212026823
       }
     },
     "tasks": {},

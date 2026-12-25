@@ -25,8 +25,6 @@ export type Runner = {
   ): Promise<{ agent: Agent; hooks: Partial<ClaudeHooks>; goBack?: () => Promise<Back> }>
   // Why the agent takes no message in a folder the user said no to; null where it does. Absent: it always does.
   refusal?: () => string | null
-  // It starts the servers of a trusted project's .mcp.json itself, so a yes to them needs a new session.
-  startsProjectServers?: true
   // The prompt in the chat at Enter, before it goes out; the store's own showEarly for an agent without one.
   show?: (store: SessionStore, prompt: Prompt) => void
   // The agent puts the `!` commands of Prompt.shells into the message itself; for one that does not, they go ahead of

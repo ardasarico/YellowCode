@@ -428,6 +428,15 @@ const controlRequest = z.looseObject({
       blocked_path: z.string().optional(),
       agent_id: z.string().optional(),
     }),
+    // An MCP server's question: a form of `requested_schema`, or a page to open at `url`.
+    z.looseObject({
+      subtype: z.literal("elicitation"),
+      mcp_server_name: z.string(),
+      message: z.string(),
+      mode: z.string().optional(),
+      url: z.string().optional(),
+      requested_schema: z.unknown().optional(),
+    }),
     z.looseObject({ subtype: z.literal("interrupt") }),
     z.looseObject({ subtype: z.literal("get_task_output"), task_id: z.string() }),
     z.looseObject({ subtype: z.literal("stop_task"), task_id: z.string() }),
@@ -460,6 +469,13 @@ export const permissionReply = z.looseObject({
   message: z.string().optional(),
   updatedInput: z.unknown().optional(),
 })
+
+// The answer to an elicitation, as MCP words it.
+export const elicitationResult = z.looseObject({
+  action: z.enum(["accept", "decline", "cancel"]),
+  content: z.record(z.string(), z.unknown()).optional(),
+})
+export type ElicitationResult = z.output<typeof elicitationResult>
 
 export const questionAnswers = z.looseObject({
   answers: z.record(z.string(), z.string()).optional(),
@@ -746,6 +762,7 @@ export const KNOWN_KEYS = new Set([
   "control_request/get_task_output",
   "control_request/stop_task",
   "control_request/mcp_message",
+  "control_request/elicitation",
   "control_response",
   "control_cancel_request",
   "command_lifecycle",

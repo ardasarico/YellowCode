@@ -28,12 +28,12 @@
           }
         ]
       },
-      "at": 1793924124797
+      "at": 1798211660430
     },
     {
       "type": "mode",
       "mode": "build",
-      "at": 1793924124797
+      "at": 1798211660430
     },
     {
       "type": "info",
@@ -45,7 +45,7 @@
         },
         "mode": "build",
         "cwd": "<root>/project",
-        "version": "2.2.5",
+        "version": "2.4.3",
         "tools": [],
         "mcpServers": [],
         "skills": [],
@@ -54,7 +54,7 @@
         "plugins": [],
         "authSource": ""
       },
-      "at": 1793924124797
+      "at": 1798211660430
     },
     {
       "type": "user",
@@ -64,39 +64,39 @@
       "to": null,
       "history": false,
       "cutPoint": true,
-      "at": 1793924125266
+      "at": 1798211661179
     },
     {
       "type": "turn.open",
       "prompts": [],
       "endedTasks": [],
-      "at": 1793924125267
+      "at": 1798211661181
     },
     {
       "type": "user.taken",
       "prompts": [
         "prompt-1"
       ],
-      "at": 1793924125273
+      "at": 1798211661187
     },
     {
       "type": "title",
       "title": "Asking our way",
-      "at": 1793924125297
+      "at": 1798211661214
     },
     {
       "type": "reply",
-      "at": 1793924125588
+      "at": 1798211661500
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1793924125588
+      "at": 1798211661500
     },
     {
       "type": "context.window",
       "tokens": 200000,
-      "at": 1793924125588
+      "at": 1798211661500
     },
     {
       "type": "tool.start",
@@ -107,7 +107,7 @@
       "title": "execute",
       "mcp": null,
       "quiet": false,
-      "at": 1793924125590
+      "at": 1798211661502
     },
     {
       "type": "tool.called",
@@ -117,7 +117,7 @@
       "title": null,
       "mcp": null,
       "input": {
-        "code": "return await tools.yellowcode.ask({\"questions\":[{\"question\":\"Which color?\",\"header\":\"Color\",\"options\":[{\"label\":\"Blue\"},{\"label\":\"Green\",\"description\":\"Like grass\"}]},{\"question\":\"Which sizes?\",\"header\":\"Sizes\",\"multiSelect\":true,\"options\":[{\"label\":\"S\"},{\"label\":\"M\"},{\"label\":\"L\"}]}]})"
+        "code": "return await tools.yellowcode.ask({\"context\":\"\",\"questions\":[{\"question\":\"Which color?\",\"header\":\"Color\",\"options\":[{\"label\":\"Blue\"},{\"label\":\"Green\",\"description\":\"Like grass\"}]},{\"question\":\"Which sizes?\",\"header\":\"Sizes\",\"multiSelect\":true,\"options\":[{\"label\":\"S\"},{\"label\":\"M\"},{\"label\":\"L\"}]}]})"
       },
       "summary": "",
       "detail": null,
@@ -127,7 +127,7 @@
       "agent": null,
       "message": null,
       "todos": null,
-      "at": 1793924125593
+      "at": 1798211661505
     },
     {
       "type": "tool.called",
@@ -137,6 +137,7 @@
       "title": "ask",
       "mcp": null,
       "input": {
+        "context": "",
         "questions": [
           {
             "question": "Which color?",
@@ -230,7 +231,7 @@
       "agent": null,
       "message": null,
       "todos": null,
-      "at": 1793924125600
+      "at": 1798211661518
     },
     {
       "type": "ask.open",
@@ -245,6 +246,7 @@
         },
         "title": "ask",
         "input": {
+          "context": "",
           "questions": [
             {
               "question": "Which color?",
@@ -345,7 +347,7 @@
           "handle": 2
         }
       },
-      "at": 1793924125602
+      "at": 1798211661518
     },
     {
       "type": "ask.close",
@@ -361,7 +363,7 @@
           "Which sizes?": "Additional note: Thanks"
         }
       },
-      "at": 1793924125602
+      "at": 1798211661518
     },
     {
       "type": "tool.end",
@@ -379,21 +381,21 @@
       "background": false,
       "task": null,
       "files": [],
-      "at": 1793924125607
+      "at": 1798211661525
     },
     {
       "type": "context.used",
       "tokens": 1200,
-      "at": 1793924125617
+      "at": 1798211661533
     },
     {
       "type": "reply",
-      "at": 1793924125632
+      "at": 1798211661567
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1793924125632
+      "at": 1798211661567
     },
     {
       "type": "text.start",
@@ -402,37 +404,37 @@
       "text": "",
       "local": false,
       "quiet": false,
-      "at": 1793924125633
+      "at": 1798211661568
     },
     {
       "type": "text.delta",
       "part": "msg_2:text:0",
       "text": "Blue in S and L.",
-      "at": 1793924125636
+      "at": 1798211661577
     },
     {
       "type": "text.end",
       "part": "msg_2:text:0",
       "text": "Blue in S and L.",
-      "at": 1793924125636
+      "at": 1798211661577
     },
     {
       "type": "context.used",
       "tokens": 1200,
-      "at": 1793924125644
+      "at": 1798211661587
     },
     {
       "type": "turn.end",
       "error": null,
       "interrupted": false,
       "local": false,
-      "durationMs": 379,
+      "durationMs": 407,
       "inputTokens": 2400,
       "outputTokens": 360,
       "tokens": 2760,
       "sessionCostUsd": 0.017009999999999997,
       "prompts": [],
-      "at": 1793924125646
+      "at": 1798211661588
     },
     {
       "type": "user",
@@ -442,29 +444,29 @@
       "to": null,
       "history": false,
       "cutPoint": true,
-      "at": 1793924125648
+      "at": 1798211661592
     },
     {
       "type": "turn.open",
       "prompts": [],
       "endedTasks": [],
-      "at": 1793924125649
+      "at": 1798211661593
     },
     {
       "type": "user.taken",
       "prompts": [
         "prompt-2"
       ],
-      "at": 1793924125650
+      "at": 1798211661595
     },
     {
       "type": "reply",
-      "at": 1793924125661
+      "at": 1798211661606
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1793924125661
+      "at": 1798211661606
     },
     {
       "type": "tool.start",
@@ -475,7 +477,7 @@
       "title": "execute",
       "mcp": null,
       "quiet": false,
-      "at": 1793924125662
+      "at": 1798211661608
     },
     {
       "type": "tool.called",
@@ -485,7 +487,7 @@
       "title": null,
       "mcp": null,
       "input": {
-        "code": "return await tools.yellowcode.ask({\"matrix\":{\"question\":\"How sure are you?\",\"header\":\"Sure\",\"rows\":[{\"label\":\"Tests pass\"},{\"label\":\"Docs are right\"}],\"scale\":[\"Yes\",\"No\",\"Unsure\"]}})"
+        "code": "return await tools.yellowcode.ask({\"context\":\"\",\"matrix\":{\"question\":\"How sure are you?\",\"header\":\"Sure\",\"rows\":[{\"label\":\"Tests pass\"},{\"label\":\"Docs are right\"}],\"scale\":[\"Yes\",\"No\",\"Unsure\"]}})"
       },
       "summary": "",
       "detail": null,
@@ -495,7 +497,7 @@
       "agent": null,
       "message": null,
       "todos": null,
-      "at": 1793924125663
+      "at": 1798211661609
     },
     {
       "type": "tool.called",
@@ -505,6 +507,7 @@
       "title": "ask",
       "mcp": null,
       "input": {
+        "context": "",
         "matrix": {
           "question": "How sure are you?",
           "header": "Sure",
@@ -545,7 +548,7 @@
       "agent": null,
       "message": null,
       "todos": null,
-      "at": 1793924125665
+      "at": 1798211661611
     },
     {
       "type": "ask.open",
@@ -560,6 +563,7 @@
         },
         "title": "ask",
         "input": {
+          "context": "",
           "matrix": {
             "question": "How sure are you?",
             "header": "Sure",
@@ -607,7 +611,7 @@
           "handle": 3
         }
       },
-      "at": 1793924125665
+      "at": 1798211661611
     },
     {
       "type": "ask.close",
@@ -618,7 +622,7 @@
         "why": "chat",
         "note": ""
       },
-      "at": 1793924125665
+      "at": 1798211661611
     },
     {
       "type": "tool.end",
@@ -636,21 +640,21 @@
       "background": false,
       "task": null,
       "files": [],
-      "at": 1793924125667
+      "at": 1798211661614
     },
     {
       "type": "context.used",
       "tokens": 1200,
-      "at": 1793924125675
+      "at": 1798211661622
     },
     {
       "type": "reply",
-      "at": 1793924125686
+      "at": 1798211661637
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1793924125686
+      "at": 1798211661637
     },
     {
       "type": "text.start",
@@ -659,37 +663,37 @@
       "text": "",
       "local": false,
       "quiet": false,
-      "at": 1793924125687
+      "at": 1798211661639
     },
     {
       "type": "text.delta",
       "part": "msg_4:text:0",
       "text": "Let us talk it over.",
-      "at": 1793924125690
+      "at": 1798211661640
     },
     {
       "type": "text.end",
       "part": "msg_4:text:0",
       "text": "Let us talk it over.",
-      "at": 1793924125690
+      "at": 1798211661640
     },
     {
       "type": "context.used",
       "tokens": 1200,
-      "at": 1793924125698
+      "at": 1798211661652
     },
     {
       "type": "turn.end",
       "error": null,
       "interrupted": false,
       "local": false,
-      "durationMs": 50,
+      "durationMs": 62,
       "inputTokens": 2400,
       "outputTokens": 360,
       "tokens": 2760,
       "sessionCostUsd": 0.03380999999999999,
       "prompts": [],
-      "at": 1793924125699
+      "at": 1798211661655
     },
     {
       "type": "user",
@@ -699,29 +703,29 @@
       "to": null,
       "history": false,
       "cutPoint": true,
-      "at": 1793924125701
+      "at": 1798211661665
     },
     {
       "type": "turn.open",
       "prompts": [],
       "endedTasks": [],
-      "at": 1793924125702
+      "at": 1798211661667
     },
     {
       "type": "user.taken",
       "prompts": [
         "prompt-3"
       ],
-      "at": 1793924125703
+      "at": 1798211661669
     },
     {
       "type": "reply",
-      "at": 1793924125713
+      "at": 1798211661693
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1793924125713
+      "at": 1798211661693
     },
     {
       "type": "tool.start",
@@ -732,7 +736,7 @@
       "title": "subagent",
       "mcp": null,
       "quiet": false,
-      "at": 1793924125714
+      "at": 1798211661695
     },
     {
       "type": "tool.called",
@@ -760,7 +764,7 @@
       },
       "message": null,
       "todos": null,
-      "at": 1793924125715
+      "at": 1798211661696
     },
     {
       "type": "task.start",
@@ -776,13 +780,43 @@
       "prompt": "DELTA child asks",
       "workflow": "",
       "agentType": "general",
-      "at": 1793924125718
+      "at": 1798211661706
+    },
+    {
+      "type": "task.update",
+      "id": "ses_2",
+      "error": null,
+      "background": true,
+      "at": 1798211661708
+    },
+    {
+      "type": "tool.end",
+      "id": "toolu_mock0003",
+      "status": "done",
+      "result": "The subagent is working in the background (sessionID: ses_2). You will receive a <background-result kind=\"subagent\"> message when it goes idle, and again after each later round of work.\nDO NOT sleep, poll, proactively check on its progress, or duplicate this subagent's work.\nWork on non-overlapping tasks, or briefly tell the user what you launched and end your response.\nTo send it follow-ups or change its instructions while it runs, call subagent again with this sessionID.",
+      "images": [],
+      "patch": null,
+      "created": false,
+      "content": null,
+      "unchanged": false,
+      "exitCode": null,
+      "count": null,
+      "outcome": null,
+      "background": true,
+      "task": "ses_2",
+      "files": [],
+      "at": 1798211661708
+    },
+    {
+      "type": "context.used",
+      "tokens": 1200,
+      "at": 1798211661740
     },
     {
       "type": "subagent.model",
       "call": "toolu_mock0003",
       "model": "claude-opus-5-5",
-      "at": 1793924125729
+      "at": 1798211661766
     },
     {
       "type": "tool.start",
@@ -793,7 +827,7 @@
       "title": "execute",
       "mcp": null,
       "quiet": false,
-      "at": 1793924125730
+      "at": 1798211661769
     },
     {
       "type": "tool.called",
@@ -803,7 +837,7 @@
       "title": null,
       "mcp": null,
       "input": {
-        "code": "return await tools.yellowcode.ask({\"questions\":[{\"question\":\"Which color?\",\"header\":\"Color\",\"options\":[{\"label\":\"Blue\"},{\"label\":\"Green\",\"description\":\"Like grass\"}]},{\"question\":\"Which sizes?\",\"header\":\"Sizes\",\"multiSelect\":true,\"options\":[{\"label\":\"S\"},{\"label\":\"M\"},{\"label\":\"L\"}]}]})"
+        "code": "return await tools.yellowcode.ask({\"context\":\"\",\"questions\":[{\"question\":\"Which color?\",\"header\":\"Color\",\"options\":[{\"label\":\"Blue\"},{\"label\":\"Green\",\"description\":\"Like grass\"}]},{\"question\":\"Which sizes?\",\"header\":\"Sizes\",\"multiSelect\":true,\"options\":[{\"label\":\"S\"},{\"label\":\"M\"},{\"label\":\"L\"}]}]})"
       },
       "summary": "",
       "detail": null,
@@ -813,7 +847,7 @@
       "agent": null,
       "message": null,
       "todos": null,
-      "at": 1793924125731
+      "at": 1798211661770
     },
     {
       "type": "task.progress",
@@ -821,9 +855,9 @@
       "activity": "",
       "lastTool": "execute",
       "toolUses": 1,
-      "durationMs": 13,
+      "durationMs": 64,
       "tokens": 0,
-      "at": 1793924125731
+      "at": 1798211661770
     },
     {
       "type": "tool.called",
@@ -833,6 +867,7 @@
       "title": "ask",
       "mcp": null,
       "input": {
+        "context": "",
         "questions": [
           {
             "question": "Which color?",
@@ -926,7 +961,7 @@
       "agent": null,
       "message": null,
       "todos": null,
-      "at": 1793924125732
+      "at": 1798211661772
     },
     {
       "type": "tool.end",
@@ -944,28 +979,99 @@
       "background": false,
       "task": null,
       "files": [],
-      "at": 1793924125735
+      "at": 1798211661778
+    },
+    {
+      "type": "reply",
+      "at": 1798211661782
+    },
+    {
+      "type": "turn.step",
+      "prompts": [],
+      "at": 1798211661782
     },
     {
       "type": "text.start",
       "part": "msg_8:text:0",
-      "parent": "toolu_mock0003",
+      "parent": null,
       "text": "",
       "local": false,
       "quiet": false,
-      "at": 1793924125793
+      "at": 1798211661784
     },
     {
       "type": "text.delta",
       "part": "msg_8:text:0",
-      "text": "I will put it in my report.",
-      "at": 1793924125809
+      "text": "The helper could not ask.",
+      "at": 1798211661785
     },
     {
       "type": "text.end",
       "part": "msg_8:text:0",
+      "text": "The helper could not ask.",
+      "at": 1798211661785
+    },
+    {
+      "type": "context.used",
+      "tokens": 1200,
+      "at": 1798211661815
+    },
+    {
+      "type": "turn.end",
+      "error": null,
+      "interrupted": false,
+      "local": false,
+      "durationMs": 151,
+      "inputTokens": 2400,
+      "outputTokens": 360,
+      "tokens": 2760,
+      "sessionCostUsd": 0.059009999999999986,
+      "prompts": [],
+      "at": 1798211661818
+    },
+    {
+      "type": "user",
+      "prompt": "prompt-4",
+      "text": "ECHO with one option only",
+      "images": [],
+      "to": null,
+      "history": false,
+      "cutPoint": true,
+      "at": 1798211661828
+    },
+    {
+      "type": "turn.open",
+      "prompts": [],
+      "endedTasks": [],
+      "at": 1798211661829
+    },
+    {
+      "type": "user.taken",
+      "prompts": [
+        "prompt-4"
+      ],
+      "at": 1798211661831
+    },
+    {
+      "type": "text.start",
+      "part": "msg_9:text:0",
+      "parent": "toolu_mock0003",
+      "text": "",
+      "local": false,
+      "quiet": false,
+      "at": 1798211661839
+    },
+    {
+      "type": "text.delta",
+      "part": "msg_9:text:0",
       "text": "I will put it in my report.",
-      "at": 1793924125809
+      "at": 1798211661839
+    },
+    {
+      "type": "text.end",
+      "part": "msg_9:text:0",
+      "text": "I will put it in my report.",
+      "at": 1798211661839
     },
     {
       "type": "task.end",
@@ -976,117 +1082,23 @@
         "outputFile": null,
         "usage": {
           "toolUses": 1,
-          "durationMs": 101,
+          "durationMs": 158,
           "tokens": 2760
         },
         "stoppedByUser": false,
         "exitCode": null
       },
       "call": "toolu_mock0003",
-      "at": 1793924125819
-    },
-    {
-      "type": "tool.end",
-      "id": "toolu_mock0003",
-      "status": "done",
-      "result": "I will put it in my report.",
-      "images": [],
-      "patch": null,
-      "created": false,
-      "content": null,
-      "unchanged": false,
-      "exitCode": null,
-      "count": null,
-      "outcome": null,
-      "background": false,
-      "task": "ses_2",
-      "files": [],
-      "at": 1793924125820
-    },
-    {
-      "type": "context.used",
-      "tokens": 1200,
-      "at": 1793924125830
+      "at": 1798211661864
     },
     {
       "type": "reply",
-      "at": 1793924125841
+      "at": 1798211661874
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1793924125841
-    },
-    {
-      "type": "text.start",
-      "part": "msg_9:text:0",
-      "parent": null,
-      "text": "",
-      "local": false,
-      "quiet": false,
-      "at": 1793924125842
-    },
-    {
-      "type": "text.delta",
-      "part": "msg_9:text:0",
-      "text": "The helper could not ask.",
-      "at": 1793924125851
-    },
-    {
-      "type": "text.end",
-      "part": "msg_9:text:0",
-      "text": "The helper could not ask.",
-      "at": 1793924125851
-    },
-    {
-      "type": "context.used",
-      "tokens": 1200,
-      "at": 1793924125865
-    },
-    {
-      "type": "turn.end",
-      "error": null,
-      "interrupted": false,
-      "local": false,
-      "durationMs": 165,
-      "inputTokens": 2400,
-      "outputTokens": 360,
-      "tokens": 2760,
-      "sessionCostUsd": 0.06740999999999998,
-      "prompts": [],
-      "at": 1793924125867
-    },
-    {
-      "type": "user",
-      "prompt": "prompt-4",
-      "text": "ECHO with one option only",
-      "images": [],
-      "to": null,
-      "history": false,
-      "cutPoint": true,
-      "at": 1793924125870
-    },
-    {
-      "type": "turn.open",
-      "prompts": [],
-      "endedTasks": [],
-      "at": 1793924125870
-    },
-    {
-      "type": "user.taken",
-      "prompts": [
-        "prompt-4"
-      ],
-      "at": 1793924125872
-    },
-    {
-      "type": "reply",
-      "at": 1793924125883
-    },
-    {
-      "type": "turn.step",
-      "prompts": [],
-      "at": 1793924125883
+      "at": 1798211661874
     },
     {
       "type": "tool.start",
@@ -1097,7 +1109,7 @@
       "title": "execute",
       "mcp": null,
       "quiet": false,
-      "at": 1793924125884
+      "at": 1798211661875
     },
     {
       "type": "tool.called",
@@ -1107,7 +1119,7 @@
       "title": null,
       "mcp": null,
       "input": {
-        "code": "return await tools.yellowcode.ask({\"questions\":[{\"question\":\"Sure?\",\"header\":\"Sure\",\"options\":[{\"label\":\"Yes\"}]}]})"
+        "code": "return await tools.yellowcode.ask({\"context\":\"\",\"questions\":[{\"question\":\"Sure?\",\"header\":\"Sure\",\"options\":[{\"label\":\"Yes\"}]}]})"
       },
       "summary": "",
       "detail": null,
@@ -1117,7 +1129,7 @@
       "agent": null,
       "message": null,
       "todos": null,
-      "at": 1793924125885
+      "at": 1798211661879
     },
     {
       "type": "tool.called",
@@ -1127,6 +1139,7 @@
       "title": "ask",
       "mcp": null,
       "input": {
+        "context": "",
         "questions": [
           {
             "question": "Sure?",
@@ -1166,13 +1179,13 @@
       "agent": null,
       "message": null,
       "todos": null,
-      "at": 1793924125886
+      "at": 1798211661881
     },
     {
       "type": "tool.end",
       "id": "toolu_mock0005",
       "status": "error",
-      "result": "Invalid arguments for tool \"yellowcode_ask\":\n- questions[0].options: Expected a value with a length of at least 2\n\nArguments provided:\n{\n  \"questions\": [\n    {\n      \"question\": \"Sure?\",\n      \"header\": \"Sure\",\n      \"options\": [\n        {\n          \"label\": \"Yes\"\n        }\n      ]\n    }\n  ]\n}\n\nUpdate the arguments and call the tool again.",
+      "result": "Invalid arguments for tool \"yellowcode_ask\":\n- questions[0].options: Expected a value with a length of at least 2\n\nArguments provided:\n{\n  \"context\": \"\",\n  \"questions\": [\n    {\n      \"question\": \"Sure?\",\n      \"header\": \"Sure\",\n      \"options\": [\n        {\n          \"label\": \"Yes\"\n        }\n      ]\n    }\n  ]\n}\n\nUpdate the arguments and call the tool again.",
       "images": [],
       "patch": null,
       "created": false,
@@ -1184,60 +1197,60 @@
       "background": false,
       "task": null,
       "files": [],
-      "at": 1793924125887
+      "at": 1798211661882
     },
     {
       "type": "context.used",
       "tokens": 1200,
-      "at": 1793924125896
+      "at": 1798211661891
     },
     {
       "type": "reply",
-      "at": 1793924125908
+      "at": 1798211661906
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1793924125908
+      "at": 1798211661906
     },
     {
       "type": "text.start",
-      "part": "msg_11:text:0",
+      "part": "msg_12:text:0",
       "parent": null,
       "text": "",
       "local": false,
       "quiet": false,
-      "at": 1793924125909
+      "at": 1798211661907
     },
     {
       "type": "text.delta",
-      "part": "msg_11:text:0",
+      "part": "msg_12:text:0",
       "text": "Fixed.",
-      "at": 1793924125909
+      "at": 1798211661907
     },
     {
       "type": "text.end",
-      "part": "msg_11:text:0",
+      "part": "msg_12:text:0",
       "text": "Fixed.",
-      "at": 1793924125909
+      "at": 1798211661907
     },
     {
       "type": "context.used",
       "tokens": 1200,
-      "at": 1793924125918
+      "at": 1798211661917
     },
     {
       "type": "turn.end",
       "error": null,
       "interrupted": false,
       "local": false,
-      "durationMs": 49,
+      "durationMs": 90,
       "inputTokens": 2400,
       "outputTokens": 360,
       "tokens": 2760,
       "sessionCostUsd": 0.08420999999999998,
       "prompts": [],
-      "at": 1793924125919
+      "at": 1798211661919
     },
     {
       "type": "user",
@@ -1247,29 +1260,29 @@
       "to": null,
       "history": false,
       "cutPoint": true,
-      "at": 1793924125922
+      "at": 1798211661922
     },
     {
       "type": "turn.open",
       "prompts": [],
       "endedTasks": [],
-      "at": 1793924125922
+      "at": 1798211661923
     },
     {
       "type": "user.taken",
       "prompts": [
         "prompt-5"
       ],
-      "at": 1793924125924
+      "at": 1798211661926
     },
     {
       "type": "reply",
-      "at": 1793924125935
+      "at": 1798211661939
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1793924125935
+      "at": 1798211661939
     },
     {
       "type": "tool.start",
@@ -1280,7 +1293,7 @@
       "title": "execute",
       "mcp": null,
       "quiet": false,
-      "at": 1793924125936
+      "at": 1798211661940
     },
     {
       "type": "tool.called",
@@ -1290,7 +1303,7 @@
       "title": null,
       "mcp": null,
       "input": {
-        "code": "return await tools.yellowcode.ask({\"questions\":[{\"question\":\"Which color?\",\"header\":\"Color\",\"options\":[{\"label\":\"Blue\"},{\"label\":\"Green\",\"description\":\"Like grass\"}]},{\"question\":\"Which sizes?\",\"header\":\"Sizes\",\"multiSelect\":true,\"options\":[{\"label\":\"S\"},{\"label\":\"M\"},{\"label\":\"L\"}]}]})"
+        "code": "return await tools.yellowcode.ask({\"context\":\"\",\"questions\":[{\"question\":\"Which color?\",\"header\":\"Color\",\"options\":[{\"label\":\"Blue\"},{\"label\":\"Green\",\"description\":\"Like grass\"}]},{\"question\":\"Which sizes?\",\"header\":\"Sizes\",\"multiSelect\":true,\"options\":[{\"label\":\"S\"},{\"label\":\"M\"},{\"label\":\"L\"}]}]})"
       },
       "summary": "",
       "detail": null,
@@ -1300,7 +1313,7 @@
       "agent": null,
       "message": null,
       "todos": null,
-      "at": 1793924125937
+      "at": 1798211661941
     },
     {
       "type": "tool.called",
@@ -1310,6 +1323,7 @@
       "title": "ask",
       "mcp": null,
       "input": {
+        "context": "",
         "questions": [
           {
             "question": "Which color?",
@@ -1403,7 +1417,7 @@
       "agent": null,
       "message": null,
       "todos": null,
-      "at": 1793924125938
+      "at": 1798211661943
     },
     {
       "type": "ask.open",
@@ -1418,6 +1432,7 @@
         },
         "title": "ask",
         "input": {
+          "context": "",
           "questions": [
             {
               "question": "Which color?",
@@ -1518,17 +1533,17 @@
           "handle": 5
         }
       },
-      "at": 1793924125939
+      "at": 1798211661943
     },
     {
       "type": "interrupt",
       "state": "asked",
-      "at": 1793924125939
+      "at": 1798211661943
     },
     {
       "type": "interrupt",
       "state": "answered",
-      "at": 1793924125939
+      "at": 1798211661943
     },
     {
       "type": "ask.close",
@@ -1536,7 +1551,7 @@
       "outcome": {
         "status": "cancelled"
       },
-      "at": 1793924125939
+      "at": 1798211661943
     },
     {
       "type": "tool.end",
@@ -1554,25 +1569,25 @@
       "background": false,
       "task": null,
       "files": [],
-      "at": 1793924125941
+      "at": 1798211661947
     },
     {
       "type": "context.used",
       "tokens": 1200,
-      "at": 1793924125949
+      "at": 1798211661957
     },
     {
       "type": "turn.end",
       "error": null,
       "interrupted": true,
       "local": false,
-      "durationMs": 29,
+      "durationMs": 35,
       "inputTokens": 1200,
       "outputTokens": 180,
       "tokens": 1380,
       "sessionCostUsd": 0.09260999999999998,
       "prompts": [],
-      "at": 1793924125951
+      "at": 1798211661958
     },
     {
       "type": "user",
@@ -1582,73 +1597,73 @@
       "to": null,
       "history": false,
       "cutPoint": true,
-      "at": 1793924128963
+      "at": 1798211664977
     },
     {
       "type": "turn.open",
       "prompts": [],
       "endedTasks": [],
-      "at": 1793924128965
+      "at": 1798211664978
     },
     {
       "type": "user.taken",
       "prompts": [
         "prompt-6"
       ],
-      "at": 1793924128968
+      "at": 1798211664982
     },
     {
       "type": "reply",
-      "at": 1793924128984
+      "at": 1798211664998
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1793924128984
+      "at": 1798211664998
     },
     {
       "type": "text.start",
-      "part": "msg_17:text:0",
+      "part": "msg_18:text:0",
       "parent": null,
       "text": "",
       "local": false,
       "quiet": false,
-      "at": 1793924128985
+      "at": 1798211665000
     },
     {
       "type": "text.delta",
-      "part": "msg_17:text:0",
+      "part": "msg_18:text:0",
       "text": "Last one.",
-      "at": 1793924128986
+      "at": 1798211665001
     },
     {
       "type": "text.end",
-      "part": "msg_17:text:0",
+      "part": "msg_18:text:0",
       "text": "Last one.",
-      "at": 1793924128986
+      "at": 1798211665001
     },
     {
       "type": "context.used",
       "tokens": 1200,
-      "at": 1793924128995
+      "at": 1798211665012
     },
     {
       "type": "turn.end",
       "error": null,
       "interrupted": false,
       "local": false,
-      "durationMs": 32,
+      "durationMs": 38,
       "inputTokens": 1200,
       "outputTokens": 180,
       "tokens": 1380,
       "sessionCostUsd": 0.10100999999999999,
       "prompts": [],
-      "at": 1793924128997
+      "at": 1798211665016
     },
     {
       "type": "ended",
       "problem": null,
-      "at": 1793924128997
+      "at": 1798211665016
     }
   ],
   "outputs": [],
@@ -1658,7 +1673,7 @@
       "model": "",
       "permissionMode": "build",
       "cwd": "<root>/project",
-      "cliVersion": "2.2.5",
+      "cliVersion": "2.4.3",
       "tools": [],
       "mcpServers": [],
       "skills": [],
@@ -1681,9 +1696,9 @@
       "turn-6",
       "user-7",
       "toolu_mock0003",
-      "text-9",
-      "turn-10",
-      "user-11",
+      "text-8",
+      "turn-9",
+      "user-10",
       "toolu_mock0005",
       "text-12",
       "turn-13",
@@ -1712,8 +1727,9 @@
         "toolKind": "question",
         "title": "ask",
         "server": null,
-        "inputText": "{\"questions\":[{\"question\":\"Which color?\",\"header\":\"Color\",\"options\":[{\"label\":\"Blue\"},{\"label\":\"Green\",\"description\":\"Like grass\"}]},{\"question\":\"Which sizes?\",\"header\":\"Sizes\",\"multiSelect\":true,\"options\":[{\"label\":\"S\"},{\"label\":\"M\"},{\"label\":\"L\"}]}]}",
+        "inputText": "{\"context\":\"\",\"questions\":[{\"question\":\"Which color?\",\"header\":\"Color\",\"options\":[{\"label\":\"Blue\"},{\"label\":\"Green\",\"description\":\"Like grass\"}]},{\"question\":\"Which sizes?\",\"header\":\"Sizes\",\"multiSelect\":true,\"options\":[{\"label\":\"S\"},{\"label\":\"M\"},{\"label\":\"L\"}]}]}",
         "input": {
+          "context": "",
           "questions": [
             {
               "question": "Which color?",
@@ -1827,6 +1843,7 @@
         "server": null,
         "displayName": "ask",
         "input": {
+          "context": "",
           "questions": [
             {
               "question": "Which color?",
@@ -1948,13 +1965,13 @@
         "id": "turn-3",
         "by": "user",
         "costUsd": 0.017009999999999997,
-        "durationMs": 379,
+        "durationMs": 407,
         "inputTokens": 2400,
         "outputTokens": 360,
         "error": null,
         "retries": 0,
         "interrupted": false,
-        "endedAt": 1793924125646
+        "endedAt": 1798211661588
       },
       "user-4": {
         "kind": "user",
@@ -1972,8 +1989,9 @@
         "toolKind": "question",
         "title": "ask",
         "server": null,
-        "inputText": "{\"matrix\":{\"question\":\"How sure are you?\",\"header\":\"Sure\",\"rows\":[{\"label\":\"Tests pass\"},{\"label\":\"Docs are right\"}],\"scale\":[\"Yes\",\"No\",\"Unsure\"]}}",
+        "inputText": "{\"context\":\"\",\"matrix\":{\"question\":\"How sure are you?\",\"header\":\"Sure\",\"rows\":[{\"label\":\"Tests pass\"},{\"label\":\"Docs are right\"}],\"scale\":[\"Yes\",\"No\",\"Unsure\"]}}",
         "input": {
+          "context": "",
           "matrix": {
             "question": "How sure are you?",
             "header": "Sure",
@@ -2034,6 +2052,7 @@
         "server": null,
         "displayName": "ask",
         "input": {
+          "context": "",
           "matrix": {
             "question": "How sure are you?",
             "header": "Sure",
@@ -2096,13 +2115,13 @@
         "id": "turn-6",
         "by": "user",
         "costUsd": 0.03380999999999999,
-        "durationMs": 50,
+        "durationMs": 62,
         "inputTokens": 2400,
         "outputTokens": 360,
         "error": null,
         "retries": 0,
         "interrupted": false,
-        "endedAt": 1793924125699
+        "endedAt": 1798211661655
       },
       "user-7": {
         "kind": "user",
@@ -2130,10 +2149,10 @@
         "detail": null,
         "background": false,
         "status": "done",
-        "result": "I will put it in my report.",
+        "result": "The subagent is working in the background (sessionID: ses_2). You will receive a <background-result kind=\"subagent\"> message when it goes idle, and again after each later round of work.\nDO NOT sleep, poll, proactively check on its progress, or duplicate this subagent's work.\nWork on non-overlapping tasks, or briefly tell the user what you launched and end your response.\nTo send it follow-ups or change its instructions while it runs, call subagent again with this sessionID.",
         "children": [
           "toolu_mock0004",
-          "text-8"
+          "text-11"
         ],
         "patch": null,
         "createdFile": false,
@@ -2153,7 +2172,7 @@
           "tokens": 2760,
           "state": "completed",
           "toolUses": 1,
-          "durationMs": 101,
+          "durationMs": 158,
           "report": "I will put it in my report.",
           "error": null,
           "activity": "",
@@ -2168,8 +2187,9 @@
         "toolKind": "question",
         "title": "ask",
         "server": null,
-        "inputText": "{\"questions\":[{\"question\":\"Which color?\",\"header\":\"Color\",\"options\":[{\"label\":\"Blue\"},{\"label\":\"Green\",\"description\":\"Like grass\"}]},{\"question\":\"Which sizes?\",\"header\":\"Sizes\",\"multiSelect\":true,\"options\":[{\"label\":\"S\"},{\"label\":\"M\"},{\"label\":\"L\"}]}]}",
+        "inputText": "{\"context\":\"\",\"questions\":[{\"question\":\"Which color?\",\"header\":\"Color\",\"options\":[{\"label\":\"Blue\"},{\"label\":\"Green\",\"description\":\"Like grass\"}]},{\"question\":\"Which sizes?\",\"header\":\"Sizes\",\"multiSelect\":true,\"options\":[{\"label\":\"S\"},{\"label\":\"M\"},{\"label\":\"L\"}]}]}",
         "input": {
+          "context": "",
           "questions": [
             {
               "question": "Which color?",
@@ -2276,36 +2296,36 @@
       "text-8": {
         "kind": "text",
         "id": "text-8",
-        "markdown": "I will put it in my report.",
-        "streaming": false
-      },
-      "text-9": {
-        "kind": "text",
-        "id": "text-9",
         "markdown": "The helper could not ask.",
         "streaming": false
       },
-      "turn-10": {
+      "turn-9": {
         "kind": "turn-end",
-        "id": "turn-10",
+        "id": "turn-9",
         "by": "user",
-        "costUsd": 0.06740999999999998,
-        "durationMs": 165,
+        "costUsd": 0.059009999999999986,
+        "durationMs": 151,
         "inputTokens": 2400,
         "outputTokens": 360,
         "error": null,
         "retries": 0,
         "interrupted": false,
-        "endedAt": 1793924125867
+        "endedAt": 1798211661818
       },
-      "user-11": {
+      "user-10": {
         "kind": "user",
-        "id": "user-11",
+        "id": "user-10",
         "text": "ECHO with one option only",
         "images": [],
         "to": null,
         "queue": null,
         "uuid": "prompt-4"
+      },
+      "text-11": {
+        "kind": "text",
+        "id": "text-11",
+        "markdown": "I will put it in my report.",
+        "streaming": false
       },
       "toolu_mock0005": {
         "kind": "tool",
@@ -2314,8 +2334,9 @@
         "toolKind": "question",
         "title": "ask",
         "server": null,
-        "inputText": "{\"questions\":[{\"question\":\"Sure?\",\"header\":\"Sure\",\"options\":[{\"label\":\"Yes\"}]}]}",
+        "inputText": "{\"context\":\"\",\"questions\":[{\"question\":\"Sure?\",\"header\":\"Sure\",\"options\":[{\"label\":\"Yes\"}]}]}",
         "input": {
+          "context": "",
           "questions": [
             {
               "question": "Sure?",
@@ -2332,7 +2353,7 @@
         "detail": null,
         "background": false,
         "status": "error",
-        "result": "Invalid arguments for tool \"yellowcode_ask\":\n- questions[0].options: Expected a value with a length of at least 2\n\nArguments provided:\n{\n  \"questions\": [\n    {\n      \"question\": \"Sure?\",\n      \"header\": \"Sure\",\n      \"options\": [\n        {\n          \"label\": \"Yes\"\n        }\n      ]\n    }\n  ]\n}\n\nUpdate the arguments and call the tool again.",
+        "result": "Invalid arguments for tool \"yellowcode_ask\":\n- questions[0].options: Expected a value with a length of at least 2\n\nArguments provided:\n{\n  \"context\": \"\",\n  \"questions\": [\n    {\n      \"question\": \"Sure?\",\n      \"header\": \"Sure\",\n      \"options\": [\n        {\n          \"label\": \"Yes\"\n        }\n      ]\n    }\n  ]\n}\n\nUpdate the arguments and call the tool again.",
         "children": [],
         "patch": null,
         "createdFile": false,
@@ -2376,13 +2397,13 @@
         "id": "turn-13",
         "by": "user",
         "costUsd": 0.08420999999999998,
-        "durationMs": 49,
+        "durationMs": 90,
         "inputTokens": 2400,
         "outputTokens": 360,
         "error": null,
         "retries": 0,
         "interrupted": false,
-        "endedAt": 1793924125919
+        "endedAt": 1798211661919
       },
       "user-14": {
         "kind": "user",
@@ -2400,8 +2421,9 @@
         "toolKind": "question",
         "title": "ask",
         "server": null,
-        "inputText": "{\"questions\":[{\"question\":\"Which color?\",\"header\":\"Color\",\"options\":[{\"label\":\"Blue\"},{\"label\":\"Green\",\"description\":\"Like grass\"}]},{\"question\":\"Which sizes?\",\"header\":\"Sizes\",\"multiSelect\":true,\"options\":[{\"label\":\"S\"},{\"label\":\"M\"},{\"label\":\"L\"}]}]}",
+        "inputText": "{\"context\":\"\",\"questions\":[{\"question\":\"Which color?\",\"header\":\"Color\",\"options\":[{\"label\":\"Blue\"},{\"label\":\"Green\",\"description\":\"Like grass\"}]},{\"question\":\"Which sizes?\",\"header\":\"Sizes\",\"multiSelect\":true,\"options\":[{\"label\":\"S\"},{\"label\":\"M\"},{\"label\":\"L\"}]}]}",
         "input": {
+          "context": "",
           "questions": [
             {
               "question": "Which color?",
@@ -2515,6 +2537,7 @@
         "server": null,
         "displayName": "ask",
         "input": {
+          "context": "",
           "questions": [
             {
               "question": "Which color?",
@@ -2624,13 +2647,13 @@
         "id": "turn-15",
         "by": "user",
         "costUsd": 0.09260999999999998,
-        "durationMs": 29,
+        "durationMs": 35,
         "inputTokens": 1200,
         "outputTokens": 180,
         "error": null,
         "retries": 0,
         "interrupted": true,
-        "endedAt": 1793924125951
+        "endedAt": 1798211661958
       },
       "user-16": {
         "kind": "user",
@@ -2652,13 +2675,13 @@
         "id": "turn-18",
         "by": "user",
         "costUsd": 0.10100999999999999,
-        "durationMs": 32,
+        "durationMs": 38,
         "inputTokens": 1200,
         "outputTokens": 180,
         "error": null,
         "retries": 0,
         "interrupted": false,
-        "endedAt": 1793924128997
+        "endedAt": 1798211665016
       }
     },
     "tasks": {
@@ -2669,7 +2692,7 @@
         "toolUseId": "toolu_mock0003",
         "parentId": null,
         "depth": 1,
-        "background": false,
+        "background": true,
         "state": "completed",
         "name": "general",
         "description": "Ask for me",
@@ -2679,7 +2702,7 @@
         "activity": "",
         "lastTool": "execute",
         "toolUses": 1,
-        "durationMs": 101,
+        "durationMs": 158,
         "tokens": 2760,
         "summary": "I will put it in my report.",
         "outputFile": null,

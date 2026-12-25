@@ -26,6 +26,10 @@ const patch = (...lines: string[]) => ({
 const say = (text: string) => [{ type: "text" as const, text }]
 
 const pick = (option: string): AskReply => ({ type: "option", option, note: null })
+const fill = (fields: Record<string, string>): AskReply => ({
+  type: "answers",
+  answers: { values: {}, fields, notes: {}, note: "" },
+})
 const choose = (values: Record<string, string[]>): AskReply => ({
   type: "answers",
   answers: { values, fields: {}, notes: {}, note: "" },
@@ -288,8 +292,8 @@ export const elicitation: AgentScenario = {
     await a.start()
     await answering(a, "VICTOR pick a color", [
       () => pick("session"),
-      () => choose({ color: ["Blue"] }),
-      () => ({ type: "declined", chat: false }),
+      () => fill({ color: "blue" }),
+      () => pick("decline"),
     ])
     await a.close()
   },

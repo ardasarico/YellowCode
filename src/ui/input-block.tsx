@@ -60,7 +60,7 @@ export type InputBlockProps = {
 // `modes` are the agent's, which say what kind of mode it is.
 export function modeWord(mode: string | null, modes: ModeRow[]): { text: string; color: RGBA } | null {
   const row = modes.find((known) => known.id === mode)
-  if (mode === null || row?.kind === "auto") return null
+  if (mode === null || row?.kind === "auto" || row?.quiet) return null
   if (row?.kind === "edits") return { text: "⏵⏵ accept edits", color: theme.shell }
   if (row?.kind === "plan") return { text: "⏸ plan", color: theme.accent }
   return { text: row?.label ?? mode, color: theme.warning }

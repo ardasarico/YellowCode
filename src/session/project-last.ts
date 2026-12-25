@@ -51,7 +51,7 @@ export function keepUsed(cwd: string, provider: AgentKindId, used: Used, path = 
   const next: Last = { provider, providers: { ...last.providers, [provider]: { ...before, ...used } } }
   if (JSON.stringify(next) === JSON.stringify({ provider: last.provider, providers: last.providers })) return
   try {
-    mkdirSync(dirname(path), { recursive: true })
+    mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
     writeJson(path, { version: 1, ...next })
   } catch (error) {
     log.warn("cannot keep what this project was last used with", error)

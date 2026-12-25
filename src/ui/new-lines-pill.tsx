@@ -1,3 +1,4 @@
+import { keyHint } from "../keys/keymap.ts"
 import { theme } from "../theme/theme.ts"
 
 export type NewLines = { lines: number; onClick: () => void }
@@ -25,12 +26,16 @@ function Pill(props: { mark: string; hint: string; left?: number; top?: number; 
   )
 }
 
+function jumpHint(): string {
+  const key = keyHint("bottom")
+  return key === null ? " · click " : ` · click or ${key} `
+}
+
 // Sits centred on the row just above the prompt's top rule while the user reads above new output.
 export function NewLinesPill(props: NewLines & { width: number; top: number }) {
   const mark = () => ` ↓ ${props.lines} new ${props.lines === 1 ? "line" : "lines"}`
-  const hint = " · click or End "
-  const left = () => Math.max(0, Math.floor((props.width - Bun.stringWidth(mark() + hint)) / 2))
-  return <Pill mark={mark()} hint={hint} left={left()} top={props.top} onClick={props.onClick} />
+  const left = () => Math.max(0, Math.floor((props.width - Bun.stringWidth(mark() + jumpHint())) / 2))
+  return <Pill mark={mark()} hint={jumpHint()} left={left()} top={props.top} onClick={props.onClick} />
 }
 
 // A row of its own above the chat, so it covers no text. It gives way where the chat has no row left.

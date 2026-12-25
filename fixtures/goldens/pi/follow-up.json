@@ -1,0 +1,83 @@
+{
+  "info": null,
+  "status": "idle",
+  "items": [
+    "user-1",
+    "text-3",
+    "user-2",
+    "text-4",
+    "turn-5"
+  ],
+  "byId": {
+    "user-1": {
+      "kind": "user",
+      "id": "user-1",
+      "text": "LONG",
+      "images": [],
+      "to": null,
+      "queue": null,
+      "uuid": "prompt-1"
+    },
+    "user-2": {
+      "kind": "user",
+      "id": "user-2",
+      "text": "AFTER",
+      "images": [],
+      "to": null,
+      "queue": null,
+      "uuid": "prompt-2"
+    },
+    "text-3": {
+      "kind": "text",
+      "id": "text-3",
+      "markdown": "A slow answer.",
+      "streaming": false
+    },
+    "text-4": {
+      "kind": "text",
+      "id": "text-4",
+      "markdown": "The queued one.",
+      "streaming": false
+    },
+    "turn-5": {
+      "kind": "turn-end",
+      "id": "turn-5",
+      "by": "user",
+      "costUsd": 0,
+      "durationMs": 854,
+      "inputTokens": 2400,
+      "outputTokens": 360,
+      "error": null,
+      "retries": 0,
+      "interrupted": false,
+      "endedAt": 994
+    }
+  },
+  "tasks": {},
+  "mcpServers": null,
+  "plugins": null,
+  "usage": {
+    "startedAt": 1800000000000,
+    "tokens": 2760,
+    "costUsd": 0,
+    "context": {
+      "used": 0,
+      "window": null
+    },
+    "limits": {
+      "fiveHour": null,
+      "week": null,
+      "models": {}
+    },
+    "warning": null
+  },
+  "rewound": null,
+  "interrupting": false,
+  "turn": null,
+  "permissionMode": null,
+  "agentTitle": null,
+  "conversation": 0,
+  "compacting": false,
+  "carried": [],
+  "unfinished": []
+}

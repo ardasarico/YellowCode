@@ -196,19 +196,31 @@ export function stdioTransport(options: SpawnOptions): Transport & { pid: number
     return { code: child.exitCode, signal: child.signalCode, ...(tail.length > 0 ? { stderr: [...tail] } : {}) }
   })
 
+  // A process that has just ended takes no more: a write throws, or rejects later for a large message. Its exit says
+  // what happened, so either is only logged.
+  const lost = (error: unknown) => log.warn(`cannot write to ${name}`, String(error))
+  const write = (step: () => unknown) => {
+    try {
+      Promise.resolve(step()).catch(lost)
+    } catch (error) {
+      lost(error)
+    }
+  }
+
   return {
     pid: child.pid,
     messages: lines.items,
     send(message) {
       if (!open) throw new Error(`${name} is closed`)
-      void child.stdin.write(JSON.stringify(message) + "\n")
-      void child.stdin.flush()
+      const line = JSON.stringify(message) + "\n"
+      write(() => child.stdin.write(line))
+      write(() => child.stdin.flush())
     },
     exited,
     async close() {
       if (open) {
         open = false
-        void child.stdin.end()
+        write(() => child.stdin.end())
       }
       // Ending stdin asks app-server to exit; it gets a moment before it is killed.
       const done = await Promise.race([exited.then(() => true), Bun.sleep(2_000).then(() => false)])

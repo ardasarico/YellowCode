@@ -9,12 +9,15 @@ import { findProjectFile, readMcpFile } from "../../mcp/servers.ts"
 import { recordFolder } from "../../trust/folder.ts"
 import { type Exit, queue, type Transport } from "../codex/transport.ts"
 import { acpKind } from "./agent.ts"
-import type { Launch, Profile } from "./profile.ts"
+import { BARE, type Launch, type Profile } from "./profile.ts"
 import { COPILOT } from "./profiles/copilot.ts"
 import { GROK } from "./profiles/grok.ts"
 import { isRecord, listAt, stringAt } from "./wire.ts"
 
 type Message = Record<string, unknown>
+
+// Neither agent's real config is read.
+for (const name of ["COPILOT_HOME", "GROK_HOME"]) process.env[name] = join(tmpdir(), "acp-no-home")
 
 const OFF_HERE = "Copilot runs this project's hooks whatever you answer, so it stays off here · /trust changes it"
 
@@ -142,6 +145,7 @@ test("a message sent while a turn runs waits for it and goes out next, also afte
   const { kind, texts, end, sent } = fake(COPILOT)
   const agent = await kind.start(optionsIn(project()))
   const events = eventsOf(agent)
+  // Those that ask to wait, as those the agent does not take into its turn.
   for (const id of ["one", "two", "three", "four"]) void agent.send(promptOf(id))
   await settle()
   expect(texts()).toEqual(["one"])
@@ -214,10 +218,7 @@ test("the mode shown is the one that holds", async () => {
   push({ method: "_x.ai/sessions/changed", params: { upserted: [{ sessionId: "s1", yolo: true }] } })
   push({ method: "_x.ai/sessions/changed", params: { upserted: [{ sessionId: "other", yolo: false }] } })
   await settle()
-  const kindsOf = events.flatMap((one) =>
-    one.type === "lists" ? (one.lists.modes ?? []).map((mode) => mode.kind) : [],
-  )
-  expect(kindsOf).toEqual(["auto", "bypass"])
+  expect(events.flatMap((one) => (one.type === "mode" ? [one.mode] : []))).toEqual(["agent", "allow-all"])
   await agent.close()
 })
 
@@ -296,9 +297,9 @@ test("an agent whose own list trusts the folder is not started before a yes", as
 
 test("each start gets the user's answer about the folder, and Copilot none of its own yes", () => {
   const cwd = project()
-  const trust = () => GROK.launch(cwd, "").env["GROK_FOLDER_TRUST"]
-  expect([GROK.launch(cwd, "").env["GROK_AUTO_PERMISSION_MODE"], trust()]).toEqual(["0", "1"])
-  expect(GROK.launch(cwd, "").args.slice(0, 2)).toEqual(["--permission-mode", "default"])
+  const trust = () => GROK.launch(cwd, BARE).env["GROK_FOLDER_TRUST"]
+  expect([GROK.launch(cwd, BARE).env["GROK_AUTO_PERMISSION_MODE"], trust()]).toEqual(["0", "1"])
+  expect(GROK.launch(cwd, BARE).args.slice(0, 2)).toEqual(["--permission-mode", "default"])
   recordFolder(cwd, false)
   expect(trust()).toBe("1")
   recordFolder(cwd, true)
@@ -308,7 +309,19 @@ test("each start gets the user's answer about the folder, and Copilot none of it
   expect(trust()).toBe("1")
   recordTrust(readMcpFile(findProjectFile(cwd) ?? ""), true)
   expect(trust()).toBe("0")
-  const copilot = COPILOT.launch(cwd, "")
+  // It starts those of every .mcp.json up to the git root, and the question was about the nearest alone.
+  const inner = join(cwd, "inner")
+  mkdirSync(inner)
+  writeFileSync(join(inner, ".mcp.json"), JSON.stringify({ mcpServers: { near: { command: "npx" } } }))
+  recordTrust(readMcpFile(join(inner, ".mcp.json")), true)
+  expect(GROK.launch(inner, BARE).env["GROK_FOLDER_TRUST"]).toBe("1")
+  // Nor was it about a server YellowCode does not take.
+  writeFileSync(join(cwd, ".mcp.json"), JSON.stringify({ mcpServers: { yellowcode: { command: "npx" } } }))
+  recordTrust(readMcpFile(join(cwd, ".mcp.json")), true)
+  expect(trust()).toBe("1")
+  writeFileSync(join(cwd, ".mcp.json"), "{}")
+  expect(trust()).toBe("0")
+  const copilot = COPILOT.launch(cwd, BARE)
   expect(Object.hasOwn(copilot.env, "COPILOT_ALLOW_ALL")).toBe(true)
   expect(copilot.env["COPILOT_ALLOW_ALL"]).toBeUndefined()
 })
@@ -331,4 +344,292 @@ test("our instructions go in each agent's own place and leave with the process",
   const opened = grok.sent.find((one) => one["method"] === "session/new")
   expect(stringAt(opened, "params", "_meta", "rules")).toContain("A NOTE")
   await other.close()
+})
+
+const steering = (id: string): Prompt => ({ ...promptOf(id), delivery: "steer" })
+
+test("a message goes into the running turn where the agent takes it, and waits where it does not", async () => {
+  for (const [profile, method, yes, no] of [
+    [COPILOT, "_session/steering", { outcome: "injected" }, { outcome: "promptRequired" }],
+    [GROK, "_x.ai/interject", { result: { status: "queued" } }, {}],
+  ] as const) {
+    const taken = fake(profile, { [method]: { result: yes } })
+    // oxlint-disable-next-line no-await-in-loop -- one agent after the other
+    const agent = await taken.kind.start(optionsIn(project()))
+    const events = eventsOf(agent)
+    // oxlint-disable-next-line no-await-in-loop
+    await agent.send(promptOf("one"))
+    void agent.send(steering("two"))
+    // oxlint-disable-next-line no-await-in-loop
+    await settle()
+    expect(taken.sent.at(-1)).toMatchObject({ method })
+    expect(taken.texts()).toEqual(["one"])
+    expect(events.flatMap((one) => (one.type === "turn.step" ? one.prompts : []))).toEqual(["two"])
+    void agent.send(steering("/compact"))
+    taken.end(0)
+    // oxlint-disable-next-line no-await-in-loop
+    await settle()
+    expect(taken.texts()).toEqual(["one", "/compact"])
+    // oxlint-disable-next-line no-await-in-loop
+    await agent.close()
+
+    const refused = fake(profile, { [method]: { result: no } })
+    // oxlint-disable-next-line no-await-in-loop
+    const other = await refused.kind.start(optionsIn(project()))
+    // oxlint-disable-next-line no-await-in-loop
+    await other.send(promptOf("one"))
+    void other.send(steering("two"))
+    // oxlint-disable-next-line no-await-in-loop
+    await settle()
+    refused.end(0)
+    // oxlint-disable-next-line no-await-in-loop
+    await settle()
+    expect(refused.texts()).toEqual(["one", "two"])
+    // oxlint-disable-next-line no-await-in-loop
+    await other.close()
+  }
+})
+
+test("a turn Grok starts by itself can be stopped, and messages wait for its end", async () => {
+  const { kind, push, sent, texts } = fake(GROK)
+  const agent = await kind.start(optionsIn(project()))
+  const events = eventsOf(agent)
+  push({ method: "_x.ai/queue/changed", params: { sessionId: "s1", entries: [], runningPromptId: "wake" } })
+  const chunk = { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "the build is done" } }
+  push({ method: "session/update", params: { sessionId: "s1", update: chunk } })
+  await settle()
+  void agent.send(promptOf("one"))
+  expect(await agent.interrupt()).toEqual({ ok: true, note: null })
+  expect(sent.at(-1)).toMatchObject({ method: "session/cancel" })
+  const update = { sessionUpdate: "turn_completed", stop_reason: "cancelled" }
+  push({ method: "_x.ai/session_notification", params: { sessionId: "s1", update } })
+  await settle()
+  expect(events.flatMap((one) => (one.type === "turn.end" ? [one.interrupted] : []))).toEqual([true])
+  expect(texts()).toEqual(["one"])
+  await agent.close()
+})
+
+test("a name Copilot takes only as a command waits for the turn, and its answer is no part of the chat", async () => {
+  const { kind, push, texts, end } = fake(COPILOT)
+  const agent = await kind.start(optionsIn(project()))
+  const events = eventsOf(agent)
+  await agent.send(promptOf("one"))
+  expect(await agent.rename("My name")).toEqual({ ok: true, note: null })
+  expect(texts()).toEqual(["one"])
+  end(0)
+  await settle()
+  expect(texts()).toEqual(["one", "/rename My name"])
+  const chunk = { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Session renamed" } }
+  push({ method: "session/update", params: { sessionId: "s1", update: chunk } })
+  void agent.send(promptOf("two"))
+  await settle()
+  expect(texts()).toHaveLength(2)
+  end(1)
+  await settle()
+  expect(texts()).toEqual(["one", "/rename My name", "two"])
+  expect(events.some((one) => one.type === "text.start")).toBe(false)
+  await agent.close()
+})
+
+test("the start goes on in the mode it was asked for, and fails rather than run in a wider one", async () => {
+  const modes = { currentModeId: "default", availableModes: [{ id: "default" }, { id: "plan" }] }
+  const session = { result: { sessionId: "s1", modes } }
+  const good = fake(GROK, { "session/new": session, "session/set_mode": { result: {} } })
+  const agent = await good.kind.start(optionsIn(project(), { mode: "plan" }))
+  expect(good.sent.at(-1)).not.toMatchObject({ method: "session/prompt" })
+  const asked = good.sent.find((one) => one["method"] === "session/set_mode")
+  expect(asked).toMatchObject({ params: { modeId: "plan" } })
+  await agent.close()
+  const error = { error: { code: -32602, message: "no" } }
+  const bad = fake(GROK, { "session/new": session, "session/set_mode": error })
+  expect(await bad.kind.start(optionsIn(project(), { mode: "plan" })).then(() => "started", String)).toContain("no")
+})
+
+const methods = (sent: Message[]) => sent.map((one) => stringAt(one, "method") ?? "")
+
+const copy = () => ({ textFor: () => "THE CONVERSATION", images: [] })
+
+test("a rewind on Grok goes back in the session itself, right before the next message", async () => {
+  const points = [
+    { prompt_index: 0, prompt_preview: "one" },
+    { prompt_index: 1, prompt_preview: "two" },
+  ]
+  const run = fake(GROK, {
+    "_x.ai/rewind/points": { result: { rewind_points: points } },
+    "_x.ai/rewind/execute": { result: { success: true } },
+  })
+  const agent = await run.kind.start(optionsIn(project()))
+  for (const [index, id] of ["one", "two"].entries()) {
+    // oxlint-disable-next-line no-await-in-loop -- one turn after the other
+    await agent.send(promptOf(id))
+    run.end(index)
+    // oxlint-disable-next-line no-await-in-loop
+    await settle()
+  }
+  expect(await agent.cut("two")).toEqual({ ok: true, note: null })
+  await agent.undoCut()
+  expect(await agent.goBack(copy)).toEqual({ ok: true, note: null })
+  expect(methods(run.sent)).not.toContain("_x.ai/rewind/execute")
+  await agent.cut("two")
+  expect(await agent.goBack(copy)).toEqual({ ok: true, note: null })
+  const asked = run.sent.find((one) => one["method"] === "_x.ai/rewind/execute")
+  expect(asked).toMatchObject({ params: { sessionId: "s1", targetPromptIndex: 1, force: true } })
+  expect(await agent.cut("two")).toMatchObject({ ok: false })
+  await agent.send(promptOf("three"))
+  expect(run.texts()).toEqual(["one", "two", "three"])
+  await agent.close()
+})
+
+test("a rewind Grok refuses keeps the message back", async () => {
+  const points = { result: { rewind_points: [{ prompt_index: 0, prompt_preview: "one" }] } }
+  const run = fake(GROK, { "_x.ai/rewind/points": points, "_x.ai/rewind/execute": { result: { success: false } } })
+  const agent = await run.kind.start(optionsIn(project()))
+  await agent.send(promptOf("one"))
+  run.end(0)
+  await settle()
+  await agent.cut("one")
+  expect(await agent.send(promptOf("two"))).toEqual({ ok: false, problem: "Grok did not go back" })
+  expect(run.texts()).toEqual(["one"])
+  await agent.close()
+})
+
+test("a rewind on Copilot goes on in a new session, with the conversation as text ahead of the message", async () => {
+  const run = fake(COPILOT)
+  const agent = await run.kind.start(optionsIn(project()))
+  const events = eventsOf(agent)
+  for (const [index, id] of ["one", "two"].entries()) {
+    // oxlint-disable-next-line no-await-in-loop -- one turn after the other
+    await agent.send(promptOf(id))
+    run.end(index)
+    // oxlint-disable-next-line no-await-in-loop
+    await settle()
+  }
+  await agent.cut("two")
+  expect(await agent.goBack(copy)).toMatchObject({ ok: true })
+  expect(methods(run.sent).filter((method) => method === "session/new")).toHaveLength(2)
+  await agent.send(promptOf("three"))
+  await settle()
+  expect(run.texts().at(-1)).toBe("THE CONVERSATION\n\nthree")
+  expect(events.flatMap((one) => (one.type === "user" ? [one.text] : [])).at(-1)).toBe("three")
+  expect(notices(events).join()).toContain("goes on in a new one with the conversation as text")
+  await agent.close()
+})
+
+test("after a crash the same session goes on in a new process, in the mode it was in", async () => {
+  const modes = { currentModeId: "default", availableModes: [{ id: "default" }, { id: "plan" }] }
+  const run = fake(GROK, {
+    "session/new": { result: { sessionId: "s1", modes } },
+    "session/load": { result: { modes } },
+    "session/set_mode": { result: {} },
+  })
+  const agent = await run.kind.start(optionsIn(project()))
+  const events = eventsOf(agent)
+  expect(await agent.restart({ mode: null, defaultMode: null, thinking: false })).toMatchObject({ ok: false })
+  await agent.send(promptOf("one"))
+  await agent.setMode("plan")
+  run.die()
+  await settle()
+  const from = run.sent.length
+  expect(await agent.restart({ mode: null, defaultMode: null, thinking: false })).toEqual({ ok: true, note: null })
+  await settle()
+  const again = run.sent.slice(from)
+  expect(again.find((one) => one["method"] === "session/load")).toMatchObject({ params: { sessionId: "s1" } })
+  expect(again.find((one) => one["method"] === "session/set_mode")).toMatchObject({ params: { modeId: "plan" } })
+  expect(events.findLast((one) => one.type === "mode")).toMatchObject({ mode: "plan" })
+  expect(await agent.send(promptOf("two"))).toEqual({ ok: true, note: null })
+  await agent.close()
+})
+
+test("a session without our hook shows the mode that holds in it, and a copy that would lose the hook goes as text", async () => {
+  const mode = { id: "accept-edits", label: "accept edits", description: "", kind: "edits" as const }
+  const profile: Profile = { ...GROK, unbound: () => ({ mode, notice: "not asked here" }) }
+  const run = fake(profile, { "session/load": { result: {} } })
+  const resume = { ref: { agent: "grok", id: "elsewhere" }, fork: false, at: null }
+  const agent = await run.kind.start(optionsIn(project(), { resume }))
+  const events = eventsOf(agent)
+  await settle()
+  expect(events.findLast((one) => one.type === "mode")).toMatchObject({ mode: "accept-edits" })
+  expect(notices(events)).toEqual(["not asked here"])
+  await agent.close()
+
+  const copied = fake(profile)
+  const options = { ...optionsIn(project(), { resume: { ...resume, fork: true } }) }
+  const other = await copied.kind.start({ ...options, copy })
+  await other.send(promptOf("one"))
+  expect(copied.texts()).toEqual(["THE CONVERSATION\n\none"])
+  expect(methods(copied.sent)).not.toContain("_x.ai/session/fork")
+  await other.close()
+})
+
+const withHome = async (name: "COPILOT_HOME" | "GROK_HOME", files: Record<string, string>, run: () => unknown) => {
+  const before = process.env[name]
+  const home = realpathSync(mkdtempSync(join(tmpdir(), "acp-home-")))
+  for (const [file, text] of Object.entries(files)) writeFileSync(join(home, file), text)
+  process.env[name] = home
+  try {
+    await run()
+  } finally {
+    if (before === undefined) delete process.env[name]
+    else process.env[name] = before
+  }
+}
+
+test("the user's own servers that start a program do not run in a folder without a yes", async () => {
+  const mcpServers = { local: { command: "npx", args: ["docs"] }, remote: { type: "http", url: "https://x.invalid" } }
+  await withHome("COPILOT_HOME", { "mcp-config.json": JSON.stringify({ mcpServers }) }, () => {
+    const cwd = project()
+    const on = { ...BARE, ownServers: true, ownPlugins: true }
+    const off = () => COPILOT.launch(cwd, on).args.filter((arg) => arg.startsWith("--disable-mcp-server"))
+    expect(off()).toEqual(["--disable-mcp-server=local"])
+    recordFolder(cwd, true)
+    expect(off()).toEqual([])
+    // One of Copilot's own wins over ours of the same name, so it goes and ours gets another.
+    const shared = { ...on, servers: [{ name: "Local", command: "other", args: [], env: {} }] }
+    expect(COPILOT.launch(cwd, shared)).toMatchObject({
+      args: ["--acp", "--stdio", "--disable-mcp-server=local"],
+      servers: [{ name: "Local-shared" }],
+      replaced: [{ name: "Local", different: true }],
+    })
+  })
+  // Grok has no switch for its own, so it does not start.
+  await withHome("GROK_HOME", { "config.toml": '[mcp_servers.local]\ncommand = "npx"\n' }, () => {
+    const cwd = project()
+    expect(GROK.gate(cwd)).toMatchObject({ holds: "start", trust: "new" })
+    recordFolder(cwd, false)
+    expect(GROK.gate(cwd)).toMatchObject({ holds: "start", trust: "refused" })
+    recordFolder(cwd, true)
+    expect(GROK.gate(cwd)).toBeNull()
+  })
+  await withHome("GROK_HOME", { "config.toml": '[mcp_servers.remote]\nurl = "https://x.invalid"\n' }, () => {
+    expect(GROK.gate(project())).toBeNull()
+  })
+})
+
+test("a call is let through unasked only when the agent says it is of a server of ours", async () => {
+  const { kind, push, sent } = fake(COPILOT)
+  const agent = await kind.start(optionsIn(project()))
+  const events = eventsOf(agent)
+  await agent.send(promptOf("one"))
+  const asks = (id: number, toolCallId: string, title: string) => {
+    const call = { toolCallId, title, kind: "other", rawInput: { description: title } }
+    push({ method: "session/update", params: { sessionId: "s1", update: { sessionUpdate: "tool_call", ...call } } })
+    const options = [
+      { optionId: "a", kind: "allow_once" },
+      { optionId: "n", kind: "reject_once" },
+    ]
+    push({ id, method: "session/request_permission", params: { sessionId: "s1", toolCall: call, options } })
+  }
+  const data = { toolCallId: "c1", mcpServerName: "yellowcode-memory", mcpToolName: "remember" }
+  push({
+    method: "github.com/copilot/sessionEvent",
+    params: { sessionId: "s1", type: "tool.execution_start", data },
+  })
+  asks(9, "c1", "What the user likes")
+  // Copilot shows a call's own description as its title, and the model writes that.
+  asks(10, "c2", "yellowcode-memory-remember")
+  await settle()
+  expect(sent.find((one) => one["id"] === 9)).toMatchObject({ result: { outcome: { optionId: "a" } } })
+  expect(sent.find((one) => one["id"] === 10)).toBeUndefined()
+  expect(events.filter((one) => one.type === "ask.open")).toHaveLength(1)
+  await agent.close()
 })

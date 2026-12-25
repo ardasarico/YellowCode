@@ -10,7 +10,7 @@ import { theme } from "../theme/theme.ts"
 import { isBackgroundShell } from "../session/tool-summary.ts"
 import { shellColor, useDuration } from "./agents/agent-line.tsx"
 import { addedRows, diffRows } from "./diff.ts"
-import { DiffView } from "./diff-view.tsx"
+import { DiffView, HEAD_LIMIT } from "./diff-view.tsx"
 import { useElapsedSeconds } from "./elapsed.ts"
 import { FoldHint, foldHintWidth } from "./fold-hint.tsx"
 import { cut, cutPath, formatDuration, plural } from "./format.ts"
@@ -256,6 +256,21 @@ export function ToolCallRow(props: {
     }
   }
 
+  // There is something a click opens or folds again.
+  const folds = () =>
+    props.brief === true ||
+    props.expanded ||
+    tail() !== null ||
+    created()?.long === true ||
+    (diff()?.rows.length ?? 0) > HEAD_LIMIT
+  const click = () => {
+    const taskId = props.item.taskId
+    if (!props.brief && background() && taskId) props.onOpenShell?.(taskId)
+    else if (folds()) props.onToggle?.(props.item.id)
+  }
+  // A click acts on release where it was pressed, so a drag over the row selects its text instead.
+  let pressed: { x: number; y: number } | null = null
+
   return (
     <box
       id={props.item.id}
@@ -265,15 +280,13 @@ export function ToolCallRow(props: {
         setWidth(this.width)
       }}
       onMouseDown={(event) => {
-        if (props.brief && props.onToggle) {
-          event.preventDefault()
-          props.onToggle(props.item.id)
-          return
-        }
-        const taskId = props.item.taskId
-        if (!background() || !taskId || !props.onOpenShell) return
-        event.preventDefault()
-        props.onOpenShell(taskId)
+        // An image label took it.
+        pressed = event.button === 0 && !event.defaultPrevented ? { x: event.x, y: event.y } : null
+      }}
+      onMouseUp={(event) => {
+        const start = pressed
+        pressed = null
+        if (start?.x === event.x && start.y === event.y) click()
       }}
     >
       <Show

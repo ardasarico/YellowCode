@@ -2,13 +2,15 @@ import { expect, test } from "bun:test"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import type { AskReply } from "../../agent/ask.ts"
 import { OWN_ASK } from "../../protocol/messages.ts"
-import { mcpToolError, NOT_SHOWN } from "../../protocol/outgoing.ts"
+import { answerElicitation, mcpToolError, NOT_SHOWN } from "../../protocol/outgoing.ts"
 import { parse } from "../../protocol/parse.ts"
 import { createSession } from "../../session/session.ts"
 import { recordFolder, trustRoot } from "../../trust/folder.ts"
 import type { Ask } from "../../session/types.ts"
 import { ownAskProblem } from "./ask-input.ts"
+import { answerLine } from "./answers.ts"
 import { createAsks, subjectOf } from "./asks.ts"
 import { resultOutcome } from "./outcome.ts"
 import { createRelay } from "./relay.ts"
@@ -138,6 +140,35 @@ test("in a folder without a yes a lasting yes is for the session, and goes to cl
   recordFolder(trustRoot(dir), true)
   expect(lasting()).toEqual(["project", update])
   rmSync(dir, { recursive: true })
+})
+
+test("an MCP server's question is a form; no and leaving it stay apart, and a secret is never shown", () => {
+  const session = createSession()
+  const feedLine = (dir: "in" | "out", line: string) => feed(session, dir, parse(line), 0)
+  const elicit = (id: string, requested_schema: object) => {
+    const request = { subtype: "elicitation", mcp_server_name: "db", message: "Which port?", requested_schema }
+    feedLine("in", JSON.stringify({ type: "control_request", request_id: id, request }))
+  }
+  const asks = () => Object.values(session.state.byId).flatMap((item) => (item.kind === "ask" ? [item] : []))
+  const replies: AskReply[] = [
+    { type: "option", option: "decline", note: null },
+    { type: "declined", chat: false },
+    { type: "answers", answers: { values: {}, fields: { port: 80 }, notes: {}, note: "" } },
+  ]
+  const sent = replies.map((reply, index) => {
+    elicit(`r${index}`, { properties: { port: { type: "number" } } })
+    const ask = asks()[index]
+    if (!ask) throw new Error("no ask")
+    const line = answerLine(ask, reply)
+    feedLine("out", line)
+    return line
+  })
+  const results = [{ action: "decline" }, { action: "cancel" }, { action: "accept", content: { port: 80 } }] as const
+  expect(sent).toEqual(results.map((result, index) => answerElicitation(`r${index}`, result)))
+  expect(asks().map((ask) => ask.status)).toEqual(["denied", "cancelled", "answered"])
+  elicit("secret", { properties: { key: { type: "string", format: "password", default: "hunter2" } } })
+  expect(asks()).toHaveLength(3)
+  expect(JSON.stringify(session.state)).not.toContain("hunter2")
 })
 
 test("a stock question's answers read back from its result, and a failed call is no answer", () => {

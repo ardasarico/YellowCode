@@ -8,7 +8,7 @@ import { agentRow, readAllowed } from "./allow.ts"
 import { planFolders } from "./plan.ts"
 import type { Clock } from "./sse.ts"
 import type { Query, Transport } from "./transport.ts"
-import { rowsOf } from "./wire/envelope.ts"
+import { answerOf, dataOf, rowsOf } from "./wire/envelope.ts"
 import type { Rule } from "./wire/session.ts"
 
 type AgentRow = z.output<typeof agentRow>
@@ -57,6 +57,20 @@ export const POLLS = 20
 // its own before the project's. True when the list was read and is empty, or lacks `wanted`.
 export const unlisted = (modes: Modes | null, wanted: ModeId | null) =>
   modes !== null && (modes.rows.length === 0 || (wanted !== null && !modes.rows.some((row) => row.id === wanted)))
+
+// A folder still loading also lists opencode's own free models alone, and names one of them as the default. Its
+// plugins, the built-in ones among them, are listed only once it has loaded, so this waits for those, for a while.
+export async function awaitLoaded(transport: Transport, clock: Clock): Promise<void> {
+  for (let poll = 0; poll < POLLS; poll++) {
+    // oxlint-disable-next-line no-await-in-loop -- polls a folder that is loading
+    const reply = await transport.request({ method: "GET", path: "/api/plugin" }).catch(() => null)
+    const listed = reply ? answerOf(reply, dataOf(z.array(z.unknown())), "plugins") : null
+    // Only an empty list says it is still loading. Nothing of its rows is kept.
+    if (listed?.kind !== "ok" || listed.value.data.length > 0) return
+    // oxlint-disable-next-line no-await-in-loop -- polls a folder that is loading
+    await clock.sleep(POLL_MS, new AbortController().signal)
+  }
+}
 
 // Reads such a list again for a while; gives the last read.
 export async function pollModes(transport: Transport, wanted: ModeId | null, clock: Clock): Promise<Modes | null> {

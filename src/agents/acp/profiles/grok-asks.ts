@@ -18,7 +18,8 @@ const MANAGED = [
   "/etc/claude-code/managed-settings.json",
 ]
 
-// Every settings file Grok may take a mode from, the one that wins last.
+// Every settings file Grok may take a mode from, the one that wins last. The hook reads them all, as a file too many
+// costs no more than an ask.
 export const claudeSettings = (cwd: string, home = homedir()): string[] => [
   ...[home, ...foldersUp(cwd, home).toReversed()].flatMap((folder) =>
     ["settings.json", "settings.local.json"].map((name) => join(folder, ".claude", name)),
@@ -84,10 +85,12 @@ export function askPlugin(cwd: string, root = homePath("grok-asks"), home = home
   return folder
 }
 
-// Whether Grok refuses, by the same settings, what it would ask about.
-export function refusesUnasked(cwd: string, home = homedir()): boolean {
+// The mode those settings name now; null when none does. A project's count only once it is trusted.
+export function claudeMode(cwd: string, trusted: boolean, home = homedir()): string | null {
+  const theirs = join(home, ".claude")
   let mode: string | null = null
   for (const file of claudeSettings(cwd, home)) {
+    if (!trusted && dirname(file) !== theirs && !MANAGED.includes(file)) continue
     try {
       const json = parseJson(readFileSync(file, "utf8"))
       if (json.ok) mode = stringAt(json.value, "permissions", "defaultMode") ?? mode
@@ -95,5 +98,5 @@ export function refusesUnasked(cwd: string, home = homedir()): boolean {
       // Not there.
     }
   }
-  return mode === "dontAsk"
+  return mode
 }

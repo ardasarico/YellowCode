@@ -276,7 +276,7 @@ export function writeServer(path: string, name: string, entry: Record<string, un
   const target = realOr(path)
   const temp = `${target}.${process.pid}.tmp`
   try {
-    mkdirSync(dirname(target), { recursive: true })
+    mkdirSync(dirname(target), { recursive: true, mode: 0o700 })
     const mode = statSync(target, { throwIfNoEntry: false })?.mode
     writeFileSync(temp, `${JSON.stringify(json, null, 2)}\n`, mode === undefined ? undefined : { mode: mode & 0o777 })
     if (mode !== undefined) chmodSync(temp, mode & 0o777)

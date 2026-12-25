@@ -5,6 +5,7 @@ import type {
   AskOutcome,
   AskPreview,
   AskReply,
+  FieldValue,
   FormField as NeutralField,
   QuestionPage,
 } from "../../agent/ask.ts"
@@ -176,8 +177,13 @@ export function formPages(form: Form): QuestionPage[] {
   })
 }
 
-// A form with no field a page can show, or with a required one it cannot, keeps its fields for later and offers only a
-// no, which dismisses it: opencode refuses an answer that leaves out a required field.
+// A form of choices only is question pages, as opencode's own question tool sends; any other is a form.
+const paged = (form: Form) =>
+  form.fields.every(
+    (field) => field.hidden || ((field.type === "string" || field.type === "multiselect") && Boolean(field.options)),
+  )
+
+// opencode has no "decline": leaving a form dismisses it.
 const DISMISS: AskOption = {
   id: "dismiss",
   effect: "deny",
@@ -190,12 +196,7 @@ const DISMISS: AskOption = {
 }
 
 export function formAsk(form: Form): Ask {
-  const shown = formPages(form)
-  const keys = new Set(shown.map((page) => page.key))
-  const missing = form.fields.some(
-    (field) => !field.hidden && field.type !== "external" && field.required && !keys.has(field.key),
-  )
-  const pages = missing ? [] : shown
+  const pages = paged(form) ? formPages(form) : []
   const fields = form.fields
     .filter((field) => !field.hidden)
     .map((field): NeutralField => ({
@@ -207,6 +208,8 @@ export function formAsk(form: Form): Ask {
       default: defaultOf(field),
       when: field.type === "external" ? [] : (field.when ?? []),
     }))
+  // With nothing to fill in, the band's own no is what ends it.
+  const empty = fields.every((field) => field.control.type === "link")
   return {
     ...blankAsk(),
     id: form.id,
@@ -216,7 +219,7 @@ export function formAsk(form: Form): Ask {
     title: form.title,
     input: { fields: form.fields },
     target: form.title,
-    options: pages.length > 0 ? [] : [DISMISS],
+    options: pages.length === 0 && empty ? [DISMISS] : [],
     questions: pages.length > 0 ? { pages } : { form: { title: form.title, fields } },
   }
 }
@@ -224,8 +227,10 @@ export function formAsk(form: Form): Ask {
 // The body of `POST .../form/{id}/reply`, keyed by field key with each option's value; "dismiss" for a reply that
 // leaves the form, which opencode takes as the end of the turn. A typed answer goes as typed. Notes have no place in a
 // form and are not sent.
-export function formReply(form: Form, reply: AskReply): { answer: Record<string, string | string[]> } | "dismiss" {
+export function formReply(form: Form, reply: AskReply): { answer: Record<string, FieldValue> } | "dismiss" {
   if (reply.type !== "answers") return "dismiss"
+  // A form's values come by key, typed as its fields are.
+  if (!paged(form)) return { answer: reply.answers.fields }
   const answer: Record<string, string | string[]> = {}
   for (const field of form.fields) {
     const chosen = reply.answers.values[field.key]

@@ -21,13 +21,13 @@ const INDEX = "MEMORY.md"
 const NAME = /^[a-z0-9][a-z0-9-]{0,63}$/
 
 const SECRETS = [
-  /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
+  /-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----/,
   /\b(?:sk|pk|rk)-[A-Za-z0-9_-]{20,}/,
   /\b[sr]k_live_[A-Za-z0-9]{16,}/,
   /\bgh[pousr]_[A-Za-z0-9]{30,}/,
   /\bgithub_pat_\w{30,}/,
   /\bglpat-[A-Za-z0-9_-]{20,}/,
-  /\bAKIA[0-9A-Z]{16}\b/,
+  /\bA[KS]IA[0-9A-Z]{16}\b/,
   /\bAIza[A-Za-z0-9_-]{30,}/,
   /\bxox[abprs]-[A-Za-z0-9-]{10,}/,
   /\bxapp-\d-[A-Za-z0-9-]{10,}/,
@@ -65,6 +65,26 @@ function isValue(operator: string, quote: string, found: string): boolean {
 export const holdsSecret = (text: string) =>
   SECRETS.some((pattern) => pattern.test(text)) ||
   text.matchAll(NAMED).some(([, operator = "", quote = "", value = ""]) => isValue(operator, quote, value))
+
+// A private key is told by its first line, but masked to its last.
+const KEY_BLOCK = /-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END [A-Z ]*-----|$)/g
+
+// The text with what holdsSecret would find taken out.
+export function maskSecrets(text: string): string {
+  let shown = text.replace(KEY_BLOCK, "…")
+  for (const pattern of SECRETS)
+    shown = shown.replace(new RegExp(pattern.source, `${pattern.flags}g`), (found) =>
+      found.startsWith("://") ? "://…@" : "…",
+    )
+  const values = [...shown.matchAll(NAMED)].flatMap((found) => {
+    const [name, operator = "", quote = "", value = ""] = found
+    if (!isValue(operator, quote, value)) return []
+    // All of it, also past the length the pattern looks at.
+    return [/^[^\s"'`]*/.exec(shown.slice(found.index + name.length + quote.length))?.[0] ?? value]
+  })
+  for (const value of values.toSorted((a, b) => b.length - a.length)) shown = shown.replaceAll(value, "…")
+  return shown
+}
 
 // The repository a folder belongs to, the same for every worktree of it; the folder itself outside git. Git is not
 // asked: a repository's config or a .git file could name another project, so a worktree counts only when its repository

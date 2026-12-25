@@ -94,6 +94,7 @@ export const outgoingCases: Record<string, string> = {
   NOT_SHOWN: outgoing.NOT_SHOWN,
   SUBAGENT_ASK: outgoing.SUBAGENT_ASK,
   errorResponse: outgoing.errorResponse("req-1", "YellowCode does not support elicitation"),
+  answerElicitation: outgoing.answerElicitation("req-9", { action: "accept", content: { port: 8080 } }),
   allowTool: outgoing.allowTool("req-2", { command: "ls" }),
   "allowTool updatedPermissions": outgoing.allowTool("req-3", { command: "bun test" }, [
     {

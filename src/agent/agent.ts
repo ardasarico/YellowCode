@@ -241,8 +241,10 @@ export type Agent = {
   restart(options: RestartOptions): Promise<Outcome>
   close(): Promise<void>
   // `asks`: from now on the session also asks before every edit and shell command, or stops asking. Only an agent with
-  // caps.switchesAsks takes it.
-  setMode(mode: ModeId, asks?: boolean): Promise<Outcome>
+  // caps.switchesAsks takes it. `under`: what `modeBeneath` gave, for a mode that keeps one under it.
+  setMode(mode: ModeId, asks?: boolean, under?: ModeId): Promise<Outcome>
+  // What stays in force under a mode that keeps it, as Codex's Plan keeps the access; leaving that mode goes back to it.
+  modeBeneath?(): ModeId
   setModel(model: ModelRef): Promise<Outcome>
   setEffort(effort: EffortId | null): Promise<Outcome>
   setExtraEffort(on: boolean): Promise<Outcome>

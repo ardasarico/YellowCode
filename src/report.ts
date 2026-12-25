@@ -6,6 +6,7 @@ import { cpus, homedir, release, totalmem, type, userInfo } from "node:os"
 import { basename, join } from "node:path"
 import { apiVersion } from "./mods/version.ts"
 import { logFile } from "./log/log.ts"
+import { maskSecrets } from "./memory/store.ts"
 import type { Detection } from "./agent/agent.ts"
 import type { AgentKindId } from "./agent/ids.ts"
 import type { ModeRow } from "./agent/lists.ts"
@@ -168,11 +169,24 @@ export function logTail(count: number): string[][] {
   return entries.slice(-count)
 }
 
-// The home folder and the user name do not go into a report someone pastes in public.
-export function scrub(text: string, home = homedir(), user = userName()): string {
-  const hidden = text.replaceAll(home, "~")
+// Keys, the project's folder, the home folder and the user name do not go into a report someone pastes in public.
+export function scrub(text: string, home = homedir(), user = userName(), cwd = process.cwd()): string {
+  let hidden = hideProject(maskSecrets(text), home, cwd)
+  // A home of "/" would take every slash.
+  if (home.length > 1) hidden = hidden.replaceAll(home, "~")
   if (user.length < 3) return hidden
   return hidden.replace(new RegExp(`\\b${user.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "g"), "user")
+}
+
+function hideProject(text: string, home: string, cwd: string): string {
+  // The log holds other projects too: our stores and Claude Code's transcript folders are named after theirs.
+  const shown = text
+    .replace(/\b(snapshots|memory)\/[^\s"'/]*-([0-9a-f]{12})\b/g, "$1/…-$2")
+    .replace(/\bprojects\/-[^\s"'/]+/g, "projects/…")
+  // Not when the home folder is under it: it says nothing of a project then.
+  if (cwd.length <= 1 || home.startsWith(cwd)) return shown
+  const path = new RegExp(`${RegExp.escape(cwd)}(?![\\p{L}\\p{N}_-]|\\.[\\p{L}\\p{N}])`, "gu")
+  return shown.replace(path, "<project>")
 }
 
 function userName(): string {

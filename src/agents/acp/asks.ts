@@ -6,8 +6,9 @@ import type { AskId } from "../../agent/ids.ts"
 import type { RpcId } from "../codex/transport.ts"
 import { otherFolder } from "../folder.ts"
 import type { Always, Profile } from "./profile.ts"
-import { absolute, type Call, diffsOf, type Facts, pathsOf } from "./tools.ts"
-import type { Translator } from "./translate.ts"
+import { absolute, type Call, diffsOf, type Facts, givenTo, pathsOf } from "./tools.ts"
+import type { Question, TurnedDown } from "./questions.ts"
+import { toolId, type Translator } from "./translate.ts"
 import { isRecord, type PermissionRequest, stringAt } from "./wire.ts"
 
 const ALLOWED: AskOutcome = { status: "allowed" }
@@ -15,18 +16,31 @@ const DECLINED: AskOutcome = { status: "denied", said: "", why: "declined", note
 const CANCELLED = { outcome: { outcome: "cancelled" } }
 const selected = (optionId: string) => ({ outcome: { outcome: "selected", optionId } })
 
+const blank = {
+  preview: null,
+  writes: [],
+  detail: "",
+  reason: "",
+  questions: null,
+  plan: null,
+  defaultNo: false,
+  safety: false,
+  by: null,
+  own: null,
+}
+
 const YES = "yes"
 const ALWAYS = "always"
 const NO = "no"
 
 type Ids = { yes: string | null; always: string | null; no: string | null }
-type Open = { request: RpcId; ids: Ids; always: Always | null; call: string }
+type Settled = { result: unknown; outcome: AskOutcome }
+type Open = { request: RpcId; settle(reply: AskReply): Settled; cancelled: unknown }
 
 const argumentsOf = (input: unknown) =>
   isRecord(input) ? Object.entries(input).map(([key, value]) => `${key}: ${JSON.stringify(value)}`) : []
 
-// What the call was given; Grok wraps what a server's tool gets.
-const inputOf = ({ input }: Call, { mcp }: Facts) => (mcp && isRecord(input) ? (input["tool_input"] ?? input) : input)
+const inputOf = ({ input }: Call, { mcp }: Facts) => (mcp ? givenTo(input) : input)
 
 // The band's main line: the whole command, the files, or a call's arguments.
 function targetOf(call: Call, facts: Facts, cwd: string): string {
@@ -53,44 +67,54 @@ export function createAsks(deps: {
   profile: Profile
   cwd: string
   translator: Translator
+  // The servers of YellowCode's own tools that the session has.
+  ours?: readonly string[]
   respond(id: RpcId, result: unknown): void
 }) {
   const { profile, cwd, translator } = deps
   const open = new Map<AskId, Open>()
   // What a lasting yes covers that the agent asks about again all the same.
   const kept = new Set<string>()
-  let next = 0
+  let made = 0
+  const nextId = () => `${profile.id}-ask-${++made}`
 
   function close(id: AskId, outcome: AskOutcome, at: number): AgentEvent[] {
     return open.delete(id) ? [{ type: "ask.close", id, outcome, at }] : []
   }
 
   return {
-    // `fromSubagent`: the request says a subagent asks.
-    open(id: RpcId, request: PermissionRequest, fromSubagent: boolean, at: number): AgentEvent[] {
-      const { call, facts, subagent, events } = translator.asked(request.toolCall, fromSubagent, at)
+    // `agent`: the subagent the request names.
+    open(id: RpcId, request: PermissionRequest, agent: string | null, at: number): AgentEvent[] {
+      const { call, facts, subagent, events } = translator.asked(request.toolCall, agent, at)
       const of = (kind: string) => request.options?.find((option) => option.kind === kind)?.optionId ?? null
-      const ids = { yes: of("allow_once"), always: of("allow_always"), no: of("reject_once") }
-      if (ids.yes === null) {
+      const ids: Ids = { yes: of("allow_once"), always: of("allow_always"), no: of("reject_once") }
+      const { yes } = ids
+      const no = ids.no === null ? CANCELLED : selected(ids.no)
+      if (yes === null) {
         // Nothing here gives a yes for this call alone, so it does not get a wider one.
-        deps.respond(id, ids.no === null ? CANCELLED : selected(ids.no))
+        deps.respond(id, no)
         const text = `${profile.shortName} asked in a way YellowCode does not know, so it said no: ${facts.name}`
         return [...events, { type: "notice", level: "warning", text, at }]
       }
-      const always = ids.always === null ? null : profile.always({ request, call, facts, cwd })
-      if (always?.key !== undefined && kept.has(always.key)) {
-        deps.respond(id, selected(ids.yes))
+      // YellowCode's own tools ask the user themselves where they have to.
+      if (facts.own || (facts.mcp && (deps.ours ?? []).includes(facts.mcp.server))) {
+        deps.respond(id, selected(yes))
         return events
       }
-      const askId = `${profile.id}-ask-${++next}`
-      open.set(askId, { request: id, ids, always, call: call.id })
+      const always = ids.always === null ? null : profile.always({ request, call, facts, cwd })
+      if (always?.key !== undefined && kept.has(always.key)) {
+        deps.respond(id, selected(yes))
+        return events
+      }
       const changes =
         facts.kind === "edit" || facts.kind === "write" || facts.kind === "delete" ? diffsOf(call, cwd) : []
       const folder = facts.kind === "shell" ? otherFolder(stringAt(call.input, "cwd"), cwd) : null
+      const shown = translator.shows(call.id)
       const ask: Ask = {
-        id: askId,
+        ...blank,
+        id: nextId(),
         kind: "permission",
-        call: subagent ? null : call.id,
+        call: shown ? call.id : null,
         tool: { name: facts.name, kind: facts.kind, mcp: facts.mcp },
         title: facts.title,
         input: inputOf(call, facts),
@@ -102,42 +126,50 @@ export function createAsks(deps: {
           ? pathsOf(call).map((path) => absolute(path, cwd))
           : [],
         detail: facts.detail ?? "",
-        reason: subagent ? "A subagent asks" : "",
+        reason: subagent !== null && !shown ? "A subagent asks" : "",
         options: optionsOf(ids, always),
-        questions: null,
-        plan: null,
-        defaultNo: false,
-        safety: false,
-        by: null,
-        own: null,
+        by: subagent,
       }
+      const settle = (reply: AskReply): Settled => {
+        const picked = reply.type === "option" ? reply.option : NO
+        if (picked === YES) return { result: selected(yes), outcome: ALLOWED }
+        if (picked === ALWAYS && ids.always !== null) {
+          if (always?.key !== undefined) kept.add(always.key)
+          return { result: selected(always?.key === undefined ? ids.always : yes), outcome: ALLOWED }
+        }
+        translator.refused(call.id)
+        return { result: no, outcome: DECLINED }
+      }
+      open.set(ask.id, { request: id, settle, cancelled: CANCELLED })
       return [...events, { type: "ask.open", ask, at }]
+    },
+    // One of the agent's own questions, or a plan of its.
+    question(id: RpcId, question: Question | TurnedDown, at: number): AgentEvent[] {
+      if ("now" in question) {
+        deps.respond(id, question.now)
+        return [{ type: "notice", level: "warning", text: question.notice, at }]
+      }
+      const call = question.call === null ? null : toolId(question.call)
+      const ask: Ask = {
+        ...blank,
+        ...question.ask,
+        id: nextId(),
+        call: call !== null && translator.shows(call) ? call : null,
+      }
+      open.set(ask.id, { request: id, settle: (reply) => question.settle(reply), cancelled: question.cancelled })
+      return [{ type: "ask.open", ask, at }]
     },
     answer(id: AskId, reply: AskReply, at: number): AgentEvent[] {
       const known = open.get(id)
       if (!known) return []
-      const { ids, always, request } = known
-      const picked = reply.type === "option" ? reply.option : NO
-      if (picked === ALWAYS && ids.always !== null) {
-        if (always?.key === undefined) deps.respond(request, selected(ids.always))
-        else {
-          kept.add(always.key)
-          deps.respond(request, selected(ids.yes ?? ids.always))
-        }
-        return close(id, ALLOWED, at)
-      }
-      if (picked === YES && ids.yes !== null) {
-        deps.respond(request, selected(ids.yes))
-        return close(id, ALLOWED, at)
-      }
-      translator.refused(known.call)
-      deps.respond(request, ids.no === null ? CANCELLED : selected(ids.no))
-      return close(id, DECLINED, at)
+      const { result, outcome } = known.settle(reply)
+      deps.respond(known.request, result)
+      return close(id, outcome, at)
     },
     // The turn is stopped, or the agent went away: ACP wants every open request answered so.
     cancel(at: number, gone = false): AgentEvent[] {
-      return [...open].flatMap(([id, { request }]) => {
-        if (!gone) deps.respond(request, CANCELLED)
+      return [...open].flatMap(([id, { request, cancelled }]) => {
+        if (!gone) deps.respond(request, cancelled)
         return close(id, { status: "cancelled" }, at)
       })
     },

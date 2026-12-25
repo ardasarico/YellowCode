@@ -4,9 +4,24 @@ import { isAbsolute, join } from "node:path"
 import type { AgentEvent } from "../../agent/events.ts"
 import type { ToolId } from "../../agent/ids.ts"
 import type { FileChange, Hunk, Image, SubagentCall, ToolKind } from "../../agent/tools.ts"
+import {
+  OWN_AGENTS_SERVER,
+  OWN_ASK,
+  OWN_ASK_SERVER,
+  OWN_MEMORY_SERVER,
+  OWN_SESSIONS_SERVER,
+} from "../../protocol/messages.ts"
 import { oneLine, SUMMARY_LENGTH } from "../../session/tool-summary.ts"
+import { questionsOf } from "../claude/ask-input.ts"
 import { diffText, hunksOf, wholeFile } from "../hunks.ts"
+import type { Profile } from "./profile.ts"
 import { at, isRecord, listAt, metaOf, numberAt, stringAt, type ToolContent, type ToolUpdate } from "./wire.ts"
+
+// YellowCode's own servers, whose tools never ask: the ask is a question itself, and the others tell the chat what
+// they did. The mods' ask, as any server's do.
+export const OWN_SERVERS = [OWN_ASK_SERVER, OWN_SESSIONS_SERVER, OWN_AGENTS_SERVER, OWN_MEMORY_SERVER]
+// The ask's name, on its row too.
+export const ASK = "ask"
 
 type Ended = Extract<AgentEvent, { type: "tool.end" }>
 
@@ -30,6 +45,8 @@ export type Named = {
   kind?: ToolKind
   mcp?: { server: string; tool: string }
   agent?: SubagentCall
+  // Our own ask.
+  own?: true
 }
 
 export type Facts = {
@@ -41,6 +58,8 @@ export type Facts = {
   summary: string
   detail: string | null
   command: string | null
+  // Our own ask. Another server's tool can have its name.
+  own: boolean
 }
 
 const KINDS: Record<string, ToolKind> = {
@@ -140,24 +159,51 @@ export function factsOf(call: Call, cwd: string, named: Named): Facts {
     named.kind ?? (listed ? "search" : call.kind === "edit" && onlyAdds(call) ? "write" : (KINDS[call.kind] ?? "other"))
   // A title is a tool's name on some calls and says what the call does on others.
   const title = oneLine(call.title) || kind
-  const name = named.name ?? (/^\w[\w-]*$/.test(title) ? title : kind)
+  const isName = /^\w[\w-]*$/.test(title)
+  const name = named.name ?? (isName ? title : kind)
   const { mcp = null, agent = null } = named
   return {
     name,
     kind,
-    title: mcp?.tool ?? (OWN_NAME.has(kind) ? (named.name ?? title) : kind),
+    title:
+      mcp?.tool ?? (OWN_NAME.has(kind) ? (named.name ?? (isName ? title : kind === "other" ? "tool" : kind)) : kind),
     mcp,
     agent,
-    summary: short(summaryOf(call, kind, kind === "shell" ? command : null, cwd)),
+    summary: short(
+      kind === "other" && named.name === undefined && !isName
+        ? title
+        : summaryOf(call, kind, kind === "shell" ? command : null, cwd),
+    ),
     detail: stringAt(call.input, "description"),
     command: kind === "shell" ? command : null,
+    own: named.own === true,
   }
 }
 
-export const started = (facts: Facts, id: ToolId): Omit<Extract<AgentEvent, { type: "tool.start" }>, "at"> => ({
+// What the profile makes of a call; our own ask is a question, not a server's tool. `mcp`: what the agent told apart.
+export function namedBy(
+  profile: Pick<Profile, "tool">,
+  servers: readonly string[],
+  call: Call,
+  mcp?: { server: string; tool: string },
+): Named {
+  const named: Named = mcp ? { name: `${mcp.server}-${mcp.tool}`, kind: "mcp", mcp } : profile.tool(call, servers)
+  return named.mcp?.server === OWN_ASK_SERVER && named.mcp.tool === ASK
+    ? { name: ASK, kind: "question", own: true }
+    : named
+}
+
+// What a server's tool was given; Grok wraps it.
+export const givenTo = (input: unknown) => at(input, "tool_input") ?? input
+
+export const started = (
+  facts: Facts,
+  id: ToolId,
+  parent: ToolId | null,
+): Omit<Extract<AgentEvent, { type: "tool.start" }>, "at"> => ({
   type: "tool.start",
   id,
-  parent: null,
+  parent,
   name: facts.name,
   kind: facts.kind,
   title: facts.title,
@@ -175,12 +221,12 @@ export const called = (
   name: facts.name,
   title: facts.title,
   mcp: facts.mcp,
-  input: facts.mcp ? (at(input, "tool_input") ?? input) : input,
+  input: facts.mcp || facts.own ? givenTo(input) : input,
   summary: facts.summary,
   detail: facts.detail,
   command: facts.command,
   background: false,
-  questions: null,
+  questions: facts.own ? questionsOf(OWN_ASK, givenTo(input)) : null,
   agent: facts.agent,
   message: null,
   todos: null,
@@ -189,12 +235,15 @@ export const called = (
 // Copilot puts the exit code under the output it gives its model.
 const SHELL_END = /\n?<shellId: \S+ completed with exit code -?\d+>\s*$/
 
+// What Grok tells its model of a subagent, after the subagent's own words.
+const SUBAGENT_END = /\n*<subagent_meta>[\s\S]*$/
+
 const OUTPUTS = [
   ["content"],
   ["output_for_prompt"],
   ["message"],
   ["output", "OkayOutput"],
-  ["output", "ErrorOutput"],
+  ["output", "Error"],
   ["Content", "content"],
 ]
 
@@ -203,7 +252,9 @@ export function textOf(call: Pick<Call, "content" | "output">): string {
     part.type === "content" && typeof part.content.text === "string" ? [part.content.text] : [],
   )
   const text = shown.length > 0 ? shown.join("\n") : OUTPUTS.map((keys) => stringAt(call.output, ...keys)).find(Boolean)
-  return Bun.stripANSI(text ?? "").replace(SHELL_END, "")
+  return Bun.stripANSI(text ?? "")
+    .replace(SHELL_END, "")
+    .replace(SUBAGENT_END, "")
 }
 
 const imagesOf = (call: Call): Image[] =>

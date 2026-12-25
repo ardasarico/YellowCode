@@ -150,7 +150,7 @@ export async function readMcp(transport: Transport, marks?: SharedMarks): Promis
   }))
 }
 
-// opencode's own skills have a `/builtin/` path; the rest are the project's when they are in its folder.
+// opencode's own skills have a `skill://` path; the rest are the project's when they are in its folder.
 export async function readSkills(transport: Transport, project: string): Promise<SkillRow[] | null> {
   const rows = await readAllowed(transport, "/api/skill", "the skills")
   if (!Array.isArray(rows)) return null
@@ -160,7 +160,7 @@ export async function readSkills(transport: Transport, project: string): Promise
     label: row.name,
     description: row.description ?? "",
     command: null,
-    group: row.path.startsWith("/builtin/") ? "builtin" : inFolder(row.path, project) ? "project" : "global",
+    group: row.path.startsWith("skill://") ? "builtin" : inFolder(row.path, project) ? "project" : "global",
     plugin: null,
     enabled: true,
     locked: false,

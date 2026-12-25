@@ -1,152 +1,113 @@
 // One session of an agent that speaks ACP, on a process of its own started in the session's folder. What differs from
 // agent to agent is in its profile. In a folder without the user's yes the process, or the messages, wait where the
 // agent would run something of the project by itself.
-import { mkdirSync } from "node:fs"
-import {
-  type Agent,
-  type AgentKind,
-  type Detection,
-  type Prompt,
-  SignInNeeded,
-  type StartOptions,
-} from "../../agent/agent.ts"
+import { existsSync, readFileSync } from "node:fs"
+import { resolve as resolvePath } from "node:path"
+import type { Agent, AgentKind, McpLaunch, Prompt, RestartOptions, StartOptions } from "../../agent/agent.ts"
 import type { AgentEvent, SessionInfo } from "../../agent/events.ts"
-import type { ModelRef, ModeId, Outcome, PromptId } from "../../agent/ids.ts"
-import type { ListName, ModelGroup } from "../../agent/lists.ts"
+import type { EffortId, ModeId, Outcome, PromptId, TaskId } from "../../agent/ids.ts"
+import type { ListName } from "../../agent/lists.ts"
 import { instructionsFor } from "../../agent/yellowcode-prompt.ts"
-import { appVersion } from "../../build-info.ts"
 import { suggestFiles } from "../../input/files.ts"
 import { log } from "../../log/log.ts"
-import { homePath } from "../../paths.ts"
-import {
-  crashOf,
-  queue,
-  RpcError,
-  type RpcId,
-  startFailure,
-  stdioTransport,
-  type Transport,
-} from "../codex/transport.ts"
+import { type Handoff, withoutHandoff } from "../../session/handoff.ts"
+import { oneLine } from "../../session/tool-summary.ts"
+import { IN_FOLDER, withoutServerValues } from "../../source/safe-text.ts"
+import { cut } from "../../ui/format.ts"
+import { Crashed, crashOf, queue, RpcError, type RpcId } from "../codex/transport.ts"
 import { createAsks } from "./asks.ts"
-import { ACP_CAPS } from "./caps.ts"
-import { blockedBy, detect, findBinary } from "./detect.ts"
-import { MODEL, modelGroups, modelOf, modeOf, type Options, optionsOf } from "./options.ts"
-import type { Launch, Profile } from "./profile.ts"
-import { type AcpClient, acpClient, type Handlers, type Reply } from "./rpc.ts"
-import { createTranslator } from "./translate.ts"
+import { capsOf } from "./caps.ts"
+import { asker, connect, type Deps, realDeps, said, usable } from "./connect.ts"
+import { pastOf } from "./history.ts"
+import { keyFor, type Past, pointOf, readKept, removeKept, writeKept } from "./kept.ts"
 import {
-  initialized,
-  metaOf,
-  modelState,
-  opened,
-  type Opened,
-  permissionRequest,
-  promptEnd,
-  sessionUpdate,
-  type SessionUpdate,
-  stringAt,
-} from "./wire.ts"
-
-const PROTOCOL = 1
-const SIGNED_OUT = -32000
-
-export type Deps = {
-  detect(): Promise<Detection>
-  spawn(cwd: string, launch: Launch): Transport
-}
-
-const realDeps = (profile: Profile): Deps => ({
-  detect: () => detect(profile),
-  spawn(cwd, launch) {
-    const binary = findBinary(profile)
-    if (!binary) throw new Error(`${profile.name} is not installed`)
-    const env = Object.entries({ ...process.env, ...launch.env })
-    return stdioTransport({
-      command: [binary, ...launch.args],
-      cwd,
-      env: Object.fromEntries(env.filter((entry): entry is [string, string] => entry[1] !== undefined)),
-      name: profile.binary,
-    })
-  },
-})
+  AGENT,
+  EFFORT,
+  effortOf,
+  efforts,
+  MODEL,
+  modelGroups,
+  modelOf,
+  modeOf,
+  modeRows,
+  modeSteps,
+  type Options,
+  optionsOf,
+} from "./options.ts"
+import { type OwnTools, serveOwnTools } from "./own-mcp.ts"
+import type { Launch, Profile, Wanted } from "./profile.ts"
+import type { AcpClient, Handlers, Reply } from "./rpc.ts"
+import { listModels, listSessions, readHistory, readLimits, removeSession, searchSessions } from "./sessions.ts"
+import { OWN_SERVERS } from "./tools.ts"
+import { createTranslator } from "./translate.ts"
+import { metaOf, opened, permissionRequest, promptEnd, sessionUpdate, type SessionUpdate } from "./wire.ts"
 
 const now = () => Date.now()
 const problemOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
-const signedOut = (error: unknown) => error instanceof RpcError && error.code === SIGNED_OUT
-const signIn = (profile: Profile) => new SignInNeeded(`Sign in with \`${profile.signIn}\``, profile.signIn)
+const textOf = (prompt: Prompt) =>
+  [...(prompt.context === null ? [] : [prompt.context]), prompt.text].filter(Boolean).join("\n\n")
 
-// The agent's own words for what went wrong, for the screen only.
-function said(profile: Profile, error: Error): string {
-  if (signedOut(error)) return signIn(profile).message
-  if (!(error instanceof RpcError)) return error.message
-  const text = typeof error.data === "string" ? error.data : error.message.replace(`${error.method}: `, "")
-  return `${profile.shortName}: ${text}`
+// A conversation as text, for a new session that goes on from it.
+export type Copy = Pick<Handoff, "textFor" | "images">
+// `copy`: gives what a copy of a session holds as text for a context window of that size, where the agent's own way to
+// copy one will not do.
+export type AcpStart = StartOptions & { copy?(window: number): Copy }
+export type AcpAgent = Agent & {
+  // Takes the pending cut. `copy` gives the conversation up to there as text for a context window of that size.
+  goBack(copy: (window: number) => Copy): Promise<Outcome>
 }
 
-async function usable(profile: Profile, deps: Deps): Promise<string> {
-  const found = await deps.detect()
-  if (!found.installed) throw new Error(`${profile.name} is not installed`)
-  if (found.blocked) throw new Error(`${profile.name} ${found.version} ${found.blocked}`)
-  return found.version
+// What one process has said and which session it is on; the session can change under it.
+type State = { link: Link | null; early: SessionUpdate[] }
+type Link = {
+  client: AcpClient
+  session: string
+  options: Options
+  launch: Launch
+  state: State
+  // The mode that holds in place of asking.
+  held: Launch["mode"]
 }
 
-const NOTHING: Handlers = {
-  notification() {},
-  request: () => false,
-  unreadable() {},
-  ended() {},
+// The context window a copy is cut to while the agent has not told its own.
+const COPY_WINDOW = 200_000
+const TITLE_LENGTH = 60
+const titleOf = (text: string) => cut(oneLine(text), TITLE_LENGTH) || "Copied session"
+
+const variables = (values: Record<string, string>) => Object.entries(values).map(([name, value]) => ({ name, value }))
+
+// A server as ACP has it, which knows no folder: a shell goes into it first.
+function serverOf(server: McpLaunch, folder: string): Record<string, unknown> {
+  const { name } = server
+  if ("url" in server) return { type: server.type ?? "http", name, url: server.url, headers: variables(server.headers) }
+  const { command, args, env, cwd } = server
+  return cwd === undefined
+    ? { name, command, args, env: variables(env) }
+    : {
+        name,
+        command: "/bin/sh",
+        args: [...IN_FOLDER, resolvePath(folder, cwd), command, ...args],
+        env: variables(env),
+      }
 }
 
-// A new process after the handshake.
-async function connect(
-  profile: Profile,
-  deps: Deps,
-  cwd: string,
-  launch: Launch,
-  handlers: Handlers = NOTHING,
-): Promise<{ client: AcpClient; meta: Record<string, unknown>; fail: (error: unknown) => Promise<unknown> }> {
-  let transport: Transport
-  try {
-    transport = deps.spawn(cwd, launch)
-  } catch (error) {
-    launch.done?.()
-    throw error
-  }
-  const client = acpClient(transport, profile.binary, handlers)
-  void client.exited.then(() => launch.done?.())
-  // What a start that went wrong throws, once the process is gone.
-  const fail = async (error: unknown) => {
-    const failure = signedOut(error) ? signIn(profile) : await startFailure(profile.name, client.exited, error)
-    await client.close()
-    return failure
-  }
-  try {
-    const reply = initialized.safeParse(
-      await client.request("initialize", {
-        protocolVersion: PROTOCOL,
-        clientCapabilities: profile.capabilities,
-        clientInfo: { name: "yellowcode", title: "YellowCode", version: appVersion },
-      }),
-    )
-    if (!reply.success || reply.data.protocolVersion !== PROTOCOL)
-      throw new Error(`${profile.name} speaks a version of ACP that YellowCode does not know`)
-    // What starts can be another version than `--version` told: Copilot picks one from its cache.
-    const version = profile.version(
-      reply.data.agentInfo?.version ?? stringAt(reply.data, "_meta", "agentVersion") ?? "",
-    )
-    const old = version === null ? null : blockedBy(profile, version)
-    if (old !== null) throw new Error(`${profile.name} ${version} ${old}`)
-    return { client, meta: metaOf(reply.data), fail }
-  } catch (error) {
-    throw await fail(error)
-  }
-}
+const wantedOf = (options: StartOptions, instructions: string): Wanted => ({
+  instructions,
+  skills: options.skills,
+  servers: options.mcpServers,
+  ownServers: options.ownMcp?.on !== false && !options.plain,
+  ownPlugins: options.ownPlugins !== false && !options.plain,
+  ownMemory: options.ownMemory !== false,
+})
 
-type Link = { client: AcpClient; session: string; options: Options; launch: Launch }
+// How long a session that is not kept may take to go.
+const REMOVE_MS = 2000
 
-async function start(profile: Profile, options: StartOptions, deps: Deps): Promise<Agent> {
-  if (options.resume) throw new Error(`${profile.name} cannot open an earlier session here yet`)
+// What a session tells of itself as it opens again; the conversation is read apart.
+const STANDING = new Set(["available_commands_update", "session_info_update", "usage_update", "config_option_update"])
+
+async function start(profile: Profile, options: AcpStart, deps: Deps): Promise<AcpAgent> {
   const version = await usable(profile, deps)
   const { cwd } = options
   const down = `${profile.shortName} is not running`
@@ -158,35 +119,74 @@ async function start(profile: Profile, options: StartOptions, deps: Deps): Promi
   let link: Link | null = null
   let ended = false
   let closed = false
-  // A prompt is on its way out or runs; the ones behind it wait here, in order.
+  // A prompt is on its way out, or a turn runs; the prompts behind it wait here, in order.
   let busy = false
   const waiting: Prompt[] = []
   let stopping = false
+  // A name the agent takes only as a command, which waits for the turn as a prompt does.
+  let naming: string | null = null
+  // The command for it runs, and what the agent answers is no part of the chat.
+  let muted = false
+  // The plan file an agent that does not ask wrote last in this turn.
+  let planned: string | null = null
+  // The session's prompts, oldest first.
+  let past: Past[] = []
+  // Where the next message goes back to.
+  let pendingCut: PromptId | null = null
+  // A conversation the next message takes along.
+  let copy: Copy | null = null
+  // The session's name as last told, by the agent or the user.
+  let title: string | null = null
+  // The agent would name the session after text that goes ahead of the user's, so it gets a name of ours.
+  let ownTitle: string | null = null
+  // The session to open again.
+  let source = options.resume?.ref.id ?? null
+  // A copy the agent makes itself would follow the user's own settings, where they let more through.
+  const asText = options.resume?.fork === true && (!profile.branches || profile.unbound?.(cwd) !== undefined)
+  if (asText) {
+    if (!options.copy) throw new Error(`${profile.name} has nothing to copy the session from`)
+    copy = options.copy(COPY_WINDOW)
+    source = null
+    const text = `${profile.shortName} has the conversation of this copy as text: it knows what was said, and reads files again`
+    tell([{ type: "notice", level: "info", text, at: now() }])
+  }
 
-  const translator = createTranslator(profile, cwd)
+  // What the agent says about a server can quote what it was given.
+  const problemText = (error: unknown) =>
+    withoutServerValues(error instanceof Error ? said(profile, error) : problemOf(error), options.mcpServers)
+  // No names to go by: a call says itself, or an event does, whose server's it is, as ours are let through unasked.
+  const translator = createTranslator(profile, cwd, [])
+  // YellowCode's own tools, from the first process on.
+  let tools: OwnTools | null = null
   const asks = createAsks({
     profile,
     cwd,
     translator,
+    ours: OWN_SERVERS,
     respond: (id, result) => link?.client.respond(id, result),
   })
   const unreadable = () => tell([{ type: "unreadable", what: profile.binary, at: now() }])
 
   // Tells what changed since `before`; everything when there is no before.
   function tellOptions(at: Link, before: Options | null): void {
-    const mode = modeOf(at.options, at.launch.mode)
-    const model = modelOf(at.options)
-    const old = before && { mode: modeOf(before, at.launch.mode), model: modelOf(before) }
-    if (old?.mode.id !== mode.id)
-      tell([
-        { type: "lists", lists: { modes: [mode] }, at: now() },
-        { type: "mode", mode: mode.id, at: now() },
-      ])
-    if (old?.model !== model)
+    const { held } = at
+    const all = (of: Options) => ({
+      modes: modeRows(of, held),
+      mode: modeOf(of, held),
+      models: modelGroups(of),
+      model: modelOf(of),
+      effort: effortOf(of),
+    })
+    const next = all(at.options)
+    const old = before && all(before)
+    const differs = (key: keyof typeof next) => !old || JSON.stringify(old[key]) !== JSON.stringify(next[key])
+    const { modes, mode, models, model, effort } = next
+    if (differs("modes")) tell([{ type: "lists", lists: { modes }, at: now() }])
+    if (differs("mode")) tell([{ type: "mode", mode, at: now() }])
+    if (differs("models")) tell([{ type: "lists", lists: { models }, at: now() }])
+    if (differs("model"))
       tell([{ type: "model", model: model === null ? null : { provider: null, id: model }, at: now() }])
-    const groups = modelGroups(at.options)
-    if (!before || JSON.stringify(modelGroups(before)) !== JSON.stringify(groups))
-      tell([{ type: "lists", lists: { models: groups }, at: now() }])
+    if (differs("effort")) tell([{ type: "effort", effort, at: now() }])
   }
 
   function change(at: Link, next: Partial<Options>): void {
@@ -204,18 +204,76 @@ async function start(profile: Profile, options: StartOptions, deps: Deps): Promi
       const config = at.options.config.map((row) => (row.id === "mode" ? { ...row, currentValue: currentModeId } : row))
       change(at, { config, modes: { ...at.options.modes, currentModeId } })
     }
-    tell(translator.update(one, at.session, now()))
+    if (muted && update?.sessionUpdate === "agent_message_chunk") return
+    if (update?.sessionUpdate === "session_info_update") {
+      if (ownTitle !== null) return
+      title = update.title ?? title
+    }
+    const events = translator.update(one, at.session, now())
+    for (const event of events)
+      if (event.type === "tool.end")
+        for (const { path } of event.files) if (profile.planFile?.(path, at.session)) planned = path
+    tell(events)
+  }
+
+  // What the agent tells in messages of its own, a turn it started by itself among it. False: nothing for the chat.
+  function heard(at: Link, method: string, params: unknown): boolean {
+    const all = profile.approvesAll(method, params, at.session)
+    if (all !== null && all !== at.options.approvesAll) change(at, { approvesAll: all })
+    if (muted) return false
+    const told = profile.told(method, params, at.session)
+    if (told.length === 0) return false
+    const own = translator.ownTurn()
+    const events = translator.told(told, now())
+    if (own && !translator.running()) over(at, events)
+    else tell(events)
+    if (translator.ownTurn()) busy = true
+    return true
+  }
+
+  // A turn ended with these events; what waited goes out.
+  function over(at: Link, events: AgentEvent[]): void {
+    busy = false
+    if (stopping) tell([{ type: "interrupt", state: "answered", at: now() }])
+    stopping = false
+    tools?.cancel()
+    // An ask it left open has nobody to answer to.
+    tell([...asks.cancel(now()), ...events])
+    tellPlan(at)
+    if (ownTitle !== null)
+      nameIt(ownTitle).catch((error: unknown) => log.warn(`${profile.binary} took no name`, problemOf(error)))
+    void readFacts(at)
+    void goOn()
+  }
+
+  // Copilot asks nothing about a finished plan: the file it wrote in plan mode stands for one.
+  function tellPlan(at: Link): void {
+    const path = planned
+    planned = null
+    if (path === null || modeOf(at.options, at.held) !== "plan") return
+    try {
+      tell([{ type: "plan", text: readFileSync(path, "utf8"), path, next: AGENT, at: now() }])
+    } catch (error) {
+      log.warn(`${profile.binary}: cannot read the plan`, error)
+    }
+  }
+
+  // What an agent tells only when asked, such as how full the context is. One that does not answer leaves it out.
+  async function readFacts(at: Link): Promise<void> {
+    if (!profile.facts) return
+    const told = await profile.facts(asker(profile, at.client), at.session)
+    if (link === at && !ended && !closed && told.length > 0) tell(translator.told(told, now()))
   }
 
   // Of one process: what it says before its session is known waits for that.
-  function handlersFor(state: { link: Link | null; early: SessionUpdate[] }): Handlers {
+  function handlersFor(state: State): Handlers {
     return {
       notification(method, params) {
         const at = state.link
+        const known = at !== null && heard(at, method, params)
         if (method !== "session/update") {
-          const all = at && profile.approvesAll(method, params, at.session)
-          if (at && all !== null && all !== at.options.approvesAll) change(at, { approvesAll: all })
-          return tell([{ type: "seen", at: now() }])
+          if (!known) tell([{ type: "seen", at: now() }])
+          return
         }
         const update = sessionUpdate(params)
         if (update === null) return unreadable()
@@ -223,26 +281,31 @@ async function start(profile: Profile, options: StartOptions, deps: Deps): Promi
         else state.early.push(update)
       },
       request(id: RpcId, method, params) {
-        if (method !== "session/request_permission") return false
+        const at = state.link
+        if (!at) return false
+        if (method !== "session/request_permission") {
+          const question = profile.question(method, params)
+          if (question) tell(asks.question(id, question, now()))
+          return question !== null
+        }
         const request = permissionRequest.safeParse(params)
-        if (!request.success || !state.link) return false
+        if (!request.success) return false
         const { sessionId, toolCall } = request.data
-        const { session } = state.link
-        const theirs =
-          sessionId !== session || profile.ofSubagent({ ...metaOf(toolCall), ...metaOf(request.data) }, session)
-        tell(asks.open(id, request.data, theirs, now()))
+        const agent = profile.subagentOf({ ...metaOf(toolCall), ...metaOf(request.data) }, sessionId, at.session)
+        tell(asks.open(id, request.data, agent, now()))
         return true
       },
       unreadable,
       ended() {
         if (closed || state.link === null || state.link !== link) return
         ended = true
+        tools?.cancel()
         const { client } = state.link
         void crashOf(profile.name, client.exited).then((problem) => {
           if (closed) return
           tell([
             ...asks.cancel(now(), true),
-            ...translator.fail(problem.text, now()),
+            ...translator.fail(problem.text, now(), true),
             { type: "ended", problem, at: now() },
           ])
         })
@@ -250,64 +313,164 @@ async function start(profile: Profile, options: StartOptions, deps: Deps): Promi
     }
   }
 
+  // Makes a session, or opens one again. Everything the agent told until its reply is in `state.early`.
+  function enter(client: AcpClient, launch: Launch, state: State, id: string | null): Promise<Link> {
+    const meta = profile.sessionMeta ? { _meta: profile.sessionMeta(wantedOf(options, instructions)) } : {}
+    const given = [...(tools?.servers() ?? []), ...launch.servers.map((server) => serverOf(server, cwd))]
+    const params = { cwd, mcpServers: given, ...(id === null ? meta : { sessionId: id }) }
+    return new Promise<Link>((resolve, reject: (error: Error) => void) => {
+      const taken = (reply: Reply) => {
+        if (!reply.ok) return reject(reply.error)
+        const read = opened.safeParse(reply.result)
+        const session = read.data?.sessionId ?? id
+        if (!read.success || session === null)
+          return reject(new Error(`${profile.name} opened a session YellowCode cannot read`))
+        const kept =
+          id === null ? { binds: launch.binds ?? null, prompts: [], hidden: options.ephemeral } : readKept(session)
+        if (id === null) writeKept(session, kept)
+        else {
+          past = pastOf(profile, state.early, session, kept)
+          state.early = state.early.filter(({ kind }) => STANDING.has(kind))
+        }
+        state.link = { client, session, options: optionsOf(read.data), launch, state, held: heldIn(launch, kept.binds) }
+        resolve(state.link)
+      }
+      client.call(id === null ? "session/new" : "session/load", params, taken)
+    })
+  }
+
+  // A session made without our part of the start, or whose part is gone, follows the user's own settings.
+  function heldIn(launch: Launch, binds: string | null): Launch["mode"] {
+    const bound = launch.binds === undefined || (binds !== null && existsSync(binds))
+    return launch.mode ?? (bound ? undefined : profile.unbound?.(cwd)?.mode)
+  }
+
+  function remember(at: Link): void {
+    writeKept(at.session, { ...readKept(at.session), prompts: past.map(({ key, id }) => [key, id]) })
+  }
+
   async function open(): Promise<Link> {
-    const launch = profile.launch(cwd, instructions)
-    const state: { link: Link | null; early: SessionUpdate[] } = { link: null, early: [] }
+    const launch = profile.launch(cwd, wantedOf(options, instructions))
+    tools ??= serveOwnTools({
+      tools: options.clientTools,
+      caller: (input, id) => translator.askedBy(input, id),
+      tell,
+    })
+    const state: State = { link: null, early: [] }
     const { client, fail } = await connect(profile, deps, cwd, launch, handlersFor(state))
     try {
-      const made = await new Promise<Link>((resolve, reject: (error: Error) => void) => {
-        const taken = (reply: Reply) => {
-          if (!reply.ok) return reject(reply.error)
-          const session = opened.safeParse(reply.result)
-          if (!session.success || !session.data.sessionId)
-            return reject(new Error(`${profile.name} opened a session YellowCode cannot read`))
-          state.link = { client, session: session.data.sessionId, options: optionsOf(session.data), launch }
-          resolve(state.link)
-        }
-        client.call(
-          "session/new",
-          { cwd, mcpServers: [], ...(profile.sessionMeta ? { _meta: profile.sessionMeta(instructions) } : {}) },
-          taken,
-        )
-      })
-      link = made
-      const model = modelOf(made.options)
-      const info: SessionInfo = {
-        id: made.session,
-        model: { provider: null, id: model ?? "" },
-        mode: modeOf(made.options, launch.mode).id,
-        cwd,
-        version,
-        tools: [],
-        mcpServers: [],
-        skills: [],
-        commands: [],
-        subagents: [],
-        plugins: [],
-        authSource: "none",
-      }
-      tell([{ type: "info", info, at: now() }])
-      tellOptions(made, null)
-      if (launch.notice) tell([{ type: "notice", level: "info", text: launch.notice, at: now() }])
-      if (options.model) await pickModel(made, options.model.id).catch((error: unknown) => notPicked(error))
-      for (const one of state.early.splice(0)) took(made, one)
+      let id = source
+      if (id !== null && options.resume?.fork) id = await copied(client, id)
+      const made = await enter(client, launch, state, id)
+      const at = options.resume?.fork ? options.resume.at : null
+      if (id !== null && at !== null) await cutAt(made, at)
+      settled(made)
+      for (const { name, different } of launch.replaced ?? []) options.mcpReplaced?.(name, different)
+      for (const name of launch.off ?? []) options.mcpOff?.(name)
+      await settleOptions(made)
       return made
     } catch (error) {
       throw await fail(error)
     }
   }
 
-  const notPicked = (error: unknown) =>
-    log.warn(`${profile.binary} did not take the last model`, error instanceof RpcError ? { code: error.code } : "")
+  // A session that is not kept goes with its agent, where the agent can delete one; else no list shows it.
+  async function dropped(at: Link): Promise<void> {
+    const removed = profile.branches?.remove(asker(profile, at.client), at.session)
+    if (await Promise.race([removed, Bun.sleep(REMOVE_MS)])) removeKept(at.session)
+  }
+
+  // The agent's own copy of a session, with the prompt ids that go with it.
+  async function copied(client: AcpClient, id: string): Promise<string> {
+    const made = await profile.branches?.copy(asker(profile, client), id, cwd, cwd)
+    if (!made) throw new Error(`${profile.name} could not copy the session`)
+    writeKept(made, { binds: null, prompts: readKept(id).prompts, hidden: options.ephemeral })
+    return made
+  }
+
+  function tellLoose(at: Link): void {
+    const loose = at.held && at.held !== at.launch.mode ? profile.unbound?.(cwd)?.notice : undefined
+    if (loose) tell([{ type: "notice", level: "warning", text: loose, at: now() }])
+  }
+
+  // The session is the one that runs from here on.
+  function settled(at: Link): void {
+    link = at
+    source = at.session
+    options = { ...options, resume: null, copy: undefined }
+    const info: SessionInfo = {
+      id: at.session,
+      model: { provider: null, id: modelOf(at.options) ?? "" },
+      mode: modeOf(at.options, at.held),
+      cwd,
+      version,
+      tools: [],
+      mcpServers: [],
+      skills: [],
+      commands: [],
+      subagents: [],
+      plugins: [],
+      authSource: "none",
+    }
+    tell([{ type: "info", info, at: now() }])
+    tellOptions(at, null)
+    const { notice } = at.launch
+    if (notice) tell([{ type: "notice", level: "info", text: notice, at: now() }])
+    tellLoose(at)
+    for (const one of at.state.early.splice(0)) took(at, one)
+    void readFacts(at)
+  }
+
+  function untaken(what: string, error: unknown): void {
+    log.warn(`${profile.binary} did not take the ${what}`, error instanceof RpcError ? { code: error.code } : "")
+    const text = `${profile.shortName} did not take the ${what}, so this session runs its own`
+    tell([{ type: "notice", level: "warning", text, at: now() }])
+  }
+
+  // What the session was asked to start with. One the agent does not take is told, as the messages run without it; a
+  // mode asked for this session is what it was opened for, so it does not start in another.
+  async function settleOptions(at: Link): Promise<void> {
+    const { model, effort, mode, defaultMode } = options
+    if (model) await pickModel(at, model.id).catch((error: unknown) => untaken("model", error))
+    if (effort !== null) await pickEffort(at, effort).catch((error: unknown) => untaken("effort", error))
+    if (mode !== null) await pickMode(at, mode)
+    else if (defaultMode !== null) await pickMode(at, defaultMode).catch((error: unknown) => untaken("mode", error))
+  }
+
+  async function pickOption(at: Link, configId: string, value: string): Promise<void> {
+    const reply = opened.safeParse(
+      await at.client.request("session/set_config_option", { sessionId: at.session, configId, value }),
+    )
+    const config = reply.success ? reply.data.configOptions : undefined
+    change(at, {
+      config: config ?? at.options.config.map((row) => (row.id === configId ? { ...row, currentValue: value } : row)),
+    })
+  }
+
+  async function pickEffort(at: Link, effort: EffortId): Promise<void> {
+    if (effortOf(at.options) === effort) return
+    if (!efforts(at.options).some(({ id }) => id === effort)) throw new Error("This model has no such effort level")
+    await pickOption(at, EFFORT, effort)
+  }
 
   async function pickModel(at: Link, model: string): Promise<void> {
     if (modelOf(at.options) === model) return
-    const params = { sessionId: at.session, configId: MODEL, value: model }
-    const reply = opened.safeParse(await at.client.request("session/set_config_option", params))
-    const config = reply.success ? reply.data.configOptions : undefined
-    change(at, {
-      config: config ?? at.options.config.map((row) => (row.id === MODEL ? { ...row, currentValue: model } : row)),
-    })
+    const before = effortOf(at.options)
+    await pickOption(at, MODEL, model)
+    // The level the session had goes on with the new model, as with the other agents.
+    if (before !== null && efforts(at.options).some(({ id }) => id === before)) await pickEffort(at, before)
+  }
+
+  async function pickMode(at: Link, mode: ModeId): Promise<void> {
+    // What refuses instead of asking is narrower than asking.
+    if (mode === AGENT && at.held?.kind === "other" && modeOf(at.options, at.held) === at.held.id) return
+    const steps = modeSteps(at.options, at.held, mode)
+    if (!steps) throw new Error(`${profile.shortName} has no ${mode} mode`)
+    for (const { method, params, leaves } of steps) {
+      // oxlint-disable-next-line no-await-in-loop -- each switches from what the one before left
+      await at.client.request(method, { sessionId: at.session, ...params })
+      change(at, leaves)
+    }
   }
 
   // Null once a message may go out; else why it may not. Asked before each one, as a `git pull` can bring what the
@@ -324,21 +487,19 @@ async function start(profile: Profile, options: StartOptions, deps: Deps): Promi
     }
   }
 
-  // The reply to a prompt: its turn is over, and what waited goes out. A process that went away ends the turn itself.
-  function done(reply: Reply): void {
-    busy = false
-    if (!reply.ok && !(reply.error instanceof RpcError)) return
+  // The reply to a prompt: its turn is over. A process that went away ends the turn itself.
+  function done(at: Link, reply: Reply): void {
+    if (!reply.ok && !(reply.error instanceof RpcError)) {
+      busy = false
+      return
+    }
     const read = reply.ok ? promptEnd.safeParse(reply.result) : null
-    if (stopping) tell([{ type: "interrupt", state: "answered", at: now() }])
-    stopping = false
-    // An ask it left open has nobody to answer to.
-    tell(asks.cancel(now()))
-    tell(
+    over(
+      at,
       reply.ok
         ? translator.end(read?.success ? read.data : promptEnd.parse({}), now())
         : translator.fail(said(profile, reply.error), now()),
     )
-    void goOn()
   }
 
   // Sends the prompt; what kept it from going out, or null.
@@ -349,21 +510,32 @@ async function start(profile: Profile, options: StartOptions, deps: Deps): Promi
       if (refused !== null) return stay(refused)
       if (ended || closed) return stay(down)
       await changing
-      const at = link ?? (await open())
+      if (!link) await open()
+      const back = await takeCut(null)
+      if (back !== null) return stay(back)
+      const at = link
+      if (!at) return stay(down)
       if (closed) {
         await at.client.close()
         return stay(down)
       }
-      const text = [...(prompt.context === null ? [] : [prompt.context]), prompt.text].join("\n\n")
+      rehold(at)
+      const carried = copy
+      copy = null
+      const text = [carried?.textFor(prompt.images.length) ?? "", textOf(prompt)].filter(Boolean).join("\n\n")
+      if (past.length === 0 && withoutHandoff(text) !== text) ownTitle = title ?? titleOf(prompt.text)
+      const images = [...prompt.images, ...(carried?.images ?? [])]
       const blocks = [
         ...(text === "" ? [] : [{ type: "text", text }]),
-        ...prompt.images.map(({ mediaType, base64 }) => ({ type: "image", mimeType: mediaType, data: base64 })),
+        ...images.map(({ mediaType, base64 }) => ({ type: "image", mimeType: mediaType, data: base64 })),
       ]
+      planned = null
+      went(at, prompt.id, text)
       tell(translator.open(prompt, late, now()))
-      at.client.call("session/prompt", { sessionId: at.session, prompt: blocks }, done)
+      at.client.call("session/prompt", { sessionId: at.session, prompt: blocks }, (reply) => done(at, reply))
       return null
     } catch (error) {
-      return stay(error instanceof Error ? said(profile, error) : problemOf(error))
+      return stay(problemText(error))
     }
   }
 
@@ -372,9 +544,129 @@ async function start(profile: Profile, options: StartOptions, deps: Deps): Promi
     return problem
   }
 
-  // The prompts that waited, one turn each.
+  // Puts the prompt into the running turn; false when the agent does not take it there.
+  async function steer(at: Link, prompt: Prompt): Promise<boolean> {
+    // The agents run a command only as a message of its own.
+    if (prompt.delivery !== "steer" || prompt.text.startsWith("/") || stopping) return false
+    const way = profile.steer(prompt, textOf(prompt), at.session)
+    if (way === null || (await refusal()) !== null) return false
+    try {
+      if (!profile.taken(await at.client.request(way.method, way.params))) return false
+    } catch (error) {
+      log.info(`${profile.binary} took no message into its turn`, error instanceof RpcError ? { code: error.code } : "")
+      return false
+    }
+    went(at, prompt.id, textOf(prompt))
+    tell(translator.steered(prompt, now()))
+    return true
+  }
+
+  function went(at: Link, id: PromptId, text: string): void {
+    past.push({ id, key: keyFor(text, past), text })
+    remember(at)
+  }
+
+  // The user's settings can have changed since the last message.
+  function rehold(at: Link): void {
+    const held = at.launch.mode ?? heldIn(at.launch, readKept(at.session).binds)
+    if (held?.id === at.held?.id) return
+    at.held = held
+    tellOptions(at, null)
+    tellLoose(at)
+  }
+
+  // Goes back to before the prompt, in the session itself.
+  async function cutAt(at: Link, before: PromptId): Promise<void> {
+    const points = await profile.branches?.points(asker(profile, at.client), at.session)
+    const index = points ? pointOf(before, past, points) : null
+    if (index === null) throw new Error(`${profile.shortName} has no record of that message to go back to`)
+    if (!(await profile.branches?.cut(asker(profile, at.client), at.session, index)))
+      throw new Error(`${profile.shortName} did not go back`)
+    const from = past.findIndex(({ id }) => id === before)
+    if (from >= 0) past = past.slice(0, from)
+    remember(at)
+  }
+
+  // An agent that cannot go back goes on in a new session, which gets the conversation up to there as text.
+  async function startOver(at: Link, made: Copy | null): Promise<void> {
+    // What came ahead of the first message was carried over from elsewhere, and the chat does not hold it.
+    const first = past[0]?.text ?? ""
+    const lead = first.slice(0, first.length - withoutHandoff(first).length)
+    const { state, client, launch, options: before, session } = at
+    const next = await enter(client, launch, state, null)
+    past = []
+    copy = { textFor: (own) => lead + (made?.textFor(own) ?? ""), images: made?.images ?? [] }
+    if (lead === "" && made === null) copy = null
+    settled(next)
+    const model = modelOf(before)
+    if (model !== null) await pickModel(next, model).catch((error: unknown) => untaken("model", error))
+    const effort = effortOf(before)
+    if (effort !== null) await pickEffort(next, effort).catch((error: unknown) => untaken("effort", error))
+    await pickMode(next, modeOf(before, at.held))
+    client.request("session/close", { sessionId: session }).catch(() => undefined)
+    const text = `${profile.shortName} cannot go back in a session, so this goes on in a new one with the conversation as text: it knows what was said, and reads files again. The one before is in /resume`
+    tell([{ type: "notice", level: "info", text, at: now() }])
+  }
+
+  // Null once the pending cut is taken; else why it was not.
+  async function takeCut(make: ((window: number) => Copy) | null): Promise<string | null> {
+    const before = pendingCut
+    if (before === null || !link) return null
+    try {
+      if (profile.branches) await cutAt(link, before)
+      else {
+        const whole = past.findIndex(({ id }) => id === before) === 0
+        if (!whole && make === null) return `${profile.shortName} did not go back`
+        await startOver(link, whole || make === null ? null : make(translator.context().window || COPY_WINDOW))
+      }
+      pendingCut = null
+      return null
+    } catch (error) {
+      return problemText(error)
+    }
+  }
+
+  // The same session goes on in a new process, as it was.
+  async function restart(saved: RestartOptions): Promise<Outcome> {
+    if (!ended || closed) return { ok: false, problem: `${profile.shortName} is still running` }
+    const before = link
+    tell([{ type: "starting", at: now() }])
+    if (before) {
+      const model = modelOf(before.options)
+      options = {
+        ...options,
+        model: model === null ? options.model : { provider: null, id: model },
+        effort: effortOf(before.options) ?? options.effort,
+        mode: saved.mode ?? modeOf(before.options, before.held),
+        defaultMode: saved.defaultMode,
+        mcpServers: saved.mcpServers ?? options.mcpServers,
+        ownMcp: saved.ownMcp ?? options.ownMcp,
+      }
+      // The agents keep nothing of a session without a message.
+      if (past.length === 0) source = null
+    }
+    link = null
+    busy = false
+    stopping = false
+    ended = false
+    try {
+      await open()
+      tell([{ type: "ready", at: now() }])
+      return { ok: true, note: null }
+    } catch (error) {
+      ended = true
+      const problem = problemText(error)
+      tell([
+        { type: "ended", problem: error instanceof Crashed ? error.end : { text: problem, detail: [] }, at: now() },
+      ])
+      return { ok: false, problem }
+    }
+  }
+
+  // The name and the prompts that waited, one turn each.
   const free = () => !busy && !ended && !closed
   async function goOn(): Promise<void> {
+    if (free()) await sendName()
     while (free()) {
       const prompt = waiting.shift()
       if (!prompt) return
@@ -388,10 +680,31 @@ async function start(profile: Profile, options: StartOptions, deps: Deps): Promi
     }
   }
 
+  function sendName(): Promise<void> {
+    const command = naming
+    // A command is a message too, and none may go out unasked.
+    if (command === null || !link || profile.gate(cwd) !== null) return Promise.resolve()
+    const { client, session } = link
+    naming = null
+    busy = true
+    muted = true
+    return new Promise((resolve) =>
+      client.call("session/prompt", { sessionId: session, prompt: [{ type: "text", text: command }] }, () => {
+        busy = false
+        muted = false
+        resolve()
+      }),
+    )
+  }
+
   async function send(prompt: Prompt): Promise<Outcome> {
     if (ended || closed) return { ok: false, problem: down }
     if (busy || waiting.length > 0) {
+      const at = waiting.length === 0 && translator.running() ? link : null
+      if (at && (await steer(at, prompt))) return { ok: true, note: null }
       waiting.push(prompt)
+      // The turn can have ended meanwhile.
+      void goOn()
       return { ok: true, note: null }
     }
     const problem = await go(prompt, prompt.waits === true)
@@ -409,48 +722,75 @@ async function start(profile: Profile, options: StartOptions, deps: Deps): Promi
     stopping = true
     tell([{ type: "interrupt", state: "asked", at: now() }])
     link.client.notify("session/cancel", { sessionId: link.session })
+    tools?.cancel()
     tell(asks.cancel(now()))
     return Promise.resolve({ ok: true, note: null })
   }
 
-  // A prompt sent right after a model switch waits for it, so it runs with it.
+  // A prompt sent right after a switch waits for it, so it runs with it; one switch at a time.
   let changing: Promise<unknown> = Promise.resolve()
-  function setModel(model: ModelRef): Promise<Outcome> {
+  // `later`: what the start takes instead while there is no process yet.
+  function switchTo(later: Partial<StartOptions>, run: (at: Link) => Promise<void>): Promise<Outcome> {
     const picked = changing.then(async (): Promise<Outcome> => {
       if (ended || closed) return { ok: false, problem: down }
-      // No process yet: the pick goes with its start.
       if (!link) {
-        options = { ...options, model }
+        options = { ...options, ...later }
         return { ok: true, note: null }
       }
       try {
-        await pickModel(link, model.id)
+        await run(link)
         return { ok: true, note: null }
       } catch (error) {
-        return { ok: false, problem: error instanceof Error ? said(profile, error) : problemOf(error) }
+        return { ok: false, problem: problemText(error) }
       }
     })
     changing = picked
     return picked
   }
 
-  function setMode(mode: ModeId): Promise<Outcome> {
-    const same = link !== null && modeOf(link.options, link.launch.mode).id === mode
-    return Promise.resolve(
-      same
-        ? { ok: true, note: null }
-        : { ok: false, problem: `${profile.shortName}'s mode cannot be switched here yet` },
-    )
+  async function nameIt(name: string): Promise<void> {
+    if (!link) return
+    const way = profile.rename(name, link.session)
+    if ("method" in way) await link.client.request(way.method, way.params)
+    else {
+      naming = way.command
+      void goOn()
+    }
+    ownTitle = null
+    title = name
+    tell([{ type: "title", title: name, at: now() }])
+  }
+
+  async function stopTask(id: TaskId): Promise<Outcome> {
+    const task = translator.taskOf(id)
+    if (ended || closed || !link || !task) return { ok: false, problem: "It is not running any more" }
+    const stopped = await profile.stopTask?.(asker(profile, link.client), link.session, task)
+    return stopped ? { ok: true, note: null } : { ok: false, problem: `${profile.shortName} did not stop it` }
+  }
+
+  async function rename(name: string): Promise<Outcome> {
+    if (ended || closed || !link) return { ok: false, problem: down }
+    try {
+      await nameIt(name)
+      return { ok: true, note: null }
+    } catch (error) {
+      return { ok: false, problem: problemText(error) }
+    }
   }
 
   const gate = profile.gate(cwd)
   if (gate?.holds === "start") {
-    const mode = modeOf(optionsOf({}), undefined)
+    const none = optionsOf({})
+    const mode = modeOf(none, undefined)
     tell([
-      { type: "lists", lists: { modes: [mode] }, at: now() },
-      { type: "mode", mode: mode.id, at: now() },
+      { type: "lists", lists: { modes: modeRows(none, undefined) }, at: now() },
+      { type: "mode", mode, at: now() },
     ])
-  } else await open()
+  } else
+    await open().catch(async (error: unknown) => {
+      await tools?.close()
+      throw error
+    })
   tell([{ type: "ready", at: now() }])
   if (gate?.trust === "refused") tell([{ type: "notice", level: "warning", text: gate.refusal, at: now() }])
 
@@ -459,10 +799,10 @@ async function start(profile: Profile, options: StartOptions, deps: Deps): Promi
   return {
     kind: profile.id,
     get session() {
-      return { agent: profile.id, id: link?.session ?? "" }
+      return { agent: profile.id, id: link?.session ?? source ?? "" }
     },
     version,
-    caps: ACP_CAPS,
+    caps: capsOf(profile),
     events: out.items,
     send,
     interrupt,
@@ -474,30 +814,49 @@ async function start(profile: Profile, options: StartOptions, deps: Deps): Promi
       return Promise.resolve(true)
     },
     answer(id, reply) {
-      tell(asks.answer(id, reply, now()))
+      if (!tools?.answer(id, reply)) tell(asks.answer(id, reply, now()))
       return Promise.resolve()
     },
-    restart: no("Going on after a stop"),
+    restart,
     async close() {
       if (closed) return
       closed = true
+      tools?.cancel()
       tell(asks.cancel(now(), true))
+      if (options.ephemeral && link && !ended) await dropped(link)
       await link?.client.close()
+      await tools?.close()
       tell([{ type: "ended", problem: null, at: now() }])
       out.end()
     },
-    setMode,
-    setModel,
-    setEffort: no("The effort"),
+    setMode: (mode) => switchTo({ mode }, (at) => pickMode(at, mode)),
+    setModel: (model) => switchTo({ model }, (at) => pickModel(at, model.id)),
+    setEffort: (effort) => switchTo({ effort }, (at) => (effort === null ? Promise.resolve() : pickEffort(at, effort))),
     setExtraEffort: no("Extra effort"),
     setThinking: no("Hiding the thinking"),
-    rename: no("Renaming"),
-    cut: no("Rewind"),
-    undoCut: no("Rewind"),
+    rename,
+    cut(before) {
+      if (ended || closed) return Promise.resolve({ ok: false, problem: down })
+      if (!past.some(({ id }) => id === before))
+        return Promise.resolve({
+          ok: false,
+          problem: `${profile.shortName} has no record of that message to go back to`,
+        })
+      pendingCut = before
+      return Promise.resolve({ ok: true, note: null })
+    },
+    undoCut() {
+      pendingCut = null
+      return Promise.resolve({ ok: true, note: null })
+    },
+    async goBack(make) {
+      const problem = await takeCut(make)
+      return problem === null ? { ok: true, note: null } : { ok: false, problem }
+    },
     refresh(list: ListName) {
       if (link && (list === "models" || list === "modes")) tellOptions(link, null)
     },
-    tasks: { stop: no("Stopping a task"), background: no("Sending to the background") },
+    tasks: { stop: stopTask, background: no("Sending to the background") },
     mcp: { toggle: no("MCP"), reconnect: no("MCP"), login: no("MCP") },
     skills: { toggle: no("Switching skills"), reload: no("Reloading skills") },
     permissions: { remove: no("Removing a rule") },
@@ -505,49 +864,52 @@ async function start(profile: Profile, options: StartOptions, deps: Deps): Promi
       rows: () => Promise.reject(new Error(`${profile.name} has no settings here yet`)),
       write: no("Settings"),
     },
-    context: () => Promise.reject(new Error(`${profile.name} has no context report here yet`)),
+    context: () =>
+      Promise.resolve({
+        model: (link && modelOf(link.options)) ?? "",
+        ...translator.context(),
+        categories: [],
+        files: [],
+        tools: [],
+      }),
     usage: () => Promise.reject(new Error(`${profile.name} has no usage report here yet`)),
     files: (query) => suggestFiles(query),
-    setClientTools: no("Tools of YellowCode"),
-    setMcpServers: no("MCP servers"),
+    setClientTools: no("New tools in an open session"),
+    setMcpServers: no("New MCP servers in an open session"),
   }
 }
 
-// The models, read in an empty folder of ours, so nothing of the project is there to run.
-async function listModels(profile: Profile, deps: Deps): Promise<ModelGroup[]> {
-  await usable(profile, deps)
-  const cwd = homePath("acp")
-  mkdirSync(cwd, { recursive: true, mode: 0o700 })
-  const { client, meta, fail } = await connect(profile, deps, cwd, profile.launch(cwd, ""))
-  try {
-    const known = modelState(meta["modelState"])
-    const session: Opened = known
-      ? opened.parse({ models: known })
-      : opened.parse(await client.request("session/new", { cwd, mcpServers: [] }))
-    await client.close()
-    return modelGroups(optionsOf(session))
-  } catch (error) {
-    if (signedOut(error) && profile.anyAccount) {
-      await client.close()
-      const { id, name } = profile.anyAccount
-      return modelGroups(optionsOf(opened.parse({ models: { availableModels: [{ modelId: id, name }] } })))
-    }
-    throw await fail(error)
-  }
-}
-
-export function acpKind(profile: Profile, deps: Partial<Deps> = {}): AgentKind {
+export function acpKind(
+  profile: Profile,
+  deps: Partial<Deps> = {},
+): Omit<AgentKind, "start"> & { start(options: AcpStart): Promise<AcpAgent> } {
   const merged = { ...realDeps(profile), ...deps }
+  // The sessions another process had open when their history was read, which is right before they open.
+  const held = new Set<string>()
   return {
     id: profile.id,
     name: profile.name,
     shortName: profile.shortName,
-    caps: ACP_CAPS,
+    caps: capsOf(profile),
     detect: () => merged.detect(),
     start: (options) => start(profile, options, merged),
-    // Its sessions are kept by the agent, but YellowCode cannot open them again yet.
-    sessions: () => Promise.resolve([]),
-    history: () => Promise.reject(new Error(`${profile.name} cannot open an earlier session here yet`)),
+    sessions: (cwd) => listSessions(profile, merged, cwd),
+    history: (ref) =>
+      readHistory(profile, merged, ref.id, (yes) => {
+        if (yes) held.add(ref.id)
+        else held.delete(ref.id)
+      }),
+    ...(profile.branches
+      ? {
+          remove: {
+            loses: `${profile.shortName} deletes the conversation for good.`,
+            run: (ref) => removeSession(profile, merged, ref.id),
+          },
+        }
+      : {}),
+    ...(profile.branches ? { heldElsewhere: (ref) => Promise.resolve(held.has(ref.id)) } : {}),
+    search: (query, refs, signal, found) => searchSessions(profile, merged, query, refs, signal, found),
     listModels: () => listModels(profile, merged),
+    ...(profile.account ? { limits: () => readLimits(profile, merged) } : {}),
   }
 }

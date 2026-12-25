@@ -8,7 +8,8 @@ import { Agents, MOD_ID, Version } from "../manifest.ts"
 
 const LIST_URL = "https://raw.githubusercontent.com/ardasarico/YellowCode/main/mods.json"
 
-export const REPO = /^[\w.-]+\/[\w.-]+$/
+// Neither part is "." or "..", which would change the address asked for.
+export const REPO = /^(?!\.{1,2}\/)[\w.-]+\/(?!\.{1,2}$)[\w.-]+$/
 export const SHA = /^[0-9a-f]{40}$/
 
 const ListedMod = z.object({
@@ -129,7 +130,9 @@ export function readCachedList(): CachedList | null {
 
 export function writeCachedList(list: ModList, fetchedAt = Date.now()): void {
   const path = cacheFile()
-  mkdirSync(dirname(path), { recursive: true })
-  writeFileSync(`${path}.tmp`, JSON.stringify({ fetchedAt, list }, null, 2))
-  renameSync(`${path}.tmp`, path)
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
+  // The process's own, so two windows writing at once do not take each other's.
+  const temp = `${path}.${process.pid}.tmp`
+  writeFileSync(temp, JSON.stringify({ fetchedAt, list }, null, 2))
+  renameSync(temp, path)
 }

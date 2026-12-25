@@ -1,0 +1,96 @@
+{
+  "info": null,
+  "status": "idle",
+  "items": [
+    "user-1",
+    "call_mock0001",
+    "text-2",
+    "turn-3"
+  ],
+  "byId": {
+    "user-1": {
+      "kind": "user",
+      "id": "user-1",
+      "text": "SHELL make a file",
+      "images": [],
+      "to": null,
+      "queue": null,
+      "uuid": "prompt-1"
+    },
+    "call_mock0001": {
+      "kind": "tool",
+      "id": "call_mock0001",
+      "name": "bash",
+      "toolKind": "shell",
+      "title": "bash",
+      "server": null,
+      "inputText": "{\"command\":\"touch made.txt && ls\"}",
+      "input": {
+        "command": "touch made.txt && ls"
+      },
+      "summary": "touch made.txt && ls",
+      "detail": null,
+      "background": false,
+      "status": "done",
+      "result": "made.txt\nREADME.md\nsrc\n",
+      "children": [],
+      "patch": null,
+      "createdFile": false,
+      "content": null,
+      "images": [],
+      "unchanged": false,
+      "count": null,
+      "files": [],
+      "questions": null,
+      "outcome": null,
+      "agent": null,
+      "taskId": null
+    },
+    "text-2": {
+      "kind": "text",
+      "id": "text-2",
+      "markdown": "Created made.txt.",
+      "streaming": false
+    },
+    "turn-3": {
+      "kind": "turn-end",
+      "id": "turn-3",
+      "by": "user",
+      "costUsd": 0,
+      "durationMs": 44,
+      "inputTokens": 2400,
+      "outputTokens": 360,
+      "error": null,
+      "retries": 0,
+      "interrupted": false,
+      "endedAt": 187
+    }
+  },
+  "tasks": {},
+  "mcpServers": null,
+  "plugins": null,
+  "usage": {
+    "startedAt": 1800000000000,
+    "tokens": 2760,
+    "costUsd": 0,
+    "context": {
+      "used": 0,
+      "window": null
+    },
+    "limits": {
+      "fiveHour": null,
+      "week": null,
+      "models": {}
+    },
+    "warning": null
+  },
+  "rewound": null,
+  "interrupting": false,
+  "turn": null,
+  "permissionMode": null,
+  "agentTitle": null,
+  "conversation": 0,
+  "compacting": false,
+  "carried": [],
+  "unfinished": []
+}

@@ -17,9 +17,9 @@
   <a href="https://yellowcode.ardasari.co">Website</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="#install">Install</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="docs/README.md">Docs</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="docs/mods.md">Mods</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="https://yellowcode.ardasari.co/marketplace">Marketplace</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="docs/themes.md">Themes</a>
 </p>
 
-YellowCode is a better terminal for Claude Code, Codex, opencode and Pi. It runs the agents you already have, on your
-own accounts. Use one, or use them together: every model in one picker, with the same MCP servers and memory behind
-each.
+YellowCode is a better terminal for Claude Code, Codex, opencode, Pi, GitHub Copilot and Grok Build. It runs the agents
+you already have, on your own accounts. Use one, or use them together: every model in one picker, with the same MCP
+servers and memory behind each.
 
 ## What you get
 
@@ -71,14 +71,14 @@ Then run `yellowcode` in your project.
 
 ## Supported providers
 
-| Provider           | Status         |
-| ------------------ | -------------- |
-| Claude Code        | ✅ Works       |
-| Codex CLI          | ✅ Works       |
-| opencode           | ✅ Works       |
-| Pi                 | ✅ Works       |
-| GitHub Copilot CLI | ⏳ In progress |
-| Cursor CLI         | ⏳ In progress |
+| Provider           | Status   |
+| ------------------ | -------- |
+| Claude Code        | ✅ Works |
+| Codex CLI          | ✅ Works |
+| opencode           | ✅ Works |
+| Pi                 | ✅ Works |
+| GitHub Copilot CLI | ✅ Works |
+| Grok Build         | ✅ Works |
 
 ## How it works
 

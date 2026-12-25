@@ -28,12 +28,12 @@
           }
         ]
       },
-      "at": 1793924102576
+      "at": 1798212001628
     },
     {
       "type": "mode",
       "mode": "build",
-      "at": 1793924102576
+      "at": 1798212001628
     },
     {
       "type": "info",
@@ -45,7 +45,7 @@
         },
         "mode": "build",
         "cwd": "<root>/project",
-        "version": "2.2.5",
+        "version": "2.4.3",
         "tools": [],
         "mcpServers": [],
         "skills": [],
@@ -54,7 +54,7 @@
         "plugins": [],
         "authSource": ""
       },
-      "at": 1793924102576
+      "at": 1798212001628
     },
     {
       "type": "user",
@@ -64,39 +64,39 @@
       "to": null,
       "history": false,
       "cutPoint": true,
-      "at": 1793924103045
+      "at": 1798212002406
     },
     {
       "type": "turn.open",
       "prompts": [],
       "endedTasks": [],
-      "at": 1793924103046
+      "at": 1798212002410
     },
     {
       "type": "user.taken",
       "prompts": [
         "prompt-1"
       ],
-      "at": 1793924103051
+      "at": 1798212002426
     },
     {
       "type": "title",
       "title": "Helpers",
-      "at": 1793924103072
+      "at": 1798212002525
     },
     {
       "type": "reply",
-      "at": 1793924103363
+      "at": 1798212002812
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1793924103363
+      "at": 1798212002812
     },
     {
       "type": "context.window",
       "tokens": 200000,
-      "at": 1793924103363
+      "at": 1798212002812
     },
     {
       "type": "text.start",
@@ -105,19 +105,19 @@
       "text": "",
       "local": false,
       "quiet": false,
-      "at": 1793924103364
+      "at": 1798212002814
     },
     {
       "type": "text.delta",
       "part": "msg_1:text:0",
       "text": "Asking a helper.",
-      "at": 1793924103372
+      "at": 1798212002822
     },
     {
       "type": "text.end",
       "part": "msg_1:text:0",
       "text": "Asking a helper.",
-      "at": 1793924103372
+      "at": 1798212002822
     },
     {
       "type": "tool.start",
@@ -128,7 +128,7 @@
       "title": "subagent",
       "mcp": null,
       "quiet": false,
-      "at": 1793924103374
+      "at": 1798212002824
     },
     {
       "type": "tool.called",
@@ -156,7 +156,7 @@
       },
       "message": null,
       "todos": null,
-      "at": 1793924103379
+      "at": 1798212002828
     },
     {
       "type": "task.start",
@@ -172,13 +172,43 @@
       "prompt": "QUEBEC change it",
       "workflow": "",
       "agentType": "general",
-      "at": 1793924103384
+      "at": 1798212002835
+    },
+    {
+      "type": "task.update",
+      "id": "ses_2",
+      "error": null,
+      "background": true,
+      "at": 1798212002837
+    },
+    {
+      "type": "tool.end",
+      "id": "toolu_mock0001",
+      "status": "done",
+      "result": "The subagent is working in the background (sessionID: ses_2). You will receive a <background-result kind=\"subagent\"> message when it goes idle, and again after each later round of work.\nDO NOT sleep, poll, proactively check on its progress, or duplicate this subagent's work.\nWork on non-overlapping tasks, or briefly tell the user what you launched and end your response.\nTo send it follow-ups or change its instructions while it runs, call subagent again with this sessionID.",
+      "images": [],
+      "patch": null,
+      "created": false,
+      "content": null,
+      "unchanged": false,
+      "exitCode": null,
+      "count": null,
+      "outcome": null,
+      "background": true,
+      "task": "ses_2",
+      "files": [],
+      "at": 1798212002837
+    },
+    {
+      "type": "context.used",
+      "tokens": 1200,
+      "at": 1798212002855
     },
     {
       "type": "subagent.model",
       "call": "toolu_mock0001",
       "model": "claude-opus-5-5",
-      "at": 1793924103400
+      "at": 1798212002879
     },
     {
       "type": "tool.start",
@@ -189,7 +219,7 @@
       "title": "read",
       "mcp": null,
       "quiet": false,
-      "at": 1793924103401
+      "at": 1798212002880
     },
     {
       "type": "tool.called",
@@ -209,7 +239,7 @@
       "agent": null,
       "message": null,
       "todos": null,
-      "at": 1793924103402
+      "at": 1798212002881
     },
     {
       "type": "task.progress",
@@ -217,9 +247,9 @@
       "activity": "src/a.ts",
       "lastTool": "read",
       "toolUses": 1,
-      "durationMs": 18,
+      "durationMs": 46,
       "tokens": 0,
-      "at": 1793924103402
+      "at": 1798212002881
     },
     {
       "type": "tool.end",
@@ -240,7 +270,78 @@
       "background": false,
       "task": null,
       "files": [],
-      "at": 1793924103404
+      "at": 1798212002889
+    },
+    {
+      "type": "reply",
+      "at": 1798212002900
+    },
+    {
+      "type": "turn.step",
+      "prompts": [],
+      "at": 1798212002900
+    },
+    {
+      "type": "text.start",
+      "part": "msg_4:text:0",
+      "parent": null,
+      "text": "",
+      "local": false,
+      "quiet": false,
+      "at": 1798212002902
+    },
+    {
+      "type": "text.delta",
+      "part": "msg_4:text:0",
+      "text": "The helper changed it.",
+      "at": 1798212002902
+    },
+    {
+      "type": "text.end",
+      "part": "msg_4:text:0",
+      "text": "The helper changed it.",
+      "at": 1798212002902
+    },
+    {
+      "type": "context.used",
+      "tokens": 1200,
+      "at": 1798212002939
+    },
+    {
+      "type": "turn.end",
+      "error": null,
+      "interrupted": false,
+      "local": false,
+      "durationMs": 534,
+      "inputTokens": 2400,
+      "outputTokens": 360,
+      "tokens": 2760,
+      "sessionCostUsd": 0.025409999999999995,
+      "prompts": [],
+      "at": 1798212002944
+    },
+    {
+      "type": "user",
+      "prompt": "prompt-2",
+      "text": "ROMEO wait for a helper",
+      "images": [],
+      "to": null,
+      "history": false,
+      "cutPoint": true,
+      "at": 1798212002953
+    },
+    {
+      "type": "turn.open",
+      "prompts": [],
+      "endedTasks": [],
+      "at": 1798212002954
+    },
+    {
+      "type": "user.taken",
+      "prompts": [
+        "prompt-2"
+      ],
+      "at": 1798212002957
     },
     {
       "type": "tool.start",
@@ -251,7 +352,7 @@
       "title": "edit",
       "mcp": null,
       "quiet": false,
-      "at": 1793924103426
+      "at": 1798212002965
     },
     {
       "type": "tool.called",
@@ -273,7 +374,7 @@
       "agent": null,
       "message": null,
       "todos": null,
-      "at": 1793924103426
+      "at": 1798212002967
     },
     {
       "type": "task.progress",
@@ -281,9 +382,9 @@
       "activity": "src/a.ts",
       "lastTool": "edit",
       "toolUses": 2,
-      "durationMs": 42,
+      "durationMs": 132,
       "tokens": 1380,
-      "at": 1793924103426
+      "at": 1798212002967
     },
     {
       "type": "tool.end",
@@ -331,149 +432,16 @@
           "after": null
         }
       ],
-      "at": 1793924103429
-    },
-    {
-      "type": "text.start",
-      "part": "msg_5:text:0",
-      "parent": "toolu_mock0001",
-      "text": "",
-      "local": false,
-      "quiet": false,
-      "at": 1793924103478
-    },
-    {
-      "type": "text.delta",
-      "part": "msg_5:text:0",
-      "text": "The greeting now says hey.",
-      "at": 1793924103487
-    },
-    {
-      "type": "text.end",
-      "part": "msg_5:text:0",
-      "text": "The greeting now says hey.",
-      "at": 1793924103488
-    },
-    {
-      "type": "task.end",
-      "id": "ses_2",
-      "state": "completed",
-      "report": {
-        "summary": "The greeting now says hey.",
-        "outputFile": null,
-        "usage": {
-          "toolUses": 2,
-          "durationMs": 113,
-          "tokens": 4140
-        },
-        "stoppedByUser": false,
-        "exitCode": null
-      },
-      "call": "toolu_mock0001",
-      "at": 1793924103497
-    },
-    {
-      "type": "tool.end",
-      "id": "toolu_mock0001",
-      "status": "done",
-      "result": "The greeting now says hey.",
-      "images": [],
-      "patch": null,
-      "created": false,
-      "content": null,
-      "unchanged": false,
-      "exitCode": null,
-      "count": null,
-      "outcome": null,
-      "background": false,
-      "task": "ses_2",
-      "files": [],
-      "at": 1793924103498
-    },
-    {
-      "type": "context.used",
-      "tokens": 1200,
-      "at": 1793924103516
+      "at": 1798212002978
     },
     {
       "type": "reply",
-      "at": 1793924103528
+      "at": 1798212003010
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1793924103528
-    },
-    {
-      "type": "text.start",
-      "part": "msg_6:text:0",
-      "parent": null,
-      "text": "",
-      "local": false,
-      "quiet": false,
-      "at": 1793924103528
-    },
-    {
-      "type": "text.delta",
-      "part": "msg_6:text:0",
-      "text": "The helper changed it.",
-      "at": 1793924103532
-    },
-    {
-      "type": "text.end",
-      "part": "msg_6:text:0",
-      "text": "The helper changed it.",
-      "at": 1793924103532
-    },
-    {
-      "type": "context.used",
-      "tokens": 1200,
-      "at": 1793924103540
-    },
-    {
-      "type": "turn.end",
-      "error": null,
-      "interrupted": false,
-      "local": false,
-      "durationMs": 495,
-      "inputTokens": 2400,
-      "outputTokens": 360,
-      "tokens": 2760,
-      "sessionCostUsd": 0.04221,
-      "prompts": [],
-      "at": 1793924103541
-    },
-    {
-      "type": "user",
-      "prompt": "prompt-2",
-      "text": "ROMEO wait for a helper",
-      "images": [],
-      "to": null,
-      "history": false,
-      "cutPoint": true,
-      "at": 1793924103544
-    },
-    {
-      "type": "turn.open",
-      "prompts": [],
-      "endedTasks": [],
-      "at": 1793924103545
-    },
-    {
-      "type": "user.taken",
-      "prompts": [
-        "prompt-2"
-      ],
-      "at": 1793924103546
-    },
-    {
-      "type": "reply",
-      "at": 1793924103587
-    },
-    {
-      "type": "turn.step",
-      "prompts": [],
-      "at": 1793924103587
+      "at": 1798212003010
     },
     {
       "type": "tool.start",
@@ -484,7 +452,7 @@
       "title": "subagent",
       "mcp": null,
       "quiet": false,
-      "at": 1793924103588
+      "at": 1798212003012
     },
     {
       "type": "tool.called",
@@ -512,7 +480,7 @@
       },
       "message": null,
       "todos": null,
-      "at": 1793924103592
+      "at": 1798212003013
     },
     {
       "type": "task.start",
@@ -528,13 +496,43 @@
       "prompt": "SIERRA wait",
       "workflow": "",
       "agentType": "general",
-      "at": 1793924103595
+      "at": 1798212003019
+    },
+    {
+      "type": "task.update",
+      "id": "ses_3",
+      "error": null,
+      "background": true,
+      "at": 1798212003020
+    },
+    {
+      "type": "tool.end",
+      "id": "toolu_mock0004",
+      "status": "done",
+      "result": "The subagent is working in the background (sessionID: ses_3). You will receive a <background-result kind=\"subagent\"> message when it goes idle, and again after each later round of work.\nDO NOT sleep, poll, proactively check on its progress, or duplicate this subagent's work.\nWork on non-overlapping tasks, or briefly tell the user what you launched and end your response.\nTo send it follow-ups or change its instructions while it runs, call subagent again with this sessionID.",
+      "images": [],
+      "patch": null,
+      "created": false,
+      "content": null,
+      "unchanged": false,
+      "exitCode": null,
+      "count": null,
+      "outcome": null,
+      "background": true,
+      "task": "ses_3",
+      "files": [],
+      "at": 1798212003020
+    },
+    {
+      "type": "context.used",
+      "tokens": 1200,
+      "at": 1798212003058
     },
     {
       "type": "subagent.model",
       "call": "toolu_mock0004",
       "model": "claude-opus-5-5",
-      "at": 1793924103607
+      "at": 1798212003083
     },
     {
       "type": "tool.start",
@@ -545,7 +543,7 @@
       "title": "read",
       "mcp": null,
       "quiet": false,
-      "at": 1793924103608
+      "at": 1798212003085
     },
     {
       "type": "tool.called",
@@ -565,7 +563,7 @@
       "agent": null,
       "message": null,
       "todos": null,
-      "at": 1793924103609
+      "at": 1798212003088
     },
     {
       "type": "task.progress",
@@ -573,9 +571,39 @@
       "activity": "README.md",
       "lastTool": "read",
       "toolUses": 1,
-      "durationMs": 14,
+      "durationMs": 69,
       "tokens": 0,
-      "at": 1793924103609
+      "at": 1798212003088
+    },
+    {
+      "type": "reply",
+      "at": 1798212003094
+    },
+    {
+      "type": "turn.step",
+      "prompts": [],
+      "at": 1798212003094
+    },
+    {
+      "type": "text.start",
+      "part": "msg_9:text:0",
+      "parent": null,
+      "text": "",
+      "local": false,
+      "quiet": false,
+      "at": 1798212003096
+    },
+    {
+      "type": "text.delta",
+      "part": "msg_9:text:0",
+      "text": "The helper was stopped.",
+      "at": 1798212003096
+    },
+    {
+      "type": "text.end",
+      "part": "msg_9:text:0",
+      "text": "The helper was stopped.",
+      "at": 1798212003096
     },
     {
       "type": "tool.end",
@@ -596,12 +624,33 @@
       "background": false,
       "task": null,
       "files": [],
-      "at": 1793924103611
+      "at": 1798212003098
     },
     {
       "type": "task.stopping",
       "id": "ses_3",
-      "at": 1793924103611
+      "at": 1798212003098
+    },
+    {
+      "type": "text.start",
+      "part": "msg_10:text:0",
+      "parent": "toolu_mock0001",
+      "text": "",
+      "local": false,
+      "quiet": false,
+      "at": 1798212003110
+    },
+    {
+      "type": "text.delta",
+      "part": "msg_10:text:0",
+      "text": "The greeting now says hey.",
+      "at": 1798212003110
+    },
+    {
+      "type": "text.end",
+      "part": "msg_10:text:0",
+      "text": "The greeting now says hey.",
+      "at": 1798212003110
     },
     {
       "type": "task.end",
@@ -612,90 +661,125 @@
         "outputFile": null,
         "usage": {
           "toolUses": 1,
-          "durationMs": 24,
+          "durationMs": 111,
           "tokens": 1380
         },
         "stoppedByUser": true,
         "exitCode": null
       },
       "call": "toolu_mock0004",
-      "at": 1793924103619
-    },
-    {
-      "type": "tool.end",
-      "id": "toolu_mock0004",
-      "status": "stopped",
-      "result": "Subagent cancelled (sessionID: ses_3)",
-      "images": [],
-      "patch": null,
-      "created": false,
-      "content": null,
-      "unchanged": false,
-      "exitCode": null,
-      "count": null,
-      "outcome": null,
-      "background": false,
-      "task": "ses_3",
-      "files": [],
-      "at": 1793924103619
+      "at": 1798212003130
     },
     {
       "type": "context.used",
       "tokens": 1200,
-      "at": 1793924103627
+      "at": 1798212003132
+    },
+    {
+      "type": "task.end",
+      "id": "ses_2",
+      "state": "completed",
+      "report": {
+        "summary": "The greeting now says hey.",
+        "outputFile": null,
+        "usage": {
+          "toolUses": 2,
+          "durationMs": 338,
+          "tokens": 4140
+        },
+        "stoppedByUser": false,
+        "exitCode": null
+      },
+      "call": "toolu_mock0001",
+      "at": 1798212003173
     },
     {
       "type": "reply",
-      "at": 1793924103638
+      "at": 1798212003198
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1793924103638
+      "at": 1798212003198
     },
     {
       "type": "text.start",
-      "part": "msg_10:text:0",
+      "part": "msg_13:text:0",
       "parent": null,
       "text": "",
       "local": false,
       "quiet": false,
-      "at": 1793924103638
+      "at": 1798212003200
     },
     {
       "type": "text.delta",
-      "part": "msg_10:text:0",
-      "text": "The helper was stopped.",
-      "at": 1793924103644
+      "part": "msg_13:text:0",
+      "text": "Done.",
+      "at": 1798212003203
     },
     {
       "type": "text.end",
-      "part": "msg_10:text:0",
-      "text": "The helper was stopped.",
-      "at": 1793924103644
+      "part": "msg_13:text:0",
+      "text": "Done.",
+      "at": 1798212003203
     },
     {
       "type": "context.used",
       "tokens": 1200,
-      "at": 1793924103652
+      "at": 1798212003221
+    },
+    {
+      "type": "reply",
+      "at": 1798212003243
+    },
+    {
+      "type": "turn.step",
+      "prompts": [],
+      "at": 1798212003243
+    },
+    {
+      "type": "text.start",
+      "part": "msg_14:text:0",
+      "parent": null,
+      "text": "",
+      "local": false,
+      "quiet": false,
+      "at": 1798212003246
+    },
+    {
+      "type": "text.delta",
+      "part": "msg_14:text:0",
+      "text": "Done.",
+      "at": 1798212003247
+    },
+    {
+      "type": "text.end",
+      "part": "msg_14:text:0",
+      "text": "Done.",
+      "at": 1798212003247
+    },
+    {
+      "type": "context.used",
+      "tokens": 1200,
+      "at": 1798212003260
     },
     {
       "type": "turn.end",
       "error": null,
       "interrupted": false,
       "local": false,
-      "durationMs": 108,
-      "inputTokens": 2400,
-      "outputTokens": 360,
-      "tokens": 2760,
-      "sessionCostUsd": 0.06741,
+      "durationMs": 308,
+      "inputTokens": 4800,
+      "outputTokens": 720,
+      "tokens": 5520,
+      "sessionCostUsd": 0.08420999999999998,
       "prompts": [],
-      "at": 1793924103653
+      "at": 1798212003262
     },
     {
       "type": "ended",
       "problem": null,
-      "at": 1793924103653
+      "at": 1798212003262
     }
   ],
   "outputs": [
@@ -710,22 +794,22 @@
             "to": null,
             "history": true,
             "cutPoint": true,
-            "at": 1793924103051
+            "at": 1798212002426
           },
           {
             "type": "turn.open",
             "prompts": [],
             "endedTasks": [],
-            "at": 1793924103058
+            "at": 1798212002438
           },
           {
             "type": "reply",
-            "at": 1793924103058
+            "at": 1798212002438
           },
           {
             "type": "turn.step",
             "prompts": [],
-            "at": 1793924103058
+            "at": 1798212002438
           },
           {
             "type": "text.start",
@@ -734,13 +818,13 @@
             "text": "Asking a helper.",
             "local": false,
             "quiet": false,
-            "at": 1793924103058
+            "at": 1798212002438
           },
           {
             "type": "text.end",
             "part": "msg_1:text:0",
             "text": "Asking a helper.",
-            "at": 1793924103058
+            "at": 1798212002438
           },
           {
             "type": "tool.start",
@@ -751,7 +835,7 @@
             "title": "subagent",
             "mcp": null,
             "quiet": false,
-            "at": 1793924103058
+            "at": 1798212002438
           },
           {
             "type": "tool.called",
@@ -768,7 +852,7 @@
             "summary": "Change the greeting",
             "detail": null,
             "command": null,
-            "background": false,
+            "background": true,
             "questions": null,
             "agent": {
               "name": "general",
@@ -779,7 +863,7 @@
             },
             "message": null,
             "todos": null,
-            "at": 1793924103058
+            "at": 1798212002438
           },
           {
             "type": "tool.start",
@@ -790,7 +874,7 @@
             "title": "read",
             "mcp": null,
             "quiet": false,
-            "at": 1793924103058
+            "at": 1798212002438
           },
           {
             "type": "tool.called",
@@ -810,7 +894,7 @@
             "agent": null,
             "message": null,
             "todos": null,
-            "at": 1793924103058
+            "at": 1798212002438
           },
           {
             "type": "tool.end",
@@ -831,7 +915,7 @@
             "background": false,
             "task": null,
             "files": [],
-            "at": 1793924103058
+            "at": 1798212002438
           },
           {
             "type": "tool.start",
@@ -842,7 +926,7 @@
             "title": "edit",
             "mcp": null,
             "quiet": false,
-            "at": 1793924103058
+            "at": 1798212002438
           },
           {
             "type": "tool.called",
@@ -864,7 +948,7 @@
             "agent": null,
             "message": null,
             "todos": null,
-            "at": 1793924103058
+            "at": 1798212002438
           },
           {
             "type": "tool.end",
@@ -912,28 +996,28 @@
                 "after": null
               }
             ],
-            "at": 1793924103058
+            "at": 1798212002438
           },
           {
             "type": "text.start",
-            "part": "msg_5:text:0",
+            "part": "msg_10:text:0",
             "parent": "toolu_mock0001",
             "text": "The greeting now says hey.",
             "local": false,
             "quiet": false,
-            "at": 1793924103058
+            "at": 1798212002438
           },
           {
             "type": "text.end",
-            "part": "msg_5:text:0",
+            "part": "msg_10:text:0",
             "text": "The greeting now says hey.",
-            "at": 1793924103058
+            "at": 1798212002438
           },
           {
             "type": "tool.end",
             "id": "toolu_mock0001",
             "status": "done",
-            "result": "The greeting now says hey.",
+            "result": "The subagent is working in the background (sessionID: ses_2). You will receive a <background-result kind=\"subagent\"> message when it goes idle, and again after each later round of work.\nDO NOT sleep, poll, proactively check on its progress, or duplicate this subagent's work.\nWork on non-overlapping tasks, or briefly tell the user what you launched and end your response.\nTo send it follow-ups or change its instructions while it runs, call subagent again with this sessionID.",
             "images": [],
             "patch": null,
             "created": false,
@@ -942,44 +1026,44 @@
             "exitCode": null,
             "count": null,
             "outcome": null,
-            "background": false,
+            "background": true,
             "task": "ses_2",
             "files": [],
-            "at": 1793924103058
+            "at": 1798212002438
           },
           {
             "type": "context.used",
             "tokens": 1200,
-            "at": 1793924103058
+            "at": 1798212002438
           },
           {
             "type": "reply",
-            "at": 1793924103520
+            "at": 1798212002864
           },
           {
             "type": "turn.step",
             "prompts": [],
-            "at": 1793924103520
+            "at": 1798212002864
           },
           {
             "type": "text.start",
-            "part": "msg_6:text:0",
+            "part": "msg_4:text:0",
             "parent": null,
             "text": "The helper changed it.",
             "local": false,
             "quiet": false,
-            "at": 1793924103520
+            "at": 1798212002864
           },
           {
             "type": "text.end",
-            "part": "msg_6:text:0",
+            "part": "msg_4:text:0",
             "text": "The helper changed it.",
-            "at": 1793924103520
+            "at": 1798212002864
           },
           {
             "type": "context.used",
             "tokens": 1200,
-            "at": 1793924103520
+            "at": 1798212002864
           },
           {
             "type": "user",
@@ -989,22 +1073,22 @@
             "to": null,
             "history": true,
             "cutPoint": true,
-            "at": 1793924103546
+            "at": 1798212002957
           },
           {
             "type": "turn.open",
             "prompts": [],
             "endedTasks": [],
-            "at": 1793924103549
+            "at": 1798212002962
           },
           {
             "type": "reply",
-            "at": 1793924103549
+            "at": 1798212002962
           },
           {
             "type": "turn.step",
             "prompts": [],
-            "at": 1793924103549
+            "at": 1798212002962
           },
           {
             "type": "tool.start",
@@ -1015,7 +1099,7 @@
             "title": "subagent",
             "mcp": null,
             "quiet": false,
-            "at": 1793924103549
+            "at": 1798212002962
           },
           {
             "type": "tool.called",
@@ -1032,7 +1116,7 @@
             "summary": "Wait for ever",
             "detail": null,
             "command": null,
-            "background": false,
+            "background": true,
             "questions": null,
             "agent": {
               "name": "general",
@@ -1043,7 +1127,7 @@
             },
             "message": null,
             "todos": null,
-            "at": 1793924103549
+            "at": 1798212002962
           },
           {
             "type": "tool.start",
@@ -1054,7 +1138,7 @@
             "title": "read",
             "mcp": null,
             "quiet": false,
-            "at": 1793924103549
+            "at": 1798212002962
           },
           {
             "type": "tool.called",
@@ -1074,7 +1158,7 @@
             "agent": null,
             "message": null,
             "todos": null,
-            "at": 1793924103549
+            "at": 1798212002962
           },
           {
             "type": "tool.end",
@@ -1095,13 +1179,13 @@
             "background": false,
             "task": null,
             "files": [],
-            "at": 1793924103549
+            "at": 1798212002962
           },
           {
             "type": "tool.end",
             "id": "toolu_mock0004",
-            "status": "stopped",
-            "result": "Subagent cancelled (sessionID: ses_3)",
+            "status": "done",
+            "result": "The subagent is working in the background (sessionID: ses_3). You will receive a <background-result kind=\"subagent\"> message when it goes idle, and again after each later round of work.\nDO NOT sleep, poll, proactively check on its progress, or duplicate this subagent's work.\nWork on non-overlapping tasks, or briefly tell the user what you launched and end your response.\nTo send it follow-ups or change its instructions while it runs, call subagent again with this sessionID.",
             "images": [],
             "patch": null,
             "created": false,
@@ -1110,44 +1194,130 @@
             "exitCode": null,
             "count": null,
             "outcome": null,
-            "background": false,
-            "task": null,
+            "background": true,
+            "task": "ses_3",
             "files": [],
-            "at": 1793924103549
+            "at": 1798212002962
           },
           {
             "type": "context.used",
             "tokens": 1200,
-            "at": 1793924103549
+            "at": 1798212002962
           },
           {
             "type": "reply",
-            "at": 1793924103631
+            "at": 1798212003065
           },
           {
             "type": "turn.step",
             "prompts": [],
-            "at": 1793924103631
+            "at": 1798212003065
           },
           {
             "type": "text.start",
-            "part": "msg_10:text:0",
+            "part": "msg_9:text:0",
             "parent": null,
             "text": "The helper was stopped.",
             "local": false,
             "quiet": false,
-            "at": 1793924103631
+            "at": 1798212003065
           },
           {
             "type": "text.end",
-            "part": "msg_10:text:0",
+            "part": "msg_9:text:0",
             "text": "The helper was stopped.",
-            "at": 1793924103631
+            "at": 1798212003065
           },
           {
             "type": "context.used",
             "tokens": 1200,
-            "at": 1793924103631
+            "at": 1798212003065
+          },
+          {
+            "type": "task.end",
+            "id": "ses_3",
+            "state": "stopped",
+            "report": {
+              "summary": "Subagent cancelled",
+              "outputFile": null,
+              "usage": null,
+              "stoppedByUser": false,
+              "exitCode": null
+            },
+            "call": "toolu_mock0004",
+            "at": 1798212003135
+          },
+          {
+            "type": "reply",
+            "at": 1798212003140
+          },
+          {
+            "type": "turn.step",
+            "prompts": [],
+            "at": 1798212003140
+          },
+          {
+            "type": "text.start",
+            "part": "msg_13:text:0",
+            "parent": null,
+            "text": "Done.",
+            "local": false,
+            "quiet": false,
+            "at": 1798212003140
+          },
+          {
+            "type": "text.end",
+            "part": "msg_13:text:0",
+            "text": "Done.",
+            "at": 1798212003140
+          },
+          {
+            "type": "context.used",
+            "tokens": 1200,
+            "at": 1798212003140
+          },
+          {
+            "type": "task.end",
+            "id": "ses_2",
+            "state": "completed",
+            "report": {
+              "summary": "The greeting now says hey.",
+              "outputFile": null,
+              "usage": null,
+              "stoppedByUser": false,
+              "exitCode": null
+            },
+            "call": "toolu_mock0001",
+            "at": 1798212003225
+          },
+          {
+            "type": "reply",
+            "at": 1798212003228
+          },
+          {
+            "type": "turn.step",
+            "prompts": [],
+            "at": 1798212003228
+          },
+          {
+            "type": "text.start",
+            "part": "msg_14:text:0",
+            "parent": null,
+            "text": "Done.",
+            "local": false,
+            "quiet": false,
+            "at": 1798212003228
+          },
+          {
+            "type": "text.end",
+            "part": "msg_14:text:0",
+            "text": "Done.",
+            "at": 1798212003228
+          },
+          {
+            "type": "context.used",
+            "tokens": 1200,
+            "at": 1798212003228
           }
         ],
         "earlier": null
@@ -1160,7 +1330,7 @@
       "model": "",
       "permissionMode": "build",
       "cwd": "<root>/project",
-      "cliVersion": "2.2.5",
+      "cliVersion": "2.4.3",
       "tools": [],
       "mcpServers": [],
       "skills": [],
@@ -1174,12 +1344,14 @@
       "user-1",
       "text-2",
       "toolu_mock0001",
-      "text-4",
-      "turn-5",
-      "user-6",
+      "text-3",
+      "turn-4",
+      "user-5",
       "toolu_mock0004",
-      "text-7",
-      "turn-8"
+      "text-6",
+      "text-8",
+      "text-9",
+      "turn-10"
     ],
     "byId": {
       "user-1": {
@@ -1214,11 +1386,11 @@
         "detail": null,
         "background": false,
         "status": "done",
-        "result": "The greeting now says hey.",
+        "result": "The subagent is working in the background (sessionID: ses_2). You will receive a <background-result kind=\"subagent\"> message when it goes idle, and again after each later round of work.\nDO NOT sleep, poll, proactively check on its progress, or duplicate this subagent's work.\nWork on non-overlapping tasks, or briefly tell the user what you launched and end your response.\nTo send it follow-ups or change its instructions while it runs, call subagent again with this sessionID.",
         "children": [
           "toolu_mock0002",
           "toolu_mock0003",
-          "text-3"
+          "text-7"
         ],
         "patch": null,
         "createdFile": false,
@@ -1238,7 +1410,7 @@
           "tokens": 4140,
           "state": "completed",
           "toolUses": 2,
-          "durationMs": 113,
+          "durationMs": 338,
           "report": "The greeting now says hey.",
           "error": null,
           "activity": "src/a.ts",
@@ -1277,6 +1449,34 @@
         "outcome": null,
         "agent": null,
         "taskId": null
+      },
+      "text-3": {
+        "kind": "text",
+        "id": "text-3",
+        "markdown": "The helper changed it.",
+        "streaming": false
+      },
+      "turn-4": {
+        "kind": "turn-end",
+        "id": "turn-4",
+        "by": "user",
+        "costUsd": 0.025409999999999995,
+        "durationMs": 534,
+        "inputTokens": 2400,
+        "outputTokens": 360,
+        "error": null,
+        "retries": 0,
+        "interrupted": false,
+        "endedAt": 1798212002944
+      },
+      "user-5": {
+        "kind": "user",
+        "id": "user-5",
+        "text": "ROMEO wait for a helper",
+        "images": [],
+        "to": null,
+        "queue": null,
+        "uuid": "prompt-2"
       },
       "toolu_mock0003": {
         "kind": "tool",
@@ -1339,40 +1539,6 @@
         "agent": null,
         "taskId": null
       },
-      "text-3": {
-        "kind": "text",
-        "id": "text-3",
-        "markdown": "The greeting now says hey.",
-        "streaming": false
-      },
-      "text-4": {
-        "kind": "text",
-        "id": "text-4",
-        "markdown": "The helper changed it.",
-        "streaming": false
-      },
-      "turn-5": {
-        "kind": "turn-end",
-        "id": "turn-5",
-        "by": "user",
-        "costUsd": 0.04221,
-        "durationMs": 495,
-        "inputTokens": 2400,
-        "outputTokens": 360,
-        "error": null,
-        "retries": 0,
-        "interrupted": false,
-        "endedAt": 1793924103541
-      },
-      "user-6": {
-        "kind": "user",
-        "id": "user-6",
-        "text": "ROMEO wait for a helper",
-        "images": [],
-        "to": null,
-        "queue": null,
-        "uuid": "prompt-2"
-      },
       "toolu_mock0004": {
         "kind": "tool",
         "id": "toolu_mock0004",
@@ -1390,7 +1556,7 @@
         "detail": null,
         "background": false,
         "status": "stopped",
-        "result": "",
+        "result": "The subagent is working in the background (sessionID: ses_3). You will receive a <background-result kind=\"subagent\"> message when it goes idle, and again after each later round of work.\nDO NOT sleep, poll, proactively check on its progress, or duplicate this subagent's work.\nWork on non-overlapping tasks, or briefly tell the user what you launched and end your response.\nTo send it follow-ups or change its instructions while it runs, call subagent again with this sessionID.",
         "children": [
           "toolu_mock0005"
         ],
@@ -1412,7 +1578,7 @@
           "tokens": 1380,
           "state": "stopped",
           "toolUses": 1,
-          "durationMs": 24,
+          "durationMs": 111,
           "report": "",
           "error": null,
           "activity": "README.md",
@@ -1452,24 +1618,42 @@
         "agent": null,
         "taskId": null
       },
-      "text-7": {
+      "text-6": {
         "kind": "text",
-        "id": "text-7",
+        "id": "text-6",
         "markdown": "The helper was stopped.",
         "streaming": false
       },
-      "turn-8": {
+      "text-7": {
+        "kind": "text",
+        "id": "text-7",
+        "markdown": "The greeting now says hey.",
+        "streaming": false
+      },
+      "text-8": {
+        "kind": "text",
+        "id": "text-8",
+        "markdown": "Done.",
+        "streaming": false
+      },
+      "text-9": {
+        "kind": "text",
+        "id": "text-9",
+        "markdown": "Done.",
+        "streaming": false
+      },
+      "turn-10": {
         "kind": "turn-end",
-        "id": "turn-8",
+        "id": "turn-10",
         "by": "user",
-        "costUsd": 0.06741,
-        "durationMs": 108,
-        "inputTokens": 2400,
-        "outputTokens": 360,
+        "costUsd": 0.08420999999999998,
+        "durationMs": 308,
+        "inputTokens": 4800,
+        "outputTokens": 720,
         "error": null,
         "retries": 0,
         "interrupted": false,
-        "endedAt": 1793924103653
+        "endedAt": 1798212003262
       }
     },
     "tasks": {
@@ -1480,7 +1664,7 @@
         "toolUseId": "toolu_mock0001",
         "parentId": null,
         "depth": 1,
-        "background": false,
+        "background": true,
         "state": "completed",
         "name": "general",
         "description": "Change the greeting",
@@ -1490,7 +1674,7 @@
         "activity": "src/a.ts",
         "lastTool": "edit",
         "toolUses": 2,
-        "durationMs": 113,
+        "durationMs": 338,
         "tokens": 4140,
         "summary": "The greeting now says hey.",
         "outputFile": null,
@@ -1510,7 +1694,7 @@
         "toolUseId": "toolu_mock0004",
         "parentId": null,
         "depth": 1,
-        "background": false,
+        "background": true,
         "state": "stopped",
         "name": "general",
         "description": "Wait for ever",
@@ -1520,7 +1704,7 @@
         "activity": "README.md",
         "lastTool": "read",
         "toolUses": 1,
-        "durationMs": 24,
+        "durationMs": 111,
         "tokens": 1380,
         "summary": "",
         "outputFile": null,
@@ -1538,8 +1722,8 @@
     "plugins": null,
     "usage": {
       "startedAt": 1800000000000,
-      "tokens": 5520,
-      "costUsd": 0.06741,
+      "tokens": 8280,
+      "costUsd": 0.08420999999999998,
       "context": {
         "used": 1200,
         "window": 200000

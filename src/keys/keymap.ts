@@ -11,6 +11,7 @@ const ACTIONS = [
   { id: "search", label: "Search in the chat", section: "Anywhere", keys: ["ctrl+f"] },
   { id: "background", label: "Send to background", section: "Anywhere", keys: ["ctrl+b"] },
   { id: "sidebar", label: "Toggle sidebar", section: "Anywhere", keys: ["ctrl+s", "f3"] },
+  { id: "changes", label: "Changed files", section: "Anywhere", keys: ["f2"] },
   { id: "ultracode", label: "Toggle ultracode", section: "Anywhere", keys: ["f4"] },
   { id: "mode", label: "Next permission mode", section: "Anywhere", keys: ["shift+tab"] },
   { id: "model-next", label: "Next favorite model", section: "Anywhere", keys: ["shift+right"] },

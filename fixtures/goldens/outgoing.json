@@ -90,6 +90,19 @@
       "error": "YellowCode does not support elicitation"
     }
   },
+  "answerElicitation": {
+    "type": "control_response",
+    "response": {
+      "subtype": "success",
+      "request_id": "req-9",
+      "response": {
+        "action": "accept",
+        "content": {
+          "port": 8080
+        }
+      }
+    }
+  },
   "allowTool": {
     "type": "control_response",
     "response": {

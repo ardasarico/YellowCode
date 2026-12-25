@@ -29,7 +29,7 @@ function load(): State {
 function save(change: State): void {
   const path = homePath("state.json")
   try {
-    mkdirSync(dirname(path), { recursive: true })
+    mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
     writeFileSync(path, `${JSON.stringify({ ...load(), ...change })}\n`)
   } catch (error) {
     log.warn("cannot save state.json", error)

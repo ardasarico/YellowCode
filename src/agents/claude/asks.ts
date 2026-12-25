@@ -3,7 +3,11 @@ import type { Ask, AskOption, AskOutcome, Lasts } from "../../agent/ask.ts"
 import type { AskId, ToolId } from "../../agent/ids.ts"
 import { log } from "../../log/log.ts"
 import { folderTrusted } from "../../trust/folder.ts"
+import { formAnswers } from "../../protocol/form-answers.ts"
+import { linkField, schemaFields, secretNotice } from "../elicitation.ts"
 import {
+  type ElicitationResult,
+  elicitationResult,
   mcpCancelled,
   OWN_ASK,
   OWN_ASK_SERVER,
@@ -23,6 +27,10 @@ import { field, inputFile, kindOf, mcpOf, shownMcp, text, type Tools } from "./t
 
 type Of<T extends ProtocolMessage["type"]> = Extract<ProtocolMessage, { type: T }>
 type CanUseTool = Extract<Of<"control_request">["request"], { subtype: "can_use_tool" }>
+type Elicit = Extract<Of<"control_request">["request"], { subtype: "elicitation" }>
+
+// What an elicitation's ask is filed under, as it is no tool's call.
+export const ELICITATION = "elicitation"
 
 function option(id: string, effect: AskOption["effect"], lasts: Lasts, more: Partial<AskOption> = {}): AskOption {
   return { id, effect, lasts, label: null, subject: null, note: false, endsTurn: false, mode: null, ...more }
@@ -30,6 +38,8 @@ function option(id: string, effect: AskOption["effect"], lasts: Lasts, more: Par
 
 const YES = option("yes", "allow", "once")
 const NO = option("no", "deny", "once", { note: true })
+// An elicitation's no takes no note: MCP has no place for one.
+const DECLINE = option("decline", "deny", "once")
 
 // Where claude keeps the update decides how long it lasts.
 function lastsOf(update: PermissionUpdate): Lasts {
@@ -131,6 +141,44 @@ function permissionAsk(id: AskId, request: CanUseTool, folder: string | null): A
   }
 }
 
+// An MCP server's question. One with a secret field opens no ask (`source/live.ts` declines it).
+function elicitationAsk(id: AskId, request: Elicit): Ask | null {
+  const server = request.mcp_server_name
+  const url = request.mode === "url" ? (request.url ?? "") : null
+  const fields = url === null ? schemaFields(request.requested_schema) : [linkField(url)]
+  if (!fields) return null
+  // With fields to fill in the form sends the yes; else it is a plain yes or no.
+  const yes = url !== null || fields.length === 0
+  return {
+    id,
+    kind: "question",
+    call: null,
+    tool: { name: ELICITATION, kind: "question", mcp: null },
+    title: server,
+    input: { message: request.message, ...(url === null ? { requestedSchema: request.requested_schema } : { url }) },
+    target: url ?? request.message,
+    preview: null,
+    writes: [],
+    detail: url === null ? "" : request.message,
+    reason: "",
+    options: yes ? [YES, DECLINE] : [DECLINE],
+    questions: { form: { title: request.message, fields } },
+    plan: null,
+    defaultNo: false,
+    safety: false,
+    by: null,
+    own: null,
+  }
+}
+
+function elicitationOutcome(result: ElicitationResult): AskOutcome {
+  if (result.action === "cancel") return { status: "cancelled" }
+  if (result.action === "decline") return denied("")
+  const content = result.content ?? {}
+  if (Object.keys(content).length === 0) return { status: "allowed" }
+  return { status: "answered", answers: formAnswers(content), notes: {} }
+}
+
 function ownAsk(id: AskId, handle: string | number, call: ToolId, input: unknown): Ask {
   return {
     id,
@@ -201,6 +249,11 @@ export function createAsks(tools: Tools, folder: () => string | null) {
   return {
     request(message: Of<"control_request">): Draft[] {
       const request = message.request
+      if (request.subtype === "elicitation") {
+        const ask = elicitationAsk(message.request_id, request)
+        if (ask) return open(ask)
+        return [{ type: "notice", level: "warning", text: secretNotice(request.mcp_server_name) }]
+      }
       // Our own ask opens from its tools/call; a permission ask for it is allowed at once.
       if (request.subtype === "can_use_tool")
         return request.tool_name === OWN_ASK ? [] : open(permissionAsk(message.request_id, request, folder()))
@@ -242,6 +295,10 @@ export function createAsks(tools: Tools, folder: () => string | null) {
       }
       const ask = opened.get(id)
       if (ask?.own) return ownReply(ask, payload)
+      if (ask?.tool.name === ELICITATION) {
+        const result = elicitationResult.safeParse(payload)
+        return result.success ? [close(id, elicitationOutcome(result.data))] : unreadable(result.error)
+      }
       const parsed = payload === undefined ? null : permissionReply.safeParse(payload)
       // A reply that cannot be read must not settle the ask, least of all as allowed.
       if (parsed && !parsed.success) return unreadable(parsed.error)

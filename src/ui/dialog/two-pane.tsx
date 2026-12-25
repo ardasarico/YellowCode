@@ -93,6 +93,14 @@ export function TwoPane(props: TwoPaneProps) {
       .filter(isRow)
       .find((row) => row.id === selectedId())
 
+  // While the search row has the focus, the detail shows the first row found instead of nothing.
+  const shownId = () => selectedId() ?? ids()[0]
+  const shownRow = () =>
+    visible()
+      .flatMap((section) => section.rows)
+      .filter(isRow)
+      .find((row) => row.id === shownId())
+
   const narrow = () => props.api.width() < NARROW_BELOW
   const listWidth = () =>
     narrow() ? props.api.width() : Math.max(MIN_LIST, Math.floor(props.api.width() * LIST_SHARE))
@@ -100,11 +108,11 @@ export function TwoPane(props: TwoPaneProps) {
   const detailList = () => (narrow() ? props.api.width() : detailBox() - GAP - PAD_X)
 
   const detailSections = createMemo((): DialogSection[] => {
-    const row = selectedRow()
+    const row = shownRow()
     return row ? [{ title: "", rows: props.detail(row, detailList()) }] : []
   })
   const actions = createMemo(() => {
-    const row = selectedRow()
+    const row = shownRow()
     return row ? props.actions(row) : []
   })
   const actionIds = () => actions().map((action) => action.id)
@@ -292,6 +300,7 @@ export function TwoPane(props: TwoPaneProps) {
 
   const pickDetail = (id: string) => {
     props.api.toBody()
+    setChosen(shownId())
     setPane("detail")
     setFocus(id)
   }
@@ -302,7 +311,7 @@ export function TwoPane(props: TwoPaneProps) {
 
   const Detail = (detailProps: { width: number; pad: number }) => (
     <box width={detailProps.width} flexDirection="column">
-      <Show when={selectedRow()}>
+      <Show when={shownRow()}>
         <Show
           when={props.actionsOnTop}
           fallback={
@@ -314,7 +323,7 @@ export function TwoPane(props: TwoPaneProps) {
                     sections={detailSections()}
                     lines={detailLines()}
                     selected={bodySelected()}
-                    view={selectedId() ?? ""}
+                    view={shownId() ?? ""}
                     rows={Math.max(0, props.api.rows() - ACTION_ROWS - (note() ? 1 : 0))}
                     width={detailList()}
                     pad={detailProps.pad}
@@ -332,7 +341,7 @@ export function TwoPane(props: TwoPaneProps) {
                     sections={detailSections()}
                     lines={detailLines()}
                     selected={undefined}
-                    view={selectedId() ?? ""}
+                    view={shownId() ?? ""}
                     rows={detailLines().length}
                     width={detailList()}
                     pad={detailProps.pad}
@@ -361,7 +370,7 @@ export function TwoPane(props: TwoPaneProps) {
             sections={detailSections()}
             lines={topLines()}
             selected={undefined}
-            view={`${selectedId() ?? ""}-top`}
+            view={`${shownId() ?? ""}-top`}
             rows={1}
             width={detailList()}
             pad={detailProps.pad}
@@ -375,7 +384,7 @@ export function TwoPane(props: TwoPaneProps) {
             sections={detailSections()}
             lines={restLines()}
             selected={bodySelected()}
-            view={selectedId() ?? ""}
+            view={shownId() ?? ""}
             rows={Math.max(0, props.api.rows() - ACTION_ROWS)}
             width={detailList()}
             pad={detailProps.pad}

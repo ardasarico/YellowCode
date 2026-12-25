@@ -9,6 +9,7 @@ import type { SettingDefinition } from "../settings/options.ts"
 export type ActionId =
   | "search"
   | "sidebar"
+  | "changes"
   | "ultracode"
   | "agents"
   | "mode"
@@ -44,6 +45,7 @@ export type RankedRow = { row: PaletteRow; match: { start: number; end: number }
 const ACTIONS: { action: ActionId & KeyAction; name: string; description: string }[] = [
   { action: "search", name: "Search in the chat", description: "Messages, replies and tool output" },
   { action: "sidebar", name: "Toggle sidebar", description: "Show or hide the sidebar" },
+  { action: "changes", name: "Changed files", description: "What a turn, the session or git changed" },
   { action: "ultracode", name: "Toggle ultracode", description: "Turn ultracode on or off" },
   { action: "agents", name: "Agent panel", description: "Agents and shells in the background" },
   { action: "mode", name: "Next permission mode", description: "" },

@@ -1,5 +1,6 @@
 // The MCP servers YellowCode hands pi: registered at start by an extension of ours (mcp-extension.js), which pi
-// loads with `-e` from a copy under YellowCode's folder and which reads them from an env variable of pi's process.
+// loads with `-e` from a copy under YellowCode's folder and which reads them from a file that an env variable of pi's
+// process names.
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { z } from "zod"
@@ -87,6 +88,15 @@ export function heldIn(message: string): Held[] | null {
   const json = parseJson(message.slice(HELD.length))
   const list = json.ok ? reported.safeParse(json.value) : null
   return (list?.data ?? []).map(({ name, why }) => ({ name, problem: PROBLEMS[why](name) }))
+}
+
+// What one start's extension gets. A file only the user can read, gone once pi is up: an environment variable would show
+// the servers' secrets to `ps` for as long as pi runs.
+export function extensionData(folder: string, extension: NonNullable<PiMcp["extension"]>): string {
+  mkdirSync(folder, { recursive: true, mode: 0o700 })
+  const path = join(folder, `mcp-${crypto.randomUUID()}.json`)
+  writeFileSync(path, JSON.stringify(extension), { mode: 0o600, flag: "wx" })
+  return path
 }
 
 // The extension's copy, written again when this YellowCode has another one.

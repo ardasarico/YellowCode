@@ -101,7 +101,7 @@ function marker(question: QuestionPage, index: number, on: boolean, focused: boo
   return `${lead} ${letter ? `${letter}. ` : "   "}`
 }
 
-function Rule(props: { width: number; color: typeof theme.frame }) {
+export function Rule(props: { width: number; color: typeof theme.frame }) {
   return (
     <text fg={props.color} wrapMode="none" flexShrink={0}>
       {"─".repeat(props.width)}
@@ -109,7 +109,12 @@ function Rule(props: { width: number; color: typeof theme.frame }) {
   )
 }
 
-function PageBar(props: { questions: QuestionPage[]; page: number; answered: boolean[]; width: number }) {
+export function PageBar(props: {
+  questions: Pick<QuestionPage, "header">[]
+  page: number
+  answered: boolean[]
+  width: number
+}) {
   const bar = () =>
     pageWindow(
       props.questions.map((question) => question.header),

@@ -189,7 +189,7 @@ const PREFIX = "mcp-trust-"
 export type TrustLine = AskLine
 
 const COMMAND_CHARS = 200
-// Variables that change what a program loads, or where it finds the programs it starts.
+// Variables that change what a program loads, where it finds the programs it starts, or whom it trusts on the way.
 const LOADERS = new Set([
   "PATH",
   "NODE_OPTIONS",
@@ -206,8 +206,14 @@ const LOADERS = new Set([
   "GIT_EXEC_PATH",
   "BASH_ENV",
   "ENV",
+  "BUN_OPTIONS",
+  "ZDOTDIR",
+  "GLIBC_TUNABLES",
+  "NODE_EXTRA_CA_CERTS",
+  "SSL_CERT_FILE",
 ])
-const loads = (name: string) => LOADERS.has(name) || name.startsWith("LD_") || name.startsWith("DYLD_")
+const loads = (name: string) =>
+  LOADERS.has(name) || name.startsWith("LD_") || name.startsWith("DYLD_") || /^(https?|all)_proxy$/i.test(name)
 const REFERENCES = /\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-[^}]*)?\}/g
 
 const readsOf = (texts: string[]) => [

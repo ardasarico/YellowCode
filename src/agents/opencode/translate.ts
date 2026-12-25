@@ -2,6 +2,7 @@
 // twice (live and from a resync) is told once, and a resync can tell only what was missed. A subagent's child session
 // is told under the call that started it.
 import { normalize } from "node:path"
+import { z } from "zod"
 import type { Prompt } from "../../agent/agent.ts"
 import type { Ask, AskOutcome } from "../../agent/ask.ts"
 import type { AskId, EffortId, ModeId, PartId, PromptId, TaskId, ToolId } from "../../agent/ids.ts"
@@ -34,6 +35,7 @@ import type { OpencodeEvent } from "./wire/events.ts"
 import { userPayload, type Message } from "./wire/messages.ts"
 
 type Events = AgentEvent[]
+const backgroundResult = z.looseObject({ source: z.literal("subagent"), childID: z.string(), state: z.string() })
 type Tokens = { input: number; output: number; reasoning: number; cache: { read: number; write: number } }
 type Assistant = Extract<Message, { type: "assistant" }>
 type StoredPart = Assistant["content"][number]
@@ -784,6 +786,9 @@ export function createTranslator(options: { lasting?: boolean } = {}) {
       case "session.forked":
       case "session.instructions.updated":
       case "session.step.streamed":
+      case "session.step.first-token":
+      case "artifact.updated":
+      case "experimental.job.updated":
       case "session.compaction.delta":
       case "session.tool.input.ended":
       case "shell.deleted":
@@ -858,6 +863,17 @@ export function createTranslator(options: { lasting?: boolean } = {}) {
     return events
   }
 
+  // How a background subagent ended, which opencode stores as a message to its parent's model.
+  function storedResult(metadata: unknown, text: string): Events {
+    const found = backgroundResult.safeParse(metadata).data
+    const call = found && detached.get(found.childID)?.call
+    if (!found || call === undefined) return []
+    const state = found.state === "completed" ? "completed" : found.state === "cancelled" ? "stopped" : "failed"
+    const summary = text.replace(/^<background-result[^>]*>\n|\n<\/background-result>$/g, "")
+    const report = { summary, outputFile: null, usage: null, stoppedByUser: false, exitCode: null }
+    return [{ type: "task.end", id: found.childID, state, report, call, at: 0 }]
+  }
+
   // Stored messages, oldest first, as the chat shows a session's past: each prompt as one from history and every step
   // done. Only a turn that did not go well ends with a row. Other entries are told by the stages that read them.
   function readBack(found: Message[], children?: Children): Events {
@@ -871,6 +887,7 @@ export function createTranslator(options: { lasting?: boolean } = {}) {
       if (message.type === "user") {
         told.push(...dropTurn(), ...user(message.id, message.text, imagesOf(message.files), true))
       } else if (message.type === "assistant") told.push(...storedMessage(message, true, false, null, children))
+      else if (message.type === "synthetic") told.push(...storedResult(message["metadata"], message.text))
       // An automatic compaction runs in the turn of the prompt before it.
       else if (message.type === "compaction")
         told.push(...(asked ? openTurn() : []), ...storedCompaction(message, false))

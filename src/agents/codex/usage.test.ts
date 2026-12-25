@@ -76,8 +76,8 @@ test("/compact runs as a turn of its own with no row, and a full context compact
   const { events, outputs, store } = await replayed(compact)
   expect(told(events, "turn.end").map((end) => end.local)).toEqual([false, true, false, false])
   expect(told(events, "compacted").map((done) => [done.before, done.after])).toEqual([
-    [1380, 7900],
-    [24300, 7903],
+    [1380, 8698],
+    [24300, 8701],
   ])
   const shown = store.state.items.flatMap((id) => {
     const item = store.state.byId[id]

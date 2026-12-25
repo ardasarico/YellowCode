@@ -29,7 +29,7 @@ function rowOf(choice: ProviderChoice, inUse: AgentKindId): DialogRow {
 
 const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
-// /providers: space adds or removes an installed provider; the one in use and the last one stay.
+// /providers: space or enter adds or removes an installed provider; the one in use and the last one stay.
 export function ProvidersDialog(props: {
   inUse: AgentKindId
   // Looks for the installed providers again; never rejects.
@@ -46,6 +46,10 @@ export function ProvidersDialog(props: {
       addProvider(choice.id)
       setNotice("")
     }
+  }
+  const toggleRow = (id: string) => {
+    const choice = choices()?.find((one) => one.id === id)
+    if (choice) toggle(choice)
   }
   return (
     <Dialog
@@ -66,11 +70,10 @@ export function ProvidersDialog(props: {
       search={false}
       view="providers"
       initialSelected={props.inUse}
-      onEnter={() => {}}
+      onEnter={(row) => toggleRow(row.id)}
       onKey={(key, row) => {
         if (key.name !== "space") return false
-        const choice = choices()?.find((one) => one.id === row?.id)
-        if (choice) toggle(choice)
+        if (row) toggleRow(row.id)
         return true
       }}
       onEscape={props.onClose}

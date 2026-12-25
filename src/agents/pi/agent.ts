@@ -1,6 +1,7 @@
 // One pi session on a `pi --mode rpc` of its own, spawned in the session's folder. Commands go to stdin as JSON lines
 // and are paired with their responses by id; everything else pi writes is a session event or an extension's request.
 import { instructionsFor } from "../../agent/yellowcode-prompt.ts"
+import { rmSync } from "node:fs"
 import { join } from "node:path"
 import type { Agent, AgentKind, Detection, Prompt, RestartOptions, StartOptions } from "../../agent/agent.ts"
 import type { AgentEvent, SessionInfo } from "../../agent/events.ts"
@@ -15,7 +16,7 @@ import { Crashed, crashOf, queue, startFailure, stdioTransport, type Exit, type 
 import { searchFiles } from "../find-text.ts"
 import { createAsks } from "./asks.ts"
 import { PI, PI_CAPS, PI_NAME } from "./caps.ts"
-import { extensionFile, heldIn, MCP_VAR, piMcp, replaces } from "./mcp.ts"
+import { extensionData, extensionFile, heldIn, MCP_VAR, piMcp, replaces } from "./mcp.ts"
 import { detect } from "./detect.ts"
 import { historyPage } from "./history.ts"
 import { modelGroups, readModels, type PiModel } from "./models.ts"
@@ -256,13 +257,13 @@ export function pluginArgs(options: StartOptions, version: string, flags: readon
   return ["--no-extensions", ...kept.flatMap((name) => ["-e", name])]
 }
 
-// The MCP and plugin part of a start: the flags, our extension with the servers in its env variable, and the servers
-// pi cannot take, which are reported.
+// The MCP and plugin part of a start: the flags, our extension with the servers in a file its env variable names, and
+// the servers pi cannot take, which are reported. `done` removes the file, once pi is up or did not come up.
 function mcpLaunch(
   options: StartOptions,
   version: string,
   deps: Deps,
-): { args: string[]; env: Record<string, string> } {
+): { args: string[]; env: Record<string, string>; done: () => void } {
   const mcp = piMcp(options, version, folderTrusted(options.cwd) ? null : options.cwd)
   const { extension, held } = mcp
   const flags = [...mcp.flags, ...pluginArgs(options, version, mcp.flags)]
@@ -270,11 +271,10 @@ function mcpLaunch(
     log.warn("shared MCP server held", { name, problem })
     options.mcpHeld?.(name, problem)
   }
-  if (!extension) return { args: flags, env: {} }
-  return {
-    args: [...flags, "-e", extensionFile(deps.extensions)],
-    env: { [MCP_VAR]: JSON.stringify(extension) },
-  }
+  if (!extension) return { args: flags, env: {}, done: () => {} }
+  const args = [...flags, "-e", extensionFile(deps.extensions)]
+  const data = extensionData(deps.extensions, extension)
+  return { args, env: { [MCP_VAR]: data }, done: () => rmSync(data, { force: true }) }
 }
 
 export type PiAgent = Agent & {
@@ -294,7 +294,7 @@ const waitingVia = (prompt: Prompt): Via => (prompt.delivery === "queue" ? "queu
 async function start(options: StartOptions, deps: Deps): Promise<PiAgent> {
   const version = await usable(deps)
   const mcp = mcpLaunch(options, version, deps)
-  let { pi, state } = await open(deps, options.cwd, [...openArgs(options), ...mcp.args], mcp.env)
+  let { pi, state } = await open(deps, options.cwd, [...openArgs(options), ...mcp.args], mcp.env).finally(mcp.done)
   let session = state.sessionId
   const out = queue<AgentEvent>()
   const translator = createTranslator(options.cwd)
@@ -796,16 +796,25 @@ async function start(options: StartOptions, deps: Deps): Promise<PiAgent> {
     const held = translator.held([...cleared.data.steering, ...cleared.data.followUp])
     const gone = held.some((prompt) => prompt.id === id)
     if (gone) tell({ type: "user.withdrawn", prompt: id, at: now() })
-    for (const prompt of held) {
-      if (prompt.id === id) continue
-      try {
-        // oxlint-disable-next-line no-await-in-loop -- they go out in the order they were sent
-        await go(prompt, translator.running() ? waitingVia(prompt) : "start", true)
-      } catch {
-        tell({ type: "user.dropped", prompt: prompt.id, at: now() })
-      }
-    }
+    // When the run ended meanwhile, only the first of them can start one.
+    await sendAgain(
+      held.filter((prompt) => prompt.id !== id),
+      !translator.running(),
+    )
     return gone
+  }
+
+  // What the new pi runs, which need not be what the last one did.
+  function resync(): void {
+    if (state.model) {
+      model = { provider: state.model.provider, id: state.model.id }
+      info.model = model
+      window = state.model.contextWindow ?? window
+      tell({ type: "model", model, at: now() })
+      if (window !== null) tell({ type: "context.window", tokens: window, at: now() })
+    }
+    thinking = state.thinking
+    if (thinking !== null) tell({ type: "effort", effort: thinking, at: now() })
   }
 
   // The same session goes on in a new pi.
@@ -822,7 +831,7 @@ async function start(options: StartOptions, deps: Deps): Promise<PiAgent> {
         options.cwd,
         ["--session-id", session, ...leanArgs(options), ...again.args],
         again.env,
-      )
+      ).finally(again.done)
       if (closed) {
         await next.pi.close()
         return { ok: false, problem: DOWN }
@@ -833,6 +842,7 @@ async function start(options: StartOptions, deps: Deps): Promise<PiAgent> {
       starting = null
       ended = false
       tell({ type: "ready", at: now() })
+      resync()
       follow(pi)
       return { ok: true, note: null }
     } catch (error) {

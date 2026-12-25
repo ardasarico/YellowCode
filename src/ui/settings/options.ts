@@ -338,7 +338,7 @@ export const settingsFor = ({ id, name, caps, makesTitles }: SettingsAgent, mode
     modes.length > 1 && defaultMode(id, modes),
     EDITOR,
     NOTIFICATIONS,
-    caps.limits && LIMIT_WAIT,
+    caps.limits && caps.limitWait !== false && LIMIT_WAIT,
     caps.subagents && SUBAGENTS,
     caps.ownMcpOff && OWN_MCP,
     caps.pluginsOff && PLUGINS,

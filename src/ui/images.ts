@@ -90,12 +90,8 @@ export function createShown(
 // The color a dialog lays over the app.
 export const SCRIM = RGBA.fromValues(6 / 255, 7 / 255, 12 / 255, 0.75)
 
-const scrimmed = new WeakMap<NativeImage, NativeImage>()
-
-// The image as it looks under the scrim. Transparent pixels stay transparent.
+// The image as it looks under the scrim, a new one for the caller to dispose. Transparent pixels stay transparent.
 export function underScrim(image: NativeImage): NativeImage {
-  const found = scrimmed.get(image)
-  if (found) return found
   const { width, height } = image
   const pixels = new Uint8Array(width * height * 4)
   image.copyTo(pixels)
@@ -107,21 +103,11 @@ export function underScrim(image: NativeImage): NativeImage {
     pixels[index + 1] = (pixels[index + 1] ?? 0) * (1 - amount) + g * amount
     pixels[index + 2] = (pixels[index + 2] ?? 0) * (1 - amount) + b * amount
   }
-  const result = NativeImage.fromRgba(pixels, width, height)
-  scrimmed.set(image, result)
-  return result
+  return NativeImage.fromRgba(pixels, width, height)
 }
 
-const flattened = new WeakMap<NativeImage, Map<string, NativeImage>>()
-
-// Terminals show an image's transparent pixels over their own default background, so a painted theme bakes its own in.
-export function onBackground(image: NativeImage, background: RGBA | null): NativeImage {
-  if (!background) return image
-  const key = background.toInts().join(",")
-  const byColor = flattened.get(image) ?? new Map<string, NativeImage>()
-  flattened.set(image, byColor)
-  const found = byColor.get(key)
-  if (found) return found
+// The image with its transparent pixels filled, a new one for the caller to dispose.
+export function filled(image: NativeImage, background: RGBA): NativeImage {
   const { width, height } = image.info()
   const pixels = new Uint8Array(width * height * 4)
   const [r, g, b] = background.toInts()
@@ -129,6 +115,21 @@ export function onBackground(image: NativeImage, background: RGBA | null): Nativ
   const base = NativeImage.fromRgba(pixels, width, height)
   const result = base.composite(image)
   base.dispose()
+  return result
+}
+
+const flattened = new WeakMap<NativeImage, Map<string, NativeImage>>()
+
+// Terminals show an image's transparent pixels over their own default background, so a painted theme bakes its own in.
+// The copy is kept for as long as the image, so only for images that are never disposed.
+export function onBackground(image: NativeImage, background: RGBA | null): NativeImage {
+  if (!background) return image
+  const key = background.toInts().join(",")
+  const byColor = flattened.get(image) ?? new Map<string, NativeImage>()
+  flattened.set(image, byColor)
+  const found = byColor.get(key)
+  if (found) return found
+  const result = filled(image, background)
   byColor.set(key, result)
   return result
 }

@@ -1,6 +1,6 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test"
 import { testRender } from "@opentui/solid"
-import type { AskOption, AskReply, QuestionPage } from "../../agent/ask.ts"
+import type { AskOption, AskReply, FormField, QuestionPage } from "../../agent/ask.ts"
 import type { Ask } from "../../session/types.ts"
 import { AskSurface, type AskViewProps } from "./ask-surface.tsx"
 import { choiceOf } from "./permission-band.tsx"
@@ -481,4 +481,67 @@ test("a short terminal keeps the folder a command runs in, and a description kee
   expect(elsewhere).toContain("rm -rf old-build")
   const mcp = await frameOf({ server: "db", description: "Reads one row of the table and nothing more" }, 12)
   expect(mcp).toContain("db MCP server")
+})
+
+const formField = (key: string, title: string, control: FormField["control"]): FormField => {
+  return { key, title, description: null, control, required: key === "port", default: null, when: [] }
+}
+
+test("a form is filled in field by field at 40x15: the guard holds, and no and leaving stay apart", async () => {
+  const sent: AskReply[] = []
+  const port = formField("port", "Port", { type: "number", integer: true, min: null, max: null })
+  const fields = [port, formField("live", "Live", { type: "toggle" })]
+  const questions = { form: { title: "Connect the database", fields } }
+  const no = { ...NO, id: "decline", note: false }
+  const open = () =>
+    testRender(
+      () => (
+        <AskSurface
+          caps={CAPS}
+          agent="Codex"
+          ask={{ ...ask, toolKind: "question", displayName: "db", options: [no], questions }}
+          width={40}
+          onAnswer={(_, reply) => sent.push(reply)}
+        />
+      ),
+      { width: 40, height: 15 },
+    )
+  const setup = await open()
+  const frame = async () => {
+    await setup.renderOnce()
+    return setup.captureCharFrame()
+  }
+  expect(await frame()).toContain("Port")
+  // Too soon after the ask showed up.
+  setup.mockInput.pressEnter()
+  wait()
+  setup.mockInput.pressEnter()
+  expect(await frame()).toContain("this one needs an answer")
+  wait()
+  await setup.mockInput.typeText("5432")
+  wait()
+  setup.mockInput.pressEnter()
+  expect(await frame()).toContain("Live")
+  wait()
+  setup.mockInput.pressEnter()
+  expect(await frame()).toContain("❯ Submit")
+  // Each value can be reached from there, however short the terminal.
+  setup.mockInput.pressArrow("up")
+  setup.mockInput.pressArrow("up")
+  expect(await frame()).toContain("❯ Port: 5432")
+  setup.mockInput.pressArrow("down")
+  setup.mockInput.pressArrow("down")
+  wait()
+  setup.mockInput.pressEnter()
+  expect(sent).toEqual([
+    { type: "answers", answers: { values: {}, fields: { port: 5432, live: true }, notes: {}, note: "" } },
+  ])
+  setup.renderer.destroy()
+
+  const again = await open()
+  wait()
+  again.mockInput.pressEscape()
+  await Bun.sleep(50)
+  expect(sent[1]).toEqual({ type: "declined", chat: false })
+  again.renderer.destroy()
 })

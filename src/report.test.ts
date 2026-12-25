@@ -7,6 +7,29 @@ test("a report hides the home folder and the user name, and leaves a short name 
   expect(scrub("a bat and a cat", "/home/a", "a")).toBe("a bat and a cat")
 })
 
+test("a report masks keys, hides the project folder and keeps its slashes under a home of /", () => {
+  // Put together here, so no scanner takes them for real keys.
+  const made = "Q7".repeat(20)
+  const log = [
+    ["gh", "p_", made].join(""),
+    `Authorization: Bearer ${made}`,
+    `api_key=${made}`,
+    `-----BEGIN PGP PRIVATE KEY BLOCK-----\n\n${made}\n-----END PGP PRIVATE KEY BLOCK-----`,
+  ].join("\n")
+  expect(scrub(log, "/home/someone", "someone", "/")).not.toContain("Q7Q7")
+
+  expect(scrub("at /usr/lib/x", "/", "someone", "/")).toBe("at /usr/lib/x")
+  const project = "/home/someone/code/acme"
+  expect(
+    scrub(
+      `${project}/a.ts ${project}-two snapshots/acme-0123456789ab projects/-home-someone-code-acme/1.jsonl`,
+      "/home/someone",
+      "someone",
+      project,
+    ),
+  ).toBe("<project>/a.ts ~/code/acme-two snapshots/…-0123456789ab projects/…/1.jsonl")
+})
+
 test("each agent's saved mode goes under its name", () => {
   const settings = {
     ...DEFAULT_SETTINGS,

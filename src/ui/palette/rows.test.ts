@@ -14,6 +14,7 @@ const rows = paletteRows({
   actions: {
     search: false,
     sidebar: true,
+    changes: false,
     ultracode: false,
     agents: false,
     mode: true,

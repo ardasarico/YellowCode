@@ -1,0 +1,97 @@
+{
+  "info": null,
+  "status": "idle",
+  "items": [
+    "user-1",
+    "text-2",
+    "turn-3",
+    "user-4",
+    "text-5",
+    "turn-6"
+  ],
+  "byId": {
+    "user-1": {
+      "kind": "user",
+      "id": "user-1",
+      "text": "FIRST",
+      "images": [],
+      "to": null,
+      "queue": null,
+      "uuid": "prompt-1"
+    },
+    "text-2": {
+      "kind": "text",
+      "id": "text-2",
+      "markdown": "First answer.",
+      "streaming": false
+    },
+    "turn-3": {
+      "kind": "turn-end",
+      "id": "turn-3",
+      "by": "user",
+      "costUsd": 0,
+      "durationMs": 25,
+      "inputTokens": 1200,
+      "outputTokens": 180,
+      "error": null,
+      "retries": 0,
+      "interrupted": false,
+      "endedAt": 162
+    },
+    "user-4": {
+      "kind": "user",
+      "id": "user-4",
+      "text": "SECOND",
+      "images": [],
+      "to": null,
+      "queue": null,
+      "uuid": "prompt-2"
+    },
+    "text-5": {
+      "kind": "text",
+      "id": "text-5",
+      "markdown": "Second answer.",
+      "streaming": false
+    },
+    "turn-6": {
+      "kind": "turn-end",
+      "id": "turn-6",
+      "by": "user",
+      "costUsd": 0,
+      "durationMs": 13,
+      "inputTokens": 1200,
+      "outputTokens": 180,
+      "error": null,
+      "retries": 0,
+      "interrupted": false,
+      "endedAt": 176
+    }
+  },
+  "tasks": {},
+  "mcpServers": null,
+  "plugins": null,
+  "usage": {
+    "startedAt": 1800000000000,
+    "tokens": 2760,
+    "costUsd": 0,
+    "context": {
+      "used": 0,
+      "window": null
+    },
+    "limits": {
+      "fiveHour": null,
+      "week": null,
+      "models": {}
+    },
+    "warning": null
+  },
+  "rewound": null,
+  "interrupting": false,
+  "turn": null,
+  "permissionMode": null,
+  "agentTitle": null,
+  "conversation": 0,
+  "compacting": false,
+  "carried": [],
+  "unfinished": []
+}

@@ -27,6 +27,10 @@ const doing = (ask: Ask): string => {
 // A grant that would outlive the child, such as one written to the project's settings.
 const OUTLIVES = new Set(["project", "everywhere", "kept"])
 
+// A form with nothing to fill in shows as a plain ask, under its title.
+const bandForm = (questions: NonNullable<Ask["questions"]>) =>
+  "form" in questions && questions.form.fields.every((field) => field.control.type === "link")
+
 // The child's ask as the parent shows it. The options are the child provider's own, so the answer is the user's,
 // except those that would keep a grant after the child is gone.
 export const parentCopy = (child: AskingChild, ask: Ask): Ask => ({
@@ -35,7 +39,7 @@ export const parentCopy = (child: AskingChild, ask: Ask): Ask => ({
   id: childAskId(child.id, ask.id),
   title: `${child.name} · ${child.provider} ${doing(ask)}`,
   // The plan and question views show no title.
-  ...(ask.kind === "plan" || (ask.questions && !("form" in ask.questions))
+  ...(ask.kind === "plan" || (ask.questions && !bandForm(ask.questions))
     ? { from: `${child.name} · ${child.provider}` }
     : {}),
   // These name the child's own tool calls, tasks and client tools, none of which the parent store has.

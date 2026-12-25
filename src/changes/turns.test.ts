@@ -1,4 +1,4 @@
-import { afterAll, expect, test } from "bun:test"
+import { afterAll, expect, setDefaultTimeout, test } from "bun:test"
 import {
   existsSync,
   mkdirSync,
@@ -19,6 +19,9 @@ import { createFileRewind } from "../rewind/rewind-files.ts"
 import { createSession } from "../session/session.ts"
 import { createPutBack, type Losing } from "./put-back.ts"
 import { createTurnReader, type TurnChanges } from "./turns.ts"
+
+// Each step is a few git calls, which take their time while the other tests run.
+setDefaultTimeout(30_000)
 
 const temp = realpathSync(mkdtempSync(join(tmpdir(), "yellowcode-changes-")))
 const saved = { HOME: process.env["HOME"], YELLOWCODE_SNAPSHOT_DIR: process.env["YELLOWCODE_SNAPSHOT_DIR"] }
@@ -181,22 +184,22 @@ test("a turn that runs is measured up to now, and one of a session opened again 
   expect((await unknown.reader.turns(unknown.state)).map((turn) => turn.tracked)).toEqual([false])
 })
 
-test("a file goes back to before its turn and comes back again, and a rewind takes neither for the user's work", async () => {
-  const { dir, path, open, text } = project("back", { "a.txt": "a\n", "old.txt": LINES, "gone.txt": "g\n" })
-  const { turn, of, back, state, item, capture } = await open()
+test("a changed, a new, a renamed and a deleted file go back to before their turn", async () => {
+  const { path, open, text } = project("back", { "a.txt": "a\n", "old.txt": LINES, "gone.txt": "g\n" })
+  const { turn, of, back } = await open()
   await turn("u1", () => {
     writeFileSync(path("a.txt"), "a1\n")
     writeFileSync(path("made.txt"), "m\n")
     renameSync(path("old.txt"), path("new.txt"))
     rmSync(path("gone.txt"))
   })
-  await turn("u2", () => writeFileSync(path("other.txt"), "o\n"))
-
-  expect(await back.put("u1", ["a.txt"])).toMatchObject({ kind: "done", paths: ["a.txt"], undoable: true })
-  expect(await back.put("u1", ["made.txt"])).toMatchObject({ kind: "done", paths: ["made.txt"] })
-  expect((await back.put("u1", ["new.txt", "old.txt"])).kind).toBe("done")
-  expect((await back.put("u1", ["gone.txt"])).kind).toBe("done")
-  expect([text("a.txt"), text("old.txt"), text("gone.txt"), text("other.txt")]).toEqual(["a\n", LINES, "g\n", "o\n"])
+  const [a, gone, made, renamed] = (await of(0)).files
+  for (const file of [a, gone, made, renamed]) {
+    const paths = file ? [file.path, ...(file.from === null ? [] : [file.from])] : []
+    // oxlint-disable-next-line no-await-in-loop -- one after another, as in the window
+    expect(await back.put("u1", paths)).toMatchObject({ kind: "done", undoable: true })
+  }
+  expect([text("a.txt"), text("old.txt"), text("gone.txt")]).toEqual(["a\n", LINES, "g\n"])
   expect([existsSync(path("made.txt")), existsSync(path("new.txt"))]).toEqual([false, false])
   expect((await of(0)).files.map((file) => [file.path, file.putBack])).toEqual([
     ["a.txt", true],
@@ -204,21 +207,27 @@ test("a file goes back to before its turn and comes back again, and a rewind tak
     ["made.txt", true],
     ["new.txt", true],
   ])
-
-  expect(await back.bring("a.txt")).toMatchObject({ kind: "done", undoable: true })
-  expect((await back.bring("new.txt")).kind).toBe("done")
-  expect([text("a.txt"), text("new.txt"), existsSync(path("old.txt"))]).toEqual(["a1\n", LINES, false])
-  expect((await of(0)).files.find((file) => file.path === "a.txt")?.putBack).toBe(false)
-
-  const shown = await livePreview(capture, dir)(state, 1)
-  expect(shown?.conflicts).toEqual([])
-  expect((await shown?.dryRun?.(0))?.edited).toEqual([])
-  expect((await createFileRewind(capture, dir).rewind(state, item("u1"), new Set())).kind).toBe("done")
-  expect([text("a.txt"), text("old.txt"), text("gone.txt")]).toEqual(["a\n", LINES, "g\n"])
-  expect([existsSync(path("new.txt")), existsSync(path("other.txt"))]).toEqual([false, false])
 })
 
-test("the user's work in a file, and what later turns did to it, stop it until the user agrees", async () => {
+test("a rewind takes a file put back, or brought back, for no work of the user's", async () => {
+  const { dir, path, open, text } = project("rewound", { "a.txt": "a\n", "old.txt": LINES })
+  const { turn, of, back, state, item, capture } = await open()
+  await turn("u1", () => {
+    writeFileSync(path("a.txt"), "a1\n")
+    renameSync(path("old.txt"), path("new.txt"))
+  })
+  expect((await back.put("u1", ["a.txt"])).kind).toBe("done")
+  expect((await back.put("u1", ["new.txt", "old.txt"])).kind).toBe("done")
+  expect((await back.bring("new.txt")).kind).toBe("done")
+  expect([text("a.txt"), text("new.txt"), existsSync(path("old.txt"))]).toEqual(["a\n", LINES, false])
+  expect((await of(0)).files.map((file) => file.putBack)).toEqual([true, false])
+
+  expect((await livePreview(capture, dir)(state, 0))?.conflicts).toEqual([])
+  expect((await createFileRewind(capture, dir).rewind(state, item("u1"), new Set())).kind).toBe("done")
+  expect([text("a.txt"), text("old.txt"), existsSync(path("new.txt"))]).toEqual(["a\n", LINES, false])
+})
+
+test("what others did to a file, and what later turns did, stop it until the user agrees", async () => {
   const { path, open, text } = project("asks", { "a.txt": "a\n", "b.txt": "b\n", "c.txt": "c\n" })
   const { turn, back, start } = await open()
   await turn("u1", () => {
@@ -237,24 +246,27 @@ test("the user's work in a file, and what later turns did to it, stop it until t
   // Agreeing to one loss is not agreeing to the other.
   expect(await back.put("u1", ["a.txt"], { edited: [], later: 5 })).toMatchObject(edited)
   expect([text("a.txt"), text("b.txt"), text("c.txt")]).toEqual(["mine\n", "b2\n", "mine too\n"])
+  await start("u3")
+  expect(await back.put("u2", ["b.txt"])).toMatchObject({ kind: "failed", reason: "wait until the turn ends" })
+})
 
+test("the user's own text comes back too, also in a session opened again", async () => {
+  const { path, open, text } = project("own", { "a.txt": "a\n" })
+  const { turn, back } = await open()
+  await turn("u1", () => writeFileSync(path("a.txt"), "a1\n"))
+  writeFileSync(path("a.txt"), "mine\n")
   expect((await back.put("u1", ["a.txt"], { edited: ["a.txt"], later: 0 })).kind).toBe("done")
   expect(text("a.txt")).toBe("a\n")
-  // The user's own text comes back too, also in a session opened again.
-  const again = await open(["u1", "u2"])
+  // Once more changes nothing, and leaves the way back as it was.
+  expect((await back.put("u1", ["a.txt"])).kind).toBe("kept")
+
+  const again = await open(["u1"])
+  writeFileSync(path("a.txt"), "a\nmore\n")
+  expect(await again.back.bring("a.txt")).toMatchObject({ kind: "asks", edited: ["a.txt"] })
+  expect(text("a.txt")).toBe("a\nmore\n")
+  writeFileSync(path("a.txt"), "a\n")
   expect((await again.back.bring("a.txt")).kind).toBe("done")
   expect(text("a.txt")).toBe("mine\n")
-
-  expect((await again.back.put("u2", ["b.txt"])).kind).toBe("done")
-  writeFileSync(path("b.txt"), "b1\nmore\n")
-  expect(await again.back.bring("b.txt")).toMatchObject({ kind: "asks", edited: ["b.txt"] })
-  expect(text("b.txt")).toBe("b1\nmore\n")
-
-  await start("u3")
-  expect(await back.put("u2", ["b.txt"])).toMatchObject({
-    kind: "failed",
-    reason: "wait until the turn ends",
-  })
 })
 
 test("a file outside the project is shown and put back only while it is what the turn left", async () => {

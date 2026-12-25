@@ -41,6 +41,14 @@ export async function works(transport: Transport, id: string): Promise<boolean> 
   return answer?.kind === "ok" && id in answer.value.data
 }
 
+// Whether no one has said anything in the session: no message, nothing running. What cannot be read counts as use.
+export async function unused(transport: Transport, id: string): Promise<boolean> {
+  const path = `/api/session/${id}/message`
+  const reply = await transport.request({ method: "GET", path, query: { limit: "1" } }).catch(() => null)
+  const answer = reply ? answerOf(reply, rawPage, path) : null
+  return answer?.kind === "ok" && answer.value.data.length === 0 && !(await works(transport, id))
+}
+
 // Every folder's marked sessions whose YellowCode no longer runs.
 export async function deleteLeftovers(transport: Transport): Promise<void> {
   const left: string[] = []

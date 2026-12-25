@@ -61,8 +61,10 @@ export type SpawnRequest = {
   cwd: string
   // The provider's modes, to pick the child's from.
   modes: ModeRow[]
-  // Called when the user is asked first, so the caller need not wait for the answer.
-  asking?(): void
+  // The id `reserve` gave, for one the model was already told about.
+  id?: string
+  // Called when the user is asked first, so the caller need not wait for the answer, with the id the child will have.
+  asking?(id: string): void
 }
 
 export type ChildrenOptions = {
@@ -165,6 +167,9 @@ type Run = {
 }
 
 type Entry = { child: Child; run: Run }
+
+// Why a child stops when the user rewinds past the turn that asked for its work.
+export const UNDONE = "the turn that asked for this work was rewound"
 
 const EDITS = new Set(["edit", "write"])
 // What lets a child go on.
@@ -292,6 +297,7 @@ export function createChildren(options: ChildrenOptions) {
   let closed = false
 
   const changed = (child: Child) => options.onChange?.(child)
+  const reserve = () => `c${++count}`
   const entryOf = (id: string) => entries.find((entry) => entry.child.id === id)
 
   function pump(): void {
@@ -682,7 +688,8 @@ export function createChildren(options: ChildrenOptions) {
     const parent = options.parentMode()
     const fit = childMode(parent, permissions, request.modes, launcher.asking)
     if (fit.fit === "none") return { ok: false, problem: `${launcher.name} has no mode to run ${shown} in` }
-    if (fit.fit === "confirm") request.asking?.()
+    let reserved = request.id
+    if (fit.fit === "confirm") request.asking?.((reserved ??= reserve()))
     if (fit.fit === "confirm" && !(await options.confirm(confirmText(launcher, shown, fit.mode), request.task)))
       return { ok: false, problem: `the user did not let ${shown} run on ${launcher.name}` }
     if (closed) return { ok: false, problem: "the session closed" }
@@ -699,7 +706,7 @@ export function createChildren(options: ChildrenOptions) {
             ownMemory: shared.ownMemory,
           }
         : shared
-    const id = `c${++count}`
+    const id = reserved ?? reserve()
     const store = createSession({ idPrefix: `${id}-`, starting: true })
     const child: Child = {
       id,
@@ -816,6 +823,21 @@ export function createChildren(options: ChildrenOptions) {
     return OK
   }
 
+  // The turn that asked for its work is undone: all it runs stops, its background work too, and it stays stopped until
+  // it gets a message. False when it had nothing to stop.
+  async function undo(id: string): Promise<boolean> {
+    const entry = entryOf(id)
+    if (!entry || gone(entry.child)) return false
+    const { child, run } = entry
+    run.pending = null
+    if (!run.prompt && !run.open && tasksRunning(child.store).length === 0)
+      return child.state === "queued" || child.state === "running" ? (await stop(id)).ok : false
+    stopWork(entry, UNDONE)
+    wake(entry)
+    await run.halt?.done.promise
+    return true
+  }
+
   async function close(id: string): Promise<void> {
     const entry = entryOf(id)
     if (!entry || entry.child.state === "closed") return
@@ -829,9 +851,12 @@ export function createChildren(options: ChildrenOptions) {
   }
 
   return {
+    // An id to tell before the child is spawned.
+    reserve,
     spawn,
     send,
     stop,
+    undo,
     close,
     // The parent's mode changed.
     modeChanged: () => {

@@ -362,3 +362,73 @@ test("any waiting message can be edited or removed, and an edit never replaces w
   expect(withdrawn).toEqual(["three", "two"])
   setup.renderer.destroy()
 })
+
+const taken = () => Promise.resolve({ ok: true as const, note: null })
+
+test("Ctrl+C closes a dialog and arms no quit, and Shift+Tab leaves an open suggestion list alone", async () => {
+  let quits = 0
+  const modes: string[] = []
+  const store = createSession()
+  const knobs = {
+    setMode: (mode: string) => {
+      modes.push(mode)
+      return taken()
+    },
+    setModel: taken,
+    setEffort: taken,
+    setExtraEffort: taken,
+    setThinking: taken,
+  }
+  const mode = { description: "", kind: "auto" as const, cycle: true, available: true, group: null }
+  const two = [
+    { id: "one", label: "one", ...mode },
+    { id: "two", label: "two", ...mode },
+  ]
+  const [themed, setThemed] = createSignal(false)
+  const setup = await testRender(
+    () => (
+      <Show when={themed()}>
+        <App
+          session={store.state}
+          lists={store.lists}
+          agent={memoryKind().kind}
+          caps={memoryCaps}
+          model={() => null}
+          workspace={{ cwd: "~/work", branch: null, version: "0.0.0" }}
+          replay={null}
+          settingsProblem={null}
+          provider={{ ...provider, modes: () => two }}
+          knobs={knobs}
+          sessions={{ list: () => Promise.resolve({ entries: [], names: null }), open: () => {} }}
+          onSubmit={() => true}
+          onAnswer={() => {}}
+          onQuit={() => quits++}
+        />
+      </Show>
+    ),
+    { width: 100, height: 30, exitOnCtrlC: false },
+  )
+  startTheme(setup.renderer.nativeScene, "terminal")
+  setThemed(true)
+  const screen = async () => {
+    await settle()
+    await setup.renderOnce()
+    return setup.captureCharFrame()
+  }
+  await screen()
+  setup.mockInput.pressKey("p", { ctrl: true })
+  expect(await screen()).toContain("Command palette")
+  setup.mockInput.pressCtrlC()
+  expect(await screen()).not.toContain("Command palette")
+  setup.mockInput.pressCtrlC()
+  await screen()
+  expect(quits).toBe(0)
+  await setup.mockInput.typeText("/hel")
+  await screen()
+  setup.mockInput.pressTab({ shift: true })
+  const after = await screen()
+  expect(modes).toHaveLength(1)
+  // Still open: an accepted suggestion closes the list.
+  expect(after).toContain("See the main keys and commands")
+  setup.renderer.destroy()
+})

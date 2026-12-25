@@ -35,6 +35,7 @@ export function readRecord(modsFolder: string, id: string): InstallRecord | null
 export function writeRecord(modsFolder: string, id: string, record: InstallRecord): void {
   const path = recordPath(modsFolder, id)
   mkdirSync(join(modsFolder, RECORDS), { recursive: true })
-  writeFileSync(`${path}.tmp`, JSON.stringify(record, null, 2))
-  renameSync(`${path}.tmp`, path)
+  const temp = `${path}.${process.pid}.tmp`
+  writeFileSync(temp, JSON.stringify(record, null, 2))
+  renameSync(temp, path)
 }

@@ -433,7 +433,7 @@ function rewrite(
   let backup: string | null = null
   let unlock = noLock
   try {
-    mkdirSync(dirname(target), { recursive: true })
+    mkdirSync(dirname(target), { recursive: true, mode: 0o700 })
     unlock = lock(target)
     for (let tries = 1; ; tries++) {
       const before = readText(target)
@@ -443,7 +443,7 @@ function rewrite(
         copyFileSync(target, backup)
         raw = objectInBroken(before)
       }
-      writeFileSync(temp, `${JSON.stringify({ [VERSION]: FORMAT, ...change(raw) }, null, 2)}\n`)
+      writeFileSync(temp, `${JSON.stringify({ [VERSION]: FORMAT, ...change(raw) }, null, 2)}\n`, { mode: 0o600 })
       const mode = statSync(target, { throwIfNoEntry: false })?.mode
       if (mode !== undefined) chmodSync(temp, mode)
       if (tries < REWRITES && readText(target) !== before) continue

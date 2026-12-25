@@ -31,7 +31,8 @@ function instructions(recent: readonly string[]): string {
 // Run in the project, an agent such as claude would tell its model the directory and git status, and a vague message
 // would be named after the repository.
 function neutralDir(): string {
-  const dir = join(tmpdir(), "yellowcode-titler")
+  // One per user, as /tmp is shared on Linux.
+  const dir = join(tmpdir(), `yellowcode-titler-${process.getuid?.() ?? 0}`)
   try {
     mkdirSync(dir, { recursive: true })
     return dir

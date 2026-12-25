@@ -37,7 +37,7 @@ import {
   readSkills,
   savedRules,
 } from "./lists.ts"
-import { POLL_MS, POLLS, pollModes, readModes, unlisted } from "./modes.ts"
+import { awaitLoaded, POLL_MS, POLLS, pollModes, readModes, unlisted } from "./modes.ts"
 import { NO_OWN_MCP, startOwnMcp } from "./own-mcp.ts"
 import { startSharedMcp, type SharedMcp } from "./shared-mcp.ts"
 import { commandBody, messageOf, promptBody } from "./prompts.ts"
@@ -48,7 +48,7 @@ import { searchSessions } from "./search.ts"
 import { listSessions } from "./sessions.ts"
 import { eventStream, realClock, type Clock } from "./sse.ts"
 import { answerOnce } from "./titles.ts"
-import { childTitle, deleteLeftovers, deleteSession, works } from "./leftovers.ts"
+import { childTitle, deleteLeftovers, deleteSession, unused, works } from "./leftovers.ts"
 import { COMPACT } from "./lists.ts"
 import { createTranslator, type Translator, type WireModel } from "./translate.ts"
 import { channel, httpTransport, type Endpoint, type Query, type Reply, type Transport } from "./transport.ts"
@@ -292,6 +292,8 @@ async function connect(options: StartOptions, deps: Deps, side = false): Promise
   let transport = deps.transport(endpoint, options.cwd)
   let stream = new AbortController()
   let session: string | null = null
+  // The user sent or renamed something here; opencode may not show it yet.
+  let written = false
   // The saved rules are read once something asks for them, and kept fresh from then on.
   let rulesAsked = false
   let rulesRead = 0
@@ -615,6 +617,8 @@ async function connect(options: StartOptions, deps: Deps, side = false): Promise
     const chosen = options.mode ?? (options.resume ? null : options.defaultMode)
     let modes = await readModes(transport)
     if (unlisted(modes, chosen)) modes = await pollModes(transport, chosen, deps.clock)
+    // So the session is told its model and windows from the whole list.
+    await awaitLoaded(transport, deps.clock)
     translator.windows(await readWindows(transport))
     tellLimits()
     const wanted = chosen !== null && modes?.rows.some((row) => row.id === chosen) ? chosen : null
@@ -802,6 +806,7 @@ async function connect(options: StartOptions, deps: Deps, side = false): Promise
 
   async function send(prompt: Prompt): Promise<Outcome> {
     if (ended || session === null) return { ok: false, problem: "opencode is not connected" }
+    written = true
     if (cuts.staged() !== null || queuedReverts > 0) {
       const back = await goBack(null)
       if (!back.ok) return { ok: false, problem: back.problem }
@@ -1202,6 +1207,7 @@ async function connect(options: StartOptions, deps: Deps, side = false): Promise
   // opencode tells the new title as session.renamed, like the ones it makes. A title it already has is not written again.
   async function rename(named: string): Promise<Outcome> {
     if (ended || session === null) return { ok: false, problem: "opencode is not connected" }
+    written = true
     const title = options.ephemeral ? childTitle(named) : named
     if (translator.title() === title) return { ok: true, note: null }
     const reply = await transport
@@ -1282,6 +1288,9 @@ async function connect(options: StartOptions, deps: Deps, side = false): Promise
       await open(true)
       if (closed) return { ok: false, problem: "opencode was closed" }
       if (saved.mcpServers) void sharing?.set(allowed(saved.mcpServers), saved.ownMcp)
+      // The last pick, as a session opened again gets it.
+      const set = saved.mode === null ? null : await setMode(saved.mode)
+      if (set?.ok === false) out.push({ type: "notice", level: "warning", text: set.problem, at: lastAt })
       return { ok: true, note: null }
     } catch (error) {
       stream.abort()
@@ -1313,12 +1322,19 @@ async function connect(options: StartOptions, deps: Deps, side = false): Promise
       out.end()
       const undo = sharing?.close()
       // A session not kept goes, mid-turn too; opencode stops the turn itself.
+      // A session we made and nobody used would stay in opencode's list as "Untitled session", so it goes.
+      const drop = async (id: string) => {
+        const ours = options.resume === null && !written && translator.title() === null
+        if (ours && (await unused(transport, id))) return deleteSession(transport, id)
+        return Promise.all([allowQuestions(transport, id), dropInstructions(transport, id)])
+      }
+      // Also after a lost connection: the service may be back, with our question rule still on the session.
       const leave =
-        session === null || deleted !== null || (!options.ephemeral && ended)
+        session === null || deleted !== null
           ? Promise.resolve()
           : options.ephemeral
             ? deleteSession(transport, session)
-            : Promise.all([allowQuestions(transport, session), dropInstructions(transport, session)])
+            : drop(session)
       let timer: ReturnType<typeof setTimeout> | undefined
       const late = new Promise<void>((resolve) => (timer = setTimeout(resolve, LEAVE_MS)))
       await Promise.race([Promise.all([leave, undo]), late]).finally(() => clearTimeout(timer))
@@ -1409,12 +1425,13 @@ async function sideAnswer(
     const id = crypto.randomUUID()
     const answered = (async () => {
       let asked = false
-      let said: string | null = null
+      const said: string[] = []
       for await (const event of agent.events) {
         if (event.type === "user" && event.prompt === id) asked = true
         else if (!asked) continue
-        else if (event.type === "text.end" && event.text) said = event.text
-        else if (event.type === "turn.end") return event.error === null && !event.interrupted ? said : null
+        else if (event.type === "text.end" && event.text) said.push(event.text)
+        else if (event.type === "turn.end")
+          return event.error === null && !event.interrupted ? said.join("\n\n") || null : null
         else if (event.type === "ended") return null
       }
       return null
@@ -1528,7 +1545,9 @@ export function opencodeKind(deps: Partial<Deps> = {}): Omit<AgentKind, "start">
     // Any folder will do for reading a session by its id.
     history: async (ref, cursor) => historyPage(await service(process.cwd()), ref.id, cursor),
     async listModels(cwd) {
-      const groups = await readSettledModels(await service(cwd))
+      const transport = await service(cwd)
+      await awaitLoaded(transport, merged.clock)
+      const groups = await readSettledModels(transport)
       if (!groups) throw new Error("opencode listed no models")
       return groups
     },

@@ -176,34 +176,30 @@ test("a shell ask names its workdir when that is not the session's folder", () =
   expect([folderOf("sub"), folderOf("/nowhere"), folderOf(".")]).toEqual(["/nowhere/sub", undefined, undefined])
 })
 
-test("a form with no field a page fits, or a required one it cannot fit, offers only a no; a choice goes back as the option's value", () => {
+test("a form that needs more than choices is filled in field by field, and leaving it dismisses", () => {
   const form = {
     id: "frm_1",
     sessionID: "ses_1",
     title: "Sign in",
     fields: [
-      { key: "port", type: "number" as const },
-      { key: "site", type: "external" as const, url: "https://example.com" },
-    ],
-  }
-  expect(formAsk(form).options.map((option) => [option.id, option.effect])).toEqual([["dismiss", "deny"]])
-  const confirm = {
-    ...form,
-    fields: [
       { key: "env", type: "string" as const, options: [{ value: "prod" }] },
-      { key: "sure", type: "boolean" as const, required: true },
+      { key: "port", type: "integer" as const, required: true },
     ],
   }
-  expect(formAsk(confirm).options.map((option) => option.id)).toEqual(["dismiss"])
+  const asked = formAsk(form)
+  expect(asked.options).toEqual([])
+  expect(asked.questions).toMatchObject({ form: { fields: [{ key: "env" }, { key: "port", required: true }] } })
+  const answers = { values: {}, fields: { env: "prod", port: 8080 }, notes: {}, note: "" }
+  expect(formReply(form, { type: "answers", answers })).toEqual({ answer: { env: "prod", port: 8080 } })
+  expect(formReply(form, { type: "declined", chat: false })).toBe("dismiss")
+  const link = { ...form, fields: [{ key: "site", type: "external" as const, url: "https://example.com" }] }
+  expect(formAsk(link).options.map((option) => [option.id, option.effect])).toEqual([["dismiss", "deny"]])
   const picked = {
     ...form,
     fields: [{ key: "env", type: "string" as const, options: [{ value: "prod", label: "Production" }] }],
   }
-  const reply = {
-    type: "answers" as const,
-    answers: { values: { env: ["Production"] }, fields: {}, notes: {}, note: "" },
-  }
-  expect(formReply(picked, reply)).toEqual({ answer: { env: "prod" } })
+  const paged = { values: { env: ["Production"] }, fields: {}, notes: {}, note: "" }
+  expect(formReply(picked, { type: "answers", answers: paged })).toEqual({ answer: { env: "prod" } })
 })
 
 // Sockets that fail to open until the test gives one.

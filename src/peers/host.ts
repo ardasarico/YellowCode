@@ -1,9 +1,9 @@
 import { basename } from "node:path"
 import type { ClientTool, RelayedCall, RelayedReply } from "../agent/agent.ts"
 import { loadImage } from "../input/image-file.ts"
-import { type Inbox, openInbox, type PeerAnswer, type PeerMessage, type Take } from "./inbox.ts"
+import { openInbox, type PeerAnswer, type PeerMessage, type Take } from "./inbox.ts"
 import { deliver, relay } from "./outbox.ts"
-import { defaultPeersDir, listPeers, openRegistry, type PeerState } from "./registry.ts"
+import { defaultPeersDir, listPeers, openRegistry, ownSocket, type PeerState, type Registry } from "./registry.ts"
 import { projectOf } from "./project.ts"
 import { gitDiff, type PeerContext, peerClientTools } from "./tools.ts"
 
@@ -31,7 +31,6 @@ export type PeerHost = {
 // moment, and the tools its agent gets.
 export async function startPeers(cwd: string, start: PeerSelf, dir = defaultPeersDir()): Promise<PeerHost> {
   const project = projectOf(cwd)
-  const registry = openRegistry({ ...start, cwd, project }, dir)
   let self = start
   let queue: PeerMessage[] = []
   let send: ((message: PeerMessage) => boolean) | null = null
@@ -67,13 +66,14 @@ export async function startPeers(cwd: string, start: PeerSelf, dir = defaultPeer
     return { ok: runsNow ? "run" : "queued" }
   }
 
-  let inbox: Inbox
+  const inbox = await openInbox(ownSocket(dir), handle, (call, signal, claim) =>
+    take ? take(call, signal, claim) : Promise.resolve(null),
+  )
+  let registry: Registry
   try {
-    inbox = await openInbox(registry.socket, handle, (call, signal, claim) =>
-      take ? take(call, signal, claim) : Promise.resolve(null),
-    )
+    registry = openRegistry({ ...start, cwd, project }, dir)
   } catch (error) {
-    registry.remove()
+    inbox.close()
     throw error
   }
 
@@ -100,6 +100,8 @@ export async function startPeers(cwd: string, start: PeerSelf, dir = defaultPeer
       if (was === "busy" && self.status === "idle") broadcastFrom = null
       // What waited for a session that has ended is not the new one's to run.
       if (patch.session !== undefined) {
+        starting = false
+        broadcastFrom = null
         queue = queue.filter((message) => message.to === self.session)
         for (const [id, message] of held) if (message.to !== self.session) held.delete(id)
       }

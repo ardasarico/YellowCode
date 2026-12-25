@@ -49,12 +49,14 @@ test("models are listed by provider, and model and effort switches reach the req
   const { store, events, knobs, echoes } = await replayed(models)
 
   const groups = events.flatMap((event) => (event.type === "lists" && event.lists.models ? [event.lists.models] : []))
-  expect(groups).toHaveLength(2)
-  expect(groups[0]?.map((group) => [group.provider?.name, group.applies])).toEqual([
+  // While it still loads the folder, opencode lists its own free models alone.
+  expect(groups).toHaveLength(3)
+  expect(groups[0]?.map((group) => group.provider?.id)).toEqual(["opencode"])
+  expect(groups[1]?.map((group) => [group.provider?.name, group.applies])).toEqual([
     ["Anthropic", "now"],
     ["Second Lab", "now"],
   ])
-  expect(groups[0]?.[1]?.models).toEqual([
+  expect(groups[1]?.[1]?.models).toEqual([
     {
       ref: { provider: "lab", id: LAB },
       label: "Lab One",
@@ -89,10 +91,13 @@ test("models are listed by provider, and model and effort switches reach the req
   expect([store.state.model, store.state.effort]).toEqual([{ provider: "lab", id: LAB }, "default"])
 })
 
-// Without a pick the session runs its mode's model: build's own haiku, plan's default opus.
+// Without a pick the session runs its mode's model: build's own haiku, plan's default opus. Until opencode has read
+// the folder, it is the default.
 test("the knobs follow the mode's own model until a pick, and a model without levels has no effort", async () => {
   const { store, knobs, echoes } = await replayed(agentModel)
   expect(knobs).toEqual([
+    `anthropic/${OPUS}`,
+    "default",
     `anthropic/${HAIKU}`,
     "default",
     `anthropic/${OPUS}`,

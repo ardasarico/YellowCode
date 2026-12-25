@@ -1,5 +1,5 @@
 import type { InputRenderable, KeyEvent } from "@opentui/core"
-import { mkdtempSync, writeFileSync } from "node:fs"
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { PromptImage } from "../../agent/agent.ts"
@@ -10,6 +10,12 @@ import { pressed } from "../../keys/keymap.ts"
 
 let answersDir: string | undefined
 let saves = 0
+
+// The agent reads them while YellowCode runs; on quit they go.
+export function removeAnswerImages(): void {
+  if (answersDir) rmSync(answersDir, { recursive: true, force: true })
+  answersDir = undefined
+}
 
 // An answer carries text only on every agent's ask path, so a pasted picture goes as a file the agent reads.
 function saved(image: PromptImage): string | null {

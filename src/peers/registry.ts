@@ -45,10 +45,16 @@ export function forgetPeer(socket: string): void {
   rmSync(socket, { force: true })
 }
 
-export function openRegistry(start: PeerState, dir = defaultPeersDir()): Registry {
+// Where this process listens. It does so before its record is written: another window deletes a record whose socket
+// refuses.
+export function ownSocket(dir = defaultPeersDir()): string {
   ensureDir(dir)
+  return join(dir, `${process.pid}.sock`)
+}
+
+export function openRegistry(start: PeerState, dir = defaultPeersDir()): Registry {
   const pid = process.pid
-  const socket = join(dir, `${pid}.sock`)
+  const socket = ownSocket(dir)
   let record: PeerRecord = { ...start, pid, socket, version: appVersion }
   writeJson(join(dir, `${pid}.json`), record)
   return {

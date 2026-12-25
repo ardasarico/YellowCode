@@ -4,7 +4,7 @@ import type { AgentEvent } from "../agent/events.ts"
 import type { ModeRow } from "../agent/lists.ts"
 import { memoryCaps, memoryKind } from "../session/memory-kind.ts"
 import type { SessionStore } from "../session/session.ts"
-import { type ChildResult, createChildren, type Launcher, type SpawnRequest } from "./children.ts"
+import { type ChildResult, createChildren, type Launcher, type SpawnRequest, UNDONE } from "./children.ts"
 
 const at = 1000
 const ok = { ok: true as const, note: null }
@@ -404,6 +404,38 @@ test("a narrowed idle child has its background work stopped, and a turn it start
   expect(interrupted).toBe(1)
   expect(started[0]?.modes).toEqual(["default"])
   expect(states(children)).toEqual(["idle"])
+})
+
+test("a child whose work was rewound has its turn and background work stopped, and stays open", async () => {
+  const { children, started, request, results, launcher } = setup(1)
+  const stoppedTasks: string[] = []
+  let store: SessionStore | null = null
+  const busy: Launcher = {
+    ...launcher,
+    start: async (options, own) => {
+      store = own
+      const agent = await launcher.start(options, own)
+      const stop = (task: string) => {
+        stoppedTasks.push(task)
+        own.event({ type: "tasks.background", tasks: [], at })
+        return Promise.resolve(ok)
+      }
+      return { ...agent, tasks: { ...agent.tasks, stop } }
+    },
+  }
+  await children.spawn({ ...request("a"), launcher: busy })
+  await tick()
+  const shell = { id: "sh", kind: "shell" as const, taskType: "", description: "watch", parent: null }
+  store!.event({ type: "tasks.background", tasks: [shell], at })
+  const undone = children.undo("c1")
+  await tick()
+  started[0]?.end()
+  expect(await undone).toBe(true)
+  await tick()
+  expect(stoppedTasks).toEqual(["sh"])
+  expect(results).toMatchObject([{ stopped: UNDONE, ended: ["watch"] }])
+  expect(states(children)).toEqual(["idle"])
+  expect(await children.undo("c1")).toBe(false)
 })
 
 test("a turn an idle child starts itself in a wider mode than the parent's is interrupted and narrowed", async () => {

@@ -393,9 +393,9 @@ test("every fixture has a golden and every golden a fixture", () => {
   wanted.sort()
   const present = existsSync(GOLDENS)
     ? readdirSync(GOLDENS, { recursive: true, encoding: "utf8" })
-        // opencode's and Codex's goldens are their adapters' own, written with UPDATE_OPENCODE_GOLDENS and
-        // UPDATE_CODEX_GOLDENS.
-        .filter((file) => file.endsWith(".json") && !file.startsWith("opencode/") && !file.startsWith("codex/"))
+        // opencode's, Codex's and Pi's goldens are their adapters' own, written with UPDATE_OPENCODE_GOLDENS,
+        // UPDATE_CODEX_GOLDENS and UPDATE_PI_GOLDENS.
+        .filter((file) => file.endsWith(".json") && !/^(opencode|codex|pi)\//.test(file))
         .toSorted()
     : []
   if (UPDATE) {

@@ -272,6 +272,8 @@ async function openThread(rpc: Rpc, options: StartOptions, deps: Deps, mode: Mod
   const off = options.ownPlugins === false ? NO_PLUGINS : {}
   const developerInstructions = instructionsFor(options.instructions)
   const memory = options.ownMemory === false ? MEMORY_OFF : {}
+  // What a resumed thread and every later copy of it are opened with.
+  const carried = withConfig(mcp, off, memory)
   const sent =
     resume === null
       ? rpc.request("thread/start", {
@@ -290,26 +292,29 @@ async function openThread(rpc: Rpc, options: StartOptions, deps: Deps, mode: Mod
             threadId: resume.ref.id,
             excludeTurns: true,
             developerInstructions,
-            ...withConfig(mcp, off, memory),
+            ...carried,
             ...(resume.at === null ? {} : { beforeTurnId: await turnOf(rpc, resume.ref.id, resume.at) }),
           })
         : rpc.request("thread/resume", {
             threadId: resume.ref.id,
             excludeTurns: true,
             developerInstructions,
-            ...withConfig(mcp, off, memory),
+            ...carried,
           })
   const reply = await sent.catch((error: unknown) => {
     throw error instanceof RpcError && WRITER.test(error.message) ? new Error(HELD) : error
   })
   const opened = resultOf(reply, threadStartResult, "thread")
   if (opened.kind !== "ok") throw new Error("Codex did not give the session")
-  // A thread keeps the mark it was made with, so one from before is marked by hand.
-  if (resume !== null && options.ownMemory === false)
-    await rpc
-      .request("thread/memoryMode/set", { threadId: opened.value.thread.id, mode: "disabled" })
-      .catch((error: unknown) => log.warn("codex: thread/memoryMode/set failed", error))
-  return opened.value
+  if (resume !== null && options.ownMemory === false) await markMemoryOff(rpc, opened.value.thread.id)
+  return { ...opened.value, carried }
+}
+
+// A thread keeps the mark it was made with, so one from before is marked by hand.
+async function markMemoryOff(rpc: Rpc, threadId: string): Promise<void> {
+  await rpc
+    .request("thread/memoryMode/set", { threadId, mode: "disabled" })
+    .catch((error: unknown) => log.warn("codex: thread/memoryMode/set failed", error))
 }
 
 // What a thread runs with, as the reply that opened it says. `effort` null is the model's own default.
@@ -358,6 +363,7 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
   // A cut in a legacy thread moves the session to a copy.
   let session = opened.thread.id
   let legacy = opened.thread.historyMode === "legacy"
+  let carried = opened.carried
   const out = queue<AgentEvent>()
   // What the thread runs with, as Codex last said.
   const now = runsWith(opened)
@@ -563,11 +569,13 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
     rpc: () => rpc,
     thread: () => session,
     legacy: () => legacy,
+    config: () => carried,
     lookup: translator,
     forked(copy) {
       session = copy.thread.id
       legacy = copy.thread.historyMode === "legacy"
       translator.moved(session)
+      if (options.ownMemory === false) void markMemoryOff(rpc, session)
       info.id = session
       tell({ type: "info", info: { ...info }, at: lastAt })
     },
@@ -752,13 +760,18 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
   }
 
   // Plan keeps the access; an access switch leaves Plan. The mode itself is told when Codex says it changed.
-  async function switchMode(id: ModeId): Promise<Outcome> {
+  // Entering Plan over another access sets both at once, so leaving it never lands in a wider one.
+  async function switchMode(id: ModeId, under?: ModeId): Promise<Outcome> {
     if (ended || closed) return { ok: false, problem: DOWN }
     const listed = fixedMode(id) || (modes ?? (await readModes())).some((row) => row.id === id && row.available)
     const fields = id === PLAN || id === access() ? {} : accessFields(id, now.access.profile !== null)
     if (!listed || fields === null) return { ok: false, problem: `Codex has no mode ${id}` }
     const planning = now.collaboration === PLAN
-    if (id === PLAN) return planning ? { ok: true, note: null } : update(collaboration(PLAN, now.model, now.effort))
+    if (id === PLAN) {
+      const over = under !== undefined && under !== access() ? accessFields(under, now.access.profile !== null) : null
+      if (planning && !over) return { ok: true, note: null }
+      return update({ ...over, ...collaboration(PLAN, now.model, now.effort) })
+    }
     const leaving = planning ? collaboration("default", now.model, now.effort) : {}
     if (Object.keys(fields).length === 0 && !planning) return { ok: true, note: null }
     return update({ ...fields, ...leaving })
@@ -786,7 +799,7 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
     return update({ effort: wanted }, true)
   }
 
-  const setMode = (id: ModeId) => changing(switchMode(id))
+  const setMode = (id: ModeId, _asks?: boolean, under?: ModeId) => changing(switchMode(id, under))
   const setModel = (choice: ModelRef) => changing(switchModel(choice))
   const setEffort = (level: EffortId | null) => changing(switchEffort(level))
 
@@ -961,6 +974,8 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
       version = next.version ?? version
       ended = false
       starting = null
+      carried = reopened.carried
+      thinking = saved.thinking
       Object.assign(now, runsWith(reopened))
       tell({ type: "ready", at: lastAt }, ...changes())
       follow(rpc)
@@ -1003,6 +1018,7 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
       out.end()
     },
     setMode,
+    modeBeneath: access,
     setModel,
     setEffort,
     setExtraEffort: later("extra effort"),

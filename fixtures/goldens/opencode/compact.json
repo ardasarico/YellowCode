@@ -28,12 +28,12 @@
           }
         ]
       },
-      "at": 1793924152353
+      "at": 1798211452516
     },
     {
       "type": "mode",
       "mode": "build",
-      "at": 1793924152353
+      "at": 1798211452516
     },
     {
       "type": "info",
@@ -45,7 +45,7 @@
         },
         "mode": "build",
         "cwd": "<root>/project",
-        "version": "2.2.5",
+        "version": "2.4.3",
         "tools": [],
         "mcpServers": [],
         "skills": [],
@@ -54,7 +54,7 @@
         "plugins": [],
         "authSource": ""
       },
-      "at": 1793924152353
+      "at": 1798211452516
     },
     {
       "type": "user",
@@ -64,39 +64,34 @@
       "to": null,
       "history": false,
       "cutPoint": true,
-      "at": 1793924152823
+      "at": 1798211453290
     },
     {
       "type": "turn.open",
       "prompts": [],
       "endedTasks": [],
-      "at": 1793924152824
+      "at": 1798211453292
     },
     {
       "type": "user.taken",
       "prompts": [
         "prompt-1"
       ],
-      "at": 1793924152829
-    },
-    {
-      "type": "title",
-      "title": "Compacting",
-      "at": 1793924152845
+      "at": 1798211453300
     },
     {
       "type": "reply",
-      "at": 1793924152871
+      "at": 1798211453385
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1793924152871
+      "at": 1798211453385
     },
     {
       "type": "context.window",
       "tokens": 200000,
-      "at": 1793924152871
+      "at": 1798211453385
     },
     {
       "type": "text.start",
@@ -105,67 +100,72 @@
       "text": "",
       "local": false,
       "quiet": false,
-      "at": 1793924152872
+      "at": 1798211453387
+    },
+    {
+      "type": "title",
+      "title": "Compacting",
+      "at": 1798211453392
     },
     {
       "type": "text.delta",
       "part": "msg_1:text:0",
       "text": "The first turn is done.",
-      "at": 1793924152873
+      "at": 1798211453397
     },
     {
       "type": "text.end",
       "part": "msg_1:text:0",
       "text": "The first turn is done.",
-      "at": 1793924152873
+      "at": 1798211453397
     },
     {
       "type": "context.used",
       "tokens": 152000,
-      "at": 1793924152881
+      "at": 1798211453411
     },
     {
       "type": "turn.end",
       "error": null,
       "interrupted": false,
       "local": false,
-      "durationMs": 58,
+      "durationMs": 122,
       "inputTokens": 2000,
       "outputTokens": 180,
       "tokens": 152180,
       "sessionCostUsd": 0.04181,
       "prompts": [],
-      "at": 1793924152882
+      "at": 1798211453414
     },
     {
       "type": "turn.open",
       "prompts": [],
       "endedTasks": [],
-      "at": 1793924152886
+      "at": 1798211453419
     },
     {
       "type": "compaction",
       "running": true,
-      "at": 1793924152886
+      "at": 1798211453420
     },
     {
       "type": "compacted",
       "before": 152000,
       "after": 180,
-      "at": 1793924153011
+      "at": 1798211453540
     },
     {
       "type": "turn.end",
       "error": null,
       "interrupted": false,
       "local": true,
-      "durationMs": 126,
+      "durationMs": 122,
       "inputTokens": 0,
       "outputTokens": 0,
       "tokens": 0,
       "sessionCostUsd": 0.05021,
       "prompts": [],
-      "at": 1793924153011
+      "at": 1798211453540
     },
     {
       "type": "user",
@@ -175,29 +175,29 @@
       "to": null,
       "history": false,
       "cutPoint": true,
-      "at": 1793924153018
+      "at": 1798211453552
     },
     {
       "type": "turn.open",
       "prompts": [],
       "endedTasks": [],
-      "at": 1793924153019
+      "at": 1798211453553
     },
     {
       "type": "user.taken",
       "prompts": [
         "prompt-2"
       ],
-      "at": 1793924153021
+      "at": 1798211453555
     },
     {
       "type": "reply",
-      "at": 1793924153071
+      "at": 1798211453571
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1793924153071
+      "at": 1798211453571
     },
     {
       "type": "text.start",
@@ -206,37 +206,37 @@
       "text": "",
       "local": false,
       "quiet": false,
-      "at": 1793924153072
+      "at": 1798211453578
     },
     {
       "type": "text.delta",
       "part": "msg_5:text:0",
       "text": "Going on from the summary.",
-      "at": 1793924153087
+      "at": 1798211453579
     },
     {
       "type": "text.end",
       "part": "msg_5:text:0",
       "text": "Going on from the summary.",
-      "at": 1793924153087
+      "at": 1798211453579
     },
     {
       "type": "context.used",
       "tokens": 3000,
-      "at": 1793924153095
+      "at": 1798211453591
     },
     {
       "type": "turn.end",
       "error": null,
       "interrupted": false,
       "local": false,
-      "durationMs": 77,
+      "durationMs": 40,
       "inputTokens": 3000,
       "outputTokens": 180,
       "tokens": 3180,
       "sessionCostUsd": 0.06581,
       "prompts": [],
-      "at": 1793924153096
+      "at": 1798211453593
     },
     {
       "type": "user",
@@ -246,29 +246,29 @@
       "to": null,
       "history": false,
       "cutPoint": true,
-      "at": 1793924153099
+      "at": 1798211453596
     },
     {
       "type": "turn.open",
       "prompts": [],
       "endedTasks": [],
-      "at": 1793924153099
+      "at": 1798211453597
     },
     {
       "type": "user.taken",
       "prompts": [
         "prompt-3"
       ],
-      "at": 1793924153100
+      "at": 1798211453600
     },
     {
       "type": "reply",
-      "at": 1793924153111
+      "at": 1798211453613
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1793924153111
+      "at": 1798211453613
     },
     {
       "type": "text.start",
@@ -277,37 +277,37 @@
       "text": "",
       "local": false,
       "quiet": false,
-      "at": 1793924153111
+      "at": 1798211453615
     },
     {
       "type": "text.delta",
       "part": "msg_6:text:0",
       "text": "The context is nearly full.",
-      "at": 1793924153121
+      "at": 1798211453672
     },
     {
       "type": "text.end",
       "part": "msg_6:text:0",
       "text": "The context is nearly full.",
-      "at": 1793924153121
+      "at": 1798211453672
     },
     {
       "type": "context.used",
       "tokens": 196000,
-      "at": 1793924153130
+      "at": 1798211453682
     },
     {
       "type": "turn.end",
       "error": null,
       "interrupted": false,
       "local": false,
-      "durationMs": 32,
+      "durationMs": 88,
       "inputTokens": 1000,
       "outputTokens": 180,
       "tokens": 196180,
       "sessionCostUsd": 0.11241,
       "prompts": [],
-      "at": 1793924153131
+      "at": 1798211453685
     },
     {
       "type": "user",
@@ -317,40 +317,40 @@
       "to": null,
       "history": false,
       "cutPoint": true,
-      "at": 1793924153134
+      "at": 1798211453692
     },
     {
       "type": "turn.open",
       "prompts": [],
       "endedTasks": [],
-      "at": 1793924153134
+      "at": 1798211453693
     },
     {
       "type": "user.taken",
       "prompts": [
         "prompt-4"
       ],
-      "at": 1793924153136
+      "at": 1798211453695
     },
     {
       "type": "compaction",
       "running": true,
-      "at": 1793924153137
+      "at": 1798211453697
     },
     {
       "type": "compacted",
       "before": 196000,
       "after": 180,
-      "at": 1793924153253
+      "at": 1798211453803
     },
     {
       "type": "reply",
-      "at": 1793924153266
+      "at": 1798211453819
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1793924153266
+      "at": 1798211453819
     },
     {
       "type": "text.start",
@@ -359,42 +359,42 @@
       "text": "",
       "local": false,
       "quiet": false,
-      "at": 1793924153267
+      "at": 1798211453821
     },
     {
       "type": "text.delta",
       "part": "msg_10:text:0",
       "text": "Going on after the second summary.",
-      "at": 1793924153274
+      "at": 1798211453826
     },
     {
       "type": "text.end",
       "part": "msg_10:text:0",
       "text": "Going on after the second summary.",
-      "at": 1793924153274
+      "at": 1798211453826
     },
     {
       "type": "context.used",
       "tokens": 4000,
-      "at": 1793924153283
+      "at": 1798211453836
     },
     {
       "type": "turn.end",
       "error": null,
       "interrupted": false,
       "local": false,
-      "durationMs": 150,
+      "durationMs": 145,
       "inputTokens": 4000,
       "outputTokens": 180,
       "tokens": 4180,
       "sessionCostUsd": 0.14041,
       "prompts": [],
-      "at": 1793924153284
+      "at": 1798211453838
     },
     {
       "type": "ended",
       "problem": null,
-      "at": 1793924153284
+      "at": 1798211453838
     }
   ],
   "outputs": [
@@ -419,22 +419,22 @@
             "to": null,
             "history": true,
             "cutPoint": true,
-            "at": 1793924152829
+            "at": 1798211453300
           },
           {
             "type": "turn.open",
             "prompts": [],
             "endedTasks": [],
-            "at": 1793924152836
+            "at": 1798211453320
           },
           {
             "type": "reply",
-            "at": 1793924152836
+            "at": 1798211453320
           },
           {
             "type": "turn.step",
             "prompts": [],
-            "at": 1793924152836
+            "at": 1798211453320
           },
           {
             "type": "text.start",
@@ -443,24 +443,24 @@
             "text": "The first turn is done.",
             "local": false,
             "quiet": false,
-            "at": 1793924152836
+            "at": 1798211453320
           },
           {
             "type": "text.end",
             "part": "msg_1:text:0",
             "text": "The first turn is done.",
-            "at": 1793924152836
+            "at": 1798211453320
           },
           {
             "type": "context.used",
             "tokens": 152000,
-            "at": 1793924152836
+            "at": 1798211453320
           },
           {
             "type": "compacted",
             "before": 152000,
             "after": 180,
-            "at": 1793924152886
+            "at": 1798211453420
           },
           {
             "type": "user",
@@ -470,22 +470,22 @@
             "to": null,
             "history": true,
             "cutPoint": true,
-            "at": 1793924153021
+            "at": 1798211453555
           },
           {
             "type": "turn.open",
             "prompts": [],
             "endedTasks": [],
-            "at": 1793924153024
+            "at": 1798211453559
           },
           {
             "type": "reply",
-            "at": 1793924153024
+            "at": 1798211453559
           },
           {
             "type": "turn.step",
             "prompts": [],
-            "at": 1793924153024
+            "at": 1798211453559
           },
           {
             "type": "text.start",
@@ -494,18 +494,18 @@
             "text": "Going on from the summary.",
             "local": false,
             "quiet": false,
-            "at": 1793924153024
+            "at": 1798211453559
           },
           {
             "type": "text.end",
             "part": "msg_5:text:0",
             "text": "Going on from the summary.",
-            "at": 1793924153024
+            "at": 1798211453559
           },
           {
             "type": "context.used",
             "tokens": 3000,
-            "at": 1793924153024
+            "at": 1798211453559
           },
           {
             "type": "user",
@@ -515,22 +515,22 @@
             "to": null,
             "history": true,
             "cutPoint": true,
-            "at": 1793924153100
+            "at": 1798211453600
           },
           {
             "type": "turn.open",
             "prompts": [],
             "endedTasks": [],
-            "at": 1793924153103
+            "at": 1798211453603
           },
           {
             "type": "reply",
-            "at": 1793924153103
+            "at": 1798211453603
           },
           {
             "type": "turn.step",
             "prompts": [],
-            "at": 1793924153103
+            "at": 1798211453603
           },
           {
             "type": "text.start",
@@ -539,18 +539,18 @@
             "text": "The context is nearly full.",
             "local": false,
             "quiet": false,
-            "at": 1793924153103
+            "at": 1798211453603
           },
           {
             "type": "text.end",
             "part": "msg_6:text:0",
             "text": "The context is nearly full.",
-            "at": 1793924153103
+            "at": 1798211453603
           },
           {
             "type": "context.used",
             "tokens": 196000,
-            "at": 1793924153103
+            "at": 1798211453603
           },
           {
             "type": "user",
@@ -560,28 +560,28 @@
             "to": null,
             "history": true,
             "cutPoint": true,
-            "at": 1793924153136
+            "at": 1798211453695
           },
           {
             "type": "turn.open",
             "prompts": [],
             "endedTasks": [],
-            "at": 1793924153137
+            "at": 1798211453697
           },
           {
             "type": "compacted",
             "before": 196000,
             "after": 180,
-            "at": 1793924153137
+            "at": 1798211453697
           },
           {
             "type": "reply",
-            "at": 1793924153257
+            "at": 1798211453808
           },
           {
             "type": "turn.step",
             "prompts": [],
-            "at": 1793924153257
+            "at": 1798211453808
           },
           {
             "type": "text.start",
@@ -590,18 +590,18 @@
             "text": "Going on after the second summary.",
             "local": false,
             "quiet": false,
-            "at": 1793924153257
+            "at": 1798211453808
           },
           {
             "type": "text.end",
             "part": "msg_10:text:0",
             "text": "Going on after the second summary.",
-            "at": 1793924153257
+            "at": 1798211453808
           },
           {
             "type": "context.used",
             "tokens": 4000,
-            "at": 1793924153257
+            "at": 1798211453808
           }
         ],
         "earlier": null
@@ -614,7 +614,7 @@
       "model": "",
       "permissionMode": "build",
       "cwd": "<root>/project",
-      "cliVersion": "2.2.5",
+      "cliVersion": "2.4.3",
       "tools": [],
       "mcpServers": [],
       "skills": [],
@@ -661,13 +661,13 @@
         "id": "turn-3",
         "by": "user",
         "costUsd": 0.04181,
-        "durationMs": 58,
+        "durationMs": 122,
         "inputTokens": 2000,
         "outputTokens": 180,
         "error": null,
         "retries": 0,
         "interrupted": false,
-        "endedAt": 1793924152882
+        "endedAt": 1798211453414
       },
       "system-4": {
         "kind": "system",
@@ -699,13 +699,13 @@
         "id": "turn-7",
         "by": "user",
         "costUsd": 0.06581,
-        "durationMs": 77,
+        "durationMs": 40,
         "inputTokens": 3000,
         "outputTokens": 180,
         "error": null,
         "retries": 0,
         "interrupted": false,
-        "endedAt": 1793924153096
+        "endedAt": 1798211453593
       },
       "user-8": {
         "kind": "user",
@@ -727,13 +727,13 @@
         "id": "turn-10",
         "by": "user",
         "costUsd": 0.11241,
-        "durationMs": 32,
+        "durationMs": 88,
         "inputTokens": 1000,
         "outputTokens": 180,
         "error": null,
         "retries": 0,
         "interrupted": false,
-        "endedAt": 1793924153131
+        "endedAt": 1798211453685
       },
       "user-11": {
         "kind": "user",
@@ -765,13 +765,13 @@
         "id": "turn-14",
         "by": "user",
         "costUsd": 0.14041,
-        "durationMs": 150,
+        "durationMs": 145,
         "inputTokens": 4000,
         "outputTokens": 180,
         "error": null,
         "retries": 0,
         "interrupted": false,
-        "endedAt": 1793924153284
+        "endedAt": 1798211453838
       }
     },
     "tasks": {},

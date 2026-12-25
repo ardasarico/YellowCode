@@ -6,10 +6,13 @@ import codexPng from "../../assets/codex-mark.png" with { type: "file" }
 import ocDarkPng from "../../assets/opencode-mark-dark.png" with { type: "file" }
 import ocLightPng from "../../assets/opencode-mark-light.png" with { type: "file" }
 import { createContext, createSignal, Match, Show, Switch, useContext } from "solid-js"
+import type { Totals } from "../changes/changed-file.ts"
 import type { TurnEnd } from "../session/types.ts"
 import { theme } from "../theme/theme.ts"
 import { PawMark } from "./figures.tsx"
-import { cut, formatClock, formatDuration } from "./format.ts"
+import { Counts } from "./changes/file-row.tsx"
+import { countText } from "./changes/rows.ts"
+import { cut, formatClock, formatDuration, plural } from "./format.ts"
 import { blank, drawsMarks, onBackground, trackImage } from "./images.ts"
 
 // Each mark belongs to the agent's maker and is shown only to say which agent answered. YellowCode is not a product of
@@ -28,7 +31,14 @@ export const AgentOfChat = createContext<() => string>()
 
 // `waiting` counts the background agents still running after the latest turn and `shells` names its background shells
 // still running; the agent goes on when they finish.
-export type TurnEndRowProps = { parts: TurnEnd[]; waiting: number; shells?: readonly string[] }
+// `changed` is what the turn did to files, which a click opens.
+export type TurnEndRowProps = {
+  parts: TurnEnd[]
+  waiting: number
+  shells?: readonly string[]
+  changed?: Totals
+  onChanges?: () => void
+}
 
 const counted = (count: number, word: string) => `${count} background ${word}${count === 1 ? "" : "s"}`
 
@@ -39,7 +49,14 @@ function waitingText(agents: number, shells: readonly string[]): string {
 }
 
 function TurnEndRowBase(props: TurnEndRowProps) {
-  const [width, setWidth] = createSignal(0)
+  const [full, setWidth] = createSignal(0)
+  const changed = () => (props.changed && props.changed.files > 0 ? props.changed : undefined)
+  const changedWidth = () => {
+    const now = changed()
+    return now ? Bun.stringWidth(` · ${plural(now.files, "file")}${countText(now.plus, now.minus)} ›`) : 0
+  }
+  // For the text before the changes.
+  const width = () => Math.max(0, full() - changedWidth())
   const last = () => props.parts.at(-1)
   const duration = () => formatDuration(props.parts.reduce((sum, part) => sum + part.durationMs, 0))
   const clock = () => formatClock(last()?.endedAt ?? 0)
@@ -61,6 +78,7 @@ function TurnEndRowBase(props: TurnEndRowProps) {
 
   return (
     <box
+      flexDirection="row"
       onSizeChange={function () {
         setWidth(this.width)
       }}
@@ -106,6 +124,16 @@ function TurnEndRowBase(props: TurnEndRowProps) {
           )}
         </Match>
       </Switch>
+      <Show when={changed()}>
+        {(now) => (
+          <text wrapMode="none" flexShrink={0} onMouseDown={() => props.onChanges?.()}>
+            <span style={{ fg: theme.muted }}> · </span>
+            <span style={{ fg: theme.text }}>{plural(now().files, "file")}</span>
+            <Counts plus={now().plus} minus={now().minus} />
+            <span style={{ fg: theme.accent }}> ›</span>
+          </text>
+        )}
+      </Show>
     </box>
   )
 }

@@ -1,9 +1,16 @@
 import type { AskReply } from "../../agent/ask.ts"
 import { log } from "../../log/log.ts"
-import { askUserQuestionInput, ownAskMatrix, ownAskPages, type PermissionUpdate } from "../../protocol/messages.ts"
+import {
+  askUserQuestionInput,
+  type ElicitationResult,
+  ownAskMatrix,
+  ownAskPages,
+  type PermissionUpdate,
+} from "../../protocol/messages.ts"
 import {
   allowAnswers,
   allowTool,
+  answerElicitation,
   answerQuestions,
   DECLINED_WITH_NOTE,
   denyTool,
@@ -13,16 +20,25 @@ import {
 } from "../../protocol/outgoing.ts"
 import type { SessionStore } from "../../session/session.ts"
 import type { Ask } from "../../session/types.ts"
+import { ELICITATION } from "./asks.ts"
 import { answerSession } from "./translate.ts"
 
 const allows = (ask: Ask, reply: AskReply) =>
   reply.type === "answers" ||
   (reply.type === "option" && ask.options.find((option) => option.id === reply.option)?.effect === "allow")
 
+// Leaving the question is MCP's "cancel", a no its "decline".
+function elicitationResultOf(reply: AskReply): ElicitationResult {
+  if (reply.type === "declined") return { action: "cancel" }
+  if (reply.type === "answers") return { action: "accept", content: reply.answers.fields }
+  return reply.option === "yes" ? { action: "accept" } : { action: "decline" }
+}
+
 // The control_response line claude takes for the reply. An option is one the asks translator gave the ask; a lasting
 // yes carries claude's suggestion as its grant.
 export function answerLine(ask: Ask, reply: AskReply): string {
   const { requestId, input } = ask
+  if (ask.toolName === ELICITATION) return answerElicitation(requestId, elicitationResultOf(reply))
   if (reply.type === "declined") return denyTool(requestId, reply.chat ? QUESTION_TO_CHAT : TOOL_DECLINED)
   if (reply.type === "option") {
     const option = ask.options.find((known) => known.id === reply.option)

@@ -1,0 +1,204 @@
+{
+  "info": null,
+  "status": "idle",
+  "items": [
+    "user-1",
+    "call_mock0001",
+    "call_mock0002",
+    "call_mock0003",
+    "text-2",
+    "turn-3"
+  ],
+  "byId": {
+    "user-1": {
+      "kind": "user",
+      "id": "user-1",
+      "text": "EDIT change the greeting",
+      "images": [],
+      "to": null,
+      "queue": null,
+      "uuid": "prompt-1"
+    },
+    "call_mock0001": {
+      "kind": "tool",
+      "id": "call_mock0001",
+      "name": "read",
+      "toolKind": "read",
+      "title": "read",
+      "server": null,
+      "inputText": "{\"path\":\"src/a.ts\"}",
+      "input": {
+        "path": "src/a.ts"
+      },
+      "summary": "src/a.ts",
+      "detail": null,
+      "background": false,
+      "status": "done",
+      "result": "export const greeting = \"hello\"\n",
+      "children": [],
+      "patch": null,
+      "createdFile": false,
+      "content": null,
+      "images": [],
+      "unchanged": false,
+      "count": {
+        "n": 1,
+        "noun": "line"
+      },
+      "files": [],
+      "questions": null,
+      "outcome": null,
+      "agent": null,
+      "taskId": null
+    },
+    "call_mock0002": {
+      "kind": "tool",
+      "id": "call_mock0002",
+      "name": "edit",
+      "toolKind": "edit",
+      "title": "edit",
+      "server": null,
+      "inputText": "{\"path\":\"src/a.ts\",\"edits\":[{\"oldText\":\"export const greeting = \\\"hello\\\"\",\"newText\":\"export const greeting = \\\"hello, world\\\"\"}]}",
+      "input": {
+        "path": "src/a.ts",
+        "edits": [
+          {
+            "oldText": "export const greeting = \"hello\"",
+            "newText": "export const greeting = \"hello, world\""
+          }
+        ]
+      },
+      "summary": "src/a.ts",
+      "detail": null,
+      "background": false,
+      "status": "done",
+      "result": "Successfully replaced 1 block(s) in src/a.ts.",
+      "children": [],
+      "patch": [
+        {
+          "oldStart": 1,
+          "oldLines": 1,
+          "newStart": 1,
+          "newLines": 1,
+          "lines": [
+            "-export const greeting = \"hello\"",
+            "+export const greeting = \"hello, world\""
+          ]
+        }
+      ],
+      "createdFile": false,
+      "content": null,
+      "images": [],
+      "unchanged": false,
+      "count": null,
+      "files": [
+        {
+          "path": "<root>/project/src/a.ts",
+          "change": "update",
+          "movedTo": null,
+          "patch": [
+            {
+              "oldStart": 1,
+              "oldLines": 1,
+              "newStart": 1,
+              "newLines": 1,
+              "lines": [
+                "-export const greeting = \"hello\"",
+                "+export const greeting = \"hello, world\""
+              ]
+            }
+          ],
+          "after": null
+        }
+      ],
+      "questions": null,
+      "outcome": null,
+      "agent": null,
+      "taskId": null
+    },
+    "call_mock0003": {
+      "kind": "tool",
+      "id": "call_mock0003",
+      "name": "write",
+      "toolKind": "write",
+      "title": "write",
+      "server": null,
+      "inputText": "{\"path\":\"notes.md\",\"content\":\"# Notes\\n\\nWritten by pi.\\n\"}",
+      "input": {
+        "path": "notes.md",
+        "content": "# Notes\n\nWritten by pi.\n"
+      },
+      "summary": "notes.md",
+      "detail": null,
+      "background": false,
+      "status": "done",
+      "result": "Successfully wrote to notes.md",
+      "children": [],
+      "patch": null,
+      "createdFile": true,
+      "content": "# Notes\n\nWritten by pi.\n",
+      "images": [],
+      "unchanged": false,
+      "count": null,
+      "files": [
+        {
+          "path": "<root>/project/notes.md",
+          "change": "create",
+          "movedTo": null,
+          "patch": null,
+          "after": "# Notes\n\nWritten by pi.\n"
+        }
+      ],
+      "questions": null,
+      "outcome": null,
+      "agent": null,
+      "taskId": null
+    },
+    "text-2": {
+      "kind": "text",
+      "id": "text-2",
+      "markdown": "Updated the greeting and added notes.",
+      "streaming": false
+    },
+    "turn-3": {
+      "kind": "turn-end",
+      "id": "turn-3",
+      "by": "user",
+      "costUsd": 0,
+      "durationMs": 64,
+      "inputTokens": 4800,
+      "outputTokens": 720,
+      "error": null,
+      "retries": 0,
+      "interrupted": false,
+      "endedAt": 205
+    }
+  },
+  "tasks": {},
+  "mcpServers": null,
+  "plugins": null,
+  "usage": {
+    "startedAt": 1800000000000,
+    "tokens": 5520,
+    "costUsd": 0,
+    "context": {
+      "used": 0,
+      "window": null
+    },
+    "limits": {
+      "fiveHour": null,
+      "week": null,
+      "models": {}
+    },
+    "warning": null
+  },
+  "rewound": null,
+  "interrupting": false,
+  "turn": null,
+  "permissionMode": null,
+  "agentTitle": null,
+  "conversation": 0,
+  "compacting": false,
+  "carried": [],
+  "unfinished": []
+}

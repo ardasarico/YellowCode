@@ -1,7 +1,7 @@
 // Codex's requests to the user as neutral asks, and the answers YellowCode sends back: approvals of commands, file
 // changes and extra permissions, our own ask tool, Codex's own questions, and MCP elicitations.
 import type { ClientTool } from "../../agent/agent.ts"
-import type { Ask, AskLine, AskOption, AskOutcome, AskReply, FormField, QuestionPage } from "../../agent/ask.ts"
+import type { Ask, AskLine, AskOption, AskOutcome, AskReply, QuestionPage } from "../../agent/ask.ts"
 import type { AgentEvent } from "../../agent/events.ts"
 import type { AskId, TaskId } from "../../agent/ids.ts"
 import type { FileChange, Hunk, ToolKind } from "../../agent/tools.ts"
@@ -12,6 +12,7 @@ import { ownAskAnswered } from "../../protocol/own-ask-text.ts"
 import { ownAskProblem, questionsOf } from "../claude/ask-input.ts"
 import { summarizeToolInput } from "../claude/summary.ts"
 import { otherFolder } from "../folder.ts"
+import { linkField, schemaFields, secretNotice } from "../elicitation.ts"
 import { wholeFile } from "../hunks.ts"
 import { formAnswers } from "../../protocol/form-answers.ts"
 import { runClientTool } from "./client-tools.ts"
@@ -378,73 +379,19 @@ function questionAsk(params: Request<"item/tool/requestUserInput">, context: Con
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 const text = (value: unknown) => (typeof value === "string" ? value : null)
-const count = (value: unknown) => (typeof value === "number" ? value : null)
 const strings = (value: unknown) => (Array.isArray(value) ? value.filter((one) => typeof one === "string") : [])
-
-type Choice = { value: string; label: string }
-
-// An enum's choices: `oneOf` / `anyOf` const and title, or `enum` with `enumNames`.
-function choicesOf(schema: Record<string, unknown>): Choice[] | null {
-  const titled = Array.isArray(schema["oneOf"])
-    ? schema["oneOf"]
-    : Array.isArray(schema["anyOf"])
-      ? schema["anyOf"]
-      : null
-  if (titled)
-    return titled.flatMap((entry) => {
-      if (!isRecord(entry) || text(entry["const"]) === null) return []
-      const value = String(entry["const"])
-      return [{ value, label: text(entry["title"]) ?? value }]
-    })
-  if (!Array.isArray(schema["enum"])) return null
-  const names = strings(schema["enumNames"])
-  return strings(schema["enum"]).map((value, index) => ({ value, label: names[index] ?? value }))
-}
-
-type Field = { key: string; field: FormField; choices: Choice[] | null; multi: boolean }
-
-const FORMATS = ["email", "uri", "date", "date-time"] as const
-
-// One property of an elicitation's schema as a form field.
-function fieldOf(key: string, schema: Record<string, unknown>, required: boolean): Field {
-  const title = text(schema["title"]) ?? key
-  const base = { key, title, description: text(schema["description"]), required, default: null }
-  const items = isRecord(schema["items"]) ? schema["items"] : null
-  const multi = schema["type"] === "array" && items !== null
-  const choices = choicesOf(multi && items ? items : schema)
-  if (choices) {
-    const options = choices.map(({ value, label }) => ({ value, label, description: null }))
-    const limits = { min: count(schema["minItems"]), max: count(schema["maxItems"]) }
-    const control = { type: "choice" as const, multi, options, custom: false, ...limits }
-    return { key, field: { ...base, control, when: [] }, choices, multi }
-  }
-  const type = schema["type"]
-  const format = text(schema["format"])
-  const control: FormField["control"] =
-    type === "boolean"
-      ? { type: "toggle" }
-      : type === "number" || type === "integer"
-        ? { type: "number", integer: type === "integer", min: count(schema["minimum"]), max: count(schema["maximum"]) }
-        : {
-            type: "text",
-            format: FORMATS.find((known) => known === format) ?? null,
-            minLength: count(schema["minLength"]),
-            maxLength: count(schema["maxLength"]),
-            placeholder: null,
-          }
-  return { key, field: { ...base, control, when: [] }, choices: null, multi: false }
-}
-
-const fieldsOf = (schema: unknown): Field[] => {
-  if (!isRecord(schema) || !isRecord(schema["properties"])) return []
-  const required = new Set(strings(schema["required"]))
-  return Object.entries(schema["properties"]).flatMap(([key, inner]) =>
-    isRecord(inner) ? [fieldOf(key, inner, required.has(key))] : [],
-  )
-}
 
 const ACCEPT = (content: unknown) => ({ action: "accept", content, _meta: null })
 const DECLINE = { action: "decline", content: null, _meta: null }
+// The user left the question without an answer, which the protocol keeps apart from a no.
+const CANCEL = { action: "cancel", content: null, _meta: null }
+
+// How an elicitation that is not answered with content ends.
+function unanswered(reply: AskReply): Settled {
+  return reply.type === "declined"
+    ? { result: CANCEL, outcome: { status: "cancelled" } }
+    : { result: DECLINE, outcome: DECLINED }
+}
 
 // Codex words its question as `Allow the <server> MCP server to run tool "<tool>"?`.
 const NAMED_TOOL = /\bto run tool "(.+)"\?$/s
@@ -497,24 +444,15 @@ function toolApproval(params: Elicitation, meta: Record<string, unknown>, contex
   }
 }
 
-// An MCP server's form. Choice fields are question pages; with none, a form whose fields can all be left out takes a
-// plain yes, and one with a required field the band cannot draw only a no (question F's interim, as on opencode).
+// An MCP server's form. With nothing to fill in it takes a plain yes; one with a secret is turned down unseen.
 function formAsk(params: Elicitation, context: Context): Opened {
   const title = params.message ?? params.serverName
-  const fields = fieldsOf(params.requestedSchema)
-  const pageable = fields.filter((field) => field.choices !== null)
-  const pages: QuestionPage[] = pageable.map(({ key, field, choices, multi }) => ({
-    key,
-    header: field.title,
-    question: field.description ?? field.title,
-    multi,
-    gallery: false,
-    custom: false,
-    options: (choices ?? []).map(({ label }) => ({ label, description: null, preview: null, image: null })),
-  }))
-  const unfit = fields.some((field) => field.choices === null && field.field.required)
-  const shown = unfit ? [] : pages
-  const options = shown.length > 0 ? [] : unfit ? [NO] : [option("accept", "allow", "once"), NO]
+  const fields = schemaFields(params.requestedSchema)
+  if (!fields)
+    return {
+      now: DECLINE,
+      events: [{ type: "notice", level: "warning", text: secretNotice(params.serverName), at: 0 }],
+    }
   return {
     ask: {
       ...blank,
@@ -525,20 +463,14 @@ function formAsk(params: Elicitation, context: Context): Opened {
       title: params.serverName,
       input: { message: params.message ?? null, requestedSchema: params.requestedSchema ?? null },
       target: title,
-      options,
-      questions: shown.length > 0 ? { pages: shown } : { form: { title, fields: fields.map((field) => field.field) } },
+      options: fields.length > 0 ? [NO] : [option("accept", "allow", "once"), NO],
+      questions: { form: { title, fields } },
       by: byOf(context, params.threadId),
     },
     settle(reply) {
       if (reply.type === "option" && reply.option === "accept") return { result: ACCEPT({}), outcome: ALLOWED }
-      if (reply.type !== "answers") return { result: DECLINE, outcome: DECLINED }
-      const content: Record<string, string | string[]> = {}
-      for (const { key, choices, multi } of pageable) {
-        const valueOf = (label: string) => choices?.find((choice) => choice.label === label)?.value ?? label
-        const chosen = (reply.answers.values[key] ?? []).map(valueOf)
-        if (multi) content[key] = chosen
-        else if (chosen[0] !== undefined) content[key] = chosen[0]
-      }
+      if (reply.type !== "answers") return unanswered(reply)
+      const content = reply.answers.fields
       return { result: ACCEPT(content), outcome: { status: "answered", answers: formAnswers(content), notes: {} } }
     },
   }
@@ -548,15 +480,6 @@ function formAsk(params: Elicitation, context: Context): Opened {
 function urlAsk(params: Elicitation, context: Context): Opened {
   const url = params.url ?? ""
   const title = params.message ?? params.serverName
-  const link: FormField = {
-    key: "url",
-    title: "Open",
-    description: null,
-    control: { type: "link", url },
-    required: false,
-    default: null,
-    when: [],
-  }
   return {
     ask: {
       ...blank,
@@ -569,12 +492,12 @@ function urlAsk(params: Elicitation, context: Context): Opened {
       target: url,
       detail: title,
       options: [option("accept", "allow", "once"), NO],
-      questions: { form: { title, fields: [link] } },
+      questions: { form: { title, fields: [linkField(url)] } },
       by: byOf(context, params.threadId),
     },
     settle(reply) {
       const yes = reply.type === "option" && reply.option === "accept"
-      return yes ? { result: ACCEPT(null), outcome: ALLOWED } : { result: DECLINE, outcome: DECLINED }
+      return yes ? { result: ACCEPT(null), outcome: ALLOWED } : unanswered(reply)
     },
   }
 }

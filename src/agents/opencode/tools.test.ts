@@ -90,7 +90,7 @@ test("each kind of call ends with what it wrote, ran or found, and rewind counts
   expect(created).toMatchObject({ created: true, files: [{ path: `${PROJECT}/src/b.ts`, change: "create" }] })
   expect(replaced).toMatchObject({ created: false, files: [{ path: `${PROJECT}/README.md`, change: "update" }] })
   expect(replaced?.files[0]?.after).toBe("# demo\n\nChanged.\n")
-  expect(shell).toMatchObject({ status: "error", exitCode: 3, result: "line 1\nline 2\nline 3\n\nExited with code 3" })
+  expect(shell).toMatchObject({ status: "error", exitCode: 3, result: "line 1\nline 2\nline 3\n\nExit code: 3" })
   expect(fetch).toMatchObject({ status: "error", result: "Transport error (GET https://example.com/)" })
   const [point] = rewindPoints(store.state, null)
   expect(point?.files.map((file) => [file.path, file.created])).toEqual([
@@ -115,8 +115,8 @@ test("a subagent's session goes under its call, and a stop interrupts it", async
   expect(child.map((start) => start.name)).toEqual(["read", "edit"])
   expect(told(events, "text.start").filter((start) => start.parent !== null)).toHaveLength(1)
   expect(told(events, "task.end")).toMatchObject([
-    { id: done?.id, state: "completed", report: { summary: "The greeting now says hey.", stoppedByUser: false } },
     { id: stopped?.id, state: "stopped", report: { stoppedByUser: true } },
+    { id: done?.id, state: "completed", report: { summary: "The greeting now says hey.", stoppedByUser: false } },
   ])
   expect(requests("subagent")).toContain(`POST /api/session/${stopped?.id}/interrupt`)
   // The subagent's turns are no turns of the chat, and its edit counts for the prompt that started it.
@@ -129,7 +129,8 @@ test("a subagent's session goes under its call, and a stop interrupts it", async
     ["subagent", null],
     ["read", "toolu_mock0004"],
   ])
-  expect(told(history, "tool.end").find((end) => end.id === "toolu_mock0004")?.status).toBe("stopped")
+  // A subagent runs in the background, so its call ended well before it was stopped.
+  expect(told(history, "tool.end").find((end) => end.id === "toolu_mock0004")?.status).toBe("done")
 })
 
 test("a background shell ends in a turn of its own; Ctrl+B and a stop reach opencode", async () => {
@@ -138,7 +139,8 @@ test("a background shell ends in a turn of its own; Ctrl+B and a stop reach open
   expect(first).toMatchObject({ id: "sh_1", kind: "shell", background: true, description: "sleep 1; echo bg done" })
   expect(second).toMatchObject({ kind: "shell", background: false })
   expect(told(events, "task.output")).toMatchObject([{ id: first?.id, text: "bg done\n" }])
-  expect(told(events, "turn.open").map((open) => open.endedTasks)).toEqual([[], ["sh_1"], [], []])
+  // The shell the user stopped ends in a turn too.
+  expect(told(events, "turn.open").map((open) => open.endedTasks)).toEqual([[], ["sh_1"], [], ["sh_2"]])
   expect(told(events, "task.update")).toMatchObject([{ id: second?.id, background: true }])
   expect(told(events, "task.end")).toMatchObject([
     { id: first?.id, state: "completed", report: { summary: "", exitCode: 0 } },

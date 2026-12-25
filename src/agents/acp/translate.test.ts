@@ -78,11 +78,41 @@ test.each(BOTH)("%s: a server's tool shows its own name, server and arguments", 
   ])
 })
 
-test("a subagent's text and calls stay out of the chat", () => {
+test("a subagent's text and calls go under the call that started it", () => {
   const run = played(GROK, "subagent")
   expect(kinds(run)).toEqual(["user", "tool", "ask", "text", "turn-end"])
-  expect(run.tools[0]).toMatchObject({ toolKind: "agent", summary: "Read hello.txt", status: "done" })
+  const [call] = run.tools
+  expect(call).toMatchObject({ toolKind: "agent", summary: "Read hello.txt", status: "done" })
+  expect(call?.result).toBe("The word is marmalade.")
+  expect(call?.agent).toMatchObject({ state: "completed", type: "explore", toolUses: 1 })
+  const inside = (call?.children ?? []).flatMap((id) => run.store.state.byId[id] ?? [])
+  expect(inside.map((item) => item.kind)).toEqual(["tool", "text"])
   expect(texts(run)).toEqual(["done"])
+})
+
+test.each(BOTH)("%s: a question opens as one, and the answer is what the agent gets", (_, profile) => {
+  const run = played(profile, "question")
+  expect(run.asked.map(({ kind, target }) => [kind, target])).toEqual([["question", "Tea or coffee?"]])
+  expect(run.items.flatMap((item) => (item.kind === "ask" ? [item.status, Object.values(item.answers)] : []))).toEqual([
+    "answered",
+    ["Tea"],
+  ])
+  expect(texts(run)).toEqual(["Tea"])
+})
+
+test("Grok's finished plan is an ask, without the plan's own data", () => {
+  const [ask] = played(GROK, "plan").asked
+  expect(ask).toMatchObject({ kind: "plan" })
+  expect(ask?.plan?.text).toStartWith("# Add README")
+})
+
+test.each(BOTH)("%s: a message into the running turn shows in it", (_, profile) => {
+  const run = played(profile, "steer")
+  expect(run.items.flatMap((item) => (item.kind === "user" ? [[item.text.slice(0, 8), item.queue]] : []))).toEqual([
+    ["Run `sle", null],
+    ["Also say", null],
+  ])
+  expect(ends(run)).toHaveLength(1)
 })
 
 test("Copilot's plan becomes the todo list, and the tokens of a turn are its own", () => {

@@ -28,12 +28,12 @@
           }
         ]
       },
-      "at": 1793924014881
+      "at": 1798211161876
     },
     {
       "type": "mode",
       "mode": "build",
-      "at": 1793924014881
+      "at": 1798211161876
     },
     {
       "type": "info",
@@ -45,7 +45,7 @@
         },
         "mode": "build",
         "cwd": "<root>/project",
-        "version": "2.2.5",
+        "version": "2.4.3",
         "tools": [],
         "mcpServers": [],
         "skills": [],
@@ -54,7 +54,7 @@
         "plugins": [],
         "authSource": ""
       },
-      "at": 1793924014881
+      "at": 1798211161876
     },
     {
       "type": "user",
@@ -64,147 +64,147 @@
       "to": null,
       "history": false,
       "cutPoint": true,
-      "at": 1793924015351
+      "at": 1798211162671
     },
     {
       "type": "turn.open",
       "prompts": [],
       "endedTasks": [],
-      "at": 1793924015352
+      "at": 1798211162672
     },
     {
       "type": "user.taken",
       "prompts": [
         "prompt-1"
       ],
-      "at": 1793924015357
-    },
-    {
-      "type": "title",
-      "title": "Broken",
-      "at": 1793924015376
+      "at": 1798211162678
     },
     {
       "type": "reply",
-      "at": 1793924015403
+      "at": 1798211162732
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1793924015403
+      "at": 1798211162732
     },
     {
       "type": "context.window",
       "tokens": 200000,
-      "at": 1793924015403
+      "at": 1798211162732
     },
     {
       "type": "retry",
       "attempt": 1,
       "max": null,
-      "delayMs": 2204,
+      "delayMs": 1638,
       "status": 500,
       "reason": "server_error",
-      "at": 1793924015404
+      "at": 1798211162733
+    },
+    {
+      "type": "title",
+      "title": "Broken",
+      "at": 1798211162737
     },
     {
       "type": "retry",
       "attempt": 2,
       "max": null,
-      "delayMs": 3969,
+      "delayMs": 4145,
       "status": 500,
       "reason": "server_error",
-      "at": 1793924017637
+      "at": 1798211164400
     },
     {
       "type": "retry",
       "attempt": 3,
       "max": null,
-      "delayMs": 9577,
+      "delayMs": 6553,
       "status": 500,
       "reason": "server_error",
-      "at": 1793924021641
+      "at": 1798211168570
     },
     {
       "type": "retry",
       "attempt": 4,
       "max": null,
-      "delayMs": 9360,
+      "delayMs": 11444,
       "status": 500,
       "reason": "server_error",
-      "at": 1793924031274
+      "at": 1798211175142
     },
     {
       "type": "retry",
       "attempt": 5,
       "max": null,
-      "delayMs": 8395,
+      "delayMs": 11991,
       "status": 500,
       "reason": "server_error",
-      "at": 1793924040654
+      "at": 1798211186611
     },
     {
       "type": "retry",
       "attempt": 6,
       "max": null,
-      "delayMs": 9372,
+      "delayMs": 8187,
       "status": 500,
       "reason": "server_error",
-      "at": 1793924049064
+      "at": 1798211198626
     },
     {
       "type": "retry",
       "attempt": 7,
       "max": null,
-      "delayMs": 9675,
+      "delayMs": 8181,
       "status": 500,
       "reason": "server_error",
-      "at": 1793924058453
+      "at": 1798211206843
     },
     {
       "type": "retry",
       "attempt": 8,
       "max": null,
-      "delayMs": 10256,
+      "delayMs": 10760,
       "status": 500,
       "reason": "server_error",
-      "at": 1793924068148
+      "at": 1798211215055
     },
     {
       "type": "retry",
       "attempt": 9,
       "max": null,
-      "delayMs": 8236,
+      "delayMs": 8782,
       "status": 500,
       "reason": "server_error",
-      "at": 1793924078432
+      "at": 1798211225905
     },
     {
       "type": "retry",
       "attempt": 10,
       "max": null,
-      "delayMs": 10770,
+      "delayMs": 10004,
       "status": 500,
       "reason": "server_error",
-      "at": 1793924086682
+      "at": 1798211234718
     },
     {
       "type": "turn.end",
       "error": "The mock is broken",
       "interrupted": false,
       "local": false,
-      "durationMs": 82156,
+      "durationMs": 82123,
       "inputTokens": 0,
       "outputTokens": 0,
       "tokens": 0,
       "sessionCostUsd": 0.00021,
       "prompts": [],
-      "at": 1793924097508
+      "at": 1798211244795
     },
     {
       "type": "ended",
       "problem": null,
-      "at": 1793924097508
+      "at": 1798211244795
     }
   ],
   "outputs": [],
@@ -214,7 +214,7 @@
       "model": "",
       "permissionMode": "build",
       "cwd": "<root>/project",
-      "cliVersion": "2.2.5",
+      "cliVersion": "2.4.3",
       "tools": [],
       "mcpServers": [],
       "skills": [],
@@ -243,13 +243,13 @@
         "id": "turn-3",
         "by": "user",
         "costUsd": 0.00021,
-        "durationMs": 82156,
+        "durationMs": 82123,
         "inputTokens": 0,
         "outputTokens": 0,
         "error": "The mock is broken",
         "retries": 10,
         "interrupted": false,
-        "endedAt": 1793924097508
+        "endedAt": 1798211244795
       }
     },
     "tasks": {},

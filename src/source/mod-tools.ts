@@ -13,7 +13,7 @@ import { folderTrusted } from "../trust/folder.ts"
 import { placeLaunch } from "../trust/outside.ts"
 import type { Requests } from "./requests.ts"
 import { OWN_ASK_TIMEOUT_MS } from "./own-ask-tool.ts"
-import { commandOf, identityOf, IN_FOLDER, safeText, sameServer, type ServerIdentity } from "./safe-text.ts"
+import { errorAbout, identityOf, IN_FOLDER, sameServer, type ServerIdentity } from "./safe-text.ts"
 
 const METHOD_NOT_FOUND = -32601
 const INVALID_PARAMS = -32602
@@ -160,7 +160,7 @@ export function syncModServers(
           const errors = setServersReply.safeParse(reply).data?.errors ?? {}
           const shown = Object.entries(errors).map(([name, error]): [string, string] => [
             name,
-            safeText(error, commandOf(servers[name])),
+            errorAbout(error, servers[name]),
           ])
           const ofMods = Object.fromEntries(shown.filter(([name]) => isModServer(name)))
           const others = Object.fromEntries(shown.filter(([name]) => !isModServer(name)))

@@ -28,12 +28,12 @@
           }
         ]
       },
-      "at": 1793923985800
+      "at": 1798211460879
     },
     {
       "type": "mode",
       "mode": "build",
-      "at": 1793923985800
+      "at": 1798211460879
     },
     {
       "type": "info",
@@ -45,7 +45,7 @@
         },
         "mode": "build",
         "cwd": "<root>/project",
-        "version": "2.2.5",
+        "version": "2.4.3",
         "tools": [],
         "mcpServers": [],
         "skills": [],
@@ -54,7 +54,346 @@
         "plugins": [],
         "authSource": ""
       },
-      "at": 1793923985800
+      "at": 1798211460879
+    },
+    {
+      "type": "lists",
+      "lists": {
+        "models": [
+          {
+            "provider": {
+              "id": "opencode",
+              "name": "opencode"
+            },
+            "applies": "now",
+            "models": [
+              {
+                "ref": {
+                  "provider": "opencode",
+                  "id": "big-pickle"
+                },
+                "label": "Big Pickle",
+                "note": "",
+                "resolves": null,
+                "efforts": [],
+                "images": false,
+                "window": 200000
+              },
+              {
+                "ref": {
+                  "provider": "opencode",
+                  "id": "deepseek-v4.1-flash-free"
+                },
+                "label": "DeepSeek V4.1 Flash Free",
+                "note": "",
+                "resolves": null,
+                "efforts": [
+                  {
+                    "id": "default",
+                    "label": "default"
+                  },
+                  {
+                    "id": "low",
+                    "label": "low"
+                  },
+                  {
+                    "id": "high",
+                    "label": "high"
+                  },
+                  {
+                    "id": "max",
+                    "label": "max"
+                  }
+                ],
+                "images": true,
+                "window": 200000
+              },
+              {
+                "ref": {
+                  "provider": "opencode",
+                  "id": "seaglass-alpha-free"
+                },
+                "label": "Seaglass Alpha Free",
+                "note": "",
+                "resolves": null,
+                "efforts": [
+                  {
+                    "id": "default",
+                    "label": "default"
+                  },
+                  {
+                    "id": "minimal",
+                    "label": "minimal"
+                  },
+                  {
+                    "id": "low",
+                    "label": "low"
+                  },
+                  {
+                    "id": "medium",
+                    "label": "medium"
+                  },
+                  {
+                    "id": "high",
+                    "label": "high"
+                  },
+                  {
+                    "id": "xhigh",
+                    "label": "xhigh"
+                  },
+                  {
+                    "id": "max",
+                    "label": "max"
+                  }
+                ],
+                "images": false,
+                "window": 1048576
+              },
+              {
+                "ref": {
+                  "provider": "opencode",
+                  "id": "tidepool-alpha-free"
+                },
+                "label": "Tidepool Alpha Free",
+                "note": "",
+                "resolves": null,
+                "efforts": [
+                  {
+                    "id": "default",
+                    "label": "default"
+                  },
+                  {
+                    "id": "minimal",
+                    "label": "minimal"
+                  },
+                  {
+                    "id": "low",
+                    "label": "low"
+                  },
+                  {
+                    "id": "medium",
+                    "label": "medium"
+                  },
+                  {
+                    "id": "high",
+                    "label": "high"
+                  },
+                  {
+                    "id": "xhigh",
+                    "label": "xhigh"
+                  },
+                  {
+                    "id": "max",
+                    "label": "max"
+                  }
+                ],
+                "images": false,
+                "window": 1048576
+              },
+              {
+                "ref": {
+                  "provider": "opencode",
+                  "id": "hy4-flash-free"
+                },
+                "label": "Hy4 flash Free",
+                "note": "",
+                "resolves": null,
+                "efforts": [
+                  {
+                    "id": "default",
+                    "label": "default"
+                  },
+                  {
+                    "id": "none",
+                    "label": "none"
+                  },
+                  {
+                    "id": "high",
+                    "label": "high"
+                  }
+                ],
+                "images": true,
+                "window": 1048576
+              },
+              {
+                "ref": {
+                  "provider": "opencode",
+                  "id": "iceman-free"
+                },
+                "label": "Iceman Free",
+                "note": "",
+                "resolves": null,
+                "efforts": [],
+                "images": false,
+                "window": 262144
+              },
+              {
+                "ref": {
+                  "provider": "opencode",
+                  "id": "flint-40b-free"
+                },
+                "label": "Flint 40B Free",
+                "note": "",
+                "resolves": null,
+                "efforts": [
+                  {
+                    "id": "default",
+                    "label": "default"
+                  },
+                  {
+                    "id": "low",
+                    "label": "low"
+                  },
+                  {
+                    "id": "medium",
+                    "label": "medium"
+                  },
+                  {
+                    "id": "high",
+                    "label": "high"
+                  },
+                  {
+                    "id": "xhigh",
+                    "label": "xhigh"
+                  },
+                  {
+                    "id": "max",
+                    "label": "max"
+                  }
+                ],
+                "images": false,
+                "window": 262144
+              },
+              {
+                "ref": {
+                  "provider": "opencode",
+                  "id": "nemotron-3.5-super-vl-free"
+                },
+                "label": "Nemotron 3.5 Super VL Free",
+                "note": "",
+                "resolves": null,
+                "efforts": [
+                  {
+                    "id": "default",
+                    "label": "default"
+                  },
+                  {
+                    "id": "none",
+                    "label": "none"
+                  },
+                  {
+                    "id": "minimal",
+                    "label": "minimal"
+                  },
+                  {
+                    "id": "low",
+                    "label": "low"
+                  },
+                  {
+                    "id": "medium",
+                    "label": "medium"
+                  },
+                  {
+                    "id": "high",
+                    "label": "high"
+                  },
+                  {
+                    "id": "xhigh",
+                    "label": "xhigh"
+                  }
+                ],
+                "images": true,
+                "window": 1048576
+              },
+              {
+                "ref": {
+                  "provider": "opencode",
+                  "id": "beam-free"
+                },
+                "label": "Beam Free",
+                "note": "",
+                "resolves": null,
+                "efforts": [
+                  {
+                    "id": "default",
+                    "label": "default"
+                  },
+                  {
+                    "id": "low",
+                    "label": "low"
+                  },
+                  {
+                    "id": "medium",
+                    "label": "medium"
+                  },
+                  {
+                    "id": "high",
+                    "label": "high"
+                  },
+                  {
+                    "id": "xhigh",
+                    "label": "xhigh"
+                  },
+                  {
+                    "id": "max",
+                    "label": "max"
+                  }
+                ],
+                "images": false,
+                "window": 1048576
+              },
+              {
+                "ref": {
+                  "provider": "opencode",
+                  "id": "mimo-v2.6-flash-free"
+                },
+                "label": "MiMo-V2.6-Flash Free",
+                "note": "",
+                "resolves": null,
+                "efforts": [],
+                "images": true,
+                "window": 200000
+              },
+              {
+                "ref": {
+                  "provider": "opencode",
+                  "id": "nemotron-3.5-lightning-free"
+                },
+                "label": "Nemotron 3.5 Lightning Free",
+                "note": "",
+                "resolves": null,
+                "efforts": [],
+                "images": false,
+                "window": 262144
+              }
+            ]
+          }
+        ]
+      },
+      "at": 1798211460879
+    },
+    {
+      "type": "model",
+      "model": {
+        "provider": "anthropic",
+        "id": "claude-opus-5-5"
+      },
+      "at": 1798211460879
+    },
+    {
+      "type": "effort",
+      "effort": "default",
+      "at": 1798211460879
+    },
+    {
+      "type": "user",
+      "prompt": "prompt-1",
+      "text": "MIKE one",
+      "images": [],
+      "to": null,
+      "history": false,
+      "cutPoint": true,
+      "at": 1798211461653
     },
     {
       "type": "lists",
@@ -67,6 +406,80 @@
             },
             "applies": "now",
             "models": [
+              {
+                "ref": {
+                  "provider": "anthropic",
+                  "id": "claude-fable-5-2"
+                },
+                "label": "Claude Fable 5.2",
+                "note": "",
+                "resolves": null,
+                "efforts": [
+                  {
+                    "id": "default",
+                    "label": "default"
+                  },
+                  {
+                    "id": "low",
+                    "label": "low"
+                  },
+                  {
+                    "id": "medium",
+                    "label": "medium"
+                  },
+                  {
+                    "id": "high",
+                    "label": "high"
+                  },
+                  {
+                    "id": "xhigh",
+                    "label": "xhigh"
+                  },
+                  {
+                    "id": "max",
+                    "label": "max"
+                  }
+                ],
+                "images": true,
+                "window": 1000000
+              },
+              {
+                "ref": {
+                  "provider": "anthropic",
+                  "id": "claude-fable-5-2-fast"
+                },
+                "label": "Claude Fable 5.2 Fast",
+                "note": "",
+                "resolves": null,
+                "efforts": [
+                  {
+                    "id": "default",
+                    "label": "default"
+                  },
+                  {
+                    "id": "low",
+                    "label": "low"
+                  },
+                  {
+                    "id": "medium",
+                    "label": "medium"
+                  },
+                  {
+                    "id": "high",
+                    "label": "high"
+                  },
+                  {
+                    "id": "xhigh",
+                    "label": "xhigh"
+                  },
+                  {
+                    "id": "max",
+                    "label": "max"
+                  }
+                ],
+                "images": true,
+                "window": 1000000
+              },
               {
                 "ref": {
                   "provider": "anthropic",
@@ -270,6 +683,10 @@
                     "label": "default"
                   },
                   {
+                    "id": "none",
+                    "label": "none"
+                  },
+                  {
                     "id": "low",
                     "label": "low"
                   },
@@ -305,6 +722,10 @@
                   {
                     "id": "default",
                     "label": "default"
+                  },
+                  {
+                    "id": "none",
+                    "label": "none"
                   },
                   {
                     "id": "low",
@@ -422,6 +843,10 @@
                     "label": "default"
                   },
                   {
+                    "id": "none",
+                    "label": "none"
+                  },
+                  {
                     "id": "low",
                     "label": "low"
                   },
@@ -457,6 +882,10 @@
                   {
                     "id": "default",
                     "label": "default"
+                  },
+                  {
+                    "id": "none",
+                    "label": "none"
                   },
                   {
                     "id": "low",
@@ -496,6 +925,10 @@
                     "label": "default"
                   },
                   {
+                    "id": "none",
+                    "label": "none"
+                  },
+                  {
                     "id": "low",
                     "label": "low"
                   },
@@ -533,6 +966,10 @@
                     "label": "default"
                   },
                   {
+                    "id": "none",
+                    "label": "none"
+                  },
+                  {
                     "id": "low",
                     "label": "low"
                   },
@@ -566,6 +1003,10 @@
                     "label": "default"
                   },
                   {
+                    "id": "none",
+                    "label": "none"
+                  },
+                  {
                     "id": "low",
                     "label": "low"
                   },
@@ -588,64 +1029,6 @@
               {
                 "ref": {
                   "provider": "anthropic",
-                  "id": "claude-opus-4-5-20251101"
-                },
-                "label": "Claude Opus 4.5",
-                "note": "",
-                "resolves": null,
-                "efforts": [
-                  {
-                    "id": "default",
-                    "label": "default"
-                  },
-                  {
-                    "id": "low",
-                    "label": "low"
-                  },
-                  {
-                    "id": "medium",
-                    "label": "medium"
-                  },
-                  {
-                    "id": "high",
-                    "label": "high"
-                  }
-                ],
-                "images": true,
-                "window": 200000
-              },
-              {
-                "ref": {
-                  "provider": "anthropic",
-                  "id": "claude-opus-4-5"
-                },
-                "label": "Claude Opus 4.5 (latest)",
-                "note": "",
-                "resolves": null,
-                "efforts": [
-                  {
-                    "id": "default",
-                    "label": "default"
-                  },
-                  {
-                    "id": "low",
-                    "label": "low"
-                  },
-                  {
-                    "id": "medium",
-                    "label": "medium"
-                  },
-                  {
-                    "id": "high",
-                    "label": "high"
-                  }
-                ],
-                "images": true,
-                "window": 200000
-              },
-              {
-                "ref": {
-                  "provider": "anthropic",
                   "id": "claude-haiku-4-5"
                 },
                 "label": "Claude Haiku 4.5 (latest)",
@@ -655,6 +1038,10 @@
                   {
                     "id": "default",
                     "label": "default"
+                  },
+                  {
+                    "id": "none",
+                    "label": "none"
                   },
                   {
                     "id": "high",
@@ -682,54 +1069,8 @@
                     "label": "default"
                   },
                   {
-                    "id": "high",
-                    "label": "high"
-                  },
-                  {
-                    "id": "max",
-                    "label": "max"
-                  }
-                ],
-                "images": true,
-                "window": 200000
-              },
-              {
-                "ref": {
-                  "provider": "anthropic",
-                  "id": "claude-sonnet-4-5-20250929"
-                },
-                "label": "Claude Sonnet 4.5",
-                "note": "",
-                "resolves": null,
-                "efforts": [
-                  {
-                    "id": "default",
-                    "label": "default"
-                  },
-                  {
-                    "id": "high",
-                    "label": "high"
-                  },
-                  {
-                    "id": "max",
-                    "label": "max"
-                  }
-                ],
-                "images": true,
-                "window": 200000
-              },
-              {
-                "ref": {
-                  "provider": "anthropic",
-                  "id": "claude-sonnet-4-5"
-                },
-                "label": "Claude Sonnet 4.5 (latest)",
-                "note": "",
-                "resolves": null,
-                "efforts": [
-                  {
-                    "id": "default",
-                    "label": "default"
+                    "id": "none",
+                    "label": "none"
                   },
                   {
                     "id": "high",
@@ -793,83 +1134,54 @@
           }
         ]
       },
-      "at": 1793923985824
-    },
-    {
-      "type": "model",
-      "model": {
-        "provider": "anthropic",
-        "id": "claude-opus-5-5"
-      },
-      "at": 1793923985824
-    },
-    {
-      "type": "effort",
-      "effort": "default",
-      "at": 1793923985824
-    },
-    {
-      "type": "user",
-      "prompt": "prompt-1",
-      "text": "MIKE one",
-      "images": [],
-      "to": null,
-      "history": false,
-      "cutPoint": true,
-      "at": 1793923986270
+      "at": 1798211461180
     },
     {
       "type": "turn.open",
       "prompts": [],
       "endedTasks": [],
-      "at": 1793923986271
+      "at": 1798211461655
     },
     {
       "type": "user.taken",
       "prompts": [
         "prompt-1"
       ],
-      "at": 1793923986276
+      "at": 1798211461663
     },
     {
       "type": "title",
       "title": "Switching models",
-      "at": 1793923986299
+      "at": 1798211461692
     },
     {
       "type": "reply",
-      "at": 1793923986322
+      "at": 1798211461692
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1793923986322
+      "at": 1798211461692
     },
     {
       "type": "context.window",
       "tokens": 200000,
-      "at": 1793923986322
+      "at": 1798211461692
     },
     {
       "type": "text.start",
       "part": "msg_1:text:0",
       "parent": null,
-      "text": "",
+      "text": "One.",
       "local": false,
       "quiet": false,
-      "at": 1793923986323
-    },
-    {
-      "type": "text.delta",
-      "part": "msg_1:text:0",
-      "text": "One.",
-      "at": 1793923986324
+      "at": 1798211461692
     },
     {
       "type": "text.end",
       "part": "msg_1:text:0",
       "text": "One.",
-      "at": 1793923986324
+      "at": 1798211461692
     },
     {
       "type": "text.start",
@@ -878,42 +1190,42 @@
       "text": "",
       "local": false,
       "quiet": false,
-      "at": 1793923986325
+      "at": 1798211461692
     },
     {
       "type": "text.delta",
       "part": "msg_1:text:1",
       "text": "(claude-opus-5-5, effort none)",
-      "at": 1793923986326
+      "at": 1798211461756
     },
     {
       "type": "text.end",
       "part": "msg_1:text:1",
       "text": "(claude-opus-5-5, effort none)",
-      "at": 1793923986326
+      "at": 1798211461756
     },
     {
       "type": "context.used",
       "tokens": 1200,
-      "at": 1793923986334
+      "at": 1798211461769
     },
     {
       "type": "turn.end",
       "error": null,
       "interrupted": false,
       "local": false,
-      "durationMs": 65,
+      "durationMs": 117,
       "inputTokens": 1200,
       "outputTokens": 180,
       "tokens": 1380,
       "sessionCostUsd": 0.00861,
       "prompts": [],
-      "at": 1793923986336
+      "at": 1798211461772
     },
     {
       "type": "effort",
       "effort": "high",
-      "at": 1793923986336
+      "at": 1798211461772
     },
     {
       "type": "user",
@@ -923,29 +1235,29 @@
       "to": null,
       "history": false,
       "cutPoint": true,
-      "at": 1793923986341
+      "at": 1798211461780
     },
     {
       "type": "turn.open",
       "prompts": [],
       "endedTasks": [],
-      "at": 1793923986341
+      "at": 1798211461781
     },
     {
       "type": "user.taken",
       "prompts": [
         "prompt-2"
       ],
-      "at": 1793923986342
+      "at": 1798211461785
     },
     {
       "type": "reply",
-      "at": 1793923986353
+      "at": 1798211461798
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1793923986353
+      "at": 1798211461798
     },
     {
       "type": "text.start",
@@ -954,19 +1266,19 @@
       "text": "",
       "local": false,
       "quiet": false,
-      "at": 1793923986354
+      "at": 1798211461800
     },
     {
       "type": "text.delta",
       "part": "msg_2:text:0",
       "text": "Two.",
-      "at": 1793923986355
+      "at": 1798211461800
     },
     {
       "type": "text.end",
       "part": "msg_2:text:0",
       "text": "Two.",
-      "at": 1793923986355
+      "at": 1798211461800
     },
     {
       "type": "text.start",
@@ -975,37 +1287,37 @@
       "text": "",
       "local": false,
       "quiet": false,
-      "at": 1793923986355
+      "at": 1798211461801
     },
     {
       "type": "text.delta",
       "part": "msg_2:text:1",
       "text": "(claude-opus-5-5, effort high)",
-      "at": 1793923986369
+      "at": 1798211461814
     },
     {
       "type": "text.end",
       "part": "msg_2:text:1",
       "text": "(claude-opus-5-5, effort high)",
-      "at": 1793923986369
+      "at": 1798211461814
     },
     {
       "type": "context.used",
       "tokens": 1200,
-      "at": 1793923986378
+      "at": 1798211461823
     },
     {
       "type": "turn.end",
       "error": null,
       "interrupted": false,
       "local": false,
-      "durationMs": 38,
+      "durationMs": 45,
       "inputTokens": 1200,
       "outputTokens": 180,
       "tokens": 1380,
       "sessionCostUsd": 0.017009999999999997,
       "prompts": [],
-      "at": 1793923986379
+      "at": 1798211461826
     },
     {
       "type": "model",
@@ -1013,12 +1325,12 @@
         "provider": "anthropic",
         "id": "claude-haiku-5-5"
       },
-      "at": 1793923986379
+      "at": 1798211461826
     },
     {
       "type": "effort",
       "effort": "high",
-      "at": 1793923986379
+      "at": 1798211461826
     },
     {
       "type": "user",
@@ -1028,29 +1340,29 @@
       "to": null,
       "history": false,
       "cutPoint": true,
-      "at": 1793923986383
+      "at": 1798211461830
     },
     {
       "type": "turn.open",
       "prompts": [],
       "endedTasks": [],
-      "at": 1793923986384
+      "at": 1798211461831
     },
     {
       "type": "user.taken",
       "prompts": [
         "prompt-3"
       ],
-      "at": 1793923986385
+      "at": 1798211461834
     },
     {
       "type": "reply",
-      "at": 1793923986399
+      "at": 1798211461846
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1793923986399
+      "at": 1798211461846
     },
     {
       "type": "text.start",
@@ -1059,19 +1371,19 @@
       "text": "",
       "local": false,
       "quiet": false,
-      "at": 1793923986400
+      "at": 1798211461847
     },
     {
       "type": "text.delta",
       "part": "msg_3:text:0",
       "text": "Three.",
-      "at": 1793923986401
+      "at": 1798211461848
     },
     {
       "type": "text.end",
       "part": "msg_3:text:0",
       "text": "Three.",
-      "at": 1793923986401
+      "at": 1798211461848
     },
     {
       "type": "text.start",
@@ -1080,37 +1392,37 @@
       "text": "",
       "local": false,
       "quiet": false,
-      "at": 1793923986401
+      "at": 1798211461848
     },
     {
       "type": "text.delta",
       "part": "msg_3:text:1",
       "text": "(claude-haiku-5-5, effort high)",
-      "at": 1793923986411
+      "at": 1798211461861
     },
     {
       "type": "text.end",
       "part": "msg_3:text:1",
       "text": "(claude-haiku-5-5, effort high)",
-      "at": 1793923986411
+      "at": 1798211461861
     },
     {
       "type": "context.used",
       "tokens": 1200,
-      "at": 1793923986422
+      "at": 1798211461872
     },
     {
       "type": "turn.end",
       "error": null,
       "interrupted": false,
       "local": false,
-      "durationMs": 40,
+      "durationMs": 43,
       "inputTokens": 1200,
       "outputTokens": 180,
       "tokens": 1380,
       "sessionCostUsd": 0.017219999999999996,
       "prompts": [],
-      "at": 1793923986424
+      "at": 1798211461874
     },
     {
       "type": "model",
@@ -1118,12 +1430,12 @@
         "provider": "lab",
         "id": "claude-lab-1"
       },
-      "at": 1793923986424
+      "at": 1798211461874
     },
     {
       "type": "effort",
       "effort": "high",
-      "at": 1793923986424
+      "at": 1798211461874
     },
     {
       "type": "user",
@@ -1133,29 +1445,29 @@
       "to": null,
       "history": false,
       "cutPoint": true,
-      "at": 1793923986428
+      "at": 1798211461880
     },
     {
       "type": "turn.open",
       "prompts": [],
       "endedTasks": [],
-      "at": 1793923986428
+      "at": 1798211461880
     },
     {
       "type": "user.taken",
       "prompts": [
         "prompt-4"
       ],
-      "at": 1793923986430
+      "at": 1798211461883
     },
     {
       "type": "reply",
-      "at": 1793923986440
+      "at": 1798211461894
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1793923986440
+      "at": 1798211461894
     },
     {
       "type": "text.start",
@@ -1164,19 +1476,19 @@
       "text": "",
       "local": false,
       "quiet": false,
-      "at": 1793923986441
+      "at": 1798211461896
     },
     {
       "type": "text.delta",
       "part": "msg_4:text:0",
       "text": "Four.",
-      "at": 1793923986442
+      "at": 1798211461897
     },
     {
       "type": "text.end",
       "part": "msg_4:text:0",
       "text": "Four.",
-      "at": 1793923986442
+      "at": 1798211461897
     },
     {
       "type": "text.start",
@@ -1185,42 +1497,42 @@
       "text": "",
       "local": false,
       "quiet": false,
-      "at": 1793923986442
+      "at": 1798211461897
     },
     {
       "type": "text.delta",
       "part": "msg_4:text:1",
       "text": "(claude-lab-1, effort high)",
-      "at": 1793923986512
+      "at": 1798211461910
     },
     {
       "type": "text.end",
       "part": "msg_4:text:1",
       "text": "(claude-lab-1, effort high)",
-      "at": 1793923986512
+      "at": 1798211461910
     },
     {
       "type": "context.used",
       "tokens": 1200,
-      "at": 1793923986520
+      "at": 1798211461921
     },
     {
       "type": "turn.end",
       "error": null,
       "interrupted": false,
       "local": false,
-      "durationMs": 94,
+      "durationMs": 43,
       "inputTokens": 1200,
       "outputTokens": 180,
       "tokens": 1380,
       "sessionCostUsd": 0.017219999999999996,
       "prompts": [],
-      "at": 1793923986522
+      "at": 1798211461923
     },
     {
       "type": "effort",
       "effort": "default",
-      "at": 1793923986522
+      "at": 1798211461923
     },
     {
       "type": "user",
@@ -1230,29 +1542,29 @@
       "to": null,
       "history": false,
       "cutPoint": true,
-      "at": 1793923986526
+      "at": 1798211461928
     },
     {
       "type": "turn.open",
       "prompts": [],
       "endedTasks": [],
-      "at": 1793923986526
+      "at": 1798211461929
     },
     {
       "type": "user.taken",
       "prompts": [
         "prompt-5"
       ],
-      "at": 1793923986528
+      "at": 1798211461931
     },
     {
       "type": "reply",
-      "at": 1793923986538
+      "at": 1798211461943
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1793923986538
+      "at": 1798211461943
     },
     {
       "type": "text.start",
@@ -1261,19 +1573,19 @@
       "text": "",
       "local": false,
       "quiet": false,
-      "at": 1793923986539
+      "at": 1798211461945
     },
     {
       "type": "text.delta",
       "part": "msg_5:text:0",
       "text": "Five.",
-      "at": 1793923986540
+      "at": 1798211461945
     },
     {
       "type": "text.end",
       "part": "msg_5:text:0",
       "text": "Five.",
-      "at": 1793923986540
+      "at": 1798211461945
     },
     {
       "type": "text.start",
@@ -1282,42 +1594,42 @@
       "text": "",
       "local": false,
       "quiet": false,
-      "at": 1793923986540
+      "at": 1798211461946
     },
     {
       "type": "text.delta",
       "part": "msg_5:text:1",
       "text": "(claude-lab-1, effort none)",
-      "at": 1793923986555
+      "at": 1798211461958
     },
     {
       "type": "text.end",
       "part": "msg_5:text:1",
       "text": "(claude-lab-1, effort none)",
-      "at": 1793923986555
+      "at": 1798211461958
     },
     {
       "type": "context.used",
       "tokens": 1200,
-      "at": 1793923986563
+      "at": 1798211461969
     },
     {
       "type": "turn.end",
       "error": null,
       "interrupted": false,
       "local": false,
-      "durationMs": 38,
+      "durationMs": 42,
       "inputTokens": 1200,
       "outputTokens": 180,
       "tokens": 1380,
       "sessionCostUsd": 0.017219999999999996,
       "prompts": [],
-      "at": 1793923986564
+      "at": 1798211461971
     },
     {
       "type": "ended",
       "problem": null,
-      "at": 1793923986564
+      "at": 1798211461971
     },
     {
       "type": "ready",
@@ -1364,7 +1676,7 @@
         },
         "mode": "build",
         "cwd": "<root>/project",
-        "version": "2.2.5",
+        "version": "2.4.3",
         "tools": [],
         "mcpServers": [],
         "skills": [],
@@ -1414,6 +1726,80 @@
             },
             "applies": "now",
             "models": [
+              {
+                "ref": {
+                  "provider": "anthropic",
+                  "id": "claude-fable-5-2"
+                },
+                "label": "Claude Fable 5.2",
+                "note": "",
+                "resolves": null,
+                "efforts": [
+                  {
+                    "id": "default",
+                    "label": "default"
+                  },
+                  {
+                    "id": "low",
+                    "label": "low"
+                  },
+                  {
+                    "id": "medium",
+                    "label": "medium"
+                  },
+                  {
+                    "id": "high",
+                    "label": "high"
+                  },
+                  {
+                    "id": "xhigh",
+                    "label": "xhigh"
+                  },
+                  {
+                    "id": "max",
+                    "label": "max"
+                  }
+                ],
+                "images": true,
+                "window": 1000000
+              },
+              {
+                "ref": {
+                  "provider": "anthropic",
+                  "id": "claude-fable-5-2-fast"
+                },
+                "label": "Claude Fable 5.2 Fast",
+                "note": "",
+                "resolves": null,
+                "efforts": [
+                  {
+                    "id": "default",
+                    "label": "default"
+                  },
+                  {
+                    "id": "low",
+                    "label": "low"
+                  },
+                  {
+                    "id": "medium",
+                    "label": "medium"
+                  },
+                  {
+                    "id": "high",
+                    "label": "high"
+                  },
+                  {
+                    "id": "xhigh",
+                    "label": "xhigh"
+                  },
+                  {
+                    "id": "max",
+                    "label": "max"
+                  }
+                ],
+                "images": true,
+                "window": 1000000
+              },
               {
                 "ref": {
                   "provider": "anthropic",
@@ -1617,6 +2003,10 @@
                     "label": "default"
                   },
                   {
+                    "id": "none",
+                    "label": "none"
+                  },
+                  {
                     "id": "low",
                     "label": "low"
                   },
@@ -1652,6 +2042,10 @@
                   {
                     "id": "default",
                     "label": "default"
+                  },
+                  {
+                    "id": "none",
+                    "label": "none"
                   },
                   {
                     "id": "low",
@@ -1769,6 +2163,10 @@
                     "label": "default"
                   },
                   {
+                    "id": "none",
+                    "label": "none"
+                  },
+                  {
                     "id": "low",
                     "label": "low"
                   },
@@ -1804,6 +2202,10 @@
                   {
                     "id": "default",
                     "label": "default"
+                  },
+                  {
+                    "id": "none",
+                    "label": "none"
                   },
                   {
                     "id": "low",
@@ -1843,6 +2245,10 @@
                     "label": "default"
                   },
                   {
+                    "id": "none",
+                    "label": "none"
+                  },
+                  {
                     "id": "low",
                     "label": "low"
                   },
@@ -1880,6 +2286,10 @@
                     "label": "default"
                   },
                   {
+                    "id": "none",
+                    "label": "none"
+                  },
+                  {
                     "id": "low",
                     "label": "low"
                   },
@@ -1913,6 +2323,10 @@
                     "label": "default"
                   },
                   {
+                    "id": "none",
+                    "label": "none"
+                  },
+                  {
                     "id": "low",
                     "label": "low"
                   },
@@ -1935,64 +2349,6 @@
               {
                 "ref": {
                   "provider": "anthropic",
-                  "id": "claude-opus-4-5-20251101"
-                },
-                "label": "Claude Opus 4.5",
-                "note": "",
-                "resolves": null,
-                "efforts": [
-                  {
-                    "id": "default",
-                    "label": "default"
-                  },
-                  {
-                    "id": "low",
-                    "label": "low"
-                  },
-                  {
-                    "id": "medium",
-                    "label": "medium"
-                  },
-                  {
-                    "id": "high",
-                    "label": "high"
-                  }
-                ],
-                "images": true,
-                "window": 200000
-              },
-              {
-                "ref": {
-                  "provider": "anthropic",
-                  "id": "claude-opus-4-5"
-                },
-                "label": "Claude Opus 4.5 (latest)",
-                "note": "",
-                "resolves": null,
-                "efforts": [
-                  {
-                    "id": "default",
-                    "label": "default"
-                  },
-                  {
-                    "id": "low",
-                    "label": "low"
-                  },
-                  {
-                    "id": "medium",
-                    "label": "medium"
-                  },
-                  {
-                    "id": "high",
-                    "label": "high"
-                  }
-                ],
-                "images": true,
-                "window": 200000
-              },
-              {
-                "ref": {
-                  "provider": "anthropic",
                   "id": "claude-haiku-4-5"
                 },
                 "label": "Claude Haiku 4.5 (latest)",
@@ -2002,6 +2358,10 @@
                   {
                     "id": "default",
                     "label": "default"
+                  },
+                  {
+                    "id": "none",
+                    "label": "none"
                   },
                   {
                     "id": "high",
@@ -2029,54 +2389,8 @@
                     "label": "default"
                   },
                   {
-                    "id": "high",
-                    "label": "high"
-                  },
-                  {
-                    "id": "max",
-                    "label": "max"
-                  }
-                ],
-                "images": true,
-                "window": 200000
-              },
-              {
-                "ref": {
-                  "provider": "anthropic",
-                  "id": "claude-sonnet-4-5-20250929"
-                },
-                "label": "Claude Sonnet 4.5",
-                "note": "",
-                "resolves": null,
-                "efforts": [
-                  {
-                    "id": "default",
-                    "label": "default"
-                  },
-                  {
-                    "id": "high",
-                    "label": "high"
-                  },
-                  {
-                    "id": "max",
-                    "label": "max"
-                  }
-                ],
-                "images": true,
-                "window": 200000
-              },
-              {
-                "ref": {
-                  "provider": "anthropic",
-                  "id": "claude-sonnet-4-5"
-                },
-                "label": "Claude Sonnet 4.5 (latest)",
-                "note": "",
-                "resolves": null,
-                "efforts": [
-                  {
-                    "id": "default",
-                    "label": "default"
+                    "id": "none",
+                    "label": "none"
                   },
                   {
                     "id": "high",
@@ -2150,29 +2464,29 @@
       "to": null,
       "history": false,
       "cutPoint": true,
-      "at": 1793923987119
+      "at": 1798211462490
     },
     {
       "type": "turn.open",
       "prompts": [],
       "endedTasks": [],
-      "at": 1793923987120
+      "at": 1798211462491
     },
     {
       "type": "user.taken",
       "prompts": [
         "prompt-6"
       ],
-      "at": 1793923987123
+      "at": 1798211462495
     },
     {
       "type": "reply",
-      "at": 1793923987134
+      "at": 1798211462511
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1793923987134
+      "at": 1798211462511
     },
     {
       "type": "text.start",
@@ -2181,19 +2495,19 @@
       "text": "",
       "local": false,
       "quiet": false,
-      "at": 1793923987135
+      "at": 1798211462513
     },
     {
       "type": "text.delta",
       "part": "msg_15:text:0",
       "text": "Six.",
-      "at": 1793923987136
+      "at": 1798211462513
     },
     {
       "type": "text.end",
       "part": "msg_15:text:0",
       "text": "Six.",
-      "at": 1793923987136
+      "at": 1798211462513
     },
     {
       "type": "text.start",
@@ -2202,42 +2516,42 @@
       "text": "",
       "local": false,
       "quiet": false,
-      "at": 1793923987136
+      "at": 1798211462514
     },
     {
       "type": "text.delta",
       "part": "msg_15:text:1",
       "text": "(claude-lab-1, effort none)",
-      "at": 1793923987150
+      "at": 1798211462525
     },
     {
       "type": "text.end",
       "part": "msg_15:text:1",
       "text": "(claude-lab-1, effort none)",
-      "at": 1793923987150
+      "at": 1798211462525
     },
     {
       "type": "context.used",
       "tokens": 1200,
-      "at": 1793923987159
+      "at": 1798211462534
     },
     {
       "type": "turn.end",
       "error": null,
       "interrupted": false,
       "local": false,
-      "durationMs": 40,
+      "durationMs": 45,
       "inputTokens": 1200,
       "outputTokens": 180,
       "tokens": 1380,
       "sessionCostUsd": 0.017219999999999996,
       "prompts": [],
-      "at": 1793923987160
+      "at": 1798211462536
     },
     {
       "type": "ended",
       "problem": null,
-      "at": 1793923987160
+      "at": 1798211462536
     }
   ],
   "state": {
@@ -2246,7 +2560,7 @@
       "model": "",
       "permissionMode": "build",
       "cwd": "<root>/project",
-      "cliVersion": "2.2.5",
+      "cliVersion": "2.4.3",
       "tools": [],
       "mcpServers": [],
       "skills": [],
@@ -2309,13 +2623,13 @@
         "id": "turn-4",
         "by": "user",
         "costUsd": 0.00861,
-        "durationMs": 65,
+        "durationMs": 117,
         "inputTokens": 1200,
         "outputTokens": 180,
         "error": null,
         "retries": 0,
         "interrupted": false,
-        "endedAt": 1793923986336
+        "endedAt": 1798211461772
       },
       "user-5": {
         "kind": "user",
@@ -2343,13 +2657,13 @@
         "id": "turn-8",
         "by": "user",
         "costUsd": 0.017009999999999997,
-        "durationMs": 38,
+        "durationMs": 45,
         "inputTokens": 1200,
         "outputTokens": 180,
         "error": null,
         "retries": 0,
         "interrupted": false,
-        "endedAt": 1793923986379
+        "endedAt": 1798211461826
       },
       "user-9": {
         "kind": "user",
@@ -2377,13 +2691,13 @@
         "id": "turn-12",
         "by": "user",
         "costUsd": 0.017219999999999996,
-        "durationMs": 40,
+        "durationMs": 43,
         "inputTokens": 1200,
         "outputTokens": 180,
         "error": null,
         "retries": 0,
         "interrupted": false,
-        "endedAt": 1793923986424
+        "endedAt": 1798211461874
       },
       "user-13": {
         "kind": "user",
@@ -2411,13 +2725,13 @@
         "id": "turn-16",
         "by": "user",
         "costUsd": 0.017219999999999996,
-        "durationMs": 94,
+        "durationMs": 43,
         "inputTokens": 1200,
         "outputTokens": 180,
         "error": null,
         "retries": 0,
         "interrupted": false,
-        "endedAt": 1793923986522
+        "endedAt": 1798211461923
       },
       "user-17": {
         "kind": "user",
@@ -2445,13 +2759,13 @@
         "id": "turn-20",
         "by": "user",
         "costUsd": 0.017219999999999996,
-        "durationMs": 38,
+        "durationMs": 42,
         "inputTokens": 1200,
         "outputTokens": 180,
         "error": null,
         "retries": 0,
         "interrupted": false,
-        "endedAt": 1793923986564
+        "endedAt": 1798211461971
       },
       "user-21": {
         "kind": "user",
@@ -2479,13 +2793,13 @@
         "id": "turn-24",
         "by": "user",
         "costUsd": 0.017219999999999996,
-        "durationMs": 40,
+        "durationMs": 45,
         "inputTokens": 1200,
         "outputTokens": 180,
         "error": null,
         "retries": 0,
         "interrupted": false,
-        "endedAt": 1793923987160
+        "endedAt": 1798211462536
       }
     },
     "tasks": {},
@@ -2543,6 +2857,80 @@
         },
         "applies": "now",
         "models": [
+          {
+            "ref": {
+              "provider": "anthropic",
+              "id": "claude-fable-5-2"
+            },
+            "label": "Claude Fable 5.2",
+            "note": "",
+            "resolves": null,
+            "efforts": [
+              {
+                "id": "default",
+                "label": "default"
+              },
+              {
+                "id": "low",
+                "label": "low"
+              },
+              {
+                "id": "medium",
+                "label": "medium"
+              },
+              {
+                "id": "high",
+                "label": "high"
+              },
+              {
+                "id": "xhigh",
+                "label": "xhigh"
+              },
+              {
+                "id": "max",
+                "label": "max"
+              }
+            ],
+            "images": true,
+            "window": 1000000
+          },
+          {
+            "ref": {
+              "provider": "anthropic",
+              "id": "claude-fable-5-2-fast"
+            },
+            "label": "Claude Fable 5.2 Fast",
+            "note": "",
+            "resolves": null,
+            "efforts": [
+              {
+                "id": "default",
+                "label": "default"
+              },
+              {
+                "id": "low",
+                "label": "low"
+              },
+              {
+                "id": "medium",
+                "label": "medium"
+              },
+              {
+                "id": "high",
+                "label": "high"
+              },
+              {
+                "id": "xhigh",
+                "label": "xhigh"
+              },
+              {
+                "id": "max",
+                "label": "max"
+              }
+            ],
+            "images": true,
+            "window": 1000000
+          },
           {
             "ref": {
               "provider": "anthropic",
@@ -2746,6 +3134,10 @@
                 "label": "default"
               },
               {
+                "id": "none",
+                "label": "none"
+              },
+              {
                 "id": "low",
                 "label": "low"
               },
@@ -2781,6 +3173,10 @@
               {
                 "id": "default",
                 "label": "default"
+              },
+              {
+                "id": "none",
+                "label": "none"
               },
               {
                 "id": "low",
@@ -2898,6 +3294,10 @@
                 "label": "default"
               },
               {
+                "id": "none",
+                "label": "none"
+              },
+              {
                 "id": "low",
                 "label": "low"
               },
@@ -2933,6 +3333,10 @@
               {
                 "id": "default",
                 "label": "default"
+              },
+              {
+                "id": "none",
+                "label": "none"
               },
               {
                 "id": "low",
@@ -2972,6 +3376,10 @@
                 "label": "default"
               },
               {
+                "id": "none",
+                "label": "none"
+              },
+              {
                 "id": "low",
                 "label": "low"
               },
@@ -3009,6 +3417,10 @@
                 "label": "default"
               },
               {
+                "id": "none",
+                "label": "none"
+              },
+              {
                 "id": "low",
                 "label": "low"
               },
@@ -3042,6 +3454,10 @@
                 "label": "default"
               },
               {
+                "id": "none",
+                "label": "none"
+              },
+              {
                 "id": "low",
                 "label": "low"
               },
@@ -3064,64 +3480,6 @@
           {
             "ref": {
               "provider": "anthropic",
-              "id": "claude-opus-4-5-20251101"
-            },
-            "label": "Claude Opus 4.5",
-            "note": "",
-            "resolves": null,
-            "efforts": [
-              {
-                "id": "default",
-                "label": "default"
-              },
-              {
-                "id": "low",
-                "label": "low"
-              },
-              {
-                "id": "medium",
-                "label": "medium"
-              },
-              {
-                "id": "high",
-                "label": "high"
-              }
-            ],
-            "images": true,
-            "window": 200000
-          },
-          {
-            "ref": {
-              "provider": "anthropic",
-              "id": "claude-opus-4-5"
-            },
-            "label": "Claude Opus 4.5 (latest)",
-            "note": "",
-            "resolves": null,
-            "efforts": [
-              {
-                "id": "default",
-                "label": "default"
-              },
-              {
-                "id": "low",
-                "label": "low"
-              },
-              {
-                "id": "medium",
-                "label": "medium"
-              },
-              {
-                "id": "high",
-                "label": "high"
-              }
-            ],
-            "images": true,
-            "window": 200000
-          },
-          {
-            "ref": {
-              "provider": "anthropic",
               "id": "claude-haiku-4-5"
             },
             "label": "Claude Haiku 4.5 (latest)",
@@ -3131,6 +3489,10 @@
               {
                 "id": "default",
                 "label": "default"
+              },
+              {
+                "id": "none",
+                "label": "none"
               },
               {
                 "id": "high",
@@ -3158,54 +3520,8 @@
                 "label": "default"
               },
               {
-                "id": "high",
-                "label": "high"
-              },
-              {
-                "id": "max",
-                "label": "max"
-              }
-            ],
-            "images": true,
-            "window": 200000
-          },
-          {
-            "ref": {
-              "provider": "anthropic",
-              "id": "claude-sonnet-4-5-20250929"
-            },
-            "label": "Claude Sonnet 4.5",
-            "note": "",
-            "resolves": null,
-            "efforts": [
-              {
-                "id": "default",
-                "label": "default"
-              },
-              {
-                "id": "high",
-                "label": "high"
-              },
-              {
-                "id": "max",
-                "label": "max"
-              }
-            ],
-            "images": true,
-            "window": 200000
-          },
-          {
-            "ref": {
-              "provider": "anthropic",
-              "id": "claude-sonnet-4-5"
-            },
-            "label": "Claude Sonnet 4.5 (latest)",
-            "note": "",
-            "resolves": null,
-            "efforts": [
-              {
-                "id": "default",
-                "label": "default"
+                "id": "none",
+                "label": "none"
               },
               {
                 "id": "high",

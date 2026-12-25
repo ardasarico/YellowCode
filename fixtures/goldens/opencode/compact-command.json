@@ -28,12 +28,12 @@
           }
         ]
       },
-      "at": 1793924154783
+      "at": 1798211455625
     },
     {
       "type": "mode",
       "mode": "build",
-      "at": 1793924154783
+      "at": 1798211455625
     },
     {
       "type": "info",
@@ -45,7 +45,7 @@
         },
         "mode": "build",
         "cwd": "<root>/project",
-        "version": "2.2.5",
+        "version": "2.4.3",
         "tools": [],
         "mcpServers": [],
         "skills": [],
@@ -54,7 +54,7 @@
         "plugins": [],
         "authSource": ""
       },
-      "at": 1793924154783
+      "at": 1798211455625
     },
     {
       "type": "lists",
@@ -98,7 +98,7 @@
           }
         ]
       },
-      "at": 1793924154785
+      "at": 1798211455625
     },
     {
       "type": "user",
@@ -108,39 +108,92 @@
       "to": null,
       "history": false,
       "cutPoint": true,
-      "at": 1793924155254
+      "at": 1798211456371
+    },
+    {
+      "type": "lists",
+      "lists": {
+        "commands": [
+          {
+            "name": "init",
+            "description": "guided AGENTS.md setup",
+            "argumentHint": "",
+            "aliases": [],
+            "builtin": false,
+            "setting": null,
+            "knob": null
+          },
+          {
+            "name": "review",
+            "description": "review changes [commit|branch|pr], defaults to uncommitted",
+            "argumentHint": "",
+            "aliases": [],
+            "builtin": false,
+            "setting": null,
+            "knob": null
+          },
+          {
+            "name": "goal",
+            "description": "keep working until an objective is met [pause|resume|clear]",
+            "argumentHint": "",
+            "aliases": [],
+            "builtin": false,
+            "setting": null,
+            "knob": null
+          },
+          {
+            "name": "automation",
+            "description": "create an automation, or list, pause, resume and delete this project's automations",
+            "argumentHint": "",
+            "aliases": [],
+            "builtin": false,
+            "setting": null,
+            "knob": null
+          },
+          {
+            "name": "compact",
+            "description": "Summarize the conversation to free up context",
+            "argumentHint": "",
+            "aliases": [],
+            "builtin": true,
+            "setting": null,
+            "knob": null
+          }
+        ]
+      },
+      "at": 1798211455996
     },
     {
       "type": "turn.open",
       "prompts": [],
       "endedTasks": [],
-      "at": 1793924155255
+      "at": 1798211456374
     },
     {
       "type": "user.taken",
       "prompts": [
         "prompt-1"
       ],
-      "at": 1793924155260
+      "at": 1798211456382
     },
     {
       "type": "title",
       "title": "Compacting by command",
-      "at": 1793924155283
+      "at": 1798211456412
     },
     {
       "type": "reply",
-      "at": 1793924155307
+      "at": 1798211456444
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1793924155307
+      "at": 1798211456444
     },
     {
       "type": "context.window",
       "tokens": 200000,
-      "at": 1793924155307
+      "at": 1798211456444
     },
     {
       "type": "text.start",
@@ -149,37 +202,37 @@
       "text": "",
       "local": false,
       "quiet": false,
-      "at": 1793924155308
+      "at": 1798211456446
     },
     {
       "type": "text.delta",
       "part": "msg_1:text:0",
       "text": "The first turn is done.",
-      "at": 1793924155309
+      "at": 1798211456447
     },
     {
       "type": "text.end",
       "part": "msg_1:text:0",
       "text": "The first turn is done.",
-      "at": 1793924155309
+      "at": 1798211456447
     },
     {
       "type": "context.used",
       "tokens": 2000,
-      "at": 1793924155317
+      "at": 1798211456459
     },
     {
       "type": "turn.end",
       "error": null,
       "interrupted": false,
       "local": false,
-      "durationMs": 63,
+      "durationMs": 88,
       "inputTokens": 2000,
       "outputTokens": 180,
       "tokens": 2180,
       "sessionCostUsd": 0.01181,
       "prompts": [],
-      "at": 1793924155318
+      "at": 1798211456462
     },
     {
       "type": "user",
@@ -189,37 +242,37 @@
       "to": null,
       "history": false,
       "cutPoint": false,
-      "at": 1793924155318
+      "at": 1798211456462
     },
     {
       "type": "turn.open",
       "prompts": [],
       "endedTasks": [],
-      "at": 1793924155322
+      "at": 1798211456468
     },
     {
       "type": "compaction",
       "running": true,
-      "at": 1793924155323
+      "at": 1798211456469
     },
     {
       "type": "compacted",
       "before": 2000,
       "after": 180,
-      "at": 1793924155441
+      "at": 1798211456649
     },
     {
       "type": "turn.end",
       "error": null,
       "interrupted": false,
       "local": true,
-      "durationMs": 120,
+      "durationMs": 182,
       "inputTokens": 0,
       "outputTokens": 0,
       "tokens": 0,
       "sessionCostUsd": 0.02021,
       "prompts": [],
-      "at": 1793924155441
+      "at": 1798211456649
     },
     {
       "type": "user",
@@ -229,29 +282,29 @@
       "to": null,
       "history": false,
       "cutPoint": true,
-      "at": 1793924155448
+      "at": 1798211456663
     },
     {
       "type": "turn.open",
       "prompts": [],
       "endedTasks": [],
-      "at": 1793924155448
+      "at": 1798211456664
     },
     {
       "type": "user.taken",
       "prompts": [
         "prompt-3"
       ],
-      "at": 1793924155450
+      "at": 1798211456668
     },
     {
       "type": "reply",
-      "at": 1793924155500
+      "at": 1798211456683
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1793924155500
+      "at": 1798211456683
     },
     {
       "type": "text.start",
@@ -260,42 +313,42 @@
       "text": "",
       "local": false,
       "quiet": false,
-      "at": 1793924155501
+      "at": 1798211456685
     },
     {
       "type": "text.delta",
       "part": "msg_5:text:0",
       "text": "Going on from the summary.",
-      "at": 1793924155515
+      "at": 1798211456691
     },
     {
       "type": "text.end",
       "part": "msg_5:text:0",
       "text": "Going on from the summary.",
-      "at": 1793924155515
+      "at": 1798211456691
     },
     {
       "type": "context.used",
       "tokens": 3000,
-      "at": 1793924155523
+      "at": 1798211456703
     },
     {
       "type": "turn.end",
       "error": null,
       "interrupted": false,
       "local": false,
-      "durationMs": 77,
+      "durationMs": 41,
       "inputTokens": 3000,
       "outputTokens": 180,
       "tokens": 3180,
       "sessionCostUsd": 0.035809999999999995,
       "prompts": [],
-      "at": 1793924155525
+      "at": 1798211456705
     },
     {
       "type": "ended",
       "problem": null,
-      "at": 1793924155525
+      "at": 1798211456705
     }
   ],
   "outputs": [],
@@ -305,7 +358,7 @@
       "model": "",
       "permissionMode": "build",
       "cwd": "<root>/project",
-      "cliVersion": "2.2.5",
+      "cliVersion": "2.4.3",
       "tools": [],
       "mcpServers": [],
       "skills": [],
@@ -346,13 +399,13 @@
         "id": "turn-3",
         "by": "user",
         "costUsd": 0.01181,
-        "durationMs": 63,
+        "durationMs": 88,
         "inputTokens": 2000,
         "outputTokens": 180,
         "error": null,
         "retries": 0,
         "interrupted": false,
-        "endedAt": 1793924155318
+        "endedAt": 1798211456462
       },
       "user-4": {
         "kind": "user",
@@ -393,13 +446,13 @@
         "id": "turn-8",
         "by": "user",
         "costUsd": 0.035809999999999995,
-        "durationMs": 77,
+        "durationMs": 41,
         "inputTokens": 3000,
         "outputTokens": 180,
         "error": null,
         "retries": 0,
         "interrupted": false,
-        "endedAt": 1793924155525
+        "endedAt": 1798211456705
       }
     },
     "tasks": {},

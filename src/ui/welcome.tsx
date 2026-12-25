@@ -33,18 +33,19 @@ function pair(first: KeyAction, second: KeyAction, both: string, word: string): 
   const key = changed(first) || changed(second) ? keyHint(first) : both
   return key === null ? [] : [[key, word]]
 }
-const hintList = (): [string, string][] => [
+// `efforts`: there are levels to step through.
+const hintList = (efforts: boolean): [string, string][] => [
   ["/", "commands"],
   ["↓", "recent"],
-  ...pair("effort-up", "effort-down", "⇧+↑↓", "effort"),
+  ...(efforts ? pair("effort-up", "effort-down", "⇧+↑↓", "effort") : []),
   ...pair("model-next", "model-previous", "⇧+←→", "model"),
 ]
 
 const HINT_GAP = "   "
 
 // The hints stay on one row; the ones that do not fit drop from the end.
-function hintParts(recent: boolean, room: number) {
-  const hints = hintList().filter(([key]) => recent || key !== "↓")
+function hintParts(recent: boolean, efforts: boolean, room: number) {
+  const hints = hintList(efforts).filter(([key]) => recent || key !== "↓")
   const width = (count: number) =>
     hints.slice(0, count).reduce((sum, [key, label]) => sum + Bun.stringWidth(`${key} ${label}`), 0) +
     HINT_GAP.length * Math.max(0, count - 1)
@@ -168,10 +169,10 @@ export function CatOrBlank(props: { width: number; height: number }) {
   )
 }
 
-function Hints(props: { recent: boolean; width: number }) {
+function Hints(props: { recent: boolean; efforts: boolean; width: number }) {
   return (
     <text wrapMode="none">
-      <Index each={hintParts(props.recent, props.width)}>
+      <Index each={hintParts(props.recent, props.efforts, props.width)}>
         {(part) => <span style={{ fg: part().isKey ? theme.text : theme.muted }}>{part().text}</span>}
       </Index>
     </text>
@@ -203,6 +204,8 @@ export function Welcome(props: {
   notice: Span | null
   onNotice?: (() => void) | undefined
   recent: { entries: SessionEntry[]; names: SessionList["names"]; selected: number | null }
+  // The model has effort levels to step through, or may have.
+  efforts: boolean
   width: number
   height: number
 }) {
@@ -228,7 +231,7 @@ export function Welcome(props: {
         <InputBlock {...props.input} width={width()} />
         <box height={1} />
         <box width={width()} flexDirection="row" justifyContent="center">
-          <Hints recent={parts().recent} width={width()} />
+          <Hints recent={parts().recent} efforts={props.efforts} width={width()} />
         </box>
         <Show when={parts().recent}>
           <box height={1} />

@@ -57,7 +57,7 @@ export async function addTheme(theme: ListedTheme, folder = homePath("themes")):
   const path = join(folder, `${theme.id}.json`)
   const had = existsSync(path)
   try {
-    mkdirSync(folder, { recursive: true })
+    mkdirSync(folder, { recursive: true, mode: 0o700 })
     writeFileSync(path, fetched.value.text)
   } catch (error) {
     return { ok: false, problem: `${theme.id}: ${error instanceof Error ? error.message : String(error)}` }

@@ -1,16 +1,17 @@
 import { createMemo, createSignal, Match, Switch } from "solid-js"
-import type { AskReply, Matrix, QuestionPage } from "../../agent/ask.ts"
+import type { AskReply, FormField, Matrix, QuestionPage } from "../../agent/ask.ts"
 import type { Capabilities } from "../../agent/capabilities.ts"
 import type { Ask, ChatImage, Session } from "../../session/types.ts"
 import { MatrixAsk } from "./matrix-ask.tsx"
 import { PlanBand } from "./plan-band.tsx"
 import { PermissionBand } from "./permission-band.tsx"
+import { FormAsk } from "./form-ask.tsx"
 import { QuestionAsk } from "./question-ask.tsx"
 import { noteAnswer } from "./typing.ts"
 
-// A view reads keys with its own useKeyboard. While it is open, App still takes Ctrl+C, the mods' shortcuts, the
-// background, agents and sidebar actions, the page keys except in a plan, Esc for an open sidebar overlay, and every key while a mod pane has the
-// focus; every other key reaches the view.
+// A view reads keys with its own useKeyboard. While it is open, App still takes Ctrl+C, the background, agents and
+// sidebar actions, the page keys except in a plan, Esc for an open sidebar overlay, and every key while a mod pane has
+// the focus; every other key reaches the view.
 // The surface passes on only the first reply per ask; `answered` turns true once it is out, and the view then ignores
 // keys.
 export type AskViewProps = {
@@ -32,6 +33,8 @@ export type AskSurfaceProps = Omit<AskViewProps, "onAnswer" | "answered"> & {
   onAnswer: (ask: Ask, reply: AskReply) => void
 }
 
+type Form = { title: string; fields: FormField[] }
+
 export function pendingAsk(session: Session): Ask | null {
   for (const id of session.items) {
     const item = session.byId[id]
@@ -51,10 +54,13 @@ export function AskSurface(props: AskSurfaceProps) {
     noteAnswer()
     props.onAnswer(props.ask, reply)
   }
-  const view = createMemo((): { pages?: QuestionPage[]; matrix?: Matrix } | null => {
+  const view = createMemo((): { pages?: QuestionPage[]; matrix?: Matrix; form?: Form } | null => {
     const questions = props.ask.questions
     if (questions && "pages" in questions) return { pages: questions.pages }
     if (questions && "matrix" in questions) return { matrix: questions.matrix }
+    // A form with nothing to fill in is a plain yes or no.
+    if (questions && "form" in questions && questions.form.fields.some((field) => field.control.type !== "link"))
+      return { form: questions.form }
     return null
   })
   return (
@@ -81,6 +87,19 @@ export function AskSurface(props: AskSurfaceProps) {
           onAnswer={answer}
           onPlanApproved={props.onPlanApproved}
         />
+      </Match>
+      <Match when={view()?.form}>
+        {(form) => (
+          <FormAsk
+            ask={props.ask}
+            title={form().title}
+            fields={form().fields}
+            width={props.width}
+            agent={props.agent}
+            answered={answered()}
+            onAnswer={answer}
+          />
+        )}
       </Match>
       <Match when={view()?.matrix}>
         {(matrix) => (

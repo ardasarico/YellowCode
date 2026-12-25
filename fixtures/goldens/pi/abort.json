@@ -1,0 +1,90 @@
+{
+  "info": null,
+  "status": "idle",
+  "items": [
+    "user-1",
+    "turn-3",
+    "user-2",
+    "text-4",
+    "turn-5"
+  ],
+  "byId": {
+    "user-1": {
+      "kind": "user",
+      "id": "user-1",
+      "text": "HANG",
+      "images": [],
+      "to": null,
+      "queue": null,
+      "uuid": "prompt-1"
+    },
+    "user-2": {
+      "kind": "user",
+      "id": "user-2",
+      "text": "QUEUED",
+      "images": [],
+      "to": null,
+      "queue": null,
+      "uuid": "prompt-2"
+    },
+    "turn-3": {
+      "kind": "turn-end",
+      "id": "turn-3",
+      "by": "user",
+      "costUsd": 0,
+      "durationMs": 322,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "error": null,
+      "retries": 0,
+      "interrupted": true,
+      "endedAt": 534
+    },
+    "text-4": {
+      "kind": "text",
+      "id": "text-4",
+      "markdown": "Ran after the abort.",
+      "streaming": false
+    },
+    "turn-5": {
+      "kind": "turn-end",
+      "id": "turn-5",
+      "by": "user",
+      "costUsd": 0,
+      "durationMs": 15,
+      "inputTokens": 1200,
+      "outputTokens": 180,
+      "error": null,
+      "retries": 0,
+      "interrupted": false,
+      "endedAt": 550
+    }
+  },
+  "tasks": {},
+  "mcpServers": null,
+  "plugins": null,
+  "usage": {
+    "startedAt": 1800000000000,
+    "tokens": 1380,
+    "costUsd": 0,
+    "context": {
+      "used": 0,
+      "window": null
+    },
+    "limits": {
+      "fiveHour": null,
+      "week": null,
+      "models": {}
+    },
+    "warning": null
+  },
+  "rewound": null,
+  "interrupting": false,
+  "turn": null,
+  "permissionMode": null,
+  "agentTitle": null,
+  "conversation": 0,
+  "compacting": false,
+  "carried": [],
+  "unfinished": []
+}

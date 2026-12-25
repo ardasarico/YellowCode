@@ -47,7 +47,7 @@ export function modStorage(id: string): AppStorage {
         // A value JSON cannot hold throws here and is not kept.
         const text = `${JSON.stringify(next, null, 2)}\n`
         values = next
-        mkdirSync(dirname(path), { recursive: true })
+        mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
         writeFileSync(temp, text)
         renameSync(temp, path)
       } catch (error) {

@@ -50,6 +50,8 @@ export type ModeRow = {
   label: string
   description: string
   kind: ModeKind
+  // The agent's usual mode, for one whose kind is not auto: the prompt shows no word for it either.
+  quiet?: true
   // Shift+Tab steps through the modes that cycle, in list order.
   cycle: boolean
   // False for one the session cannot switch to now.

@@ -1,11 +1,11 @@
 /* oxlint-disable typescript/no-unsafe-argument, typescript/no-unsafe-assignment, typescript/no-unsafe-call, typescript/no-unsafe-member-access, typescript/no-unsafe-return, yellowcode/no-raw-json-parse -- it runs inside pi, whose API has no types here, and imports nothing of ours */
 // YellowCode's shared MCP servers for one pi run. YellowCode writes this file out and starts pi with `-e` on it and
-// the servers in YELLOWCODE_PI_MCP. `replace`: pi runs with --no-mcp and this extension stands in for pi's own MCP
+// the path of the servers' file in YELLOWCODE_PI_MCP, which is read once and removed. `replace`: pi runs with --no-mcp and this extension stands in for pi's own MCP
 // extension with none of pi's mcp.json servers, or, with `own`, with the user's own moved out of a project they have not
 // trusted: a program such as npx would run what the project holds under its name. Otherwise pi's own servers run too, and one of a shared server's name
 // wins over it, which is reported back.
 import * as sdk from "@earendil-works/pi-coding-agent"
-import { readFileSync, realpathSync } from "node:fs"
+import { readFileSync, realpathSync, rmSync } from "node:fs"
 import { isAbsolute, join, resolve } from "node:path"
 
 const VAR = "YELLOWCODE_PI_MCP"
@@ -59,16 +59,26 @@ function ownNames(ctx) {
   return names
 }
 
-export default function (pi) {
-  const raw = process.env[VAR]
-  // Pi's tools and servers inherit its environment, and the list holds the servers' secrets.
+function readGiven() {
+  const path = process.env[VAR]
+  // Pi's tools and servers inherit its environment.
   delete process.env[VAR]
-  let given = { servers: {}, replace: false }
   try {
-    given = JSON.parse(raw ?? "{}")
+    const raw = readFileSync(path, "utf8")
+    // The file holds the servers' secrets.
+    rmSync(path, { force: true })
+    return JSON.parse(raw)
   } catch {
     // Nothing is registered.
+    return { servers: {}, replace: false }
   }
+}
+
+// Read once and kept: pi runs the extension again for a session it forks or starts.
+let given = null
+
+export default function (pi) {
+  given ??= readGiven()
   const names = Object.keys(given.servers ?? {})
   const held = []
   let taken = true

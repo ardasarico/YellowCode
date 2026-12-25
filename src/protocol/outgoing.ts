@@ -1,4 +1,4 @@
-import { permissionReply, type PermissionUpdate, questionAnswers } from "./messages.ts"
+import { permissionReply, type PermissionUpdate, questionAnswers, type ElicitationResult } from "./messages.ts"
 import { ownAskAnswerText, withAdditionalNote } from "./own-ask-text.ts"
 import { parse } from "./parse.ts"
 
@@ -72,6 +72,10 @@ function successResponse(requestId: string, response: unknown): string {
     type: "control_response",
     response: { subtype: "success", request_id: requestId, response },
   })
+}
+
+export function answerElicitation(requestId: string, result: ElicitationResult): string {
+  return successResponse(requestId, result)
 }
 
 export function allowTool(requestId: string, input: unknown, updatedPermissions?: PermissionUpdate[]): string {

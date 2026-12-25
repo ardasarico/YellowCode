@@ -58,6 +58,8 @@ test("refuses keys and named secrets, not text about them", () => {
     `token: refresh_token, password: ${made}`,
     glue("AI", "za", made),
     glue("sk_", "live_", made),
+    glue("AS", "IA", "Q7".repeat(8)),
+    glue("-----BEGIN PGP PRIVATE ", "KEY BLOCK-----"),
     glue("rk_", "live_", made),
     glue("xa", "pp-1-", made),
     glue("np", "m_", made),

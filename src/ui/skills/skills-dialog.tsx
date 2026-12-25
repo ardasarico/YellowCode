@@ -12,9 +12,9 @@ const MIN_HEIGHT = 14
 const NOTICE_MS = 4000
 
 // Space types into the search once it has text.
-const footer = (query: string, toggles: boolean): FooterAction[] => [
+const footer = (query: string, toggles: boolean, usable: boolean): FooterAction[] => [
   { key: "↑↓", action: "select" },
-  { key: "enter", action: "use", needsRow: true },
+  ...(usable ? [{ key: "enter", action: "use", needsRow: true }] : []),
   ...(query || !toggles ? [] : [{ key: "space", action: "on/off", needsRow: true }]),
   { key: "esc", action: "close" },
 ]
@@ -78,7 +78,10 @@ export function SkillsDialog(props: {
       sections={skillSections(props.skills, props.uses, true)}
       filter={(_, query) => skillSections(matchSkills(props.skills, query), props.uses, query === "")}
       searchPlaceholder="Search skills"
-      footer={(row, query) => footer(query, props.toggles && skillOf(row)?.locked !== true)}
+      footer={(row, query) => {
+        const skill = skillOf(row)
+        return footer(query, props.toggles && skill?.locked !== true, skill?.command != null)
+      }}
       notice={notice()}
       view="list"
       minHeight={MIN_HEIGHT}

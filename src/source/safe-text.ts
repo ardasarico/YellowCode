@@ -61,6 +61,9 @@ const formsOf = (value: string) =>
     ? []
     : [value, value.trim(), encodeURIComponent(value), JSON.stringify(value).slice(1, -1)]
 
+// The secret part of a value that names it, as in --api-key=x or Bearer x: an error can quote it alone.
+const secretPart = (value: string) => /^(?:--?[\w-]+=|(?:bearer|basic|token|apikey)\s+)(.+)$/i.exec(value)?.[1] ?? ""
+
 const ALPHANUMERIC = /[\p{L}\p{N}]/u
 
 // Only where the value is not part of a longer word or number.
@@ -78,7 +81,7 @@ export function withoutServerValues(text: string, servers: readonly McpLaunch[])
     ...new Set(
       servers.flatMap((server) =>
         ("command" in server ? [...Object.values(server.env), ...server.args] : Object.values(server.headers)).flatMap(
-          formsOf,
+          (value) => formsOf(value).concat(formsOf(secretPart(value))),
         ),
       ),
     ),
@@ -88,6 +91,26 @@ export function withoutServerValues(text: string, servers: readonly McpLaunch[])
   for (const value of values) shown = shown.replace(valueAt(value), "…")
   for (const server of servers) if ("command" in server) shown = withProgram(shown, server.command)
   return safeText(shown)
+}
+
+const launched = z.union([
+  z.object({
+    command: z.string(),
+    args: z.array(z.string()).catch([]),
+    env: z.record(z.string(), z.string()).catch({}),
+  }),
+  z.object({ url: z.string(), headers: z.record(z.string(), z.string()).catch({}) }),
+])
+
+// An agent's text about the one server it has `config` for.
+export function errorAbout(text: string, config: unknown): string {
+  const server = launched.safeParse(unwrapped(config)).data
+  if (!server) return safeText(text)
+  return withoutServerValues(text, [
+    "command" in server
+      ? { name: "", command: server.command, args: server.args, env: server.env }
+      : { name: "", url: server.url, headers: server.headers },
+  ])
 }
 
 // claude's text about a server can quote its url, its command string, or what the server itself sent.

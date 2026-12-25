@@ -8,7 +8,7 @@ import type { McpServer } from "../session/types.ts"
 import { printable } from "../ui/format.ts"
 import { shortName, showServers } from "../agents/claude/mcp-rows.ts"
 import { type Requests, RequestTimeout } from "./requests.ts"
-import { commandOf, configOf, safeText } from "./safe-text.ts"
+import { configOf, errorAbout } from "./safe-text.ts"
 
 // Live only: the server list from mcp_status, which init does not have before the first message, nor errors, tools
 // or configs at all, and the actions of the MCP tab.
@@ -31,8 +31,6 @@ const PENDING_EVERY_MS = 2000
 const PENDING_POLLS = 15
 const CHANGE_TIMEOUT_MS = 60_000
 
-const stdioConfig = z.looseObject({ command: z.string(), args: z.array(z.unknown()).optional() })
-
 // Row by row, so one odd server does not empty the list.
 export function mcpServers(rows: unknown[]): McpServer[] {
   const parsed = rowsOf(mcpServerStatus, rows)
@@ -45,7 +43,7 @@ export function mcpServers(rows: unknown[]): McpServer[] {
         status,
         source: source ?? null,
         scope: scope ?? null,
-        error: error ? safeText(error, commandOf(config)) : null,
+        error: error ? errorAbout(error, config) : null,
         config: configOf(config),
         serverInfo: serverInfo ? { name: serverInfo.name, version: serverInfo.version } : null,
         tools: tools ? tools.map((tool) => printable(tool.name)) : null,
@@ -56,12 +54,12 @@ export function mcpServers(rows: unknown[]): McpServer[] {
   return servers
 }
 
-const failureText = (error: unknown, command?: string) =>
+const failureText = (error: unknown, config?: unknown) =>
   error instanceof RequestTimeout
     ? "Claude Code did not answer"
-    : safeText(error instanceof Error ? error.message : String(error), command)
+    : errorAbout(error instanceof Error ? error.message : String(error), config)
 
-const commandRow = z.looseObject({ name: z.string(), config: stdioConfig })
+const configRow = z.looseObject({ name: z.string(), config: z.unknown() })
 
 const count = (servers: McpServer[], status: string) => servers.filter((server) => server.status === status).length
 
@@ -74,8 +72,8 @@ export function createMcpControls(options: { requests: Requests; session: Sessio
   let disposed = false
   // Servers with a reconnect or toggle under way: the state they show until it settles, and what is under way.
   const changing = new Map<string, { status: string; doing: string }>()
-  // Each server's command string as configured, to keep it out of claude's error texts.
-  const commands = new Map<string, string>()
+  // Each server as configured, to keep its values out of claude's error texts. Never shown or stored.
+  const configs = new Map<string, unknown>()
 
   const known = () => session.state.mcpServers ?? session.state.info?.mcpServers ?? []
   const setServers = (servers: McpServer[]) => {
@@ -105,8 +103,8 @@ export function createMcpControls(options: { requests: Requests; session: Sessio
           const rows = mcpServerRows.safeParse(reply).data?.mcpServers
           if (!rows) return log.warn("mcp status: no server list in the reply")
           for (const row of rows) {
-            const found = commandRow.safeParse(row)
-            if (found.success) commands.set(found.data.name, found.data.config.command)
+            const found = configRow.safeParse(row)
+            if (found.success) configs.set(found.data.name, found.data.config)
           }
           const servers = mcpServers(rows)
           setServers(shown(servers))
@@ -155,7 +153,7 @@ export function createMcpControls(options: { requests: Requests; session: Sessio
         // Until claude's list says otherwise (and if it never comes), the row is as it was.
         if (previous) setServers(known().map((server) => (server.name === name ? previous : server)))
         refresh()
-        throw new Error(failureText(error, commands.get(name)))
+        throw new Error(failureText(error, configs.get(name)))
       },
     )
   }

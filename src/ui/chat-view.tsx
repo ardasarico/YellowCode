@@ -14,6 +14,7 @@ import {
   Switch,
 } from "solid-js"
 import type { SettingChange } from "../agent/settings.ts"
+import type { Totals } from "../changes/changed-file.ts"
 import type { Command } from "../input/commands.ts"
 import { keyHint } from "../keys/keymap.ts"
 import { settings } from "../session/settings.ts"
@@ -68,6 +69,9 @@ type ChatProps = {
   waitingHint?: (id: string) => string | null
   // See `imagesBefore` in markdown/refs.ts.
   imagesBefore: (id: string) => number
+  // What the turn that ends with these items did to files, while there is anything to show.
+  changedBy?: (turnEnds: readonly string[]) => Totals | undefined
+  onChanges?: (turnEnds: readonly string[]) => void
 }
 
 type ChatViewProps = ChatProps & {
@@ -270,7 +274,18 @@ function RowView(props: RowProps) {
             {(end) => <ShellEndRow session={props.session} item={end()} onOpen={openShell} />}
           </Match>
           <Match when={turnEnds()}>
-            {(parts) => <TurnEndRow parts={parts()} waiting={props.waiting} shells={props.shells} />}
+            {(parts) => {
+              const ends = () => parts().map((part) => part.id)
+              return (
+                <TurnEndRow
+                  parts={parts()}
+                  waiting={props.waiting}
+                  shells={props.shells}
+                  changed={props.changedBy?.(ends())}
+                  onChanges={() => props.onChanges?.(ends())}
+                />
+              )
+            }}
           </Match>
         </Switch>
       </Show>

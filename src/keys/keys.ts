@@ -70,9 +70,17 @@ export function showKey(text: string): string {
 
 // A layout without Latin letters types another character for the key, and the kitty keyboard protocol also says which
 // key it is on a US layout. The key gets that name, so "ctrl+p" and a dialog's "c" work on such a layout.
-export function nameByPosition(key: { name: string; baseCode?: number }): void {
+export function nameByPosition(key: {
+  name: string
+  ctrl?: boolean
+  meta?: boolean
+  super?: boolean
+  baseCode?: number
+}): void {
   if (key.baseCode === undefined || key.baseCode <= 32 || key.baseCode >= 127) return
   const [typed, more] = Array.from(key.name)
-  if (typed !== undefined && more === undefined && typed > "\x7f")
-    key.name = String.fromCodePoint(key.baseCode).toLowerCase()
+  if (typed === undefined || more !== undefined || typed <= "\x7f") return
+  // A Latin layout's own letters, such as ğ or ö, are no other key's: typed alone they must not run its action.
+  if (!key.ctrl && !key.meta && !key.super && /\p{Script=Latin}/u.test(typed)) return
+  key.name = String.fromCodePoint(key.baseCode).toLowerCase()
 }

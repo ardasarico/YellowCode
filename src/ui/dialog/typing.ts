@@ -5,7 +5,7 @@ import type { FooterAction } from "./list-view.tsx"
 
 export function typedChar(key: KeyEvent): boolean {
   const code = key.sequence.charCodeAt(0)
-  return !key.ctrl && !key.meta && code >= 32 && code !== 127
+  return !key.ctrl && !key.meta && !key.super && code >= 32 && code !== 127
 }
 
 // A one-line field's text after the key; null when the key does not edit it.

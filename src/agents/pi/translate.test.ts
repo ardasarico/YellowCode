@@ -1,5 +1,5 @@
-import { expect, test } from "bun:test"
-import { readFileSync } from "node:fs"
+import { afterAll, beforeAll, expect, spyOn, test } from "bun:test"
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
 import type { Prompt } from "../../agent/agent.ts"
@@ -65,6 +65,27 @@ function played(name: string, exists: (path: string) => boolean = () => false) {
   const items = store.state.items.map((id) => store.state.byId[id])
   return { store, items, translator }
 }
+
+let clock: { mockRestore(): void } | null = null
+beforeAll(() => {
+  clock = spyOn(Date, "now").mockReturnValue(1_800_000_000_000)
+})
+afterAll(() => clock?.mockRestore())
+
+// The chat each recording makes, kept as a file, so a change in how pi is read shows. UPDATE_PI_GOLDENS=1 writes
+// them again.
+const recordings = readdirSync(join(ROOT, "fixtures", "pi")).flatMap((file) =>
+  file.endsWith(".jsonl") ? [file.slice(0, -".jsonl".length)] : [],
+)
+test.each(recordings)("pi golden: %s", (name) => {
+  const got = `${JSON.stringify(played(name).store.state, null, 2)}\n`
+  const golden = join(ROOT, "fixtures", "goldens", "pi", `${name}.json`)
+  if (process.env["UPDATE_PI_GOLDENS"] === "1") {
+    mkdirSync(join(golden, ".."), { recursive: true })
+    writeFileSync(golden, got)
+  }
+  expect(got).toBe(readFileSync(golden, "utf8"))
+})
 
 const kinds = (items: ReturnType<typeof played>["items"]) => items.map((item) => item?.kind)
 

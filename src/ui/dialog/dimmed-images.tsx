@@ -1,7 +1,7 @@
 import { type ImageRenderable, type NativeImage, RGBA } from "@opentui/core"
-import { createMemo, createSignal, For, Show } from "solid-js"
+import { createMemo, createSignal, For, onCleanup, Show } from "solid-js"
 import { theme } from "../../theme/theme.ts"
-import { onBackground, SCRIM, tracked, underScrim } from "../images.ts"
+import { filled, SCRIM, tracked, underScrim } from "../images.ts"
 
 type Rect = { x: number; y: number; width: number; height: number }
 
@@ -64,7 +64,7 @@ const samePlace = (a: Place, b: Place) =>
 // The dialog's scrim wipes the images under it, so they are drawn again above it, dimmed like the cells around them.
 // The rows behind a dialog still move (a turn goes on, a setting changes them), and nothing tells when a renderable
 // was laid out elsewhere, so every image's place is read again in every frame.
-export function DimmedImages(props: { panel: Rect }) {
+export function DimmedImages(props: { panels: Rect[] }) {
   const [frame, setFrame] = createSignal(0)
   return (
     <>
@@ -76,19 +76,27 @@ export function DimmedImages(props: { panel: Rect }) {
               frame()
               return {
                 box: { x: element.screenX, y: element.screenY, width: element.width, height: element.height },
-                parts: besidePanel(shownRect(element), props.panel),
+                parts: props.panels.reduce(
+                  (parts, panel) => parts.flatMap((part) => besidePanel(part, panel)),
+                  [shownRect(element)],
+                ),
                 image: element.image,
               }
             },
             undefined,
             { equals: samePlace },
           )
-          const source = () => {
-            const { image } = place()
-            if (!image) return undefined
+          const drawn = createMemo(() => place().image)
+          const source = createMemo(() => {
+            const own = drawn()
+            if (!own) return undefined
             // Drawn as blocks, the cells show through where the image is transparent, as they do in the image itself.
-            return underScrim(element.effectiveProtocol === "blocks" ? image : onBackground(image, base()))
-          }
+            const whole = element.effectiveProtocol === "blocks" ? null : filled(own, base())
+            const dimmed = underScrim(whole ?? own)
+            whole?.dispose()
+            onCleanup(() => dimmed.dispose())
+            return dimmed
+          })
           return (
             <Show when={source()}>
               {(image) => (

@@ -276,7 +276,7 @@ async function createRepo(gitDir: string, format: string | null): Promise<void> 
 // `onOff` gets a short reason, safe to show, when no store is opened.
 export async function openSnapshots(cwd: string, onOff?: (reason: string) => void): Promise<Snapshots | null> {
   const off = (reason: string, detail = reason) => {
-    log.info("snapshots off", { cwd, reason: detail })
+    log.info("snapshots off", { reason: detail })
     onOff?.(reason)
     return null
   }

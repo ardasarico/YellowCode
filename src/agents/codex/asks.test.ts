@@ -186,9 +186,8 @@ test("an MCP tool's approval is a permission on its call, and its server's form 
     ["always", "kept"],
     ["decline", "once"],
   ])
-  expect(form?.questions).toMatchObject({
-    pages: [{ key: "color", header: "Color", options: [{ label: "Blue" }, { label: "Green" }] }],
-  })
+  const color = { key: "color", title: "Color", required: true, control: { type: "choice", multi: false } }
+  expect(form?.questions).toMatchObject({ form: { fields: [color] } })
   // The session's yes held, so the second call asked nothing but its form.
   expect(told(events, "ask.close").map((close) => close.outcome)).toEqual([
     { status: "allowed" },

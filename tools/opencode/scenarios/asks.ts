@@ -18,7 +18,9 @@ const answers = (values: Record<string, string[]>, notes: Record<string, string>
   answers: { values, fields: {}, notes, note },
 })
 
+// opencode checks a call against the tool's schema, which requires `context`.
 const PAGES = {
+  context: "",
   questions: [
     {
       question: "Which color?",
@@ -34,6 +36,7 @@ const PAGES = {
   ],
 }
 const MATRIX = {
+  context: "",
   matrix: {
     question: "How sure are you?",
     header: "Sure",
@@ -64,7 +67,7 @@ export const ownAsk: AgentScenario = {
       {
         match: "ECHO with one option only",
         steps: after(6, [
-          [ask({ questions: [{ question: "Sure?", header: "Sure", options: [{ label: "Yes" }] }] })],
+          [ask({ context: "", questions: [{ question: "Sure?", header: "Sure", options: [{ label: "Yes" }] }] })],
           say("Fixed."),
         ]),
       },

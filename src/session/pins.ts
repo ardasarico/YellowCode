@@ -30,6 +30,6 @@ export function setPinned(cwd: string, ref: SessionRef, on: boolean, path = pins
   const { [real(cwd)]: own = [], ...others } = readPins(path)
   const kept = own.filter((pin) => pin.agent !== ref.agent || pin.id !== ref.id)
   const next = on ? [...kept, { agent: ref.agent, id: ref.id }] : kept
-  mkdirSync(dirname(path), { recursive: true })
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
   writeJson(path, next.length > 0 ? { ...others, [real(cwd)]: next } : others)
 }

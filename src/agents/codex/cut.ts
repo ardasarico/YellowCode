@@ -28,6 +28,8 @@ export function createCuts(deps: {
   thread(): string
   legacy(): boolean
   developerInstructions: string
+  // The config the thread was opened with, which a copy does not take over by itself.
+  config(): { config?: Record<string, unknown> }
   lookup: Pick<Translator, "turnOf" | "cutAfter" | "cutFrom">
   // The session goes on in this copy.
   forked(opened: ThreadStart): void
@@ -59,6 +61,7 @@ export function createCuts(deps: {
         beforeTurnId,
         excludeTurns: true,
         developerInstructions: deps.developerInstructions,
+        ...deps.config(),
       })
       .catch((error: unknown) => {
         log.warn("codex: the copy before the turn was refused", String(error))

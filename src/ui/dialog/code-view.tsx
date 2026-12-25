@@ -72,7 +72,8 @@ export function CodeView(props: {
   index: number
   onIndex: (index: number) => void
   onClose: () => void
-  // Copies a reference's own text (a report, a workflow script); false when the clipboard refused it.
+  // Copies what is shown: a file, or a reference's own text (a report, a workflow script); false when the clipboard
+  // refused it.
   onCopy?: (text: string) => Promise<boolean>
 }) {
   let scroll: ScrollBoxRenderable | undefined
@@ -123,9 +124,8 @@ export function CodeView(props: {
     ...(several() ? [{ key: "←→", action: "other references" }] : []),
     ...(ref()?.text === undefined
       ? [{ key: "o", action: settings.editor === "default" ? "open" : "open in editor" }]
-      : props.onCopy
-        ? [{ key: "c", action: "copy" }]
-        : []),
+      : []),
+    ...(props.onCopy && text() !== null ? [{ key: "c", action: "copy" }] : []),
     { key: "esc", action: "close" },
   ]
   const marked = createMemo(() => {
@@ -188,10 +188,10 @@ export function CodeView(props: {
         })
       }
     } else if (key.name === "c") {
-      const own = ref()?.text
-      if (own !== undefined && props.onCopy) {
+      const content = text()
+      if (content !== null && props.onCopy) {
         setNotice("")
-        void props.onCopy(own).then((copied) => setNotice(copied ? "Copied" : "Could not copy it"))
+        void props.onCopy(content).then((copied) => setNotice(copied ? "Copied" : "Could not copy it"))
       }
     } else if (key.name === "escape") props.onClose()
   })

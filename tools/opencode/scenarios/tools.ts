@@ -86,9 +86,9 @@ export const subagent: AgentScenario = {
     await a.send("PAPA ask a helper")
     await a.until("turn.end")
     await a.send("ROMEO wait for a helper")
-    const { id } = await a.until("task.start")
-    // It read a file and waits for its model now.
-    await a.until("tool.end", (event) => event.status === "done")
+    const { id, call } = await a.until("task.start")
+    // It read a file and waits for its model now. The call that started it ends at once, as it runs in the background.
+    await a.until("tool.end", (event) => event.status === "done" && event.id !== call)
     await a.stop(id)
     await a.until("turn.end")
     await a.history(a.session())

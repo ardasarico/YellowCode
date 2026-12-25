@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, spyOn, test } from "bun:test"
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { z } from "zod"
-import { replayAgent } from "../../../tools/codex/agent-driver.ts"
+import { createAgentDriver, replayAgent } from "../../../tools/codex/agent-driver.ts"
 import type { AgentScenario } from "../../../tools/codex/scenario.ts"
 import {
   bgShell,
@@ -19,6 +19,7 @@ import type { AgentEvent } from "../../agent/events.ts"
 import { createSession } from "../../session/session.ts"
 import { readFixture } from "./fixture.ts"
 import { startCodex } from "./agent.ts"
+import { replayTransport } from "./replay-transport.ts"
 import { createDelivery } from "./steer.ts"
 import { queue as lineQueue, RpcError, type Rpc, type Transport } from "./transport.ts"
 
@@ -93,6 +94,38 @@ test("a legacy thread's cut goes on in a copy, and the session names the copy", 
   expect(ids[0]).not.toBe(ids[1])
   const listed = outputs.flatMap((output) => ("sessions" in output ? output.sessions : []))
   expect(listed.map((entry) => entry.ref.id)).toContain(ids[1] ?? "")
+})
+
+test("the copy of a legacy thread is opened with the same config as the thread", async () => {
+  const saved = fixture(cutLegacy.name)
+  const opened: unknown[] = []
+  let spawned = 0
+  const driver = createAgentDriver({
+    directory: "<root>/project",
+    detect: () => Promise.resolve({ installed: true, version: saved.meta.codex, blocked: null, signedIn: null }),
+    spawn() {
+      const replay = replayTransport(saved, spawned++)
+      return {
+        ...replay,
+        send(message) {
+          const parsed = z
+            .looseObject({ method: z.string().optional(), params: z.looseObject({}).optional() })
+            .parse(message)
+          const { method, params } = parsed
+          if (method !== "thread/resume" && method !== "thread/fork") return replay.send(message)
+          const { config, ...recorded } = params ?? {}
+          opened.push([method, config])
+          return replay.send({ ...parsed, params: recorded })
+        },
+      }
+    },
+  })
+  await cutLegacy.run({ ...driver, start: (resume) => driver.start(resume, { ownPlugins: false }) })
+  const config = { "features.plugins": false }
+  expect(opened).toEqual([
+    ["thread/resume", config],
+    ["thread/fork", config],
+  ])
 })
 
 test("another client's cut names the first prompt it took out", async () => {
@@ -259,6 +292,48 @@ test("a message sent right after a model or effort pick goes out after the chang
   await Promise.all([picked, sent])
   const order = transport.asked.filter((method) => method === "thread/settings/update" || method === "turn/start")
   expect(order).toEqual(["thread/settings/update", "turn/start"])
+  await agent.close()
+})
+
+test("a session put into Plan over another access switches both at once", async () => {
+  const transport = server()
+  const sent: unknown[] = []
+  const agent = await startCodex(
+    {
+      cwd: "/w",
+      resume: null,
+      mode: null,
+      defaultMode: null,
+      model: null,
+      effort: null,
+      extraEffort: false,
+      thinking: false,
+      instructions: [],
+      skills: [],
+      clientTools: [],
+      mcpServers: [],
+      ephemeral: false,
+      plain: false,
+    },
+    {
+      detect: () => Promise.resolve({ installed: true, version: "0.165.0", blocked: null, signedIn: null }),
+      spawn: () => ({
+        ...transport,
+        send: (message) => {
+          sent.push(message)
+          transport.send(message)
+        },
+      }),
+      appVersion: "0.0.0",
+      trusted: () => true,
+    },
+  )
+  expect(agent.modeBeneath?.()).toBe("read-only")
+  await agent.setMode("plan", undefined, "auto")
+  const update = z.looseObject({ method: z.literal("thread/settings/update"), params: z.looseObject({}) })
+  expect(sent.flatMap((message) => update.safeParse(message).data?.params ?? [])).toMatchObject([
+    { sandboxPolicy: { type: "workspaceWrite" }, collaborationMode: { mode: "plan" } },
+  ])
   await agent.close()
 })
 

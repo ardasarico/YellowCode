@@ -1,0 +1,74 @@
+{
+  "info": null,
+  "status": "idle",
+  "items": [
+    "user-1",
+    "thinking-2",
+    "text-3",
+    "turn-4"
+  ],
+  "byId": {
+    "user-1": {
+      "kind": "user",
+      "id": "user-1",
+      "text": "THINK say hello",
+      "images": [],
+      "to": null,
+      "queue": null,
+      "uuid": "prompt-1"
+    },
+    "thinking-2": {
+      "kind": "thinking",
+      "id": "thinking-2",
+      "text": "The user wants a short greeting. One sentence is enough.",
+      "streaming": false,
+      "durationMs": 49
+    },
+    "text-3": {
+      "kind": "text",
+      "id": "text-3",
+      "markdown": "Hello! How can I help with this project today?",
+      "streaming": false
+    },
+    "turn-4": {
+      "kind": "turn-end",
+      "id": "turn-4",
+      "by": "user",
+      "costUsd": 0,
+      "durationMs": 65,
+      "inputTokens": 1200,
+      "outputTokens": 180,
+      "error": null,
+      "retries": 0,
+      "interrupted": false,
+      "endedAt": 206
+    }
+  },
+  "tasks": {},
+  "mcpServers": null,
+  "plugins": null,
+  "usage": {
+    "startedAt": 1800000000000,
+    "tokens": 1380,
+    "costUsd": 0,
+    "context": {
+      "used": 0,
+      "window": null
+    },
+    "limits": {
+      "fiveHour": null,
+      "week": null,
+      "models": {}
+    },
+    "warning": null
+  },
+  "rewound": null,
+  "interrupting": false,
+  "turn": null,
+  "permissionMode": null,
+  "agentTitle": null,
+  "conversation": 0,
+  "compacting": false,
+  "carried": [],
+  "unfinished": []
+}

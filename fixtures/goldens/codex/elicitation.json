@@ -188,30 +188,38 @@
         "detail": "",
         "reason": "",
         "questions": {
-          "pages": [
-            {
-              "key": "color",
-              "header": "Color",
-              "question": "Color",
-              "multi": false,
-              "gallery": false,
-              "custom": false,
-              "options": [
-                {
-                  "label": "Blue",
-                  "description": null,
-                  "preview": null,
-                  "image": null
+          "form": {
+            "title": "Which color should the button be?",
+            "fields": [
+              {
+                "key": "color",
+                "title": "Color",
+                "description": null,
+                "required": true,
+                "when": [],
+                "control": {
+                  "type": "choice",
+                  "multi": false,
+                  "options": [
+                    {
+                      "value": "blue",
+                      "label": "Blue",
+                      "description": null
+                    },
+                    {
+                      "value": "green",
+                      "label": "Green",
+                      "description": null
+                    }
+                  ],
+                  "custom": false,
+                  "min": null,
+                  "max": null
                 },
-                {
-                  "label": "Green",
-                  "description": null,
-                  "preview": null,
-                  "image": null
-                }
-              ]
-            }
-          ]
+                "default": null
+              }
+            ]
+          }
         },
         "plan": null,
         "defaultNo": false,
@@ -250,7 +258,18 @@
           }
         },
         "target": "Which color should the button be?",
-        "options": [],
+        "options": [
+          {
+            "id": "decline",
+            "effect": "deny",
+            "lasts": "once",
+            "label": null,
+            "subject": null,
+            "note": false,
+            "endsTurn": false,
+            "mode": null
+          }
+        ],
         "by": null
       },
       "at": 1793256828653
@@ -325,30 +344,38 @@
         "detail": "",
         "reason": "",
         "questions": {
-          "pages": [
-            {
-              "key": "color",
-              "header": "Color",
-              "question": "Color",
-              "multi": false,
-              "gallery": false,
-              "custom": false,
-              "options": [
-                {
-                  "label": "Blue",
-                  "description": null,
-                  "preview": null,
-                  "image": null
+          "form": {
+            "title": "Which color should the button be?",
+            "fields": [
+              {
+                "key": "color",
+                "title": "Color",
+                "description": null,
+                "required": true,
+                "when": [],
+                "control": {
+                  "type": "choice",
+                  "multi": false,
+                  "options": [
+                    {
+                      "value": "blue",
+                      "label": "Blue",
+                      "description": null
+                    },
+                    {
+                      "value": "green",
+                      "label": "Green",
+                      "description": null
+                    }
+                  ],
+                  "custom": false,
+                  "min": null,
+                  "max": null
                 },
-                {
-                  "label": "Green",
-                  "description": null,
-                  "preview": null,
-                  "image": null
-                }
-              ]
-            }
-          ]
+                "default": null
+              }
+            ]
+          }
         },
         "plan": null,
         "defaultNo": false,
@@ -387,7 +414,18 @@
           }
         },
         "target": "Which color should the button be?",
-        "options": [],
+        "options": [
+          {
+            "id": "decline",
+            "effect": "deny",
+            "lasts": "once",
+            "label": null,
+            "subject": null,
+            "note": false,
+            "endsTurn": false,
+            "mode": null
+          }
+        ],
         "by": null
       },
       "at": 1793256828669
@@ -634,32 +672,51 @@
         "writes": [],
         "description": "",
         "reason": "",
-        "options": [],
+        "options": [
+          {
+            "id": "decline",
+            "effect": "deny",
+            "lasts": "once",
+            "label": null,
+            "subject": null,
+            "note": false,
+            "endsTurn": false,
+            "mode": null
+          }
+        ],
         "questions": {
-          "pages": [
-            {
-              "key": "color",
-              "header": "Color",
-              "question": "Color",
-              "multi": false,
-              "gallery": false,
-              "custom": false,
-              "options": [
-                {
-                  "label": "Blue",
-                  "description": null,
-                  "preview": null,
-                  "image": null
+          "form": {
+            "title": "Which color should the button be?",
+            "fields": [
+              {
+                "key": "color",
+                "title": "Color",
+                "description": null,
+                "required": true,
+                "when": [],
+                "control": {
+                  "type": "choice",
+                  "multi": false,
+                  "options": [
+                    {
+                      "value": "blue",
+                      "label": "Blue",
+                      "description": null
+                    },
+                    {
+                      "value": "green",
+                      "label": "Green",
+                      "description": null
+                    }
+                  ],
+                  "custom": false,
+                  "min": null,
+                  "max": null
                 },
-                {
-                  "label": "Green",
-                  "description": null,
-                  "preview": null,
-                  "image": null
-                }
-              ]
-            }
-          ]
+                "default": null
+              }
+            ]
+          }
         },
         "plan": null,
         "defaultToNo": false,
@@ -736,32 +793,51 @@
         "writes": [],
         "description": "",
         "reason": "",
-        "options": [],
+        "options": [
+          {
+            "id": "decline",
+            "effect": "deny",
+            "lasts": "once",
+            "label": null,
+            "subject": null,
+            "note": false,
+            "endsTurn": false,
+            "mode": null
+          }
+        ],
         "questions": {
-          "pages": [
-            {
-              "key": "color",
-              "header": "Color",
-              "question": "Color",
-              "multi": false,
-              "gallery": false,
-              "custom": false,
-              "options": [
-                {
-                  "label": "Blue",
-                  "description": null,
-                  "preview": null,
-                  "image": null
+          "form": {
+            "title": "Which color should the button be?",
+            "fields": [
+              {
+                "key": "color",
+                "title": "Color",
+                "description": null,
+                "required": true,
+                "when": [],
+                "control": {
+                  "type": "choice",
+                  "multi": false,
+                  "options": [
+                    {
+                      "value": "blue",
+                      "label": "Blue",
+                      "description": null
+                    },
+                    {
+                      "value": "green",
+                      "label": "Green",
+                      "description": null
+                    }
+                  ],
+                  "custom": false,
+                  "min": null,
+                  "max": null
                 },
-                {
-                  "label": "Green",
-                  "description": null,
-                  "preview": null,
-                  "image": null
-                }
-              ]
-            }
-          ]
+                "default": null
+              }
+            ]
+          }
         },
         "plan": null,
         "defaultToNo": false,

@@ -1,19 +1,44 @@
+import { readdir } from "node:fs/promises"
+import { homedir } from "node:os"
+import { join, sep } from "node:path"
 import { gitRead } from "../git.ts"
 
 const LIMIT = 15
+const WALK_LIMIT = 5000
 
 export type FileEntry = { path: string; lower: string; lowerSegment: string }
 
 let cached: Promise<FileEntry[]> | null = null
 
-async function gitFiles(): Promise<string[]> {
+// A folder outside git, breadth first, so the limit cuts off what lies deepest. The home folder and those above it are
+// not walked into: reading Documents or Desktop makes macOS ask for permission.
+export async function walkFiles(root: string, home = homedir()): Promise<string[]> {
+  const shallow = `${home}${sep}`.startsWith(join(root, sep))
+  const folders = [""]
+  const files: string[] = []
+  for (let at = 0; at < folders.length && at < WALK_LIMIT && files.length < WALK_LIMIT; at++) {
+    const folder = folders[at]!
+    // oxlint-disable-next-line no-await-in-loop -- one folder at a time, up to the limit
+    const items = await readdir(join(root, folder), { withFileTypes: true }).catch(() => [])
+    for (const item of items) {
+      if (item.name.startsWith(".") || item.name === "node_modules") continue
+      if (!item.isDirectory()) files.push(`${folder}${item.name}`)
+      else if (shallow) files.push(`${folder}${item.name}/`)
+      else folders.push(`${folder}${item.name}/`)
+    }
+  }
+  return files.slice(0, WALK_LIMIT)
+}
+
+async function projectFiles(): Promise<string[]> {
   try {
     const list = ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]
     const result = await gitRead(list, process.cwd(), 10_000)
-    return result?.code === 0 ? result.stdout.split("\0").filter(Boolean) : []
+    if (result?.code === 0) return result.stdout.split("\0").filter(Boolean)
   } catch {
-    return []
+    // No git here.
   }
+  return walkFiles(process.cwd())
 }
 
 function withFolders(files: string[]): string[] {
@@ -76,6 +101,6 @@ export function forgetFiles(): void {
 }
 
 export async function suggestFiles(query: string): Promise<string[]> {
-  cached ??= gitFiles().then(fileEntries)
+  cached ??= projectFiles().then(fileEntries)
   return searchEntries(await cached, query)
 }

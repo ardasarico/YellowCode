@@ -150,6 +150,8 @@ main() {
   file="yellowcode-$platform.tar.gz"
 
   command -v curl >/dev/null 2>&1 || fail "needs curl"
+  # Only the user's own, when it is made here: settings, memory and sessions go in it.
+  [ -d "$HOME_DIR" ] || { mkdir -p "$HOME_DIR" && chmod 700 "$HOME_DIR"; }
   mkdir -p "$HOME_DIR/versions" "$BIN_DIR"
   work=$(mktemp -d "$HOME_DIR/.install-XXXXXX")
   trap 'rm -rf "$work"' EXIT

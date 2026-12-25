@@ -139,7 +139,7 @@ export function createBackups({ root, days, limit = BACKUP_LIMIT, open = openSes
         // oxlint-disable-next-line no-await-in-loop -- one store at a time keeps the disk free for the user
         await pruneStore(join(root, store), { cutoff, redoCutoff, open: open() })
       } catch (error) {
-        log.warn("snapshots not pruned", { store, error: String(error) })
+        log.warn("snapshots not pruned", { error: String(error) })
       }
     }
   }

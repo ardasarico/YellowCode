@@ -5,7 +5,9 @@ import { replayAgent } from "../../../tools/opencode/agent-driver.ts"
 import { lists } from "../../../tools/opencode/scenarios/lists.ts"
 import type { AgentEvent } from "../../agent/events.ts"
 import { createSession } from "../../session/session.ts"
+import { opencodeKind } from "./agent.ts"
 import { readFixture } from "./fixture.ts"
+import type { Transport } from "./transport.ts"
 
 const ROOT = join(import.meta.dir, "..", "..", "..")
 const fixture = readFixture(readFileSync(join(ROOT, "fixtures", "opencode", "lists.jsonl"), "utf8"))
@@ -65,4 +67,33 @@ test("a skill's text and a server's error stay out of the recording", () => {
   const text = readFileSync(join(ROOT, "fixtures", "opencode", "lists.jsonl"), "utf8")
   expect(text).not.toContain('"content"')
   expect(text).not.toContain('"error":')
+})
+
+const modelOf = (providerID: string) => ({ id: "m", modelID: "m", providerID, name: "M" })
+
+// opencode 2.4.3 lists its own free models alone while it loads a folder.
+test("the models wait until a folder has loaded", async () => {
+  let asked = 0
+  const loaded = () => asked > 2
+  const answers: Record<string, () => unknown[]> = {
+    "/api/plugin": () => (++asked > 2 ? [{ id: "p" }] : []),
+    "/api/model": () => (loaded() ? [modelOf("opencode"), modelOf("anthropic")] : [modelOf("opencode")]),
+    "/api/provider": () => [],
+  }
+  const transport: Transport = {
+    request: ({ path }) => Promise.resolve({ status: 200, body: { data: answers[path]?.() ?? [] } }),
+    events: () => {
+      throw new Error("no stream here")
+    },
+    socket: () => Promise.reject(new Error("no socket here")),
+  }
+  const kind = opencodeKind({
+    detect: () => Promise.resolve({ installed: true, version: "2.4.3", blocked: null, signedIn: null }),
+    binary: () => "opencode",
+    service: () => Promise.resolve({ url: "http://localhost" }),
+    transport: () => transport,
+    clock: { now: () => 0, sleep: () => Promise.resolve() },
+  })
+  const groups = (await kind.listModels?.("/w")) ?? []
+  expect(groups.map((group) => group.provider?.id)).toEqual(["opencode", "anthropic"])
 })

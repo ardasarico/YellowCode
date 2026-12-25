@@ -1,6 +1,6 @@
 import { type OptimizedBuffer, TextAttributes } from "@opentui/core"
 import { useRenderer, useTerminalDimensions } from "@opentui/solid"
-import { createEffect, type JSX, onCleanup, onMount, Show } from "solid-js"
+import { createEffect, createSignal, type JSX, onCleanup, onMount, Show } from "solid-js"
 import { theme } from "../../theme/theme.ts"
 import { cover, SCRIM } from "../images.ts"
 import { DimmedImages } from "./dimmed-images.tsx"
@@ -21,10 +21,17 @@ export function useViewPanel(): () => Rect {
   }
 }
 
+// The panels on the screen, the lowest first: a dialog over another one must not show the images that one hides.
+const [panels, setPanels] = createSignal<(() => Rect)[]>([])
+
 // A panel over the dimmed app.
 export function Frame(props: { panel: Rect; children: JSX.Element }) {
   const renderer = useRenderer()
   onMount(() => onCleanup(cover()))
+  const own = () => props.panel
+  setPanels((all) => [...all, own])
+  onCleanup(() => setPanels((all) => all.filter((panel) => panel !== own)))
+  const upToOwn = () => panels().slice(0, panels().indexOf(own) + 1)
 
   // With no colors to blend with, the cells around the panel are set faint, so the terminal fades them itself.
   const faint = (buffer: OptimizedBuffer) => {
@@ -56,7 +63,7 @@ export function Frame(props: { panel: Rect; children: JSX.Element }) {
         backgroundColor={theme.dim ? SCRIM : undefined}
       />
       <Show when={theme.dim}>
-        <DimmedImages panel={props.panel} />
+        <DimmedImages panels={upToOwn().map((panel) => panel())} />
       </Show>
       <box
         position="absolute"

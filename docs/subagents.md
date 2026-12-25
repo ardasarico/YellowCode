@@ -12,12 +12,12 @@ goes on. Ask for one, for example "have a Codex model write the tests for this".
 To name the model, type `@` and part of its name: the models and agents a subagent can run as show above the files,
 favorites first. Picking one writes its shortest unique name, such as `@deepseek-v4-flash`, or the provider in front
 when two rows share it (`@opencode/openrouter/deepseek-v4-flash`). The message still goes to your agent, which decides
-what to run. A model you named this way in your own message runs without the ask.
+what to run. A model you named this way in your latest message runs without the ask.
 
-Claude Code, Codex and opencode sessions get the tools to run subagents. A Pi session gets none, but Pi can run as a
-subagent of another session.
+Every provider's session gets the tools to run subagents but Pi's, and Pi can run as a subagent of another session.
 
 - A subagent works in the same folder as your session. Its sessions are not saved and do not show in `/resume`.
+  Copilot cannot delete one, so its own list still shows it.
 - It never gets a wider permission mode than your session's. If its provider has no mode narrower than your session's,
   as with Pi (which asks for nothing), you are asked once in your chat whether it may run. With your session in auto or
   bypass and the agent's permissions on `inherit`, it runs without that ask. An opencode subagent under a session that
@@ -53,16 +53,18 @@ returns at once, and the result comes back later as a message, so no provider's 
 A subagent is a new session of its provider, started in your project folder, with the task as its first message. What
 differs by provider:
 
-| Provider    | Instructions                               | Not saved as                     | Your plugins, hooks and MCP servers           |
-| ----------- | ------------------------------------------ | -------------------------------- | --------------------------------------------- |
-| Claude Code | Added to the system prompt                 | A session without a saved file   | Hooks and MCP servers kept; plugins as below  |
-| Codex       | Put ahead of the task in the first message | A thread that is not kept        | Left out unless the file says `plugins: true` |
-| opencode    | Put ahead of the task in the first message | A session deleted when it closes | Kept; there is no switch to leave them out    |
-| Pi          | Put ahead of the task in the first message | A run without a session file     | Left out unless the file says `plugins: true` |
+| Provider       | Instructions                               | Not saved as                          | Your plugins, hooks and MCP servers                                |
+| -------------- | ------------------------------------------ | ------------------------------------- | ------------------------------------------------------------------ |
+| Claude Code    | Added to the system prompt                 | A session without a saved file        | Hooks and MCP servers kept; plugins as below                       |
+| Codex          | Put ahead of the task in the first message | A thread that is not kept             | Left out unless the file says `plugins: true`                      |
+| opencode       | Put ahead of the task in the first message | A session deleted when it closes      | Kept; there is no switch to leave them out                         |
+| Pi             | Put ahead of the task in the first message | A run without a session file          | Left out unless the file says `plugins: true`                      |
+| GitHub Copilot | Added to its instructions                  | A session no list of YellowCode shows | Hooks kept; the rest left out unless the file says `plugins: true` |
+| Grok Build     | Added to its rules                         | A session deleted when it closes      | Kept; there is no switch to leave them out                         |
 
-On Codex and Pi, a subagent without `plugins: true` has neither your own MCP servers nor your
-[shared ones](usage.md#shared-mcp-servers). On Claude Code and opencode, and with `plugins: true`, it gets the shared
-servers, and your own ones as your session has them.
+On Codex, Pi and Copilot, a subagent without `plugins: true` has neither your own MCP servers nor your
+[shared ones](usage.md#shared-mcp-servers). On Claude Code, opencode and Grok, and with `plugins: true`, it gets the
+shared servers, and your own ones as your session has them.
 
 [Providers' plugins](usage.md#plugins) in `/settings` covers your own session, and the `plugins` field covers a
 subagent. On Claude Code, a subagent without `plugins: true` has your plugins only when the setting is On. With
@@ -97,13 +99,13 @@ Review the changes you are given. Reply with each bug, its file and line, and wh
 ```
 
 - `description`: what the agent is for. Your agent reads it to choose one.
-- `provider`: `claude`, `codex`, `opencode` or `pi`.
+- `provider`: `claude`, `codex`, `opencode`, `pi`, `copilot` or `grok`.
 - `model`: the model's id as that provider lists it.
 - `permissions`: `read-only`, `edits`, or `inherit`, the default, which goes up to your session's mode.
 - `plugins`: `true` starts it with your plugins, hooks and MCP servers, the shared ones included, whatever
-  [Providers' plugins](usage.md#plugins) says. Without it, it starts without them on Codex and Pi. On Claude Code it
-  keeps your hooks and MCP servers, and has your plugins only when that setting is On. opencode has no switch for this
-  and keeps them either way.
+  [Providers' plugins](usage.md#plugins) says. Without it, it starts without them on Codex and Pi, and with your
+  hooks alone on Copilot. On Claude Code it keeps your hooks and MCP servers, and has your plugins only when that
+  setting is On. opencode and Grok have no switch for this and keep them either way.
 
 The body is the agent's instructions. An agent runs only once it has a model on a provider you added. `/agents` lists
 every agent with its model: Enter picks a model, written into the agent's file (for a built-in, into a new file in
@@ -115,7 +117,7 @@ Every YellowCode session open on your machine can see the others and send them m
 runs. Ask your agent to hand something over, for example "give the token tests to the session in ~/work/api", and it
 does the rest.
 
-Claude Code, Codex and opencode sessions can list and send. A Pi session gets none of these tools, so it only receives.
+Every provider's session can list and send but Pi's, which gets none of these tools and only receives.
 
 - It lists the open sessions with their title, folder, provider and model, and whether each one is busy, those of the
   same project first. Two sessions share a project when one's folder holds the other's. Inside a git repository the

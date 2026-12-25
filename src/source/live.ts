@@ -1,12 +1,13 @@
 import { join } from "node:path"
 import { shellFolder } from "../agents/claude/ask-folder.ts"
+import { schemaFields } from "../agents/elicitation.ts"
 import { CLAUDE_PROJECTS, projectFolder } from "../agents/claude/projects.ts"
 import { otherFolder } from "../agents/folder.ts"
 import { endSession, feed, openHeldAsk } from "../agents/claude/translate.ts"
 import type { LiveProvider } from "../agents/claude/provider.ts"
 import { log } from "../log/log.ts"
 import { commandRows, modelRows, OWN_ASK } from "../protocol/messages.ts"
-import { allowTool, initializeRequest } from "../protocol/outgoing.ts"
+import { allowTool, answerElicitation, initializeRequest } from "../protocol/outgoing.ts"
 import { parse } from "../protocol/parse.ts"
 import type { SessionStore } from "../session/session.ts"
 import type { Accessor } from "solid-js"
@@ -107,6 +108,17 @@ export async function pump(
           parsed.message.request.subtype === "mcp_message"
         )
           live.asks.serve(parsed.message.request_id, parsed.message.request)
+        // A form with a secret field is never shown; it is declined here.
+        if (
+          live &&
+          event.dir === "in" &&
+          parsed.kind === "message" &&
+          parsed.message.type === "control_request" &&
+          parsed.message.request.subtype === "elicitation" &&
+          parsed.message.request.mode !== "url" &&
+          !schemaFields(parsed.message.request.requested_schema)
+        )
+          source.send(answerElicitation(parsed.message.request_id, { action: "decline" }))
         if (live && event.dir === "in" && parsed.kind !== "message" && parsed.key.startsWith("control_request/")) {
           const subtype = parsed.key.slice("control_request/".length)
           const reply = refusal(

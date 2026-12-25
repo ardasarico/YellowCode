@@ -154,7 +154,7 @@ export function endOf(
     id,
     status: error ? "error" : "done",
     result: output,
-    images: [],
+    images: imagesOf(result?.content),
     patch: hunks,
     created: kind === "write" && created === true,
     content,

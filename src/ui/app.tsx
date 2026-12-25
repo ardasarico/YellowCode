@@ -41,6 +41,11 @@ import { mentionName } from "../subagents/mentions.ts"
 import { log } from "../log/log.ts"
 import { within } from "../rewind/common.ts"
 import { BtwBand, type SideTurn } from "./btw-band.tsx"
+import type { Changes } from "../changes/changes.ts"
+import { ChangesWindow, type ChangesStart } from "./changes/changes-window.tsx"
+import type { Note } from "./changes/notes.ts"
+import { uncommittedRows } from "./changes/rows.ts"
+import { useChanges } from "./changes/use-changes.ts"
 import { ContextDialog } from "./context/context-dialog.tsx"
 import { type LimitsSource, UsageDialog } from "./usage/usage-dialog.tsx"
 import type { SessionEntry, SessionRef } from "../agent/sessions.ts"
@@ -96,7 +101,7 @@ import { conversationMarkdown, exportFileName, freeExportName } from "../session
 import { skillUses } from "../session/skills.ts"
 import { foregroundTasks, runningShellCount, shellNodeId, shellTasks } from "../session/shells.ts"
 import type { PushedLists } from "../session/session.ts"
-import type { OneShot, SessionTitle } from "../session/titler.ts"
+import { type OneShot, type SessionTitle, titleSession } from "../session/titler.ts"
 import type { Ask, ChatImage, Session, SessionInfo, UserMessage } from "../session/types.ts"
 import { setTheme, theme } from "../theme/theme.ts"
 import { AgentPanel, childWord, panelNodes, shownNodes } from "./agents/agent-panel.tsx"
@@ -350,6 +355,8 @@ export type AppProps = {
     // A message waits for the conversation to go back.
     goingBack?: () => boolean
   }
+  // Live only: the files the turns, the session and git changed.
+  changes?: Changes
   // Live only: a question of the start, while it waits for an answer.
   startAsk?: () => StartAsk | null
 }
@@ -394,6 +401,7 @@ type DialogName =
   | { name: "choice"; kind: "effort" }
   | { name: "model"; query: string }
   | { name: "context" | "usage" }
+  | { name: "changes"; start: ChangesStart }
   // The side question's answer and the chat search show in the prompt's place; the dialog holds the app's keys
   // meanwhile.
   | { name: "btw" | "find" }
@@ -410,6 +418,13 @@ function modelWalk(groups: PickerGroup[]): PickerModel[] {
   }
   const favorites = favoriteWalk(groups, marks)
   return favorites.length > 0 ? favorites : (groups[0]?.models ?? []).filter((one) => !marks.hidden(one))
+}
+
+// Says what the agent refused; false when it did.
+async function knobTaken(change: Promise<Outcome> | undefined): Promise<boolean> {
+  const done = await change
+  if (done && !done.ok) setControlProblem({ text: done.problem })
+  return done?.ok !== false
 }
 
 export function App(props: AppProps) {
@@ -465,9 +480,11 @@ export function App(props: AppProps) {
         if (!open || !info) return
         setAgentRows(null)
         setAgentSent(new Map())
-        info.settings
-          .rows()
-          .then(setAgentRows, (error: unknown) => log.warn("settings for /settings failed", String(error)))
+        info.settings.rows().then(setAgentRows, (error: unknown) => {
+          log.warn("settings for /settings failed", String(error))
+          // None to wait for: a tab opened on one of them would keep every key but Esc.
+          setAgentRows([])
+        })
       },
     ),
   )
@@ -678,6 +695,28 @@ export function App(props: AppProps) {
     return name ? { title: name, summary: sourceTitle()?.summary ?? "" } : sourceTitle()
   }
   createEffect(() => props.onShownTitle?.(title()?.title ?? ""))
+  // A bare /rename for an agent that makes no name itself. False: there is nothing to make one from, or with.
+  function nameByTitler(): boolean {
+    const ask = props.oneShot
+    const messages = props.session.items.flatMap((id) => {
+      const item = props.session.byId[id]
+      return item?.kind === "user" && !item.held && !runsBuiltin(item.text) ? [item.text] : []
+    })
+    if (!ask || messages.length === 0) {
+      waitNotice("Type the name after /rename")
+      return false
+    }
+    const asked = props.session.conversation
+    void titleSession(messages, ask)
+      .catch(() => null)
+      .then((next) => {
+        // A name for the conversation before a /clear would name the new one.
+        if (asked !== props.session.conversation) return
+        if (next) setRenamed(next.title)
+        else waitNotice("Could not make a name · type one after /rename")
+      })
+    return true
+  }
   const copyText = (text: string) =>
     writeClipboard(text, (copied) => !editorOpen() && renderer.copyToClipboardOSC52(copied))
   if (!untrack(() => props.readOnly)) {
@@ -1342,14 +1381,19 @@ export function App(props: AppProps) {
   const efforts = () => effortsOf(props.provider.models(), settings.model ?? props.model())
   const levels = () => efforts().filter((level) => level.message === undefined)
   const toEffort = (level: EffortId | null) => {
-    if (level !== null && props.caps.effort) void props.knobs?.setEffort(level)
+    if (level === null || !props.caps.effort) return
+    void knobTaken(props.knobs?.setEffort(level)).then((taken) => {
+      // Shows again what the session still runs with.
+      const effort = props.session.effort
+      if (!taken && effort !== undefined) setKnobs({ effort })
+    })
   }
   // The Config tab saves these; the running session takes them too.
   createEffect(
     on(
       () => settings.thinking,
       (thinking) => {
-        if (props.caps.thinking) void props.knobs?.setThinking(thinking !== "hidden")
+        if (props.caps.thinking) void knobTaken(props.knobs?.setThinking(thinking !== "hidden"))
       },
       { defer: true },
     ),
@@ -1358,7 +1402,7 @@ export function App(props: AppProps) {
     on(
       pickedMode,
       (picked) => {
-        if (picked?.agent === props.agent.id && picked.mode !== null) void props.knobs?.setMode(picked.mode)
+        if (picked?.agent === props.agent.id && picked.mode !== null) void knobTaken(props.knobs?.setMode(picked.mode))
       },
       { defer: true },
     ),
@@ -1624,7 +1668,7 @@ export function App(props: AppProps) {
         null,
     }))
   }
-  // ctrl+o shows the copied report while its notice is up.
+  // ctrl+o shows the copied report.
   let copiedReport = ""
   const copyReport = async () => {
     const info = currentInfo(props.session, props.firstInfo ?? null)
@@ -1669,9 +1713,12 @@ export function App(props: AppProps) {
   const askNext = (question: string, earlier: SideTurn[]) => {
     const asked: SideTurn = { question, answer: undefined }
     setSide([...earlier, asked])
-    void askSide(question, earlier).then((answer) =>
-      setSide((shown) => shown?.map((turn) => (turn === asked ? { question, answer } : turn)) ?? null),
-    )
+    void askSide(question, earlier).then((said) => {
+      // Nothing but blanks would leave the question with an empty space under it.
+      if (said !== null && !said.trim()) log.warn("a side question got an empty answer")
+      const answer = said?.trim() ? said : null
+      setSide((shown) => shown?.map((turn) => (turn === asked ? { question, answer } : turn)) ?? null)
+    })
   }
   const sideQuestion = (question: string): boolean => {
     if (!question) {
@@ -1748,6 +1795,36 @@ export function App(props: AppProps) {
       waitNotice()
     }),
   )
+  const changesOpen = () => {
+    const open = dialog()
+    return open?.name === "changes" ? open : null
+  }
+  const changes = useChanges(
+    () => props.changes,
+    () => props.session,
+    () => sidebar() !== "hidden" && !welcome() && changesOpen() === null,
+  )
+  const changedFiles = createMemo(() => {
+    const [state, source] = [changes.uncommitted(), props.changes]
+    return state && source ? uncommittedRows(state, process.cwd(), source) : []
+  })
+  const sidebarChanges = () => ({
+    files: changedFiles(),
+    onOpen: (path: string | null) => openChanges({ view: "uncommitted", path: path ?? undefined }),
+  })
+  // Notes on lines of diffs, until they go to the prompt.
+  const [notes, setNotes] = createSignal<Note[]>([])
+  // The latest turn, or what git has before there is one.
+  const openChanges = (start?: ChangesStart): boolean => {
+    if (!props.changes) {
+      waitNotice(props.readOnly ? SAVED_NOTICE : `Not available with ${props.agent.name}`)
+      return false
+    }
+    if (pending()) return false
+    const prompted = shownItems().some((id) => props.session.byId[id]?.kind === "user")
+    setDialog({ name: "changes", start: start ?? { view: prompted ? "turn" : "uncommitted" } })
+    return true
+  }
   // Where the chat was when the timeline opened; Esc goes back there.
   let timelineFrom: number | null = null
   const openTimeline = (
@@ -1789,7 +1866,7 @@ export function App(props: AppProps) {
     })
     if (extras === undefined) log.warn("rewind preview too slow", { ms: PREVIEW_MS })
     // Something may have opened while the preview was worked out.
-    if (dialog() === null) openTimeline(extras ?? null, extras === undefined ? working : null, from)
+    if (dialog() === null && !pending()) openTimeline(extras ?? null, extras === undefined ? working : null, from)
   }
   const pressEscape = () => {
     if (shellRunning()) {
@@ -1865,7 +1942,12 @@ export function App(props: AppProps) {
         ),
       )
   }
-  const switchUltracode = () => void props.knobs?.setExtraEffort(toggleUltracode())
+  const switchUltracode = () => {
+    const ultracode = toggleUltracode()
+    void knobTaken(props.knobs?.setExtraEffort(ultracode)).then((taken) => {
+      if (!taken) setKnobs({ ultracode: !ultracode })
+    })
+  }
   const toNextMode = () => {
     const next = nextMode(props.provider.modes(), props.session.permissionMode)
     if (props.knobs && !ended() && next !== null) chooseMode(next)
@@ -1880,7 +1962,10 @@ export function App(props: AppProps) {
     return true
   }
 
-  // Registered before any ask view mounts, so stopPropagation keeps these keys from an open ask.
+  // Who gets a key: an open dialog takes every one, and Ctrl+C is its Esc. While the agent asks, the keys are the
+  // ask's, and the app keeps the ones that move around the chat or stop or background what runs. A focused mod pane
+  // takes all but the mods' shortcuts. Registered before any ask view mounts, so stopPropagation keeps these keys from
+  // an open ask.
   useKeyboard((key) => {
     // Only two Escapes in a row open the rewind; any other key in between starts over.
     if (key.name !== "escape") setRewindArmed(false)
@@ -1929,27 +2014,32 @@ export function App(props: AppProps) {
         props.onInterrupt?.()
         return
       }
+      // The dialog reads it as Esc, so it closes and no quit arms behind it.
+      if (dialog()) {
+        Object.assign(key, { name: "escape", ctrl: false, sequence: "\x1b" })
+        return
+      }
       // A focused prompt takes it: it clears its text, or calls pressQuit when empty.
       if (input().focused && !pending()) return
       key.stopPropagation()
       pressQuit()
       return
     }
+    if (dialog()) return
     if (pressed("background", key) && foreground().length > 0) {
       key.preventDefault()
       key.stopPropagation()
       sendToBackground()
       return
     }
-    if (dialog()) return
-    const modKey = modKeys().find((entry) => entry.when !== "pane" && matches(entry.binding, key))
+    const modKey = !pending() && modKeys().find((entry) => entry.when !== "pane" && matches(entry.binding, key))
     if (modKey) {
       key.preventDefault()
       key.stopPropagation()
       modKey.run()
       return
     }
-    if (pressed("report", key) && copiedReport && rewindNote()?.startsWith(REPORT_COPIED)) {
+    if (pressed("report", key) && copiedReport && !pending()) {
       key.preventDefault()
       key.stopPropagation()
       setDialog({ name: "code", refs: [{ path: "report.md", text: copiedReport }], ids: [], index: 0 })
@@ -1994,6 +2084,12 @@ export function App(props: AppProps) {
       key.preventDefault()
       key.stopPropagation()
       if (!welcome()) toggleSidebar()
+      return
+    }
+    if (pressed("changes", key)) {
+      key.preventDefault()
+      key.stopPropagation()
+      if (!pending()) openChanges()
       return
     }
     if (sidebar() === "overlay" && (key.name === "escape" || key.sequence.startsWith("\x1b\x1b"))) {
@@ -2162,13 +2258,13 @@ export function App(props: AppProps) {
       () => props.session.permissionMode,
       (mode) => {
         const target = mode ? planBack.seen(mode, props.provider.modes()) : null
-        if (target) void props.knobs?.setMode(target)
+        if (target) void knobTaken(props.knobs?.setMode(target))
       },
     ),
   )
   const chooseMode = (mode: ModeId) => {
     planBack.cancel()
-    void props.knobs?.setMode(mode)
+    void knobTaken(props.knobs?.setMode(mode))
   }
   const planMode = () => {
     const plan = props.provider.modes().find((mode) => mode.kind === "plan")
@@ -2271,11 +2367,7 @@ export function App(props: AppProps) {
         setRenamed(name)
         return true
       }
-      // Only claude makes a name of its own; any other agent's /rename is YellowCode's, which needs one.
-      if (props.agent.id !== "claude") {
-        waitNotice("Type the name after /rename")
-        return false
-      }
+      if (!props.caps.namesItself) return nameByTitler()
       // The agent makes the name; its title change brings it here.
       adoptTitleUntil = Date.now() + ADOPT_TITLE_MS
     }
@@ -2318,6 +2410,7 @@ export function App(props: AppProps) {
       waitNotice(props.readOnly ? SAVED_NOTICE : `Not available with ${props.agent.name}`)
       return false
     }
+    if (command === "/diff") return openChanges()
     const rewinding = command === "/rewind" || command === "/timeline" || command === "/redo"
     const planning = command === "/plan" || command.startsWith("/plan ")
     if (
@@ -2433,6 +2526,7 @@ export function App(props: AppProps) {
   const paletteActions: Record<ActionId, () => void> = {
     search: openFind,
     sidebar: toggleSidebar,
+    changes: () => openChanges(),
     ultracode: switchUltracode,
     agents: toggleAgentView,
     mode: toNextMode,
@@ -2448,6 +2542,7 @@ export function App(props: AppProps) {
     const actions: Record<ActionId, boolean> = {
       search: !welcome(),
       sidebar: !welcome(),
+      changes: props.changes !== undefined,
       ultracode: knobs && !props.readOnly && Boolean(props.caps.extraEffort),
       agents: !welcome(),
       mode: knobs && nextMode(props.provider.modes(), props.session.permissionMode) !== null,
@@ -2614,7 +2709,7 @@ export function App(props: AppProps) {
   // Armed quit and rewind hints sit on the notice row, so the pill gives way to them.
   const newLines = () => {
     const { atBottom, newLines: lines } = scrollState()
-    if (atBottom || lines === 0 || quitArmed() || rewindArmed() || rewindNote()) return undefined
+    if (atBottom || lines <= 0 || quitArmed() || rewindArmed() || rewindNote()) return undefined
     return { lines, onClick: jumpDown }
   }
   const notice = () => {
@@ -2756,6 +2851,7 @@ export function App(props: AppProps) {
                 notice={welcomeNotice()}
                 onNotice={welcomeClick()}
                 recent={{ entries: recents(), names: listed().names, selected: recent() }}
+                efforts={props.caps.effort && (props.provider.models().length === 0 || levels().length > 1)}
                 width={dimensions().width - rightWidth()}
                 height={dimensions().height - bottomHeight()}
               />
@@ -2831,6 +2927,8 @@ export function App(props: AppProps) {
                 find={find.marks()}
                 lastInViewRef={(read) => (lastInView = read)}
                 onRedo={redo}
+                changedBy={changes.changedBy}
+                onChanges={(ends) => openChanges({ view: "turn", turn: changes.promptOf(ends) })}
               />
             </AgentOfChat.Provider>
             <PromptBar
@@ -2888,6 +2986,7 @@ export function App(props: AppProps) {
               overlay={sidebar() === "overlay"}
               resizing={resizing()}
               onResizeStart={() => setResizing(true)}
+              changes={sidebarChanges()}
             />
           </Show>
         </box>
@@ -2965,6 +3064,37 @@ export function App(props: AppProps) {
             onIndex={(index) => setDialog({ ...view(), index })}
             onClose={() => setDialog(null)}
           />
+        )}
+      </Show>
+      <Show when={changesOpen()} keyed>
+        {(open) => (
+          <Show when={props.changes}>
+            {(source) => (
+              <ChangesWindow
+                changes={source()}
+                session={props.session}
+                cwd={process.cwd()}
+                branch={props.workspace.branch}
+                agent={called()}
+                start={open.start}
+                version={changes.version()}
+                notes={notes()}
+                onNotes={setNotes}
+                asked={pending() !== null}
+                onMoved={changes.touched}
+                onSend={(text) => {
+                  setDialog(null)
+                  setNotes([])
+                  setFocus("input")
+                  // After the current key, which the prompt would type.
+                  queueMicrotask(() =>
+                    setFill((last) => ({ draft: { text, chips: [] }, seq: (last?.seq ?? 0) + 1, insert: true })),
+                  )
+                }}
+                onClose={() => setDialog(null)}
+              />
+            )}
+          </Show>
         )}
       </Show>
       <Show when={dialog()?.name === "context" && props.info}>

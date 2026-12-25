@@ -54,9 +54,10 @@ export function readState(): UpdateState | null {
 function writeState(state: UpdateState | null): void {
   try {
     if (!state) return rmSync(stateFile(), { force: true })
-    mkdirSync(yellowcodeHome(), { recursive: true })
-    writeFileSync(`${stateFile()}.tmp`, JSON.stringify(State.parse(state)))
-    renameSync(`${stateFile()}.tmp`, stateFile())
+    mkdirSync(yellowcodeHome(), { recursive: true, mode: 0o700 })
+    const temp = `${stateFile()}.${process.pid}.tmp`
+    writeFileSync(temp, JSON.stringify(State.parse(state)))
+    renameSync(temp, stateFile())
   } catch (error) {
     log.warn("cannot save the update state", error)
   }
@@ -91,7 +92,7 @@ export function heldVersion(): string | null {
 export function holdBelow(version: string | null): void {
   try {
     if (!version) return rmSync(holdFile(), { force: true })
-    mkdirSync(yellowcodeHome(), { recursive: true })
+    mkdirSync(yellowcodeHome(), { recursive: true, mode: 0o700 })
     writeFileSync(holdFile(), JSON.stringify({ version }))
   } catch (error) {
     log.warn("cannot save the update hold", error)
@@ -105,7 +106,7 @@ const LOCK_STALE = 15 * 60 * 1000
 export function lock(): (() => void) | null {
   const folder = homePath("update.lock")
   const owner = join(folder, "pid")
-  mkdirSync(yellowcodeHome(), { recursive: true })
+  mkdirSync(yellowcodeHome(), { recursive: true, mode: 0o700 })
   try {
     let stale = Date.now() - statSync(folder).mtimeMs > LOCK_STALE
     if (!stale) stale = !alive(Number(readFileSync(owner, "utf8")))

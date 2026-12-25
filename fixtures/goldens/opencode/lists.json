@@ -28,12 +28,12 @@
           }
         ]
       },
-      "at": 1794332005482
+      "at": 1798211474650
     },
     {
       "type": "mode",
       "mode": "build",
-      "at": 1794332005482
+      "at": 1798211474650
     },
     {
       "type": "info",
@@ -45,7 +45,7 @@
         },
         "mode": "build",
         "cwd": "<root>/project",
-        "version": "2.2.5",
+        "version": "2.4.3",
         "tools": [],
         "mcpServers": [],
         "skills": [],
@@ -54,7 +54,7 @@
         "plugins": [],
         "authSource": ""
       },
-      "at": 1794332005482
+      "at": 1798211474650
     },
     {
       "type": "lists",
@@ -88,6 +88,15 @@
             "knob": null
           },
           {
+            "name": "automation",
+            "description": "create an automation, or list, pause, resume and delete this project's automations",
+            "argumentHint": "",
+            "aliases": [],
+            "builtin": false,
+            "setting": null,
+            "knob": null
+          },
+          {
             "name": "hello",
             "description": "Says hello to someone",
             "argumentHint": "",
@@ -107,7 +116,7 @@
           }
         ]
       },
-      "at": 1794332005543
+      "at": 1798211475547
     },
     {
       "type": "lists",
@@ -159,7 +168,7 @@
           }
         ]
       },
-      "at": 1794332005543
+      "at": 1798211475547
     },
     {
       "type": "lists",
@@ -181,7 +190,7 @@
           }
         ]
       },
-      "at": 1794332005543
+      "at": 1798211475547
     },
     {
       "type": "lists",
@@ -203,7 +212,7 @@
           }
         ]
       },
-      "at": 1794332007579
+      "at": 1798211477066
     },
     {
       "type": "lists",
@@ -225,7 +234,7 @@
           }
         ]
       },
-      "at": 1794332007579
+      "at": 1798211477066
     },
     {
       "type": "lists",
@@ -247,7 +256,7 @@
           }
         ]
       },
-      "at": 1794332007645
+      "at": 1798211477131
     },
     {
       "type": "lists",
@@ -269,7 +278,7 @@
           }
         ]
       },
-      "at": 1794332007645
+      "at": 1798211477132
     },
     {
       "type": "lists",
@@ -291,7 +300,7 @@
           }
         ]
       },
-      "at": 1794332007695
+      "at": 1798211477194
     },
     {
       "type": "user",
@@ -301,39 +310,39 @@
       "to": null,
       "history": false,
       "cutPoint": true,
-      "at": 1794332008701
+      "at": 1798211478213
     },
     {
       "type": "turn.open",
       "prompts": [],
       "endedTasks": [],
-      "at": 1794332008702
+      "at": 1798211478216
     },
     {
       "type": "user.taken",
       "prompts": [
         "prompt-1"
       ],
-      "at": 1794332008708
+      "at": 1798211478226
     },
     {
       "type": "title",
       "title": "Lists",
-      "at": 1794332008729
+      "at": 1798211478257
     },
     {
       "type": "reply",
-      "at": 1794332008749
+      "at": 1798211478298
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1794332008749
+      "at": 1798211478298
     },
     {
       "type": "context.window",
       "tokens": 200000,
-      "at": 1794332008749
+      "at": 1798211478298
     },
     {
       "type": "text.start",
@@ -342,42 +351,42 @@
       "text": "",
       "local": false,
       "quiet": false,
-      "at": 1794332008750
+      "at": 1798211478301
     },
     {
       "type": "text.delta",
       "part": "msg_2:text:0",
       "text": "Hello, team.",
-      "at": 1794332008750
+      "at": 1798211478301
     },
     {
       "type": "text.end",
       "part": "msg_2:text:0",
       "text": "Hello, team.",
-      "at": 1794332008750
+      "at": 1798211478302
     },
     {
       "type": "context.used",
       "tokens": 1200,
-      "at": 1794332008758
+      "at": 1798211478313
     },
     {
       "type": "turn.end",
       "error": null,
       "interrupted": false,
       "local": false,
-      "durationMs": 58,
+      "durationMs": 100,
       "inputTokens": 1200,
       "outputTokens": 180,
       "tokens": 1380,
       "sessionCostUsd": 0.00861,
       "prompts": [],
-      "at": 1794332008760
+      "at": 1798211478316
     },
     {
       "type": "ended",
       "problem": null,
-      "at": 1794332008760
+      "at": 1798211478316
     }
   ],
   "outputs": [
@@ -400,7 +409,7 @@
       "model": "",
       "permissionMode": "build",
       "cwd": "<root>/project",
-      "cliVersion": "2.2.5",
+      "cliVersion": "2.4.3",
       "tools": [],
       "mcpServers": [],
       "skills": [],
@@ -436,13 +445,13 @@
         "id": "turn-3",
         "by": "user",
         "costUsd": 0.00861,
-        "durationMs": 58,
+        "durationMs": 100,
         "inputTokens": 1200,
         "outputTokens": 180,
         "error": null,
         "retries": 0,
         "interrupted": false,
-        "endedAt": 1794332008760
+        "endedAt": 1798211478316
       }
     },
     "tasks": {},
@@ -517,6 +526,15 @@
       {
         "name": "goal",
         "description": "keep working until an objective is met [pause|resume|clear]",
+        "argumentHint": "",
+        "aliases": [],
+        "builtin": false,
+        "setting": null,
+        "knob": null
+      },
+      {
+        "name": "automation",
+        "description": "create an automation, or list, pause, resume and delete this project's automations",
         "argumentHint": "",
         "aliases": [],
         "builtin": false,

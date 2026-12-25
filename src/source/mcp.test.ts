@@ -114,3 +114,23 @@ test("a command string shows only its program, also inside the error, and a cut 
   ])
   expect(JSON.stringify(servers)).not.toContain("secret")
 })
+
+test("an error keeps no argument or header value of its server", () => {
+  const [stdio, remote] = mcpServers([
+    {
+      name: "stdio",
+      status: "failed",
+      error: "unknown key secret-arg in --api-key secret-arg --user=secret-user (secret-user)",
+      config: { command: "server", args: ["--api-key", "secret-arg", "--user=secret-user"], env: {} },
+    },
+    {
+      name: "remote",
+      status: "failed",
+      error: "401 for Authorization: Bearer secret-header (token secret-header)",
+      config: { type: "http", url: "https://mcp.example.com", headers: { Authorization: "Bearer secret-header" } },
+    },
+  ])
+  expect(stdio?.error).toBeString()
+  expect(remote?.error).toBeString()
+  expect(`${stdio?.error} ${remote?.error}`).not.toContain("secret")
+})

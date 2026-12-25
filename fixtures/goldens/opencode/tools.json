@@ -28,12 +28,12 @@
           }
         ]
       },
-      "at": 1793924099043
+      "at": 1798211572823
     },
     {
       "type": "mode",
       "mode": "build",
-      "at": 1793924099043
+      "at": 1798211572823
     },
     {
       "type": "info",
@@ -45,7 +45,7 @@
         },
         "mode": "build",
         "cwd": "<root>/project",
-        "version": "2.2.5",
+        "version": "2.4.3",
         "tools": [],
         "mcpServers": [],
         "skills": [],
@@ -54,7 +54,7 @@
         "plugins": [],
         "authSource": ""
       },
-      "at": 1793924099043
+      "at": 1798211572823
     },
     {
       "type": "user",
@@ -64,39 +64,39 @@
       "to": null,
       "history": false,
       "cutPoint": true,
-      "at": 1793924099512
+      "at": 1798211573802
     },
     {
       "type": "turn.open",
       "prompts": [],
       "endedTasks": [],
-      "at": 1793924099513
+      "at": 1798211573805
     },
     {
       "type": "user.taken",
       "prompts": [
         "prompt-1"
       ],
-      "at": 1793924099518
+      "at": 1798211573826
     },
     {
       "type": "title",
       "title": "Tool tour",
-      "at": 1793924099536
+      "at": 1798211573876
     },
     {
       "type": "reply",
-      "at": 1793924099831
+      "at": 1798211574158
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1793924099831
+      "at": 1798211574158
     },
     {
       "type": "context.window",
       "tokens": 200000,
-      "at": 1793924099831
+      "at": 1798211574158
     },
     {
       "type": "text.start",
@@ -105,19 +105,19 @@
       "text": "",
       "local": false,
       "quiet": false,
-      "at": 1793924099832
+      "at": 1798211574162
     },
     {
       "type": "text.delta",
       "part": "msg_1:text:0",
       "text": "Reading first.",
-      "at": 1793924099840
+      "at": 1798211574170
     },
     {
       "type": "text.end",
       "part": "msg_1:text:0",
       "text": "Reading first.",
-      "at": 1793924099840
+      "at": 1798211574170
     },
     {
       "type": "tool.start",
@@ -128,7 +128,7 @@
       "title": "read",
       "mcp": null,
       "quiet": false,
-      "at": 1793924099841
+      "at": 1798211574171
     },
     {
       "type": "tool.called",
@@ -148,7 +148,7 @@
       "agent": null,
       "message": null,
       "todos": null,
-      "at": 1793924099847
+      "at": 1798211574179
     },
     {
       "type": "tool.end",
@@ -169,21 +169,21 @@
       "background": false,
       "task": null,
       "files": [],
-      "at": 1793924099852
+      "at": 1798211574192
     },
     {
       "type": "context.used",
       "tokens": 1200,
-      "at": 1793924099862
+      "at": 1798211574210
     },
     {
       "type": "reply",
-      "at": 1793924099877
+      "at": 1798211574239
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1793924099877
+      "at": 1798211574239
     },
     {
       "type": "tool.start",
@@ -194,7 +194,7 @@
       "title": "glob",
       "mcp": null,
       "quiet": false,
-      "at": 1793924099878
+      "at": 1798211574240
     },
     {
       "type": "tool.called",
@@ -214,7 +214,7 @@
       "agent": null,
       "message": null,
       "todos": null,
-      "at": 1793924099879
+      "at": 1798211574242
     },
     {
       "type": "tool.end",
@@ -235,21 +235,21 @@
       "background": false,
       "task": null,
       "files": [],
-      "at": 1793924099892
+      "at": 1798211574264
     },
     {
       "type": "context.used",
       "tokens": 1200,
-      "at": 1793924099900
+      "at": 1798211574278
     },
     {
       "type": "reply",
-      "at": 1793924099912
+      "at": 1798211574335
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1793924099912
+      "at": 1798211574335
     },
     {
       "type": "tool.start",
@@ -260,7 +260,7 @@
       "title": "grep",
       "mcp": null,
       "quiet": false,
-      "at": 1793924099913
+      "at": 1798211574342
     },
     {
       "type": "tool.called",
@@ -281,7 +281,7 @@
       "agent": null,
       "message": null,
       "todos": null,
-      "at": 1793924099914
+      "at": 1798211574348
     },
     {
       "type": "tool.end",
@@ -302,21 +302,21 @@
       "background": false,
       "task": null,
       "files": [],
-      "at": 1793924099925
+      "at": 1798211574371
     },
     {
       "type": "context.used",
       "tokens": 1200,
-      "at": 1793924099932
+      "at": 1798211574382
     },
     {
       "type": "reply",
-      "at": 1793924099943
+      "at": 1798211574405
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1793924099943
+      "at": 1798211574405
     },
     {
       "type": "tool.start",
@@ -327,7 +327,7 @@
       "title": "edit",
       "mcp": null,
       "quiet": false,
-      "at": 1793924099943
+      "at": 1798211574407
     },
     {
       "type": "tool.called",
@@ -349,7 +349,7 @@
       "agent": null,
       "message": null,
       "todos": null,
-      "at": 1793924099944
+      "at": 1798211574408
     },
     {
       "type": "tool.end",
@@ -397,21 +397,21 @@
           "after": null
         }
       ],
-      "at": 1793924099947
+      "at": 1798211574414
     },
     {
       "type": "context.used",
       "tokens": 1200,
-      "at": 1793924099977
+      "at": 1798211574476
     },
     {
       "type": "reply",
-      "at": 1793924099987
+      "at": 1798211574502
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1793924099987
+      "at": 1798211574502
     },
     {
       "type": "tool.start",
@@ -422,7 +422,7 @@
       "title": "write",
       "mcp": null,
       "quiet": false,
-      "at": 1793924099988
+      "at": 1798211574505
     },
     {
       "type": "tool.called",
@@ -443,7 +443,7 @@
       "agent": null,
       "message": null,
       "todos": null,
-      "at": 1793924099989
+      "at": 1798211574506
     },
     {
       "type": "tool.end",
@@ -469,21 +469,21 @@
           "after": "export const b = 1\n"
         }
       ],
-      "at": 1793924099992
+      "at": 1798211574510
     },
     {
       "type": "context.used",
       "tokens": 1200,
-      "at": 1793924100027
+      "at": 1798211574570
     },
     {
       "type": "reply",
-      "at": 1793924100054
+      "at": 1798211574633
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1793924100054
+      "at": 1798211574633
     },
     {
       "type": "tool.start",
@@ -494,7 +494,7 @@
       "title": "write",
       "mcp": null,
       "quiet": false,
-      "at": 1793924100055
+      "at": 1798211574634
     },
     {
       "type": "tool.called",
@@ -515,7 +515,7 @@
       "agent": null,
       "message": null,
       "todos": null,
-      "at": 1793924100059
+      "at": 1798211574639
     },
     {
       "type": "tool.end",
@@ -541,21 +541,21 @@
           "after": "# demo\n\nChanged.\n"
         }
       ],
-      "at": 1793924100061
+      "at": 1798211574642
     },
     {
       "type": "context.used",
       "tokens": 1200,
-      "at": 1793924100092
+      "at": 1798211574699
     },
     {
       "type": "reply",
-      "at": 1793924100103
+      "at": 1798211574724
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1793924100103
+      "at": 1798211574724
     },
     {
       "type": "tool.start",
@@ -566,7 +566,7 @@
       "title": "shell",
       "mcp": null,
       "quiet": false,
-      "at": 1793924100104
+      "at": 1798211574725
     },
     {
       "type": "tool.called",
@@ -586,7 +586,7 @@
       "agent": null,
       "message": null,
       "todos": null,
-      "at": 1793924100105
+      "at": 1798211574726
     },
     {
       "type": "task.start",
@@ -602,7 +602,7 @@
       "prompt": "",
       "workflow": "",
       "agentType": "",
-      "at": 1793924100108
+      "at": 1798211574861
     },
     {
       "type": "task.end",
@@ -616,13 +616,13 @@
         "exitCode": 3
       },
       "call": "toolu_mock0007",
-      "at": 1793924101025
+      "at": 1798211575788
     },
     {
       "type": "tool.end",
       "id": "toolu_mock0007",
       "status": "error",
-      "result": "line 1\nline 2\nline 3\n\nExited with code 3",
+      "result": "line 1\nline 2\nline 3\n\nExit code: 3",
       "images": [],
       "patch": null,
       "created": false,
@@ -634,21 +634,21 @@
       "background": false,
       "task": null,
       "files": [],
-      "at": 1793924101025
+      "at": 1798211575789
     },
     {
       "type": "context.used",
       "tokens": 1200,
-      "at": 1793924101035
+      "at": 1798211575800
     },
     {
       "type": "reply",
-      "at": 1793924101050
+      "at": 1798211575823
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1793924101050
+      "at": 1798211575823
     },
     {
       "type": "tool.start",
@@ -659,7 +659,7 @@
       "title": "webfetch",
       "mcp": null,
       "quiet": false,
-      "at": 1793924101051
+      "at": 1798211575825
     },
     {
       "type": "tool.called",
@@ -679,7 +679,7 @@
       "agent": null,
       "message": null,
       "todos": null,
-      "at": 1793924101052
+      "at": 1798211575828
     },
     {
       "type": "tool.end",
@@ -697,21 +697,21 @@
       "background": false,
       "task": null,
       "files": [],
-      "at": 1793924101054
+      "at": 1798211575832
     },
     {
       "type": "context.used",
       "tokens": 1200,
-      "at": 1793924101062
+      "at": 1798211575842
     },
     {
       "type": "reply",
-      "at": 1793924101075
+      "at": 1798211575860
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1793924101075
+      "at": 1798211575860
     },
     {
       "type": "text.start",
@@ -720,42 +720,42 @@
       "text": "",
       "local": false,
       "quiet": false,
-      "at": 1793924101076
+      "at": 1798211575861
     },
     {
       "type": "text.delta",
       "part": "msg_9:text:0",
       "text": "All done.",
-      "at": 1793924101076
+      "at": 1798211575862
     },
     {
       "type": "text.end",
       "part": "msg_9:text:0",
       "text": "All done.",
-      "at": 1793924101076
+      "at": 1798211575862
     },
     {
       "type": "context.used",
       "tokens": 1200,
-      "at": 1793924101084
+      "at": 1798211575872
     },
     {
       "type": "turn.end",
       "error": null,
       "interrupted": false,
       "local": false,
-      "durationMs": 1572,
+      "durationMs": 2069,
       "inputTokens": 10800,
       "outputTokens": 1620,
       "tokens": 12420,
       "sessionCostUsd": 0.07580999999999999,
       "prompts": [],
-      "at": 1793924101085
+      "at": 1798211575874
     },
     {
       "type": "ended",
       "problem": null,
-      "at": 1793924101085
+      "at": 1798211575874
     }
   ],
   "outputs": [
@@ -770,22 +770,22 @@
             "to": null,
             "history": true,
             "cutPoint": true,
-            "at": 1793924099518
+            "at": 1798211573826
           },
           {
             "type": "turn.open",
             "prompts": [],
             "endedTasks": [],
-            "at": 1793924099525
+            "at": 1798211573849
           },
           {
             "type": "reply",
-            "at": 1793924099525
+            "at": 1798211573849
           },
           {
             "type": "turn.step",
             "prompts": [],
-            "at": 1793924099525
+            "at": 1798211573849
           },
           {
             "type": "text.start",
@@ -794,13 +794,13 @@
             "text": "Reading first.",
             "local": false,
             "quiet": false,
-            "at": 1793924099525
+            "at": 1798211573849
           },
           {
             "type": "text.end",
             "part": "msg_1:text:0",
             "text": "Reading first.",
-            "at": 1793924099525
+            "at": 1798211573849
           },
           {
             "type": "tool.start",
@@ -811,7 +811,7 @@
             "title": "read",
             "mcp": null,
             "quiet": false,
-            "at": 1793924099525
+            "at": 1798211573849
           },
           {
             "type": "tool.called",
@@ -831,7 +831,7 @@
             "agent": null,
             "message": null,
             "todos": null,
-            "at": 1793924099525
+            "at": 1798211573849
           },
           {
             "type": "tool.end",
@@ -852,21 +852,21 @@
             "background": false,
             "task": null,
             "files": [],
-            "at": 1793924099525
+            "at": 1798211573849
           },
           {
             "type": "context.used",
             "tokens": 1200,
-            "at": 1793924099525
+            "at": 1798211573849
           },
           {
             "type": "reply",
-            "at": 1793924099868
+            "at": 1798211574218
           },
           {
             "type": "turn.step",
             "prompts": [],
-            "at": 1793924099868
+            "at": 1798211574218
           },
           {
             "type": "tool.start",
@@ -877,7 +877,7 @@
             "title": "glob",
             "mcp": null,
             "quiet": false,
-            "at": 1793924099868
+            "at": 1798211574218
           },
           {
             "type": "tool.called",
@@ -897,7 +897,7 @@
             "agent": null,
             "message": null,
             "todos": null,
-            "at": 1793924099868
+            "at": 1798211574218
           },
           {
             "type": "tool.end",
@@ -918,21 +918,21 @@
             "background": false,
             "task": null,
             "files": [],
-            "at": 1793924099868
+            "at": 1798211574218
           },
           {
             "type": "context.used",
             "tokens": 1200,
-            "at": 1793924099868
+            "at": 1798211574218
           },
           {
             "type": "reply",
-            "at": 1793924099905
+            "at": 1798211574286
           },
           {
             "type": "turn.step",
             "prompts": [],
-            "at": 1793924099905
+            "at": 1798211574286
           },
           {
             "type": "tool.start",
@@ -943,7 +943,7 @@
             "title": "grep",
             "mcp": null,
             "quiet": false,
-            "at": 1793924099905
+            "at": 1798211574286
           },
           {
             "type": "tool.called",
@@ -964,7 +964,7 @@
             "agent": null,
             "message": null,
             "todos": null,
-            "at": 1793924099905
+            "at": 1798211574286
           },
           {
             "type": "tool.end",
@@ -985,21 +985,21 @@
             "background": false,
             "task": null,
             "files": [],
-            "at": 1793924099905
+            "at": 1798211574286
           },
           {
             "type": "context.used",
             "tokens": 1200,
-            "at": 1793924099905
+            "at": 1798211574286
           },
           {
             "type": "reply",
-            "at": 1793924099936
+            "at": 1798211574392
           },
           {
             "type": "turn.step",
             "prompts": [],
-            "at": 1793924099936
+            "at": 1798211574392
           },
           {
             "type": "tool.start",
@@ -1010,7 +1010,7 @@
             "title": "edit",
             "mcp": null,
             "quiet": false,
-            "at": 1793924099936
+            "at": 1798211574392
           },
           {
             "type": "tool.called",
@@ -1032,7 +1032,7 @@
             "agent": null,
             "message": null,
             "todos": null,
-            "at": 1793924099936
+            "at": 1798211574392
           },
           {
             "type": "tool.end",
@@ -1080,21 +1080,21 @@
                 "after": null
               }
             ],
-            "at": 1793924099936
+            "at": 1798211574392
           },
           {
             "type": "context.used",
             "tokens": 1200,
-            "at": 1793924099936
+            "at": 1798211574392
           },
           {
             "type": "reply",
-            "at": 1793924099980
+            "at": 1798211574483
           },
           {
             "type": "turn.step",
             "prompts": [],
-            "at": 1793924099980
+            "at": 1798211574483
           },
           {
             "type": "tool.start",
@@ -1105,7 +1105,7 @@
             "title": "write",
             "mcp": null,
             "quiet": false,
-            "at": 1793924099980
+            "at": 1798211574483
           },
           {
             "type": "tool.called",
@@ -1126,7 +1126,7 @@
             "agent": null,
             "message": null,
             "todos": null,
-            "at": 1793924099980
+            "at": 1798211574483
           },
           {
             "type": "tool.end",
@@ -1152,21 +1152,21 @@
                 "after": "export const b = 1\n"
               }
             ],
-            "at": 1793924099980
+            "at": 1798211574483
           },
           {
             "type": "context.used",
             "tokens": 1200,
-            "at": 1793924099980
+            "at": 1798211574483
           },
           {
             "type": "reply",
-            "at": 1793924100032
+            "at": 1798211574577
           },
           {
             "type": "turn.step",
             "prompts": [],
-            "at": 1793924100032
+            "at": 1798211574577
           },
           {
             "type": "tool.start",
@@ -1177,7 +1177,7 @@
             "title": "write",
             "mcp": null,
             "quiet": false,
-            "at": 1793924100032
+            "at": 1798211574577
           },
           {
             "type": "tool.called",
@@ -1198,7 +1198,7 @@
             "agent": null,
             "message": null,
             "todos": null,
-            "at": 1793924100032
+            "at": 1798211574577
           },
           {
             "type": "tool.end",
@@ -1224,21 +1224,21 @@
                 "after": "# demo\n\nChanged.\n"
               }
             ],
-            "at": 1793924100032
+            "at": 1798211574577
           },
           {
             "type": "context.used",
             "tokens": 1200,
-            "at": 1793924100032
+            "at": 1798211574577
           },
           {
             "type": "reply",
-            "at": 1793924100096
+            "at": 1798211574709
           },
           {
             "type": "turn.step",
             "prompts": [],
-            "at": 1793924100096
+            "at": 1798211574709
           },
           {
             "type": "tool.start",
@@ -1249,7 +1249,7 @@
             "title": "shell",
             "mcp": null,
             "quiet": false,
-            "at": 1793924100096
+            "at": 1798211574709
           },
           {
             "type": "tool.called",
@@ -1269,13 +1269,13 @@
             "agent": null,
             "message": null,
             "todos": null,
-            "at": 1793924100096
+            "at": 1798211574709
           },
           {
             "type": "tool.end",
             "id": "toolu_mock0007",
             "status": "error",
-            "result": "line 1\nline 2\nline 3\n\nExited with code 3",
+            "result": "line 1\nline 2\nline 3\n\nExit code: 3",
             "images": [],
             "patch": null,
             "created": false,
@@ -1287,21 +1287,21 @@
             "background": false,
             "task": null,
             "files": [],
-            "at": 1793924100096
+            "at": 1798211574709
           },
           {
             "type": "context.used",
             "tokens": 1200,
-            "at": 1793924100096
+            "at": 1798211574709
           },
           {
             "type": "reply",
-            "at": 1793924101041
+            "at": 1798211575808
           },
           {
             "type": "turn.step",
             "prompts": [],
-            "at": 1793924101041
+            "at": 1798211575808
           },
           {
             "type": "tool.start",
@@ -1312,7 +1312,7 @@
             "title": "webfetch",
             "mcp": null,
             "quiet": false,
-            "at": 1793924101041
+            "at": 1798211575808
           },
           {
             "type": "tool.called",
@@ -1332,7 +1332,7 @@
             "agent": null,
             "message": null,
             "todos": null,
-            "at": 1793924101041
+            "at": 1798211575808
           },
           {
             "type": "tool.end",
@@ -1350,21 +1350,21 @@
             "background": false,
             "task": null,
             "files": [],
-            "at": 1793924101041
+            "at": 1798211575808
           },
           {
             "type": "context.used",
             "tokens": 1200,
-            "at": 1793924101041
+            "at": 1798211575808
           },
           {
             "type": "reply",
-            "at": 1793924101066
+            "at": 1798211575848
           },
           {
             "type": "turn.step",
             "prompts": [],
-            "at": 1793924101066
+            "at": 1798211575848
           },
           {
             "type": "text.start",
@@ -1373,18 +1373,18 @@
             "text": "All done.",
             "local": false,
             "quiet": false,
-            "at": 1793924101066
+            "at": 1798211575848
           },
           {
             "type": "text.end",
             "part": "msg_9:text:0",
             "text": "All done.",
-            "at": 1793924101066
+            "at": 1798211575848
           },
           {
             "type": "context.used",
             "tokens": 1200,
-            "at": 1793924101066
+            "at": 1798211575848
           }
         ],
         "earlier": null
@@ -1397,7 +1397,7 @@
       "model": "",
       "permissionMode": "build",
       "cwd": "<root>/project",
-      "cliVersion": "2.2.5",
+      "cliVersion": "2.4.3",
       "tools": [],
       "mcpServers": [],
       "skills": [],
@@ -1686,7 +1686,7 @@
         "detail": null,
         "background": false,
         "status": "error",
-        "result": "line 1\nline 2\nline 3\n\nExited with code 3",
+        "result": "line 1\nline 2\nline 3\n\nExit code: 3",
         "children": [],
         "patch": null,
         "createdFile": false,
@@ -1740,13 +1740,13 @@
         "id": "turn-4",
         "by": "user",
         "costUsd": 0.07580999999999999,
-        "durationMs": 1572,
+        "durationMs": 2069,
         "inputTokens": 10800,
         "outputTokens": 1620,
         "error": null,
         "retries": 0,
         "interrupted": false,
-        "endedAt": 1793924101085
+        "endedAt": 1798211575874
       }
     },
     "tasks": {

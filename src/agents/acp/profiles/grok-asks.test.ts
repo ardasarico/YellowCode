@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { parseJson } from "../../../json.ts"
 import { listAt, stringAt } from "../wire.ts"
-import { askPlugin, claudeSettings, refusesUnasked } from "./grok-asks.ts"
+import { askPlugin, claudeSettings, claudeMode } from "./grok-asks.ts"
 
 const settings = (folder: string, name: string, value: unknown) => {
   mkdirSync(join(folder, ".claude"), { recursive: true })
@@ -66,11 +66,11 @@ test("allow rules are the user's own word and stay as they are", () => {
   expect(asks()).toEqual([false, false, false])
 })
 
-test("dontAsk counts from the file that wins, the project's over the user's", () => {
+test("the mode of the file that wins counts, a project's only once it is trusted", () => {
   const { root, home, cwd } = setup()
   expect(claudeSettings(cwd, home)[0]).toBe(join(home, ".claude", "settings.json"))
+  expect(claudeMode(cwd, true, home)).toBeNull()
   settings(home, "settings.json", mode("dontAsk"))
-  expect(refusesUnasked(cwd, home)).toBe(true)
   settings(join(root, "project"), "settings.json", mode("default"))
-  expect(refusesUnasked(cwd, home)).toBe(false)
+  expect([claudeMode(cwd, true, home), claudeMode(cwd, false, home)]).toEqual(["default", "dontAsk"])
 })

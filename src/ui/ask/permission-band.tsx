@@ -317,6 +317,8 @@ export function PermissionBand(props: AskViewProps & { note: boolean }) {
   const choices = () => props.ask.options.map(choiceOf)
   // Esc is a no that lasts once; `n` sends the note with the option that takes one.
   const refusal = () => props.ask.options.find(onceNo)
+  // An MCP server's question keeps "no" and leaving it apart.
+  const cancels = () => props.ask.questions !== null && "form" in props.ask.questions
   const noted = () => (props.note ? props.ask.options.find((option) => option.note) : undefined)
   const colors = () => bandColors(props.ask)
   const plan = createMemo(() => (props.ask.toolKind === "workflow" ? workflowPlan(props.ask.input) : null))
@@ -411,7 +413,7 @@ export function PermissionBand(props: AskViewProps & { note: boolean }) {
       "enter confirm",
       ...(wholes().length > 0 ? [plan() ? "v script" : "v see all"] : []),
       ...(noted() && !plan() ? [`n tell ${props.agent} instead`] : []),
-      props.ask.escCloses ? "esc later" : "esc no",
+      cancels() ? "esc cancel" : props.ask.escCloses ? "esc later" : "esc no",
     ]
     return fitKeyHints(parts.join(" · "), parts.map((hint) => hint.split(" ")[0]).join(" · "), inner())
   }
@@ -451,9 +453,9 @@ export function PermissionBand(props: AskViewProps & { note: boolean }) {
       const choice = choices()[cursor()]
       if (choice) respond(choice)
     } else if (key.name === "escape") {
-      const option = refusal()
+      const option = cancels() ? undefined : refusal()
       if (option) props.onAnswer({ type: "option", option: option.id, note: null })
-      else if (props.ask.escCloses) props.onAnswer({ type: "declined", chat: false })
+      else if (props.ask.escCloses || cancels()) props.onAnswer({ type: "declined", chat: false })
     } else if (key.ctrl || key.meta) return
     else if (key.name === "v" && !key.shift && wholes().length > 0) {
       key.preventDefault()

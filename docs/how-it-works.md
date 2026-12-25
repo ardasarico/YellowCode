@@ -77,6 +77,14 @@ Grok takes its permission mode from your Claude Code settings. YellowCode turns 
 with a small plugin of its own for the wider modes, whose hook looks at those settings before each edit and command.
 What else differs in a session is in [Usage](usage.md#github-copilot-and-grok-build).
 
+Their saved sessions are listed and read by a short run of the same command in an empty folder of `~/.yellowcode`, so
+nothing of a project runs for it. Neither keeps YellowCode's id of a message, which rewind snapshots are filed under, so
+that is kept beside a hash of the message in `~/.yellowcode/acp-prompts`.
+
+YellowCode's own tools, such as its questions, the memory, subagents and the tools of mods, reach them from a small server
+in YellowCode itself. It listens on this computer only, on a free port, and takes only calls with the key that session's
+agent was given; it ends with the session.
+
 ## Models of other providers
 
 `/model` and the subagents need the models of providers that are not running. YellowCode keeps the list each provider
