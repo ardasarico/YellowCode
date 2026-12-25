@@ -1,9 +1,10 @@
 // A session YellowCode does not keep carries a marker with the pid of the YellowCode that made it, as the end of its
 // title. Closing deletes it; one whose YellowCode is gone (a crash) is deleted by the next one that starts opencode.
 /* oxlint-disable no-await-in-loop -- each page names the next */
+import { z } from "zod"
 import { log } from "../../log/log.ts"
 import type { Query, Transport } from "./transport.ts"
-import { answerOf, rawPage, rowsOf } from "./wire/envelope.ts"
+import { answerOf, dataOf, rawPage, rowsOf } from "./wire/envelope.ts"
 import { session } from "./wire/session.ts"
 
 const SEARCH = "yc-child:"
@@ -28,6 +29,16 @@ function running(pid: number): boolean {
 export async function deleteSession(transport: Transport, id: string): Promise<boolean> {
   const reply = await transport.request({ method: "DELETE", path: `/api/session/${id}` }).catch(() => null)
   return reply !== null && reply.status >= 200 && reply.status < 300
+}
+
+const active = dataOf(z.record(z.string(), z.unknown()))
+
+// Whether a turn runs in the session, in any window. opencode does not say where an idle one is open.
+export async function works(transport: Transport, id: string): Promise<boolean> {
+  const path = "/api/session/active"
+  const reply = await transport.request({ method: "GET", path }).catch(() => null)
+  const answer = reply ? answerOf(reply, active, path) : null
+  return answer?.kind === "ok" && id in answer.value.data
 }
 
 // Every folder's marked sessions whose YellowCode no longer runs.

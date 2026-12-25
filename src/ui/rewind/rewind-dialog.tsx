@@ -40,6 +40,8 @@ export function RewindDialog(
     onFocus: (userId: string) => void
     onGo: () => void
     onCopy: (text: string) => void
+    // A copy of the session up to before the prompt opens in its place; absent where the agent makes none.
+    onFork?: (userId: string) => void
     onClose: () => void
   },
 ) {
@@ -246,6 +248,10 @@ export function RewindDialog(
             rows: [
               { id: "rewind", label: "Rewind", value: `conversation and ${fileCount()}` },
               { id: "keep", label: "Rewind, keep files", value: "conversation only" },
+              // Before the first prompt there is nothing to copy.
+              ...(props.onFork && index() > 0
+                ? [{ id: "fork", label: "Open a copy from here", value: "files stay as they are now" }]
+                : []),
               { id: "go", label: "Go here", value: "scroll the chat to it" },
               { id: "copy", label: "Copy", value: "prompt text" },
             ],
@@ -268,7 +274,8 @@ export function RewindDialog(
     else if (id === "lose") void enter(losing()?.paths)
     else if (id === "keep") {
       if (!entering) keep()
-    } else if (id === "go" && userId) props.onGo()
+    } else if (id === "fork" && userId) props.onFork?.(userId)
+    else if (id === "go" && userId) props.onGo()
     else if (id === "copy") props.onCopy(points()[index()]?.text ?? "")
   }
 

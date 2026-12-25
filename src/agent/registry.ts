@@ -6,7 +6,17 @@ import type { SessionEntry, SessionRef } from "./sessions.ts"
 // What the app uses of an installed agent outside a running session: the session lists and a saved session's view.
 export type SessionKind = Pick<
   AgentKind,
-  "id" | "name" | "shortName" | "caps" | "sessions" | "history" | "settingChange" | "settingMessage"
+  | "id"
+  | "name"
+  | "shortName"
+  | "caps"
+  | "sessions"
+  | "history"
+  | "heldElsewhere"
+  | "remove"
+  | "search"
+  | "settingChange"
+  | "settingMessage"
 >
 
 // So that an agent whose service is slow to come up does not hold back the others' sessions.

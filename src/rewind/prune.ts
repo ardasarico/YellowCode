@@ -27,6 +27,8 @@ export type PruneLimits = {
   redoCutoff: number
   // The ids of the sessions open in any window.
   open: ReadonlySet<string>
+  // A deleted session: its prompts and /redo go however new they are, but for the prompts a copy of it still has.
+  deleted?: { session: string; shared: ReadonlySet<string> }
   now?: number
 }
 
@@ -41,6 +43,9 @@ const pause = () => new Promise((resolve) => setTimeout(resolve, 0))
 // Prunes one project's store, whether or not the project is still there.
 export async function pruneStore(store: string, limits: PruneLimits): Promise<Pruned> {
   const { cutoff, redoCutoff, open, now = Date.now() } = limits
+  // Not of a manifest that cannot be read.
+  const gone = (session: string | null | undefined) =>
+    typeof session === "string" && session === limits.deleted?.session
   if (!isStore(store)) throw new Error("not a snapshot store")
   const gitDir = join(store, "git")
   const windows = windowsOf(store)
@@ -59,7 +64,8 @@ export async function pruneStore(store: string, limits: PruneLimits): Promise<Pr
     const file = join(folder, name)
     const manifest = readManifest(store, uuid)
     const sentAt = manifest?.sentAt ?? lstatSync(file, { throwIfNoEntry: false })?.mtimeMs ?? now
-    if (sentAt >= cutoff || windows.holds(uuid, manifest, open)) {
+    const old = sentAt < cutoff || (gone(manifest?.sessionId) && !limits.deleted?.shared.has(uuid))
+    if (!old || windows.holds(uuid, manifest, open)) {
       left++
       if (manifest) for (const ref of refsOf(manifest)) keptRefs.add(ref)
       else unreadRecent = true
@@ -78,7 +84,8 @@ export async function pruneStore(store: string, limits: PruneLimits): Promise<Pr
       unreadRecent = true
       continue
     }
-    if (!heldByProcess(record) && record.redo.doing === null && record.createdAt < redoCutoff) {
+    const old = record.createdAt < redoCutoff || gone(record.sessionId)
+    if (!heldByProcess(record) && record.redo.doing === null && old) {
       removeRecord(store, record.id)
       for (const id of record.refs) oldRefs.add(`refs/yc/${id}`)
       for (const blob of record.blobs) oldRefs.add(`refs/yc-outside/${blob}`)
@@ -92,9 +99,9 @@ export async function pruneStore(store: string, limits: PruneLimits): Promise<Pr
   // A window opening the project right now has no index yet.
   const opened = lstatSync(join(store, PROJECT_FILE), { throwIfNoEntry: false })?.mtimeMs ?? 0
   if (left === 0 && windows.pids.length === 0 && Date.now() - opened > OPENING_MS) {
-    const gone = join(dirname(store), goneName(now))
-    renameSync(store, gone)
-    await rm(gone, { recursive: true, force: true })
+    const away = join(dirname(store), goneName(now))
+    renameSync(store, away)
+    await rm(away, { recursive: true, force: true })
     log.info("snapshot store removed", { store, manifests })
     return { manifests, refs: 0, gc: "done", removed: true }
   }
@@ -260,4 +267,11 @@ function readText(file: string): string {
   } catch {
     return ""
   }
+}
+
+// The prompts sent in the session that have backups.
+export function promptsOf(store: string, session: string): Set<string> {
+  const names = listDir(join(store, "prompts")).filter((name) => name.endsWith(".json"))
+  const uuids = names.map((name) => name.slice(0, -".json".length))
+  return new Set(uuids.filter((uuid) => readManifest(store, uuid)?.sessionId === session))
 }

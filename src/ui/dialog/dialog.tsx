@@ -37,6 +37,7 @@ type DialogProps = {
   searchPlaceholder?: string
   initialQuery?: string
   filter?: (sections: DialogSection[], query: string) => DialogSection[]
+  onQuery?: (query: string) => void
   // Drawn at the right end of the footer line.
   notice?: string
   // Shorter views keep this height, so the panel does not jump as views change.
@@ -95,6 +96,8 @@ export function Dialog(props: DialogProps) {
       if (row) props.onSelect?.(row)
     }),
   )
+
+  createEffect(on(query, (text) => props.onQuery?.(text), { defer: true }))
 
   const width = () => panelWidth(dimensions().width, props.width)
   const inner = () => Math.max(0, width() - PAD_X * 2)

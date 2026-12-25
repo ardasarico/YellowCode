@@ -1,7 +1,7 @@
 // Pi's session files, read only: one JSON line per entry, a header first. Pi has no list command over RPC, so the
 // folder it keeps a project's sessions in is worked out the way pi does it.
 import { existsSync, readdirSync, readFileSync } from "node:fs"
-import { stat } from "node:fs/promises"
+import { rm, stat } from "node:fs/promises"
 import { homedir } from "node:os"
 import { join, resolve } from "node:path"
 import { z } from "zod"
@@ -9,14 +9,17 @@ import type { SessionEntry } from "../../agent/sessions.ts"
 import { parseJson } from "../../json.ts"
 import { withoutHandoff } from "../../session/handoff.ts"
 import { oneLine } from "../../session/tool-summary.ts"
+import { matchingLines } from "../find-text.ts"
 import { PI } from "./caps.ts"
 import { textOf } from "./tools.ts"
 
 export const agentDir = (env: Record<string, string | undefined> = process.env) =>
   env["PI_CODING_AGENT_DIR"] || join(homedir(), ".pi", "agent")
 
-const MAX_FILES = 200
+const MAX_FILES = 1000
 const HEAD_SIZE = 64 * 1024
+// A file larger than this is not parsed whole for the list, which would hold up the keys.
+const BIG_FILE = 4 * 1024 * 1024
 
 // Only `sessionDir` is read from pi's settings.
 const piSettings = z.looseObject({ sessionDir: z.string().optional() })
@@ -131,6 +134,15 @@ export function entryOf(file: SessionFile, modified: number): SessionEntry {
   }
 }
 
+// What the user or pi said in a line of a session file; null for any other.
+export function saidIn(line: string): string | null {
+  const json = parseJson(line)
+  const parsed = json.ok ? entry.safeParse(json.value).data : undefined
+  if (parsed?.type !== "message") return null
+  const said = message.safeParse(parsed["message"]).data
+  return said?.role === "user" || said?.role === "assistant" ? withoutHandoff(textOfContent(said.content)) : null
+}
+
 const sessionFiles = (dir: string) => {
   try {
     return readdirSync(dir).filter((name) => name.endsWith(".jsonl"))
@@ -150,6 +162,29 @@ async function elsewhere(path: string, cwd: string): Promise<boolean> {
   return head?.success === true && resolve(head.data.cwd ?? "") !== resolve(cwd)
 }
 
+const LISTED = /"type":"(?:session|session_info|model_change)"|"role":"user"/g
+
+// What the list shows of a file: all of it, or of a big one the lines it reads. Those name no branch, so its first prompt
+// is the file's first.
+async function forList(path: string, size: number): Promise<SessionFile | null> {
+  if (size <= BIG_FILE)
+    return parseSession(
+      await Bun.file(path)
+        .text()
+        .catch(() => ""),
+    )
+  const lines: string[] = []
+  let prompted = false
+  for await (const line of matchingLines(path, LISTED)) {
+    const prompt = line.includes('"role":"user"')
+    if (!prompt || !prompted) lines.push(line)
+    prompted ||= prompt
+  }
+  const file = parseSession(lines.join("\n"))
+  file?.entries.forEach((one, at) => (one.parentId = file.entries[at - 1]?.id))
+  return file
+}
+
 // The newest sessions of the folder that have a prompt or a name, newest first.
 export async function listSessions(
   cwd: string,
@@ -160,25 +195,19 @@ export async function listSessions(
   const found = await Promise.all(
     sessionFiles(dir).map(async (name) => {
       const path = join(dir, name)
-      const modified = await stat(path).then(
-        (file) => file.mtimeMs,
-        () => null,
-      )
-      return modified === null ? [] : [{ path, modified }]
+      const file = await stat(path).catch(() => null)
+      return file ? [{ path, modified: file.mtimeMs, size: file.size }] : []
     }),
   )
   const listed: SessionEntry[] = []
   let read = 0
   // One file at a time, so other work runs between them.
   /* oxlint-disable no-await-in-loop */
-  for (const { path, modified } of found.flat().toSorted((a, b) => b.modified - a.modified)) {
+  for (const { path, modified, size } of found.flat().toSorted((a, b) => b.modified - a.modified)) {
     if (read === MAX_FILES) break
     if (shared && (await elsewhere(path, cwd))) continue
     read += 1
-    const text = await Bun.file(path)
-      .text()
-      .catch(() => null)
-    const file = text === null ? null : parseSession(text)
+    const file = await forList(path, size).catch(() => null)
     if (!file || (shared && resolve(file.cwd) !== resolve(cwd))) continue
     const row = entryOf(file, modified)
     if (row.title !== "") listed.push(row)
@@ -187,8 +216,8 @@ export async function listSessions(
   return listed
 }
 
-// The file of a session in any project's folder, for reading it by id alone.
-export function findSession(id: string, env: Record<string, string | undefined> = process.env): string | null {
+// The file of every session in any project's folder, by the session's id.
+export function sessionPaths(env: Record<string, string | undefined> = process.env): Map<string, string> {
   const agent = agentDir(env)
   const own = ownDir(agent, env)
   const root = join(agent, "sessions")
@@ -198,9 +227,21 @@ export function findSession(id: string, env: Record<string, string | undefined> 
   } catch {
     // No sessions yet.
   }
-  for (const dir of dirs) {
-    const name = sessionFiles(dir).find((one) => one.endsWith(`_${id}.jsonl`))
-    if (name) return join(dir, name)
-  }
-  return null
+  const paths = new Map<string, string>()
+  for (const dir of dirs)
+    for (const name of sessionFiles(dir)) {
+      const id = /^[^_]+_(.+)\.jsonl$/.exec(name)?.[1]
+      if (id !== undefined && !paths.has(id)) paths.set(id, join(dir, name))
+    }
+  return paths
+}
+
+export const findSession = (id: string, env: Record<string, string | undefined> = process.env): string | null =>
+  sessionPaths(env).get(id) ?? null
+
+// Pi has no command or RPC that deletes a session. Its own session list does it like this: the file goes to the `trash`
+// command, and is deleted when there is none or it fails.
+export async function removeSession(path: string, trash = Bun.which("trash")): Promise<void> {
+  if (trash) await Bun.spawn([trash, path], { stdin: "ignore", stdout: "ignore", stderr: "ignore" }).exited
+  if (existsSync(path)) await rm(path)
 }

@@ -203,7 +203,8 @@ It does not open while the agent waits for your answer or another dialog is open
 | `/help`        | The main keys and commands, on one screen                                       |
 | `/rewind`      | Open the timeline of the session to go back to before a prompt, with your files |
 | `/redo`        | Bring back what the last rewind undid, until your next message                  |
-| `/resume`      | Open an earlier session from this project                                       |
+| `/resume`      | Open, search, pin or delete [earlier sessions](#earlier-sessions)               |
+| `/fork`        | Go on in a [copy of this session](#copies-of-a-session)                         |
 | `/providers`   | Add or remove providers                                                         |
 | `/model`       | Pick a model of any provider you added                                          |
 | `/agents`      | Assign models to [subagents](subagents.md#agent-files)                          |
@@ -260,6 +261,38 @@ Other commands go to your agent. YellowCode handles a few itself, such as `/effo
 own commands hides a command of the same name your agent may have. `/model [name]` and `/effort [level]` take an
 argument, and `/plan <message>` sends the message in plan mode. With Claude Code and Codex, `/reload-skills` reloads the
 skills.
+
+### Earlier sessions
+
+`/resume` lists the sessions of this project folder, from every provider you have. Type to search: first come the
+sessions with your words in their title or first prompt, then those where you or the agent said them, with the line that
+has them. What tools printed is not searched. YellowCode reads the providers' own files for this, or asks Codex and
+opencode, and keeps no index of your conversations.
+
+Ctrl+F pins a session to the top of the list, or takes it off.
+
+Ctrl+D deletes one, after a question that names it. It is gone from the provider too, and its rewind backups go along,
+except those of prompts a copy still has. Your project's files are not touched.
+
+- Claude Code has no command for this, so YellowCode removes what its Agent SDK removes: the session's file and folder in
+  `~/.claude/projects`. Claude Code's own file backups stay until it cleans up.
+- Codex and opencode delete it themselves. Codex keeps a session while a copy of it is there: delete the copy first.
+- Pi has no command either. As its own list does, YellowCode hands the file to the `trash` command, or deletes it where
+  there is none.
+
+A session that is open in another YellowCode window cannot be deleted, nor one open in Claude Code or Codex itself.
+opencode tells only of a session it is working in, and Pi of none, so close it there first.
+
+### Copies of a session
+
+`/fork` opens a copy of the session in the same window, and what you send next goes to the copy. To go another way from
+an earlier message, open the timeline (`/rewind`), press Enter on the message and choose "Open a copy from here": the copy
+has what came before the message, and the message waits in the prompt for you to change. The original stays as it was, in
+`/resume`.
+
+Only the conversation is copied. Your files stay as they are now, also in a copy from an earlier message; to take them
+back too, rewind. A copy you leave without a message is deleted. In opencode, a copy cannot bring back files from before
+it was made.
 
 ### Usage limits
 
@@ -508,6 +541,7 @@ somewhere else.
 | `mcp.json`                                 | Your [shared MCP servers](#shared-mcp-servers). A project's own are in its `.mcp.json`.                                                                                                                                                                                                                                      |
 | `projects/`                                | The provider, model, effort and permission mode each project was last used with.                                                                                                                                                                                                                                             |
 | `trust.json`                               | The [folders](#trusting-a-folder) you said yes or no to.                                                                                                                                                                                                                                                                     |
+| `pins.json`                                | The sessions you pinned in `/resume`, by project folder.                                                                                                                                                                                                                                                                     |
 | `mcp-trust.json`                           | Your yes or no to each project's `.mcp.json`, with a fingerprint of the servers it held then.                                                                                                                                                                                                                                |
 | `themes/`, `mods/`, `mod-data/`, `agents/` | Your themes, mods, mod data and agent files.                                                                                                                                                                                                                                                                                 |
 | `models.json`                              | The models each provider listed last, with their names, effort levels and context windows.                                                                                                                                                                                                                                   |

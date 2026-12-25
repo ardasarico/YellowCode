@@ -139,6 +139,10 @@ import type { Ask, Session, SessionEnd } from "./session/types.ts"
 import { createCapture } from "./rewind/live-rewind.ts"
 import { snapshotsRoot } from "./paths.ts"
 import { createBackups } from "./rewind/backups.ts"
+import { promptsOf } from "./rewind/prune.ts"
+import { pinned, setPinned } from "./session/pins.ts"
+import { createSaved } from "./live/saved.ts"
+import { listPeers } from "./peers/registry.ts"
 import { livePreview } from "./rewind/preview.ts"
 import { createFileRewind } from "./rewind/rewind-files.ts"
 import { loadRecording, RecordingError, recordedInfo } from "./source/recording.ts"
@@ -146,11 +150,12 @@ import { parseSpeed } from "./source/replay.ts"
 import { readTerminal } from "./theme/palette.ts"
 import { setTerminal, startTheme } from "./theme/theme.ts"
 import type { ProviderChoice } from "./ui/providers-dialog.tsx"
-import { App, type KnobActions, type ModelSource } from "./ui/app.tsx"
+import { App, type AppProps, type KnobActions, type ModelSource } from "./ui/app.tsx"
 import { watchFocus } from "./ui/attention.ts"
 import type { Submission } from "./ui/completion.ts"
-import { modelName } from "./ui/format.ts"
+import { cut, modelName } from "./ui/format.ts"
 import type { LimitsSource, SeenLimits } from "./ui/usage/usage-dialog.tsx"
+import { oneLine } from "./session/tool-summary.ts"
 import { shownText, withoutServerValues } from "./source/safe-text.ts"
 import { getParsers } from "./ui/markdown/parsers/parsers.ts"
 import { everywhereAsk, everywhereOf, heldOf, peerAsk } from "./peers/ask.ts"
@@ -1277,6 +1282,12 @@ const switcher = createSwitch({
   modsFor,
   capture: () => capture,
   settled: () => sends.settled(),
+  discard: async (kind, ref) => {
+    const elsewhere = listPeers().some(
+      ({ pid, agent, session }) => pid !== process.pid && agent === ref.agent && session === ref.id,
+    )
+    if (!elsewhere) await kind.remove?.run(ref)
+  },
   show: showLive,
 })
 const sends = createSends({
@@ -1320,8 +1331,8 @@ const mode = values.replay === undefined ? await liveMode() : await replayMode(v
 const capture = mode.kind === "live" ? createCapture(cwd) : null
 let unfollow = capture?.follow(firstSession)
 const fileRewind = createFileRewind(capture, cwd)
-if (mode.kind === "live") {
-  const backups = createBackups({ root: snapshotsRoot(), days: () => settings.rewindDays })
+const backups = mode.kind === "live" ? createBackups({ root: snapshotsRoot(), days: () => settings.rewindDays }) : null
+if (backups) {
   backups.watch()
   startAsks.ready(fileRewind, backups)
 }
@@ -1721,25 +1732,64 @@ function resumeRewind(target: Live, shown: View): void {
     .catch((error: unknown) => log.warn("rewind not taken up", String(error)))
 }
 
+// The model, effort and mode of the session, for one of the same agent that goes on with them, as Claude's own /clear does.
+const knobsOf = (old: Live) => ({
+  model: old.store.state.model ?? picks.get(old)?.model ?? null,
+  picked: {
+    mode: modeOf(old)?.id ?? old.store.state.permissionMode,
+    effort: picks.get(old)?.effort ?? old.store.state.effort ?? null,
+    extraEffort: picks.get(old)?.extraEffort ?? false,
+  },
+  inherit: (next: Live) => keepMode(old, next),
+})
+
+const liveRef = (): SessionRef => ({
+  agent: live.runner.kind.id,
+  id: live.store.state.info?.id ?? live.agent.session.id,
+})
+
+// /fork, and "Open a copy from here" in the rewind dialog. Only the conversation is copied; no file is touched.
+const forkLive: NonNullable<AppProps["onFork"]> = ({ title, typed, at }) => {
+  const { state } = live.store
+  if (!hasMessage(state)) {
+    setControlProblem({ text: "Nothing to copy yet" })
+    return false
+  }
+  if (switcher.working("open a copy")) return false
+  // What a rewind hid is not in the copy either.
+  const rewound = state.rewound ? state.byId[state.rewound.userId] : undefined
+  const before = at?.prompt ?? (rewound?.kind === "user" ? rewound.uuid : undefined) ?? null
+  const first = state.items.map((id) => state.byId[id]).find((item) => item?.kind === "user")?.text
+  const named = `“${cut(oneLine(title || first), 28)}”`
+  const entry = { ref: liveRef(), title, firstPrompt: "", cwd, branch: null, model: null, modified: Date.now() }
+  switcher
+    .copy(entry, before, {
+      typed,
+      ...knobsOf(live),
+      ready: ({ store }) =>
+        store.event({
+          type: "notice",
+          level: "info",
+          text: `Copy of ${named} · original in /resume · files unchanged`,
+          at: Date.now(),
+        }),
+    })
+    .then((opened) => {
+      if (opened && at) switcher.giveBack({ text: at.draft.text, images: [], draft: at.draft })
+    })
+    .catch((error: unknown) => {
+      log.error("cannot open a copy", error)
+      setControlProblem({ text: `Cannot open a copy: ${problemOf(error)}` })
+    })
+  return true
+}
+
 // A /clear on an agent with none of its own: a new session of the same agent, the one left stays in /resume.
 function clearLive(typed: Submission): boolean {
   const waits = "start a new session"
   if (switcher.working(waits)) return false
-  const old = live
-  // The new session goes on with the model, effort and mode of the cleared one, as Claude's own /clear does.
   switcher
-    .startNew(old.runner, {
-      waits,
-      model: old.store.state.model,
-      cleared: true,
-      typed,
-      picked: {
-        mode: modeOf(old)?.id ?? old.store.state.permissionMode,
-        effort: picks.get(old)?.effort ?? old.store.state.effort ?? null,
-        extraEffort: picks.get(old)?.extraEffort ?? false,
-      },
-      inherit: (next) => keepMode(old, next),
-    })
+    .startNew(live.runner, { waits, cleared: true, typed, ...knobsOf(live) })
     .catch((error: unknown) => log.error("cannot start a new session", error))
   return true
 }
@@ -2019,7 +2069,9 @@ async function redoLive(target: Live): Promise<void> {
 
 // The session is the App's own; a title for a session left meanwhile is dropped.
 function rename(session: SessionStore, title: string): void {
-  if (session === live.store) void live.agent.rename(title)
+  if (session !== live.store) return
+  switcher.named(live)
+  void live.agent.rename(title)
 }
 
 function notEarlier(error: unknown): void {
@@ -2060,6 +2112,22 @@ async function listedKinds(): Promise<SessionKind[]> {
   )
 }
 
+const storeOf = async () => (await capture?.snapshots)?.store
+const saved = createSaved({
+  kindOf: ({ agent }) => runners.find(({ kind }) => kind.id === agent)?.kind,
+  open: () => [liveRef(), ...listPeers().flatMap(({ agent, session: id }) => (id === null ? [] : [{ agent, id }]))],
+  left: (ref) => switcher.left(ref),
+  prompts: async ({ id }) => {
+    const store = await storeOf()
+    return store === undefined ? new Set() : promptsOf(store, id)
+  },
+  forget: async ({ id }, shared) => {
+    const store = await storeOf()
+    if (store !== undefined) await backups?.forget(store, id, shared)
+  },
+  unpin: (ref) => setPinned(cwd, ref, false),
+})
+
 const sessions = {
   // The session the agent runs is not one to open. Until the agent reports it, that is the one it was started with;
   // after that the App leaves out the id the session reports, which a /clear changes.
@@ -2071,6 +2139,7 @@ const sessions = {
       entries: entries.filter((entry) => !starting || !sameSession(entry.ref, starting)),
       // With one agent listed the rows stay as they were, without a name.
       names: kinds.length > 1 ? Object.fromEntries(kinds.map((kind) => [kind.id, kind.shortName ?? kind.name])) : null,
+      pinned: pinned(cwd),
     }
   },
   open: (entry: SessionEntry) => {
@@ -2080,6 +2149,22 @@ const sessions = {
       setControlProblem({ text: `Cannot open the session: ${problemOf(error)}` })
     })
   },
+  ...(mode.kind === "live" &&
+    values.sessions === undefined && {
+      manage: {
+        search: saved.search,
+        removal: saved.removal,
+        remove: saved.remove,
+        pin: ({ ref }: SessionEntry, pin: boolean) => {
+          try {
+            setPinned(cwd, ref, pin)
+            return null
+          } catch (error) {
+            return problemOf(error)
+          }
+        },
+      },
+    }),
 }
 
 const found = await terminalChecked
@@ -2160,6 +2245,7 @@ function Main() {
               switching={mode.kind === "live" ? switcher : undefined}
               draft={mode.kind === "live" ? draft : undefined}
               onClear={mode.kind === "live" && !live.runner.clears ? clearLive : undefined}
+              onFork={mode.kind === "live" && live.agent.caps.fork ? forkLive : undefined}
               onRestart={
                 mode.kind === "live" &&
                 live.agent.caps.restart &&

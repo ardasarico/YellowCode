@@ -2,8 +2,8 @@
 // starts waits here and goes to it once it runs; when it does not start, the old one stays and the prompt gets it back.
 import { batch, createEffect, createRoot, createSignal } from "solid-js"
 import type { Agent, StartOptions } from "../agent/agent.ts"
-import type { AgentKindId, ModelRef, Outcome } from "../agent/ids.ts"
-import type { SessionEntry, SessionRef } from "../agent/sessions.ts"
+import type { AgentKindId, ModelRef, Outcome, PromptId } from "../agent/ids.ts"
+import type { HistoryPage, SessionEntry, SessionRef } from "../agent/sessions.ts"
 import { log } from "../log/log.ts"
 import type { Capture } from "../rewind/live-rewind.ts"
 import { chatImages } from "../session/follow.ts"
@@ -26,6 +26,8 @@ export type SwitchDeps = {
   capture(): Pick<Capture, "follow" | "adopt"> | null
   // Resolves once the messages and rewinds asked before have gone out.
   settled(): Promise<unknown>
+  // Deletes a copy the user left without a message.
+  discard(kind: Runner["kind"], ref: SessionRef): Promise<unknown>
   // The session takes the screen, and `live` is it from here on; the old one's agent is closed here after.
   show(next: Live, following: (() => void) | undefined, resumed: View | null): void
 }
@@ -87,6 +89,26 @@ function whenListed(store: SessionStore, then: () => void): void {
   })
 }
 
+const newestPrompt = ({ store }: Live) => store.state.items.findLast((id) => store.state.byId[id]?.kind === "user")
+
+// The latest page of a session's history that has something from before the prompt `at`, cut there; without one, the
+// latest page as it is.
+async function historyBefore(kind: Runner["kind"], ref: SessionRef, at: PromptId | null): Promise<HistoryPage> {
+  let page = await kind.history(ref, null)
+  let found = at === null
+  for (;;) {
+    const cut = page.events.findIndex((event) => event.type === "user" && event.prompt === at)
+    found ||= cut !== -1
+    const events = cut === -1 ? page.events : page.events.slice(0, cut)
+    // Some agents tell a turn's start ahead of its prompt.
+    while (events.at(-1)?.type === "turn.open") events.pop()
+    if (found && (events.length > 0 || page.earlier === null)) return { events, earlier: page.earlier }
+    if (page.earlier === null) throw new Error("that prompt is not in the saved session")
+    // oxlint-disable-next-line no-await-in-loop -- each page names the one before
+    page = await kind.history(ref, page.earlier)
+  }
+}
+
 export function createSwitch(deps: SwitchDeps) {
   let latest = 0
   let switching = false
@@ -106,10 +128,26 @@ export function createSwitch(deps: SwitchDeps) {
   // Agents asked to close that may still run, with the promise of each being gone.
   const stopped = new Map<Agent, Promise<void>>()
 
+  // Copies nothing was sent in yet, with the newest prompt each came with. One left like that goes: it would be one more
+  // of the same in /resume, and Codex does not even list it, yet would not delete its original while it is there.
+  const unused = new Map<Agent, { live: Live; newest: string | undefined }>()
+
+  async function discardUnused(old: Agent): Promise<void> {
+    const copied = unused.get(old)
+    unused.delete(old)
+    if (!copied || newestPrompt(copied.live) !== copied.newest) return
+    await deps
+      .discard(copied.live.runner.kind, old.session)
+      .catch((error: unknown) => log.warn("an unused copy stays", String(error)))
+  }
+
   function stop(old: Agent): Promise<void> {
     let gone = stopped.get(old)
     if (!gone) {
-      gone = old.close().finally(() => stopped.delete(old))
+      gone = old
+        .close()
+        .then(() => discardUnused(old))
+        .finally(() => stopped.delete(old))
       stopped.set(old, gone)
     }
     return gone
@@ -255,9 +293,16 @@ export function createSwitch(deps: SwitchDeps) {
     gone: () => boolean,
     {
       resumed = null,
+      reread,
       ready,
       inherit,
-    }: { resumed?: View | null; ready?: NewSession["ready"]; inherit?: NewSession["inherit"] },
+    }: {
+      resumed?: View | null
+      // Reads the conversation from the session that started, before it takes the screen.
+      reread?: (next: Live) => Promise<View>
+      ready?: NewSession["ready"]
+      inherit?: NewSession["inherit"]
+    },
   ): Promise<boolean> {
     const { kind } = runner
     const capture = deps.capture()
@@ -268,8 +313,14 @@ export function createSwitch(deps: SwitchDeps) {
       capture?.adopt(ref.id, (wanted) => kind.fileHistory?.(ref, wanted) ?? Promise.resolve([]))
     }
     let next: Live
+    let shown = resumed
     try {
       next = await deps.start(runner, options, session)
+      if (reread)
+        shown = await reread(next).catch((error: unknown) => {
+          void stop(next.agent)
+          throw error
+        })
     } catch (error) {
       const said = deps.startProblem(runner, error)
       log.error(`cannot start ${kind.id}`, said.text)
@@ -291,7 +342,7 @@ export function createSwitch(deps: SwitchDeps) {
     if (refused.has("mode")) for (const entry of held) entry.send = false
     ready?.(next)
     for (const entry of held) show(entry, next.store)
-    deps.show(next, following, resumed)
+    deps.show(next, following, shown)
     // Told now, as the screen of the new session shows only what is told after it came.
     const [problem] = refused.values()
     if (problem !== undefined) setControlProblem({ text: problem })
@@ -317,6 +368,46 @@ export function createSwitch(deps: SwitchDeps) {
     })
   }
 
+  // Opens a copy of the session that runs in its place, up to before the prompt `at` or whole. The original stays as it
+  // is; its agent closes as for any other session.
+  async function copy(
+    entry: SessionEntry,
+    at: PromptId | null,
+    { model = null, typed, picked, ready, inherit }: Omit<NewSession, "waits" | "first" | "cleared">,
+  ): Promise<boolean> {
+    const waits = "open a copy"
+    if (working(waits)) return false
+    const { runner } = deps.live()
+    const { kind } = runner
+    const { ref } = entry
+    return change({ typed }, async (stale) => {
+      const gone = () => stale() || working(waits)
+      await Promise.all([deps.modsFor(kind), deps.settled()])
+      if (gone()) return false
+      const session = createSession({ starting: true })
+      const fill = (part: HistoryPage, from: SessionEntry): View => {
+        session.prepend(part.events)
+        const [earlier, setEarlier] = createSignal(part.earlier)
+        return { entry: from, session, earlier, setEarlier }
+      }
+      const renames = kind.caps.forkRenames === true
+      const part = renames ? { events: [], earlier: null } : await historyBefore(kind, ref, at)
+      if (gone()) return false
+      const options = { ...deps.startOptions(runner, { ref, fork: true, at }), model, ...picked }
+      return begin(runner, options, session, gone, {
+        resumed: fill(part, entry),
+        ...(renames && {
+          reread: async ({ agent }) => fill(await kind.history(agent.session, null), { ...entry, ref: agent.session }),
+        }),
+        ready(next) {
+          ready?.(next)
+          unused.set(next.agent, { live: next, newest: newestPrompt(next) })
+        },
+        inherit,
+      })
+    })
+  }
+
   // Continues a session of this project in place, or as a copy when another process runs it (two writers on one file).
   async function open(entry: SessionEntry): Promise<void> {
     const { ref } = entry
@@ -338,17 +429,17 @@ export function createSwitch(deps: SwitchDeps) {
       await Promise.allSettled(earlier)
       await Promise.all([...stopped].flatMap(([old, left]) => (sameSession(old.session, ref) ? [left] : [])))
       if (gone()) return false
-      const copy = kind.heldElsewhere ? await kind.heldElsewhere(ref) : false
+      const elsewhere = kind.heldElsewhere ? await kind.heldElsewhere(ref) : false
       if (gone()) return false
       await deps.modsFor(kind)
       if (gone()) return false
       const session = createSession({ starting: true })
       session.prepend(part.events)
       const [cursor, setEarlier] = createSignal(part.earlier)
-      const options = deps.startOptions(runner, { ref, fork: copy, at: null })
+      const options = deps.startOptions(runner, { ref, fork: elsewhere, at: null })
       const resumed = { entry, session, earlier: cursor, setEarlier }
       const started = await begin(runner, options, session, gone, { resumed })
-      if (started && copy)
+      if (started && elsewhere)
         setControlProblem({ text: "This session is open in another process, so it opened as a copy" })
       return started
     })
@@ -363,7 +454,13 @@ export function createSwitch(deps: SwitchDeps) {
 
   return {
     startNew,
+    copy,
     open,
+    // The user gave the copy a name, so it stays without a message too.
+    named: (target: Live): void => void unused.delete(target.agent),
+    // Resolves once no agent of this window has the session any more.
+    left: (ref: SessionRef): Promise<unknown> =>
+      Promise.all([...stopped].flatMap(([old, gone]) => (sameSession(old.session, ref) ? [gone] : []))),
     working,
     stop,
     // A switch is going on, so nothing may go to the agent of the moment.

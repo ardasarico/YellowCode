@@ -25,6 +25,7 @@ export const OWN_COMMANDS: Command[] = [
   { name: "settings", description: "Open YellowCode settings", argumentHint: "", aliases: [] },
   { name: "report", description: "Copy a summary of your setup for a bug report", argumentHint: "", aliases: [] },
   { name: "resume", description: "Resume a session from this project", argumentHint: "", aliases: [] },
+  { name: "fork", description: "Go on in a copy of this session", argumentHint: "", aliases: [] },
   { name: "providers", description: "Add or remove providers", argumentHint: "", aliases: [] },
   { name: "agents", description: "Assign models to subagents", argumentHint: "", aliases: [] },
   { name: "memory", description: "See and manage this project's memory", argumentHint: "", aliases: [] },

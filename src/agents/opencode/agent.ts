@@ -44,10 +44,11 @@ import { commandBody, messageOf, promptBody } from "./prompts.ts"
 import { resync, shellOutput } from "./resync.ts"
 import { configRules, projectFolder, settingRows, writeSetting } from "./settings.ts"
 import { serviceFor } from "./private-service.ts"
+import { searchSessions } from "./search.ts"
 import { listSessions } from "./sessions.ts"
 import { eventStream, realClock, type Clock } from "./sse.ts"
 import { answerOnce } from "./titles.ts"
-import { childTitle, deleteLeftovers, deleteSession } from "./leftovers.ts"
+import { childTitle, deleteLeftovers, deleteSession, works } from "./leftovers.ts"
 import { COMPACT } from "./lists.ts"
 import { createTranslator, type Translator, type WireModel } from "./translate.ts"
 import { channel, httpTransport, type Endpoint, type Query, type Reply, type Transport } from "./transport.ts"
@@ -729,8 +730,12 @@ async function connect(options: StartOptions, deps: Deps, side = false): Promise
     return done.ok && options.ephemeral ? ruleNested(id, mode, asks ?? false) : done
   }
 
-  const switchAgent = (id: string, mode: ModeId) =>
-    transport.request({ method: "POST", path: `/api/session/${id}/agent`, body: { agent: mode } }).catch(() => null)
+  // A session opened again in a mode of its own switches before the rest here is set up.
+  function switchAgent(id: string, mode: ModeId) {
+    return transport
+      .request({ method: "POST", path: `/api/session/${id}/agent`, body: { agent: mode } })
+      .catch(() => null)
+  }
 
   // The asks go on before the agent switches and come off after it, so no moment between allows more than both ends.
   async function switchAsking(id: string, mode: ModeId, asks: boolean): Promise<Outcome> {
@@ -1509,6 +1514,17 @@ export function opencodeKind(deps: Partial<Deps> = {}): Omit<AgentKind, "start">
       })
     },
     sessions: async (cwd) => listSessions(await service(cwd), cwd),
+    remove: {
+      loses: "opencode deletes the conversation for good, with its subagents.",
+      async run(ref) {
+        const transport = await service(process.cwd())
+        if (await works(transport, ref.id)) return { ok: false, problem: "opencode is working in this session" }
+        const gone = await deleteSession(transport, ref.id)
+        return gone ? { ok: true, note: null } : { ok: false, problem: "opencode did not delete the session" }
+      },
+    },
+    search: async (query, refs, signal, found) =>
+      searchSessions(await service(process.cwd()), query, refs, signal, found),
     // Any folder will do for reading a session by its id.
     history: async (ref, cursor) => historyPage(await service(process.cwd()), ref.id, cursor),
     async listModels(cwd) {

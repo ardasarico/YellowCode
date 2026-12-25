@@ -183,3 +183,29 @@ test("a pending /redo keeps its snapshots, and one of a session left long ago go
   expect(await refsUnder(snapshots.store, "refs/yc/")).toEqual(kept.map((id) => `refs/yc/${id}`))
   expect(readdirSync(records).toSorted()).toEqual(kept.map((id) => `${id}.json`))
 })
+
+test("the backups of a deleted session go however new, but for the prompts a copy still has", async () => {
+  const dir = join(temp, "project-deleted")
+  mkdirSync(dir)
+  writeFileSync(join(dir, "file.txt"), "held\n")
+  const snapshots = await openSnapshots(dir)
+  if (!snapshots) throw new Error("snapshots off")
+  const now = Date.now()
+  const sent = { own: "gone", shared: "gone", open: "gone", other: "other" }
+  for (const [id, session] of Object.entries(sent)) {
+    // oxlint-disable-next-line no-await-in-loop
+    const taken = await snapshots.take(id)
+    if (taken) manifest(snapshots, id, now, id, taken.tree, session)
+  }
+  // Another window's session has the prompt, as a copy it runs.
+  const index = join(snapshots.store, `index-${process.pid}`)
+  writeFileSync(join(index, "open.json"), '{"prompts":["open"],"sessions":[],"snapshots":[]}')
+  // One that cannot be read is nobody's.
+  writeFileSync(join(snapshots.store, "prompts", "unread.json"), "{")
+  const everything = { cutoff: -Infinity, redoCutoff: -Infinity, open: new Set<string>() }
+  expect(await pruneStore(snapshots.store, everything)).toMatchObject({ manifests: 0, refs: 0 })
+  const deleted = { session: "gone", shared: new Set(["shared"]) }
+  const pruned = await pruneStore(snapshots.store, { ...everything, deleted })
+  expect(pruned).toMatchObject({ manifests: 1, refs: 1, removed: false })
+  expect(await refsUnder(snapshots.store, "refs/yc/")).toEqual(["refs/yc/open", "refs/yc/other", "refs/yc/shared"])
+})

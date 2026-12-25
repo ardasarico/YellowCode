@@ -38,6 +38,8 @@ export type Capabilities = {
   // The conversation can be cut back before a prompt, and the cut taken back until the next send.
   cut: boolean
   fork: boolean
+  // The prompts of a copy get ids of their own, so the chat of a copy is read from the copy.
+  forkRenames?: boolean
   // An agent that went away can go on with the same session.
   restart: boolean
   subagents: boolean

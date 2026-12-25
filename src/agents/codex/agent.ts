@@ -39,6 +39,7 @@ import {
 } from "./modes.ts"
 import { readModels } from "./models.ts"
 import { cachedWindows, withWindows } from "./models-cache.ts"
+import { removeThread, searchThreads, sharedPrompts } from "./saved.ts"
 import { listSessions } from "./sessions.ts"
 import { createSettings } from "./settings.ts"
 import { createDelivery } from "./steer.ts"
@@ -1067,6 +1068,13 @@ export function codexKind(deps: Partial<Deps> = {}): Omit<AgentKind, "start"> & 
     },
     start: (options) => start(options, merged),
     sessions: (cwd) => reading(cwd, (rpc) => listSessions(rpc, cwd)),
+    remove: {
+      loses: "Codex deletes the conversation for good.",
+      run: (ref) => reading(process.cwd(), (rpc) => removeThread(rpc, ref.id)),
+      shared: (ref, prompts) => reading(process.cwd(), (rpc) => sharedPrompts(rpc, ref.id, prompts)),
+    },
+    search: (query, refs, signal, found) =>
+      reading(process.cwd(), (rpc) => searchThreads(rpc, query, refs, signal, found)),
     // Any folder will do for reading a thread by its id.
     history: (ref, cursor) => reading(process.cwd(), (rpc) => historyPage(rpc, ref.id, cursor)),
     // No thread is opened, so nothing is kept.

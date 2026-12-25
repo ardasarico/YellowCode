@@ -1,7 +1,8 @@
 import { afterEach, beforeAll, expect, test } from "bun:test"
 import { testRender } from "@opentui/solid"
 import { createSignal, Show } from "solid-js"
-import type { Agent, Prompt } from "../agent/agent.ts"
+import type { Agent, Prompt, StartOptions } from "../agent/agent.ts"
+import type { AgentEvent } from "../agent/events.ts"
 import { Crashed } from "../agents/codex/transport.ts"
 import type { Draft } from "../input/draft.ts"
 import { withOwnCommands } from "../input/commands.ts"
@@ -38,7 +39,7 @@ const provider: InputProvider = {
 const settle = () => new Promise((resolve) => setTimeout(resolve, 50))
 
 type Fake = { name: string; sent: Prompt[]; closed: boolean; store: SessionStore }
-type Start = { ok: () => Promise<unknown>; fail: (error?: Error) => Promise<unknown> }
+type Start = { options: StartOptions; ok: () => Promise<unknown>; fail: (error?: Error) => Promise<unknown> }
 
 const runner = (name: string): Runner => ({
   kind: { ...memoryKind(name, name).kind, history: () => Promise.resolve({ events: [], earlier: "more" }) },
@@ -49,9 +50,9 @@ const runner = (name: string): Runner => ({
   clears: false,
 })
 
-const startOptions = () => ({
+const startOptions = (_: Runner, resume: StartOptions["resume"]) => ({
   cwd: "/",
-  resume: null,
+  resume,
   mode: null,
   defaultMode: null,
   model: null,
@@ -86,10 +87,11 @@ beforeAll(() => initSettings({ ...DEFAULT_SETTINGS, notifications: "off" }))
 async function app() {
   const agents: Fake[] = []
   const starts: Start[] = []
+  const discarded: string[] = []
 
   async function make(from: Runner, id: string, store: SessionStore): Promise<Live> {
     const fake: Fake = { name: from.kind.name, sent: [], closed: false, store }
-    const memory = await memoryKind(from.kind.id, from.kind.name).kind.start(startOptions())
+    const memory = await memoryKind(from.kind.id, from.kind.name).kind.start(startOptions(from, null))
     const agent: Agent = {
       ...memory,
       session: { agent: from.kind.id, id },
@@ -119,9 +121,10 @@ async function app() {
   const switcher = createSwitch({
     live: () => live,
     runnerOf: ({ agent }) => (agent === "One" ? one : two),
-    start(from, _, store) {
+    start(from, options, store) {
       const { promise, resolve, reject } = Promise.withResolvers<Live>()
       starts.push({
+        options,
         ok: async () => {
           resolve(await make(from, `s${agents.length}`, store))
           await settle()
@@ -141,6 +144,10 @@ async function app() {
     modsFor: () => Promise.resolve(),
     capture: () => null,
     settled: () => sends.settled(),
+    discard(_, ref) {
+      discarded.push(ref.id)
+      return Promise.resolve()
+    },
     show(next) {
       void sends.stopShells()
       void switcher.stop(live.agent)
@@ -242,7 +249,7 @@ async function app() {
     await settle()
   }
   const texts = () => agents.map((agent) => agent.sent.map((prompt) => prompt.text))
-  return { agents, starts, switcher, sends, two, type, enter, screen, texts, pickOther, answers }
+  return { agents, starts, discarded, switcher, sends, one, two, type, enter, screen, texts, pickOther, answers }
 }
 
 const entry = {
@@ -431,4 +438,47 @@ test("what a session keeps of the old one's mode is on the new one before anythi
   expect(shown).toContain("cannot start Two in plan mode")
   expect(shown).toContain("read only, please")
   await enter(" ")
+})
+
+const said = (prompt: string): AgentEvent[] => [
+  { type: "turn.open", prompts: [], endedTasks: [], at: 0 },
+  { type: "user", prompt, text: prompt, images: [], to: null, history: true, cutPoint: true, at: 0 },
+]
+
+test("a copy from an earlier prompt has only what came before it, and the original stays as it was", async () => {
+  const { agents, starts, discarded, switcher, one, enter } = await app()
+  // The prompt is on the page before the latest, which starts with the one after it.
+  one.kind.history = (_, cursor) =>
+    Promise.resolve(
+      cursor === null
+        ? { events: said("three"), earlier: "older" }
+        : { events: [...said("one"), ...said("two")], earlier: null },
+    )
+  await enter("still here")
+  const original = JSON.stringify(agents[0]?.store.state.items)
+  const ref = { agent: "One", id: "first" }
+  const prompts = (at: number) =>
+    Object.values(agents[at]?.store.state.byId ?? {}).flatMap((item) => (item.kind === "user" ? [item.uuid] : []))
+
+  const opened = switcher.copy({ ...entry, ref }, "two", {})
+  await settle()
+  await starts[0]?.ok()
+  expect(await opened).toBe(true)
+  expect(starts[0]?.options.resume).toEqual({ ref, fork: true, at: "two" })
+  expect(prompts(1)).toEqual(["one"])
+  expect(JSON.stringify(agents[0]?.store.state.items)).toBe(original)
+  expect(agents[0]?.closed).toBe(true)
+
+  // Left without a message the copy goes; with one it stays. The original is never deleted.
+  void switcher.copy({ ...entry, ref: { agent: "One", id: "s1" } }, null, {})
+  await settle()
+  await starts[1]?.ok()
+  await settle()
+  expect(discarded).toEqual(["s1"])
+  await enter("go on")
+  void switcher.open(entry)
+  await settle()
+  await starts[2]?.ok()
+  await settle()
+  expect(discarded).toEqual(["s1"])
 })

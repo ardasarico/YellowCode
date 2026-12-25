@@ -20,6 +20,7 @@ export const OPENCODE_CAPS: Capabilities = {
   planSignal: "file",
   cut: true,
   fork: true,
+  forkRenames: true,
   restart: true,
   subagents: true,
   switchesAsks: true,

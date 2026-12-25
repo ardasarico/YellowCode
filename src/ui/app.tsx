@@ -286,6 +286,8 @@ export type AppProps = {
   // A typed /clear on an agent with no /clear of its own starts a new session of it. False: it cannot start now.
   // `typed` comes back to the prompt when the new session does not start after all.
   onClear?: (typed: Submission) => boolean
+  // Goes on in a copy of the session: whole, or up to before the prompt `at`, whose draft goes in the new prompt.
+  onFork?: (copy: { title: string; typed: Submission | null; at: { prompt: PromptId; draft: Draft } | null }) => boolean
   // Live only: what is sent while another session starts waits for that one.
   switching?: {
     // Takes it when it has to wait; false: it goes out as usual.
@@ -579,6 +581,7 @@ export function App(props: AppProps) {
   const unlisted = {
     list: () => props.sessions.list().then((list) => ({ ...list, entries: list.entries.filter(notShown) })),
     open: (entry: SessionEntry) => props.sessions.open(entry),
+    manage: untrack(() => props.sessions.manage),
   }
   const recents = () => listed().entries.filter(notShown).slice(0, RECENT_ROWS)
   // The welcome screen goes when the first item arrives, and the prompt bar takes over what its input held. A mod
@@ -1829,6 +1832,17 @@ export function App(props: AppProps) {
     if (draft && answer === true) setFill((previous) => ({ draft, seq: (previous?.seq ?? 0) + 1, ifEmpty: true }))
     return typeof answer === "object" ? answer : null
   }
+  const forkFrom = (userId: string) => {
+    const index = userItems().findIndex((item) => item.id === userId)
+    const user = userItems()[index]
+    if (!user?.uuid) return waitNotice("This prompt cannot be copied from")
+    closeTimeline()
+    props.onFork?.({
+      title: title()?.title ?? "",
+      typed: null,
+      at: { prompt: user.uuid, draft: userDraft(user, index) },
+    })
+  }
   const redo = () => {
     if (!props.session.rewound) return waitNotice("Nothing to redo")
     props.rewind?.onRedo()
@@ -2282,6 +2296,8 @@ export function App(props: AppProps) {
     const named = command === `/${commandName}` ? findCommand(props.provider.commands(), commandName) : null
     if ((command === "/clear" || named?.name === "clear") && props.onClear)
       return props.onClear({ text, images, draft })
+    if (command === "/fork" && props.onFork)
+      return props.onFork({ title: title()?.title ?? "", typed: { text, images, draft }, at: null })
     // An agent that fills the rules list has the dialog, which reads them again as it opens.
     if (command === "/permissions" && listsRules()) {
       openList("permissions")
@@ -2308,6 +2324,7 @@ export function App(props: AppProps) {
       (rewinding && !props.rewind) ||
       (planning && (!props.onInterrupt || !props.provider.modes().some((mode) => mode.kind === "plan"))) ||
       (command === "/providers" && !props.agents) ||
+      (command === "/fork" && !props.onFork) ||
       (command === "/agents" && !canRunAgents()) ||
       (command === "/memory" && props.memoryFolder === undefined) ||
       (command === "/trust" && !props.onTrust)
@@ -3064,7 +3081,7 @@ export function App(props: AppProps) {
         {(ask) => <StartAskDialog ask={ask} />}
       </Show>
       <Show when={dialog()?.name === "resume"}>
-        <ResumeDialog sessions={unlisted} onClose={() => setDialog(null)} />
+        <ResumeDialog sessions={unlisted} onClose={() => setDialog(null)} onRemoved={() => void loadRecents()} />
       </Show>
       <Show when={rewindDialog()}>
         {(open) => {
@@ -3089,6 +3106,7 @@ export function App(props: AppProps) {
                 closeTimeline()
                 void copyText(text).then((copied) => waitNotice(copied ? "Prompt copied" : "Could not copy the prompt"))
               }}
+              onFork={props.onFork && forkFrom}
               onClose={closeTimeline}
             />
           )

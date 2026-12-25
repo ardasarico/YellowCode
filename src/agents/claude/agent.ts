@@ -50,6 +50,7 @@ import type { Recording } from "../../source/recording.ts"
 import type { Speed } from "../../source/replay.ts"
 import { isEffort, type Knobs, modelIdOf } from "../../source/controls.ts"
 import { accepts, connect, type Connection } from "../../source/live.ts"
+import { searchFiles } from "../find-text.ts"
 import { answerAsk } from "./answers.ts"
 import { CLAUDE, CLAUDE_CAPS, CLAUDE_NAME, CLAUDE_SHORT_NAME } from "./caps.ts"
 import { detect } from "./detect.ts"
@@ -64,7 +65,8 @@ import { oneShot } from "./one-shot.ts"
 import { installedPlugins } from "./plugins.ts"
 import { CLAUDE_PROJECTS, projectFolder, realPath } from "./projects.ts"
 import type { LiveProvider } from "./provider.ts"
-import { listSessions, type TranscriptEntry } from "./session-list.ts"
+import { removeTranscript, sharedPrompts } from "./remove.ts"
+import { listSessions, saidIn, type TranscriptEntry } from "./session-list.ts"
 import { settingChange, settingMessage, settingRows } from "./settings.ts"
 import { historyPage, promptParent } from "./transcript.ts"
 import { type ClaudeReplay, claudeReplay } from "./replay.ts"
@@ -96,6 +98,8 @@ export type ClaudeKind = Pick<AgentKind, "id" | "name" | "shortName" | "caps" | 
   Required<
     Pick<
       AgentKind,
+      | "remove"
+      | "search"
       | "heldElsewhere"
       | "oneShot"
       | "listModels"
@@ -132,8 +136,11 @@ export function claudeKind(bridge: Bridge, folder: string | null = null): Claude
   const transcripts = new Map<string, string>()
   const transcriptOf = (ref: SessionRef) => {
     const path = transcripts.get(ref.id)
-    if (path === undefined) throw new Error(`session ${ref.id} was not listed`)
-    return path
+    if (path !== undefined) return path
+    // The session that runs here may not be listed yet.
+    const own = folder === null ? transcriptPath(process.cwd(), ref.id) : null
+    if (own === null || !existsSync(own)) throw new Error(`session ${ref.id} was not listed`)
+    return own
   }
   // A folder resolves as it did the first time it was listed, so one that goes away later still lists.
   const resolved = new Map<string, string>()
@@ -156,13 +163,33 @@ export function claudeKind(bridge: Bridge, folder: string | null = null): Claude
     },
     history: (ref, cursor) => Promise.try(() => historyPage(transcriptOf(ref), cursor)),
     heldElsewhere: (ref) => heldElsewhere(ref.id),
+    remove: {
+      loses: "Claude Code's record of it is deleted for good, with its subagents and saved tool output.",
+      run: (ref) => outcome(Promise.try(() => removeTranscript(transcriptOf(ref), ref.id))),
+      shared: (ref, prompts) => Promise.try(() => sharedPrompts(transcriptOf(ref), prompts)),
+    },
+    search: (query, refs, signal, found) =>
+      searchFiles(
+        query,
+        refs.map((ref) => ({ ref, path: transcripts.get(ref.id) ?? null })),
+        saidIn,
+        signal,
+        found,
+      ),
     oneShot,
     listModels,
     limits: readLimits,
     settingChange,
     settingMessage,
     fileHistory: (ref, wanted) => Promise.try(() => fileHistory(ref, transcriptOf(ref), wanted)),
-    start: (options, store) => Promise.try(() => startClaude(options, store, bridge)),
+    async start(options, store) {
+      const { resume } = options
+      if (!resume?.at) return startClaude(options, store, bridge)
+      // claude cuts after a message, so before a prompt is after what that hangs from.
+      const at = await promptParent(transcriptOf(resume.ref), resume.at)
+      if (!at) throw new Error("Claude Code has nothing before that prompt to copy")
+      return startClaude({ ...options, resume: { ...resume, at } }, store, bridge)
+    },
     replay: claudeReplay,
   }
 }

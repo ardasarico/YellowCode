@@ -11,7 +11,8 @@ const WHOLE_LIMIT = 128 * 1024
 const PART_SIZE = 64 * 1024
 // A first prompt longer than the head, such as a pasted log or an image, is read up to this size.
 const HEAD_LIMIT = 16 * 1024 * 1024
-const MAX_FILES = 200
+const MAX_FILES = 1000
+const AT_ONCE = 32
 export const CHAIN_TYPES = new Set(["user", "assistant", "attachment", "system"])
 
 export type HeadTail = { head: string[]; tail: string[] }
@@ -94,6 +95,17 @@ function promptOf(line: Line): string | null {
   const images = content.filter((block) => block.type === "image")
   if (images.length > 0) return images.map((_, index) => `[Image ${index + 1}]`).join(" ")
   return text ?? null
+}
+
+// What the user or claude said in a transcript line; null for any other.
+export function saidIn(text: string): string | null {
+  const json = parseJson(text)
+  const line = json.ok ? Line.safeParse(json.value).data : undefined
+  if (!line || line.isSidechain) return null
+  if (line.type === "user") return promptOf(line)
+  const content = line.type === "assistant" ? line.message?.content : undefined
+  if (!Array.isArray(content)) return content ?? null
+  return content.flatMap((block) => (block.type === "text" && block.text ? [block.text] : [])).join("\n") || null
 }
 
 function parseLines(lines: string[]): Line[] {
@@ -202,7 +214,14 @@ export async function listSessions(folder: string, cwd: string | null): Promise<
     .filter((file) => file !== null)
     .toSorted((a, b) => b.modified - a.modified)
     .slice(0, MAX_FILES)
-  const entries = await Promise.all(newest.map((file) => readEntry(file.path, file.size, file.modified)))
+  const entries: (TranscriptEntry | null)[] = []
+  for (let from = 0; from < newest.length; from += AT_ONCE)
+    entries.push(
+      // oxlint-disable-next-line no-await-in-loop -- a few at a time, so the keys get through
+      ...(await Promise.all(
+        newest.slice(from, from + AT_ONCE).map((file) => readEntry(file.path, file.size, file.modified)),
+      )),
+    )
   const key = basename(folder)
   return entries.filter(
     (entry): entry is TranscriptEntry =>

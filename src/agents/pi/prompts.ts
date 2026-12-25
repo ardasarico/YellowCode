@@ -1,7 +1,7 @@
 // Pi keeps no id of ours with a user message, so YellowCode keeps one file per pi session that maps the message's
 // entry id to the prompt id it went out with. Rewind snapshots are keyed by that prompt id, and a fork keeps the
 // entry ids, so a resumed or forked session finds them again.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { z } from "zod"
 import type { PromptId } from "../../agent/ids.ts"
@@ -15,6 +15,9 @@ export type PromptMap = {
   // Prompt ids by entry id, for the session.
   read(session: string): Map<string, PromptId>
   add(session: string, pairs: [string, PromptId][]): void
+  // The prompt ids of every other session.
+  others(session: string): Set<PromptId>
+  remove(session: string): void
 }
 
 export function promptMap(dir: string): PromptMap {
@@ -32,6 +35,23 @@ export function promptMap(dir: string): PromptMap {
   }
   return {
     read,
+    others(session) {
+      let names: string[] = []
+      try {
+        names = readdirSync(dir)
+      } catch {
+        // No prompts yet.
+      }
+      const found = new Set<PromptId>()
+      for (const name of names)
+        if (name !== `${session}.json`)
+          for (const prompt of read(name.replace(/\.json$/, "")).values()) found.add(prompt)
+      return found
+    },
+    remove(session) {
+      const path = file(session)
+      if (path !== null) rmSync(path, { force: true })
+    },
     add(session, pairs) {
       const path = file(session)
       if (path === null || pairs.length === 0) return

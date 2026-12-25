@@ -15,6 +15,9 @@ export type SessionEntry = {
   modified: number
 }
 
+// A session with the searched text in its conversation, and the line that holds it, cut around the match.
+export type SessionHit = { ref: SessionRef; line: { before: string; match: string; after: string } }
+
 export type HistoryCursor = string
 
 // Oldest first. `earlier` reads the page before this one; null at the start of the session.

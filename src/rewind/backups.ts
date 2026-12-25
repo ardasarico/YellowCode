@@ -24,6 +24,7 @@ const LOCK_MS = 6 * 60 * 60 * 1000
 // Deleting the oldest goes in this many steps at most, each measured.
 const STEPS = 8
 const LARGEST = 3
+const FORGET_TRIES = 10
 
 const stateFile = z.object({
   checkedAt: z.number().default(0),
@@ -183,6 +184,20 @@ export function createBackups({ root, days, limit = BACKUP_LIMIT, open = openSes
       const { total, largest, kept } = read()
       if (total <= limit || (kept !== null && total < kept + ASK_AGAIN)) return null
       return { total, largest, limit, again: total + ASK_AGAIN }
+    },
+
+    // Deletes the backups of a deleted session in the project's store. What another window's prune keeps it from goes with
+    // the old backups.
+    async forget(store: string, session: string, shared: ReadonlySet<string>): Promise<void> {
+      const limits = { cutoff: -Infinity, redoCutoff: -Infinity, open: open(), deleted: { session, shared } }
+      const work = async () => void (await pruneStore(store, limits))
+      for (let attempt = 0; attempt < FORGET_TRIES; attempt++) {
+        // oxlint-disable-next-line no-await-in-loop -- another try once the other window had time to end
+        if (await locked(work)) return
+        // oxlint-disable-next-line no-await-in-loop
+        await Bun.sleep(1000)
+      }
+      log.warn("the backups of a deleted session stay until they are old")
     },
 
     keep(): void {

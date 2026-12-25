@@ -12,6 +12,7 @@ import { homePath } from "../../paths.ts"
 import { keptReply } from "../../protocol/outgoing.ts"
 import { folderTrusted } from "../../trust/folder.ts"
 import { Crashed, crashOf, queue, startFailure, stdioTransport, type Exit, type Transport } from "../codex/transport.ts"
+import { searchFiles } from "../find-text.ts"
 import { createAsks } from "./asks.ts"
 import { PI, PI_CAPS, PI_NAME } from "./caps.ts"
 import { extensionFile, heldIn, MCP_VAR, piMcp, replaces } from "./mcp.ts"
@@ -19,7 +20,7 @@ import { detect } from "./detect.ts"
 import { historyPage } from "./history.ts"
 import { modelGroups, readModels, type PiModel } from "./models.ts"
 import { promptMap, type PromptMap } from "./prompts.ts"
-import { findSession, listSessions, readSession } from "./sessions.ts"
+import { findSession, listSessions, readSession, removeSession, saidIn, sessionPaths } from "./sessions.ts"
 import { answerOnce } from "./titles.ts"
 import { createTranslator, type Via } from "./translate.ts"
 import {
@@ -992,6 +993,29 @@ export function piKind(deps: Partial<Deps> = {}): Omit<AgentKind, "start"> & {
       } finally {
         await pi.close()
       }
+    },
+    remove: {
+      loses: "Pi's file of the conversation goes to the trash, or is deleted for good where there is no trash command.",
+      async run(ref) {
+        const path = findSession(ref.id, merged.env)
+        if (path === null) return { ok: false, problem: "Pi has no such session" }
+        try {
+          await removeSession(path)
+        } catch (error) {
+          return { ok: false, problem: problemOf(error) }
+        }
+        merged.prompts.remove(ref.id)
+        return { ok: true, note: null }
+      },
+      shared(ref, prompts) {
+        const others = merged.prompts.others(ref.id)
+        return Promise.resolve(new Set([...prompts].filter((prompt) => others.has(prompt))))
+      },
+    },
+    search(query, refs, signal, found) {
+      const paths = sessionPaths(merged.env)
+      const files = refs.map((ref) => ({ ref, path: paths.get(ref.id) ?? null }))
+      return searchFiles(query, files, saidIn, signal, found)
     },
     history(ref) {
       const path = findSession(ref.id, merged.env)

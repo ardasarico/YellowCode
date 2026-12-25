@@ -1,8 +1,8 @@
 import { afterAll, expect, test } from "bun:test"
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
-import { branchOf, findSession, listSessions, readSession, sessionsDir } from "./sessions.ts"
+import { branchOf, findSession, listSessions, readSession, removeSession, sessionsDir } from "./sessions.ts"
 
 const agent = mkdtempSync(join(tmpdir(), "yc-pi-sessions-"))
 afterAll(() => rmSync(agent, { recursive: true, force: true }))
@@ -36,4 +36,13 @@ test("a shared folder written with ~ lists only the project's sessions", async (
   expect(sessionsDir(CWD, { PI_CODING_AGENT_SESSION_DIR: "~/pi-sessions" }).dir).toBe(join(homedir(), "pi-sessions"))
   expect(await listSessions(CWD, shared)).toHaveLength(1)
   expect(await listSessions("/elsewhere", shared)).toEqual([])
+})
+
+test("a delete takes the session's file only, also when the trash command does nothing", async () => {
+  const { dir } = sessionsDir("/private/tmp/y", env)
+  mkdirSync(dir, { recursive: true })
+  const paths = ["d1", "d2"].map((id) => join(dir, `2026-11-02T01-18-12-254Z_${id}.jsonl`))
+  for (const path of paths) writeFileSync(path, "{}")
+  await removeSession(paths[0] ?? "", "/usr/bin/false")
+  expect(paths.map((path) => existsSync(path))).toEqual([false, true])
 })

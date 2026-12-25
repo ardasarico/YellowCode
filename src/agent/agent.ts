@@ -4,7 +4,7 @@ import type { AgentEvent } from "./events.ts"
 import type { AgentKindId, AskId, EffortId, ModeId, ModelRef, Outcome, PromptId, TaskId } from "./ids.ts"
 import type { ListName, ModelGroup } from "./lists.ts"
 import type { SettingChange, SettingRow, SettingValue } from "./settings.ts"
-import type { FileBackup, HistoryCursor, HistoryPage, SessionEntry, SessionRef } from "./sessions.ts"
+import type { FileBackup, HistoryCursor, HistoryPage, SessionEntry, SessionHit, SessionRef } from "./sessions.ts"
 
 export type PromptImage = { mediaType: "image/png" | "image/jpeg" | "image/gif" | "image/webp"; base64: string }
 
@@ -170,6 +170,17 @@ export type AccountWindow = { minutes: number; model: string | null; utilization
 // What the signed-in account has: no windows for one without limits, such as an API key.
 export type AccountLimits = { plan: string | null; windows: AccountWindow[] }
 
+export type Found = { hit(hit: SessionHit): void; done(ref: SessionRef): void }
+
+export type Remove = {
+  // What is lost, said before the user agrees.
+  loses: string
+  run(ref: SessionRef): Promise<Outcome>
+  // Which of the prompts are in another saved session too: a copy keeps the prompt ids of its original, and rewind
+  // backups are filed under those. Absent: none are.
+  shared?(ref: SessionRef, prompts: ReadonlySet<PromptId>): Promise<ReadonlySet<PromptId>>
+}
+
 // One installed agent. Session-level entry points live here, not on a running agent.
 export type AgentKind = {
   id: AgentKindId
@@ -186,6 +197,11 @@ export type AgentKind = {
   // and `fileHistory` come from `sessions()`.
   history(ref: SessionRef, cursor: HistoryCursor | null): Promise<HistoryPage>
   heldElsewhere?(ref: SessionRef): Promise<boolean>
+  // Deletes a saved session the way the agent does it itself; absent where it has no way.
+  remove?: Remove
+  // Looks for `query` in what the user and the agent said in `sessions`, in their order, and calls `found` with the first
+  // match of each. `done` is called after each session. Ends early once `signal` aborts.
+  search?(query: string, sessions: SessionRef[], signal: AbortSignal, found: Found): Promise<void>
   // One answer from the agent's model, outside the session, with no tools; null when none came.
   oneShot?(prompt: string, cwd: string, options?: OneShotOptions): Promise<string | null>
   // The models list from a short-lived process that keeps no session, for the catalog.
