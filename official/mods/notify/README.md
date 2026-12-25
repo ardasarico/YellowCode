@@ -1,7 +1,7 @@
 # Notify
 
 A [YellowCode](https://github.com/ardasarico/YellowCode) mod. It sends a notification to your phone, through
-[ntfy](https://ntfy.sh), when the agent needs an answer and you are not at the window.
+[ntfy](https://ntfy.sh), when the agent needs an answer or a long turn ends, and you are not at the window.
 
 Type `/notify`: it makes a topic for you and shows how to subscribe to it in the ntfy app. Until then nothing is sent.
 
@@ -25,7 +25,7 @@ Change these in `/mods`:
 | Setting     | Default           | Meaning                                                |
 | ----------- | ----------------- | ------------------------------------------------------ |
 | Server      | `https://ntfy.sh` | The ntfy server, for one of your own.                  |
-| Long turns  | Off               | Also tells you when a long turn ends or fails.         |
+| Long turns  | On                | Also tells you when a long turn ends or fails.         |
 | A long turn | 5 minutes         | How long the agent worked for a turn to be a long one. |
 
 To use a topic of your own, set `YELLOWCODE_NTFY_TOPIC` before you start YellowCode: up to 64 letters, digits, `-` and

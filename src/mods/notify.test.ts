@@ -83,6 +83,7 @@ test("Notify sends the folder and the kind of event, once, only to someone away 
 
   away = true
   await ask()
+  host.settings("notify")?.set("turns", false)
   await turn(60)
   const topic: unknown = expect.stringMatching(/^yellowcode-[0-9a-f]{32}$/)
   const title = basename(process.cwd())

@@ -14,7 +14,7 @@ const ASKS: Record<string, string> = {
 export default defineMod({
   settings: {
     server: { type: "text", label: "Server", default: DEFAULT_SERVER, note: "an ntfy server of your own, or ntfy.sh" },
-    turns: { type: "boolean", label: "Long turns", default: false, note: "also when a long turn ends or fails" },
+    turns: { type: "boolean", label: "Long turns", default: true, note: "also when a long turn ends or fails" },
     minutes: { type: "number", label: "A long turn", min: 1, max: 120, step: 1, default: 5, unit: "minutes or more" },
   },
   setup(mod) {

@@ -82,5 +82,5 @@ This repo has four mods you can copy into your mods folder, the official ones in
   [by itself](usage.md#what-changed) now; while the mod is installed, its section takes the place of the built-in one.
 - `csv`: draws `csv` and `tsv` blocks as tables.
 - `terminal`: shells in a pane.
-- `notify`: a notification on your phone, through [ntfy](https://ntfy.sh), when the agent needs an answer and you are
-  away. `/notify` sets it up.
+- `notify`: a notification on your phone, through [ntfy](https://ntfy.sh), when the agent needs an answer or a long
+  turn ends while you are away. `/notify` sets it up.
