@@ -1,10 +1,55 @@
 # Changelog
 
-## 0.8.2
+## 0.9.0
+
+### Added
+
+- GitHub Copilot and Grok Build, through your own `copilot` (1.0.129 or newer) and `grok` (2.0.25 or newer).
+- YellowCode asks once whether you trust a new folder. Until you say yes, nothing the project brings runs: no hooks, MCP
+  servers or plugins of its own. `/trust` changes the answer. Folders you already use are asked about once too.
+- A changes window (F2 or `/diff`): what a turn or the session changed and what is not committed. `x` puts a file back,
+  and a note on a line goes to the agent with your next message.
+- `/redo` takes back a rewind. A rewind now names files that hold changes of your own and asks before it takes them.
+- `/resume` searches in the conversations, pins with Ctrl+F and deletes with Ctrl+D. `/fork` goes on in a copy of the
+  session, also from an earlier message.
+- Ctrl+F searches in the chat, Ctrl+G opens the prompt in your editor, and `/help` shows the main keys and commands.
+- `/usage` shows the limits of every provider you added. With When a limit runs out set to Wait and go on, a turn that
+  was cut off goes on by itself after the reset.
+- Each project starts with the provider, model, effort and mode it was last used with.
+- Any waiting message can be edited or removed: Tab, then Enter or `x`.
+- `/btw` takes follow-up questions.
+- `/memory` has a search, on `/`.
+- Forms of MCP servers can be filled in.
+- `NO_COLOR`, reduced motion and a terminal bell. Terminals without images get text marks, and are told once what is
+  different there.
+- Command line: `--model`, a prompt or piped text to start with, and more; `yellowcode --help` lists them.
+- The Notify mod sends a notification to your phone when the agent waits for you or a long turn ends.
+- Mod API 1.0. What it promises to keep and what changed since 0.2 is in [docs/mod-api.md](docs/mod-api.md).
+
+### Changed
+
+- Codex's plan mode is read-only until you start the plan.
+- The context meter of Claude Code shows the size at which it compacts the chat, as `/context` does.
+- Files open in the editor set by `$VISUAL` or `$EDITOR` when there is one. Nothing is run by opening it.
+- `/permissions` asks once more before it removes a rule.
+- `/clear`, `/resume` and a switch of the provider stop a running `!` command.
+- opencode's service is not started unless you added opencode.
+- Mods written for API 0.2 turn off and say that they need a newer version. The changes window takes the place of the Git
+  mod.
+- Backups for rewind are kept for 7 days instead of 30; Keep rewind backups in `/settings` changes that. When they take
+  more than 5 GB, YellowCode asks whether to delete the oldest.
+- The accents of the light themes are darker.
+
+### Lost with this update
+
+- A project's memory starts empty. The old files stay in `~/.yellowcode/memory/`, in folders named the old way.
+- Files cannot be rewound to prompts from before the update.
+- Settings a mod saved under older names go back to their defaults.
+- Restart windows of 0.8 that are still open.
 
 ### Fixed
 
-- A long chat with many todo updates no longer slows down, and the sidebar no longer rescans the chat on each new item.
+- A long chat stays fast, also during a turn with many tool calls.
 - A rewind over several prompts stops and warns before it overwrites a file you edited by hand between them.
 - Two YellowCode windows no longer undo each other's settings or mod settings. A theme whose file is broken stays
   chosen until you pick another.
