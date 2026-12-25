@@ -11,6 +11,7 @@ import type { PeerAnswer, PeerMessage } from "./inbox.ts"
 import { sameProject } from "./project.ts"
 import type { PeerRecord } from "./registry.ts"
 import { errorText } from "../errors.ts"
+import { invalidInput } from "../own-tools/invalid-input.ts"
 
 const MAX_DIFF_CHARS = 256 * 1024
 
@@ -199,7 +200,7 @@ const fromOf = ({ id, title, agent }: Self): PeerFrom => ({ id, title, agent })
 
 async function send(input: unknown, self: Self, context: PeerContext): Promise<PeerToolResult> {
   const parsed = SEND.safeParse(input)
-  if (!parsed.success) return error(`Invalid input: ${parsed.error.message}`)
+  if (!parsed.success) return error(invalidInput(parsed.error))
   const { to } = parsed.data
   const from = context.broadcastFrom()
   if (from !== null && to !== from)
@@ -214,7 +215,7 @@ async function send(input: unknown, self: Self, context: PeerContext): Promise<P
 
 async function broadcast(input: unknown, self: Self, context: PeerContext): Promise<PeerToolResult> {
   const parsed = BROADCAST.safeParse(input)
-  if (!parsed.success) return error(`Invalid input: ${parsed.error.message}`)
+  if (!parsed.success) return error(invalidInput(parsed.error))
   const from = context.broadcastFrom()
   if (from !== null) return error(`This turn handles a broadcast from ${from}; it may only write back to ${from}.`)
   const everywhere = parsed.data.everywhere === true

@@ -3,6 +3,7 @@ import type { ClientTool } from "../agent/agent.ts"
 import { OWN_MEMORY_SERVER } from "../own-tools/names.ts"
 import { memoryList } from "./prompt.ts"
 import { forgetMemory, listMemories, MEMORY_TYPES, readMemory, saveMemory } from "./store.ts"
+import { invalidInput } from "../own-tools/invalid-input.ts"
 
 // The tools reach an agent as client tools of this server, beside the mods' servers.
 export const MEMORY_SERVER = OWN_MEMORY_SERVER
@@ -63,7 +64,7 @@ export const forgotLine = (name: string) => `Memory forgotten: ${name}`
 const failed = (text: string): MemoryToolResult => ({ text, error: true })
 
 const invalid = (error: z.ZodError) =>
-  `Invalid input: ${error.issues.map((issue) => `${issue.path.join(".") || "input"}: ${issue.message}`).join("; ")}. remember takes name, description, type and body; forget and recall take name.`
+  `${invalidInput(error)} remember takes name, description, type and body; forget and recall take name.`
 
 function remember(folder: string, input: unknown, tell?: Tell): MemoryToolResult {
   const parsed = REMEMBER.safeParse(input)

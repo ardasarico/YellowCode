@@ -20,6 +20,7 @@ import {
 import type { Definition } from "./definitions.ts"
 import { resolveName } from "./mentions.ts"
 import { FREE } from "./mode.ts"
+import { invalidInput } from "../own-tools/invalid-input.ts"
 
 // The tools reach the user's own session as client tools of this server; children get none.
 export const AGENTS_SERVER = OWN_AGENTS_SERVER
@@ -288,7 +289,7 @@ export function createSubagents(deps: SubagentDeps) {
 
   async function run(input: unknown): Promise<ToolResult> {
     const parsed = RUN.safeParse(input)
-    if (!parsed.success) return error(`Invalid input: ${parsed.error.message}`)
+    if (!parsed.success) return error(invalidInput(parsed.error))
     const { agent, model, task } = parsed.data
     // Read now: the user may be asked first, and answer in a later turn.
     const about = deps.turn?.()
