@@ -70,6 +70,8 @@ export type StoredSettings = {
   // The model the last session used, which a start opens in a project not used before (src/session/project-last.ts).
   lastModel?: { provider: AgentKindId; ref: ModelRef }
   agents: Record<AgentKindId, AgentPrefs>
+  // "on": a turn a limit cut off goes on by itself once the limit is free (src/live/limit-wait.ts).
+  limitWait: "on" | "off"
   // How many subagents run at once; the others wait.
   maxSubagents: number
   // How many days rewind keeps its copies of files, in every project.
@@ -100,6 +102,7 @@ export const DEFAULT_SETTINGS: StoredSettings = {
   models: { favorites: [], hidden: [] },
   lastModel: undefined,
   agents: {},
+  limitWait: "off",
   maxSubagents: 6,
   rewindDays: 7,
   ownMcpServers: "on",
@@ -297,6 +300,7 @@ function readStored(stored: Record<string, unknown>) {
   read("notifications", Notifications)
   read("disabledMods", DisabledMods)
   read("updates", Updates)
+  read("limitWait", OnOff)
   read("maxSubagents", MaxSubagents)
   read("rewindDays", RewindDays)
   read("ownMcpServers", OnOff)

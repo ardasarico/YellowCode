@@ -267,6 +267,12 @@ which takes a moment and sends no prompt; when one does not answer you see what 
 Nothing is kept for later. GitHub Copilot and Grok Build tell their limits only in a session of their own, and Pi tells
 none.
 
+When a limit cuts your turn off, YellowCode stops there. Set When a limit runs out in `/settings` to Wait and go on, and
+it counts down to the reset instead, then sends the refused message again in the same session. When the agent had
+already started on it, "Continue where you stopped." goes out instead. Esc cancels, and so does a message of your own.
+A reset that moved is waited for too, and a computer that slept goes on once it is awake. Closing the window ends the
+wait: nothing is sent after that. Pi has no such setting, as it tells no reset time.
+
 ## Providers
 
 Claude Code, Codex, opencode, Pi, GitHub Copilot and Grok Build are providers. The first time you run `yellowcode`, it lists the installed ones in

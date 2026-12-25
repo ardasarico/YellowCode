@@ -51,6 +51,8 @@ type NoticeState = {
   planHint: string | null
   // F4's switch, under the agent's name for it.
   extraEffort: string | null
+  // When the message a limit refused goes out again, while it waits for that.
+  limitWait: number | null
   // The agent reports usage limits.
   limits: boolean
   now: number
@@ -93,10 +95,20 @@ function limitWindow(usage: Usage, type: string): Window | null {
   return usage.limits.models[type.replace(/^seven_day_/, "")] ?? null
 }
 
+const limitName = (type: string) => LIMIT_NAMES[type] ?? type.replaceAll("_", " ")
+
+function waitText(state: NoticeState, until: number): Span {
+  const { warning } = state.usage
+  const left = until - state.now
+  const time = left < 60_000 ? `${Math.max(0, Math.ceil(left / 1000))}s` : formatUntil(left)
+  const limit = warning ? `${limitName(warning.type)} limit` : "Limit"
+  return { text: `${limit} reached · goes on in ${time} · esc cancels`, fg: theme.warning }
+}
+
 function warningText(usage: Usage, now: number): Span | null {
   const warning = usage.warning
   if (!warning) return null
-  const name = LIMIT_NAMES[warning.type] ?? warning.type.replaceAll("_", " ")
+  const name = limitName(warning.type)
   const resets = warning.resetsAt > 0 ? ` · resets in ${formatUntil(warning.resetsAt - now)}` : ""
   if (warning.status === "rejected") return { text: `${name} limit reached${resets}`, fg: theme.error }
   // Claude Code warns once a usage threshold is passed, which can be far below the limit; the sidebar shows the rest.
@@ -109,7 +121,8 @@ function warningText(usage: Usage, now: number): Span | null {
 }
 
 function leftSpans(state: NoticeState): Span[] {
-  if (state.quitArmed) return [quitHint()]
+  if (state.quitArmed)
+    return [quitHint(), ...(state.limitWait === null ? [] : [{ text: " · nothing goes on then", fg: theme.muted }])]
   if (state.rewindArmed) return [rewindHint()]
   if (state.note) return [{ text: state.note, fg: theme.muted }]
   if (state.held) return [{ text: `${state.agent} withdrew the request`, fg: theme.muted }]
@@ -121,6 +134,7 @@ function leftSpans(state: NoticeState): Span[] {
   if (state.mcpFailure) return [{ text: `✗ ${state.mcpFailure} failed to connect`, fg: theme.error }]
   if (state.settingsProblem) return [problemNotice(state.settingsProblem)]
   if (state.mod) return [modSpan(state.mod)]
+  if (state.limitWait !== null) return [waitText(state, state.limitWait)]
   const warning = state.limits ? warningText(state.usage, state.now) : null
   if (warning) return [warning]
   if (state.asking) return []

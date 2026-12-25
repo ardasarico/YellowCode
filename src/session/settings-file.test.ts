@@ -188,6 +188,7 @@ const FROM_0_8_1: Omit<StoredSettings, "rewindDays"> = {
   models: { favorites: ["claude:opus"], hidden: [] },
   lastModel: { provider: "claude", ref: { provider: null, id: "opus" } },
   agents: { claude: { defaultMode: "plan", replacedTold: ["gh"] }, pi: { warned: true } },
+  limitWait: "off",
   maxSubagents: 6,
   ownMcpServers: "on",
   providerPlugins: "off",

@@ -324,6 +324,8 @@ export type AppProps = {
   info?: Pick<Agent, "context" | "usage" | "settings">
   // Live only: what is left of the limits of every added provider.
   limits?: LimitsSource
+  // Live only: the wait for a limit that cut a turn off, null while there is none.
+  limitWait?: { waiting: () => { until: number } | null; cancel: () => void }
   // Live only: the rules the agent pushed (null until it does), for /permissions where caps.lists has "rules".
   permissions?: {
     rules: () => RuleRow[] | null
@@ -1557,6 +1559,8 @@ export function App(props: AppProps) {
     ),
   )
 
+  const waitingFor = () => props.limitWait?.waiting() ?? null
+
   // The first Ctrl+C only warns, so a stray press does not end the session.
   const [quitArmed, setQuitArmed] = createSignal(false)
   let disarm: ReturnType<typeof setTimeout> | undefined
@@ -2044,6 +2048,13 @@ export function App(props: AppProps) {
       key.preventDefault()
       key.stopPropagation()
       props.onShellStop?.()
+      return
+    }
+    if (key.name === "escape" && !listOpen() && waitingFor() !== null) {
+      key.preventDefault()
+      key.stopPropagation()
+      props.limitWait?.cancel()
+      waitNotice("Nothing goes on by itself · ↑ brings your message back")
       return
     }
     if (key.name === "escape" && !listOpen() && interruptible()) {
@@ -2576,6 +2587,7 @@ export function App(props: AppProps) {
   }
 
   const clock = useTicker(() => props.session.usage.warning !== null, 30_000)
+  const waitClock = useTicker(() => waitingFor() !== null, 1000)
   const compactingFor = useElapsedSeconds(() => props.session.compacting)
   // Armed quit and rewind hints sit on the notice row, so the pill gives way to them.
   const newLines = () => {
@@ -2585,6 +2597,7 @@ export function App(props: AppProps) {
   }
   const notice = () => {
     clock()
+    waitClock()
     const base = noticeFor({
       agent: props.agent.name,
       usage: props.session.usage,
@@ -2611,6 +2624,7 @@ export function App(props: AppProps) {
         !(props.provider.modes().length > 0 && props.provider.modes().every((mode) => !mode.cycle)),
       planHint: planHint(),
       extraEffort: props.readOnly ? null : props.caps.extraEffort,
+      limitWait: waitingFor()?.until ?? null,
       limits: props.caps.limits,
       now: Date.now(),
     })

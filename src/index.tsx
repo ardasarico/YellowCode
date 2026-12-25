@@ -53,6 +53,7 @@ import { gitRead, gitSync } from "./git.ts"
 import type { Draft } from "./input/draft.ts"
 import { forgetFiles } from "./input/files.ts"
 import { type Live, type Runner, sameSession, type View } from "./live/live.ts"
+import { createLimitWait } from "./live/limit-wait.ts"
 import { createRelay } from "./live/relay.ts"
 import { keptAcross, modeNow } from "./live/keep.ts"
 import { createSends } from "./live/send.ts"
@@ -1635,6 +1636,32 @@ createRoot(() => {
     ),
   )
 })
+// Waits for a limit to be free, for the turn it cut off.
+const limitWait = createRoot(() =>
+  createLimitWait({
+    on: () => mode.kind === "live" && settings.limitWait === "on",
+    session: () => chat().session.state,
+    async stillOut() {
+      const { id } = live.runner.kind
+      if (limitsSource.reads(id) !== "now") return null
+      const { limits } = await limitsSource.read(id)
+      const full = limits.windows.filter((window) => window.model === null && window.utilization >= 1)
+      return Math.max(0, ...full.map((window) => window.resetsAt ?? 0)) || null
+    },
+    send(message) {
+      const giveBack = () => switcher.giveBack({ ...message, draft: { text: message.text, chips: [] } })
+      if (!sends.send({ ...message, to: null }, giveBack)) giveBack()
+    },
+    gaveUp: () =>
+      live.store.event({
+        type: "notice",
+        level: "warning",
+        text: "The limit is still out after its reset, so nothing goes out by itself any more",
+        at: Date.now(),
+      }),
+  }),
+)
+
 let opening = 0
 
 async function open(entry: SessionEntry): Promise<void> {
@@ -2171,6 +2198,7 @@ function Main() {
               models={mode.kind === "live" ? modelSource : undefined}
               info={mode.kind === "live" ? infoReads : undefined}
               limits={mode.kind === "live" ? limitsSource : undefined}
+              limitWait={mode.kind === "live" ? limitWait : undefined}
               permissions={
                 mode.kind === "live"
                   ? {

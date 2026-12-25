@@ -247,6 +247,16 @@ const REWIND: SettingDefinition = {
   reset: () => resetSetting("rewindDays"),
 }
 
+const LIMIT_WAIT = stored<"limitWait">({
+  key: "limitWait",
+  section: "Session",
+  label: "When a limit runs out",
+  options: [
+    { value: "off", label: "Stop" },
+    { value: "on", label: "Wait and go on", note: "Your message goes out again by itself once the limit is free." },
+  ],
+})
+
 const NEXT_SESSION = "Applies from the next session."
 
 const OWN_MCP = stored<"ownMcpServers">({
@@ -328,6 +338,7 @@ export const settingsFor = ({ id, name, caps, makesTitles }: SettingsAgent, mode
     modes.length > 1 && defaultMode(id, modes),
     EDITOR,
     NOTIFICATIONS,
+    caps.limits && LIMIT_WAIT,
     caps.subagents && SUBAGENTS,
     caps.ownMcpOff && OWN_MCP,
     caps.pluginsOff && PLUGINS,
