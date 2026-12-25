@@ -1,7 +1,8 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
+import { mkdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { z } from "zod"
 import { parseJson } from "../../json.ts"
+import { replaceFile } from "../../files.ts"
 
 // Outside the mod's own folder, so the mod's tree hash stays clean. The host skips dot folders.
 const RECORDS = ".installed"
@@ -33,9 +34,6 @@ export function readRecord(modsFolder: string, id: string): InstallRecord | null
 }
 
 export function writeRecord(modsFolder: string, id: string, record: InstallRecord): void {
-  const path = recordPath(modsFolder, id)
   mkdirSync(join(modsFolder, RECORDS), { recursive: true })
-  const temp = `${path}.${process.pid}.tmp`
-  writeFileSync(temp, JSON.stringify(record, null, 2))
-  renameSync(temp, path)
+  replaceFile(recordPath(modsFolder, id), JSON.stringify(record, null, 2))
 }

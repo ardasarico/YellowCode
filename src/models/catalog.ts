@@ -1,13 +1,12 @@
 // The models each provider listed last, kept in ~/.yellowcode/models.json. Only the fields below are kept: an agent's
 // raw rows can carry endpoints, headers and keys.
-import { mkdirSync, readFileSync, renameSync, rmSync, statSync } from "node:fs"
-import { dirname } from "node:path"
+import { readFileSync, statSync } from "node:fs"
 import { z } from "zod"
 import type { AgentKindId } from "../agent/ids.ts"
 import type { ModelGroup, ModelRow } from "../agent/lists.ts"
 import { homePath } from "../paths.ts"
 import { parseJson } from "../json.ts"
-import { writeBeside } from "../rewind/common.ts"
+import { saveFile } from "../files.ts"
 
 const effort = z.object({
   id: z.string(),
@@ -64,16 +63,8 @@ export function readCatalog(file = catalogFile()): Catalog {
 }
 
 export function writeCatalog(value: Catalog, file = catalogFile()): void {
-  const bytes = new TextEncoder().encode(JSON.stringify(catalog.parse(value)))
-  mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
-  const temp = writeBeside(file, bytes, 0o600)
   cached = null
-  try {
-    renameSync(temp, file)
-  } catch (error) {
-    rmSync(temp, { force: true })
-    throw error
-  }
+  saveFile(file, JSON.stringify(catalog.parse(value)), 0o600)
 }
 
 const sameRef = (a: ModelRow, b: ModelRow) => a.ref.provider === b.ref.provider && a.ref.id === b.ref.id

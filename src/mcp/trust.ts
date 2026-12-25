@@ -1,5 +1,4 @@
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
-import { dirname } from "node:path"
+import { readFileSync } from "node:fs"
 import { z } from "zod"
 import { homePath } from "../paths.ts"
 import { parseJson } from "../json.ts"
@@ -18,6 +17,7 @@ import {
   readMcpFile,
   type SharedServer,
 } from "./servers.ts"
+import { saveFile } from "../files.ts"
 
 // A project's servers are used only after the user said yes to them. The answer holds for the fingerprint it was
 // given to; another fingerprint asks again. The global file is always trusted. "folder": the project's folder has no yes,
@@ -53,14 +53,10 @@ export function trustState(file: McpFile, store = trustFile()): TrustState {
 export function recordTrust(file: McpFile, trusted: boolean, store = trustFile()): boolean {
   const answers = readAnswers(store)
   answers[file.path] = { fingerprint: file.fingerprint, trusted }
-  const temp = `${store}.${process.pid}.tmp`
   try {
-    mkdirSync(dirname(store), { recursive: true, mode: 0o700 })
-    writeFileSync(temp, `${JSON.stringify(answers, null, 2)}\n`)
-    renameSync(temp, store)
+    saveFile(store, `${JSON.stringify(answers, null, 2)}\n`)
     return true
   } catch (error) {
-    rmSync(temp, { force: true })
     log.warn("cannot save the MCP trust answer", error)
     return false
   }

@@ -25,7 +25,8 @@ import {
   type Work,
 } from "./authors.ts"
 import type { Write } from "./restore.ts"
-import { blobId, covers, inRoot, within, writeJson, writeManifest } from "./common.ts"
+import { blobId, covers, inRoot, writeJson, writeManifest } from "./common.ts"
+import { within } from "../async.ts"
 import { importBackups } from "./import.ts"
 import { fileHash, keepBytes } from "./outside.ts"
 import { type Change, openSnapshots, type Snapshots, type Taken } from "./snapshots.ts"

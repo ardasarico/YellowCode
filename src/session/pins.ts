@@ -1,12 +1,11 @@
 // The sessions the user pinned to the top of /resume, by project folder. The agents have no place for it.
-import { mkdirSync, readFileSync } from "node:fs"
-import { dirname } from "node:path"
+import { readFileSync } from "node:fs"
 import { z } from "zod"
 import type { SessionRef } from "../agent/sessions.ts"
 import { parseJson } from "../json.ts"
 import { homePath } from "../paths.ts"
-import { writeJson } from "../rewind/common.ts"
 import { real } from "../trust/folder.ts"
+import { saveFile } from "../files.ts"
 
 const Pins = z.record(z.string(), z.array(z.object({ agent: z.string(), id: z.string() })))
 type Pins = z.infer<typeof Pins>
@@ -30,6 +29,5 @@ export function setPinned(cwd: string, ref: SessionRef, on: boolean, path = pins
   const { [real(cwd)]: own = [], ...others } = readPins(path)
   const kept = own.filter((pin) => pin.agent !== ref.agent || pin.id !== ref.id)
   const next = on ? [...kept, { agent: ref.agent, id: ref.id }] : kept
-  mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
-  writeJson(path, next.length > 0 ? { ...others, [real(cwd)]: next } : others)
+  saveFile(path, JSON.stringify(next.length > 0 ? { ...others, [real(cwd)]: next } : others))
 }

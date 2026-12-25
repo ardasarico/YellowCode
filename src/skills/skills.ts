@@ -1,11 +1,12 @@
 // YellowCode's own skills, written as one folder in Claude Code's plugin layout: `.claude-plugin/plugin.json` and
 // `skills/<name>/SKILL.md`. Each agent gets the folder its own way (StartOptions.skills).
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
-import { dirname, join, relative } from "node:path"
+import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs"
+import { join, relative } from "node:path"
 import { appVersion } from "../build-info.ts"
 import { log } from "../log/log.ts"
 import { homePath } from "../paths.ts"
 import { skillFiles } from "./embed.ts"
+import { saveIfChanged } from "../files.ts"
 
 declare const SKILL_FILES: Record<string, string>
 
@@ -19,26 +20,12 @@ function filesIn(path: string): string[] {
   )
 }
 
-function writeIfChanged(path: string, text: string): void {
-  let now: string | null = null
-  try {
-    now = readFileSync(path, "utf8")
-  } catch {
-    // Not written yet.
-  }
-  if (now === text) return
-  mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
-  const temp = `${path}.${process.pid}.tmp`
-  writeFileSync(temp, text, { mode: 0o600 })
-  renameSync(temp, path)
-}
-
 // Writes this version's skills into `folder`, leaving files of no skill out; null when they cannot be written.
 export function writeSkills(folder: string): string | null {
   try {
     const plugin = { name: "yellowcode", version: appVersion, description: "YellowCode's docs and mod guide." }
     const files = { ...ownFiles(), ".claude-plugin/plugin.json": `${JSON.stringify(plugin, null, 2)}\n` }
-    for (const [path, text] of Object.entries(files)) writeIfChanged(join(folder, path), text)
+    for (const [path, text] of Object.entries(files)) saveIfChanged(join(folder, path), text, 0o600)
     // Another YellowCode may be writing its own temp files here at the same time.
     for (const path of filesIn(folder))
       if (!path.endsWith(".tmp") && !Object.hasOwn(files, relative(folder, path))) rmSync(path, { force: true })

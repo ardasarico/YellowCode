@@ -1,14 +1,11 @@
 import { log } from "../log/log.ts"
+import { spawnLimited } from "../spawn.ts"
 import { folderTrusted } from "../trust/folder.ts"
 
 // `code` is null when claude did not end in time and was stopped.
 export type CliResult = { code: number | null; stdout: string; stderr: string }
 
 const CLI_TIMEOUT_MS = 20_000
-// A claude that ignores SIGTERM gets SIGKILL this long after it, and one that outlives that too is given up on.
-export const KILL_AFTER_MS = 2000
-export const GIVE_UP_AFTER_MS = 1000
-export const OUTPUT_WAIT_MS = 1000
 
 // Variables claude puts on the processes it starts (2.1.305) that mark them as children of its session. Its settings
 // editors refuse to run under them, and they describe that session rather than the user's setup, which every other
@@ -46,48 +43,14 @@ export function runClaude(args: string[], options: { cwd: string; stdin?: string
   return run
 }
 
-export function collect(stream: ReadableStream<Uint8Array>) {
-  const decoder = new TextDecoder()
-  const read = { text: "", done: Promise.resolve() }
-  read.done = (async () => {
-    for await (const chunk of stream) read.text += decoder.decode(chunk, { stream: true })
-    read.text += decoder.decode()
-  })().catch(() => {})
-  return read
-}
-
 async function runNow(
   args: string[],
-  options: { cwd: string; stdin?: string; timeoutMs?: number },
+  { timeoutMs = CLI_TIMEOUT_MS, ...options }: { cwd: string; stdin?: string; timeoutMs?: number },
 ): Promise<CliResult> {
   const started = performance.now()
-  const proc = Bun.spawn(["claude", ...args], {
-    cwd: options.cwd,
-    env: hostEnv(),
-    stdin: options.stdin === undefined ? "ignore" : Buffer.from(options.stdin),
-    stdout: "pipe",
-    stderr: "pipe",
-  })
-  const timeoutMs = options.timeoutMs ?? CLI_TIMEOUT_MS
-  let late = false
-  let kill: ReturnType<typeof setTimeout> | undefined
-  const timer = setTimeout(() => {
-    late = true
-    proc.kill()
-    kill = setTimeout(() => proc.kill("SIGKILL"), KILL_AFTER_MS)
-  }, timeoutMs)
-  const stdout = collect(proc.stdout)
-  const stderr = collect(proc.stderr)
-  // The next run waits for this one, so it always ends.
-  const code = await Promise.race([
-    proc.exited,
-    Bun.sleep(timeoutMs + KILL_AFTER_MS + GIVE_UP_AFTER_MS).then(() => null),
-  ])
-  clearTimeout(timer)
-  clearTimeout(kill)
-  // A process claude left behind could keep the pipes open; what came until then is kept.
-  await Promise.race([Promise.all([stdout.done, stderr.done]), Bun.sleep(OUTPUT_WAIT_MS)])
-  const result = { code: late ? null : code, stdout: stdout.text, stderr: Bun.stripANSI(stderr.text).trim() }
+  // The next run waits for this one, which spawnLimited always ends.
+  const run = await spawnLimited(["claude", ...args], { ...options, env: hostEnv(), timeoutMs })
+  const result = { ...(run ?? { code: null, stdout: "" }), stderr: Bun.stripANSI(run?.stderr ?? "").trim() }
   log.info(`claude ${args.join(" ")}`, { code: result.code, ms: Math.round(performance.now() - started) })
   return result
 }

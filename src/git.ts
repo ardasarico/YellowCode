@@ -1,5 +1,61 @@
-import { BIG_FILE, gitEnv, SAFE_CONFIG } from "./rewind/common.ts"
 import { type Spawned, spawnLimited } from "./spawn.ts"
+
+// No hook, fsmonitor or submodule status may run from any config the user has.
+export const SAFE_CONFIG = [
+  "-c",
+  "core.hooksPath=/dev/null",
+  "-c",
+  "core.fsmonitor=false",
+  "-c",
+  "diff.ignoreSubmodules=dirty",
+  "-c",
+  "core.splitIndex=false",
+]
+
+// For a diff: files past 10 MB count as binary, which gives no lines but also no wait.
+export const BIG_FILE = ["-c", "core.bigFileThreshold=10m"]
+
+export type GitRun = { code: number; stdout: Uint8Array; stderr: string; timedOut: boolean; killed: string | null }
+
+export function gitEnv(extra: Record<string, string>): Record<string, string> {
+  const env: Record<string, string> = {}
+  for (const [key, value] of Object.entries(process.env)) {
+    if (!key.startsWith("GIT_") && value !== undefined) env[key] = value
+  }
+  // Its messages are read, so they must not come in the user's language. A missing object is never fetched: the fetch
+  // runs what the repository's config names. No protocol is allowed for gits too old to know GIT_NO_LAZY_FETCH.
+  return { ...env, LC_ALL: "C", GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "", ...extra }
+}
+
+export async function runGit(
+  args: string[],
+  options: { cwd?: string; env: Record<string, string>; input?: string | Uint8Array; timeoutMs?: number },
+): Promise<GitRun> {
+  const proc = Bun.spawn(["git", ...SAFE_CONFIG, ...args], {
+    cwd: options.cwd,
+    env: options.env,
+    stdin: options.input === undefined ? "ignore" : new Blob([options.input]),
+    stdout: "pipe",
+    stderr: "pipe",
+  })
+  let timedOut = false
+  const timer =
+    options.timeoutMs === undefined
+      ? undefined
+      : setTimeout(() => {
+          timedOut = true
+          proc.kill()
+        }, options.timeoutMs)
+  const [stdout, stderr, code] = await Promise.all([
+    new Response(proc.stdout).bytes(),
+    new Response(proc.stderr).text(),
+    proc.exited,
+  ])
+  clearTimeout(timer)
+  // Exit codes over 128 mean a signal. `killed` names it.
+  const killed = !timedOut && (proc.signalCode !== null || code > 128) ? (proc.signalCode ?? String(code)) : null
+  return { code, stdout, stderr: stderr.trim(), timedOut, killed }
+}
 
 // The git calls YellowCode makes by itself in the user's project, before or without a yes to it: the repository's own
 // config and objects may be anyone's, so they must not get a program run. A diff also takes --no-ext-diff and

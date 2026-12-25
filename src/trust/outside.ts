@@ -4,7 +4,7 @@
 import { homedir } from "node:os"
 import { isAbsolute, resolve } from "node:path"
 import type { McpLaunch } from "../agent/agent.ts"
-import { realPath } from "../rewind/common.ts"
+import { realPath } from "../files.ts"
 import { folderTrusted, foldersUp, holdsHome, real, trustRoot } from "./folder.ts"
 
 const under = (path: string, folder: string) => path === folder || path.startsWith(folder === "/" ? "/" : `${folder}/`)

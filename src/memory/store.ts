@@ -1,8 +1,9 @@
-import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs"
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs"
 import { basename, join } from "node:path"
 import { log } from "../log/log.ts"
 import { memoryRoot, projectFolder } from "../paths.ts"
 import { trustRoot } from "../trust/folder.ts"
+import { replaceFile } from "../files.ts"
 
 export const MEMORY_TYPES = ["user", "feedback", "project", "reference"] as const
 export type MemoryType = (typeof MEMORY_TYPES)[number]
@@ -143,16 +144,10 @@ export function listMemories(folder: string): Memory[] {
 
 export const indexLine = (memory: Memory) => `- ${memory.name} (${memory.type}): ${memory.description}`
 
-function write(path: string, text: string): void {
-  const temp = `${path}.${process.pid}.tmp`
-  writeFileSync(temp, text, { mode: 0o600 })
-  renameSync(temp, path)
-}
-
 // The folder's own list, for whoever opens it; sessions get theirs from the files.
 export function writeIndex(folder: string): void {
   try {
-    write(join(folder, INDEX), `${listMemories(folder).map(indexLine).join("\n")}\n`)
+    replaceFile(join(folder, INDEX), `${listMemories(folder).map(indexLine).join("\n")}\n`, 0o600)
   } catch (error) {
     log.warn("memory index not written", error)
   }
@@ -192,7 +187,7 @@ export function saveMemory(folder: string, input: Omit<Memory, "modified">): Sav
     }
   try {
     mkdirSync(folder, { recursive: true, mode: 0o700 })
-    write(fileOf(folder, input.name), fileText({ ...input, description, body }))
+    replaceFile(fileOf(folder, input.name), fileText({ ...input, description, body }), 0o600)
   } catch (error) {
     return { ok: false, problem: error instanceof Error ? error.message : String(error) }
   }
@@ -207,7 +202,7 @@ export function copyMemory(folder: string, name: string, text: string): boolean 
   const names = listMemories(folder).map((memory) => memory.name)
   if (names.includes(name) || names.length >= MAX_MEMORIES) return false
   mkdirSync(folder, { recursive: true, mode: 0o700 })
-  write(fileOf(folder, name), text)
+  replaceFile(fileOf(folder, name), text, 0o600)
   return true
 }
 

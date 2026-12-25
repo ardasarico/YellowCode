@@ -51,6 +51,7 @@ export function modFolders(mods: string): string[] {
     .toSorted()
 }
 
+// statSync follows a linked mod folder, which readdir reports as a symlink. A broken link is skipped.
 function isFolder(path: string): boolean {
   try {
     return statSync(path).isDirectory()

@@ -11,7 +11,7 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { gitEnv, runGit } from "./common.ts"
+import { gitEnv, runGit } from "../git.ts"
 import { fileHash, keepBytes, restoreOutside, undoOutside } from "./outside.ts"
 
 const temp = realpathSync(mkdtempSync(join(tmpdir(), "yellowcode-outside-")))

@@ -6,6 +6,7 @@ import { log } from "../../log/log.ts"
 import type { Query, Transport } from "./transport.ts"
 import { answerOf, dataOf, rawPage, rowsOf } from "./wire/envelope.ts"
 import { session } from "./wire/session.ts"
+import { alive } from "../../process.ts"
 
 const SEARCH = "yc-child:"
 const MARKED = /\(yc-child:(\d+)\)$/
@@ -15,16 +16,6 @@ const MAX_PAGES = 20
 export const childTitle = (title = "YellowCode subagent", pid = process.pid) => `${title} (${SEARCH}${pid})`
 
 export const isChild = (title: string | undefined) => title !== undefined && MARKED.test(title)
-
-// A pid this user cannot signal belongs to someone, so it counts as running.
-function running(pid: number): boolean {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch (error) {
-    return error instanceof Error && "code" in error && error.code === "EPERM"
-  }
-}
 
 export async function deleteSession(transport: Transport, id: string): Promise<boolean> {
   const reply = await transport.request({ method: "DELETE", path: `/api/session/${id}` }).catch(() => null)
@@ -59,7 +50,7 @@ export async function deleteLeftovers(transport: Transport): Promise<void> {
     if (answer?.kind !== "ok") return
     for (const row of rowsOf(answer.value.data, session, "session")) {
       const pid = MARKED.exec(row.title ?? "")?.[1]
-      if (pid !== undefined && !running(Number(pid))) left.push(row.id)
+      if (pid !== undefined && !alive(Number(pid))) left.push(row.id)
     }
     const cursor = answer.value.cursor.next
     if (!cursor || answer.value.data.length < Number(PAGE)) break

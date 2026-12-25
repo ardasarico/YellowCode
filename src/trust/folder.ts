@@ -1,13 +1,14 @@
 // The user's yes or no to a project folder. Every provider starts with the project's own hooks, plugins, MCP servers
 // and agent files off until the folder has a yes. Each start reads the answer itself, so one that forgets to ask has
 // them off.
-import { mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs"
+import { readFileSync, realpathSync, statSync } from "node:fs"
 import { homedir } from "node:os"
 import { basename, dirname, join, resolve } from "node:path"
 import { z } from "zod"
 import { parseJson } from "../json.ts"
 import { log } from "../log/log.ts"
 import { homePath } from "../paths.ts"
+import { saveFile } from "../files.ts"
 
 export type FolderTrust = "trusted" | "refused" | "new"
 
@@ -113,14 +114,10 @@ export const folderTrusted = (cwd: string, store = folderFile()): boolean => fol
 
 export function recordFolder(root: string, trusted: boolean, store = folderFile()): boolean {
   const answers = { ...readAnswers(store), [root]: { trusted, at: new Date().toISOString() } }
-  const temp = `${store}.${process.pid}.tmp`
   try {
-    mkdirSync(dirname(store), { recursive: true, mode: 0o700 })
-    writeFileSync(temp, `${JSON.stringify(answers, null, 2)}\n`)
-    renameSync(temp, store)
+    saveFile(store, `${JSON.stringify(answers, null, 2)}\n`)
     return true
   } catch (error) {
-    rmSync(temp, { force: true })
     log.warn("cannot save the answer about this folder", error)
     return false
   }

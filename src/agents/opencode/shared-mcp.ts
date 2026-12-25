@@ -4,7 +4,7 @@
 // closes undoes only what no other one still needs. Each YellowCode keeps the names of what it did in a record on disk,
 // so a later one undoes what a YellowCode that is gone left, and never takes it for the user's own.
 import { randomBytes } from "node:crypto"
-import { chmodSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs"
+import { chmodSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs"
 import { join } from "node:path"
 import { z } from "zod"
 import type { McpLaunch, OwnMcp } from "../../agent/agent.ts"
@@ -15,6 +15,7 @@ import { withoutServerValues } from "../../source/safe-text.ts"
 import { OWN_SERVER } from "./own-mcp.ts"
 import type { Query, Transport } from "./transport.ts"
 import { answerOf, dataOf, rawPage } from "./wire/envelope.ts"
+import { replaceFile } from "../../files.ts"
 
 // YellowCode's own, and the mods' servers a YellowCode handed in this folder: never the user's.
 const isYellowCode = (name: string) => name === OWN_SERVER || name.startsWith("mod-")
@@ -157,9 +158,7 @@ function writeRecord(dir: string, file: string, pid: number, entries: Entry[]): 
   if (entries.length === 0) return rmSync(file, { force: true })
   mkdirSync(dir, { recursive: true, mode: 0o700 })
   chmodSync(dir, 0o700)
-  const temp = `${file}.${process.pid}.tmp`
-  writeFileSync(temp, JSON.stringify({ pid, entries }), { mode: 0o600 })
-  renameSync(temp, file)
+  replaceFile(file, JSON.stringify({ pid, entries }), 0o600)
 }
 
 function keepRecord(dir: string, file: string, pid: number, entries: Entry[]): void {

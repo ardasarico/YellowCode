@@ -3,7 +3,7 @@
 import { createSignal } from "solid-js"
 import { log } from "../log/log.ts"
 import type { Backups, Deleted, TooBig } from "../rewind/backups.ts"
-import { within } from "../rewind/common.ts"
+import { within } from "../async.ts"
 import type { FileRewind, FilesOutcome, Unfinished } from "../rewind/rewind-files.ts"
 
 export type StartAsk =

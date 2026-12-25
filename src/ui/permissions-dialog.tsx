@@ -1,7 +1,7 @@
 import { createSignal } from "solid-js"
 import type { Outcome } from "../agent/ids.ts"
 import type { RuleRow } from "../agent/lists.ts"
-import { tildePath } from "../rewind/common.ts"
+import { tildePath } from "../files.ts"
 import { Dialog } from "./dialog/dialog.tsx"
 import type { DialogRow } from "./dialog/list.ts"
 

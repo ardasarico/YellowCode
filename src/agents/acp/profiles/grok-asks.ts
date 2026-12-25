@@ -3,13 +3,14 @@
 // start, whose hook brings the ask back while one of those settings is there. The settings are read at each call, as
 // Grok reads them again within a session too.
 import { createHash } from "node:crypto"
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
+import { readFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { dirname, join } from "node:path"
 import { parseJson } from "../../../json.ts"
 import { homePath } from "../../../paths.ts"
 import { foldersUp } from "../../../trust/folder.ts"
 import { stringAt } from "../wire.ts"
+import { saveIfChanged } from "../../../files.ts"
 
 export const ASK_PLUGIN = "yellowcode-asks"
 
@@ -64,24 +65,12 @@ export function askHooks(files: string[]): unknown {
   }
 }
 
-function put(path: string, text: string): void {
-  try {
-    if (readFileSync(path, "utf8") === text) return
-  } catch {
-    // Not written yet.
-  }
-  mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
-  const temp = `${path}.${process.pid}.tmp`
-  writeFileSync(temp, text, { mode: 0o600 })
-  renameSync(temp, path)
-}
-
 // The plugin's folder, written when it is not there yet. Throws when it cannot be: Grok must not start without it.
 export function askPlugin(cwd: string, root = homePath("grok-asks"), home = homedir()): string {
   const hooks = JSON.stringify(askHooks(claudeSettings(cwd, home)), null, 2)
   const folder = join(root, createHash("sha256").update(hooks).digest("hex").slice(0, 16))
-  put(join(folder, "plugin.json"), JSON.stringify({ name: ASK_PLUGIN, version: "1.0.0" }))
-  put(join(folder, "hooks", "hooks.json"), hooks)
+  saveIfChanged(join(folder, "plugin.json"), JSON.stringify({ name: ASK_PLUGIN, version: "1.0.0" }), 0o600)
+  saveIfChanged(join(folder, "hooks", "hooks.json"), hooks, 0o600)
   return folder
 }
 

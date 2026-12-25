@@ -1,8 +1,7 @@
 // What was last used in each project, on this machine: the provider, and of each provider the model, the effort and the
 // permission mode. A new session of the project starts with them. One small file for each project, so windows in other
 // projects never write over each other's.
-import { mkdirSync, readFileSync } from "node:fs"
-import { dirname } from "node:path"
+import { readFileSync } from "node:fs"
 import { z } from "zod"
 import type { AgentKindId, ModeId } from "../agent/ids.ts"
 import type { EffortRow, ModeRow } from "../agent/lists.ts"
@@ -10,8 +9,8 @@ import { parseJson } from "../json.ts"
 import { log } from "../log/log.ts"
 import { memoryProject } from "../memory/store.ts"
 import { homePath, projectFolder } from "../paths.ts"
-import { writeJson } from "../rewind/common.ts"
 import { defaultModeIn, type LastModel, startModeIn, type StoredSettings } from "./settings-file.ts"
+import { saveFile } from "../files.ts"
 
 const Used = z.object({
   model: z.object({ provider: z.string().nullable(), id: z.string() }).optional(),
@@ -51,8 +50,7 @@ export function keepUsed(cwd: string, provider: AgentKindId, used: Used, path = 
   const next: Last = { provider, providers: { ...last.providers, [provider]: { ...before, ...used } } }
   if (JSON.stringify(next) === JSON.stringify({ provider: last.provider, providers: last.providers })) return
   try {
-    mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
-    writeJson(path, { version: 1, ...next })
+    saveFile(path, JSON.stringify({ version: 1, ...next }))
   } catch (error) {
     log.warn("cannot keep what this project was last used with", error)
   }

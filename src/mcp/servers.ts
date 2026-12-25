@@ -1,18 +1,4 @@
-import {
-  chmodSync,
-  closeSync,
-  constants,
-  existsSync,
-  fstatSync,
-  mkdirSync,
-  openSync,
-  readSync,
-  realpathSync,
-  renameSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs"
+import { closeSync, constants, existsSync, fstatSync, openSync, readSync, realpathSync, statSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { z } from "zod"
 import { homePath } from "../paths.ts"
@@ -20,6 +6,7 @@ import { parseJson } from "../json.ts"
 import { projectOf } from "../peers/project.ts"
 import { OWN_AGENTS_SERVER, OWN_ASK_SERVER, OWN_MEMORY_SERVER, OWN_SESSIONS_SERVER } from "../protocol/messages.ts"
 import { MOD_SERVER_PREFIX } from "../mods/host.ts"
+import { saveFile } from "../files.ts"
 
 // YellowCode's one list of MCP servers, which it hands to whichever provider runs: mcp.json in its config folder and
 // the project's .mcp.json, both in the mcpServers shape of Claude Code's .mcp.json.
@@ -274,16 +261,11 @@ export function writeServer(path: string, name: string, entry: Record<string, un
   else servers[name] = entry
   json["mcpServers"] = servers
   const target = realOr(path)
-  const temp = `${target}.${process.pid}.tmp`
   try {
-    mkdirSync(dirname(target), { recursive: true, mode: 0o700 })
     const mode = statSync(target, { throwIfNoEntry: false })?.mode
-    writeFileSync(temp, `${JSON.stringify(json, null, 2)}\n`, mode === undefined ? undefined : { mode: mode & 0o777 })
-    if (mode !== undefined) chmodSync(temp, mode & 0o777)
-    renameSync(temp, target)
+    saveFile(target, `${JSON.stringify(json, null, 2)}\n`, mode === undefined ? undefined : mode & 0o777)
     return { ok: true, replaced, fingerprint: fingerprintOf(servers) }
   } catch (error) {
-    rmSync(temp, { force: true })
     return { ok: false, problem: `cannot write ${path}: ${error instanceof Error ? error.message : String(error)}` }
   }
 }

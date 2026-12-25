@@ -2,7 +2,8 @@
 import { accessSync, constants, lstatSync, readFileSync, renameSync, rmSync, statSync, unlinkSync } from "node:fs"
 import { dirname, isAbsolute, join } from "node:path"
 import { log } from "../log/log.ts"
-import { gitEnv, runGit, writeBeside } from "./common.ts"
+import { writeBeside } from "./common.ts"
+import { gitEnv, runGit } from "../git.ts"
 
 // Files outside the snapshots' root: what the file held before a main-thread call changed it goes into the store as a
 // blob of its own, and only the file's hash is taken afterwards.

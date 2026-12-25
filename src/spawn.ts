@@ -1,4 +1,7 @@
-import { collect, GIVE_UP_AFTER_MS, KILL_AFTER_MS, OUTPUT_WAIT_MS } from "./source/claude-cli.ts"
+// A command that ignores SIGTERM gets SIGKILL this long after it, and one that outlives that too is given up on.
+export const KILL_AFTER_MS = 2000
+const GIVE_UP_AFTER_MS = 1000
+const OUTPUT_WAIT_MS = 1000
 
 export type Spawned = { code: number | null; stdout: string; stderr: string }
 
@@ -7,6 +10,16 @@ const running = new Set<() => void>()
 process.on("exit", () => {
   for (const stop of running) stop()
 })
+
+function collect(stream: ReadableStream<Uint8Array>) {
+  const decoder = new TextDecoder()
+  const read = { text: "", done: Promise.resolve() }
+  read.done = (async () => {
+    for await (const chunk of stream) read.text += decoder.decode(chunk, { stream: true })
+    read.text += decoder.decode()
+  })().catch(() => {})
+  return read
+}
 
 // Null when the command did not end in time and was stopped. With `onQuit`, a YellowCode that quits meanwhile stops
 // the command and then calls it, which must finish at once.

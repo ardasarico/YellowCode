@@ -8,6 +8,7 @@ import { z } from "zod"
 import { parseJson } from "../../json.ts"
 import { log } from "../../log/log.ts"
 import type { Endpoint } from "./transport.ts"
+import { ownAlive } from "../../process.ts"
 
 export type ServiceClient = { discover: typeof discover; ensure: typeof ensure }
 
@@ -30,16 +31,6 @@ async function registration(file: string): Promise<z.output<typeof registered> |
   return parsed?.success ? parsed.data : null
 }
 
-// Only a process of this user can be the user's service; a pid another user holds now was reused.
-function alive(pid: number): boolean {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch {
-    return false
-  }
-}
-
 // False only when nothing listens at the url: a connect that hangs counts as a service that is busy.
 function listening(url: string): Promise<boolean> {
   const { hostname, port } = new URL(url)
@@ -59,7 +50,7 @@ function listening(url: string): Promise<boolean> {
 // with no version. Both need a live process that listens at the registered url, so with one, `ensure` is not called.
 async function held(file: string): Promise<boolean> {
   const found = await registration(file).catch(() => null)
-  return found !== null && alive(found.pid) && (await listening(found.url).catch(() => false))
+  return found !== null && ownAlive(found.pid) && (await listening(found.url).catch(() => false))
 }
 
 // The client checks the service with fetch, and Bun's fetch sends even loopback requests through HTTP_PROXY, with the

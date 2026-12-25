@@ -32,7 +32,6 @@ import { claudeKind, showPrompt } from "./agents/claude/agent.ts"
 import { CLAUDE, CLAUDE_NAME } from "./agents/claude/caps.ts"
 import { CLAUDE_MODES } from "./agents/claude/lists.ts"
 import { mcpRows } from "./agents/claude/mcp-rows.ts"
-import { stopOneShots } from "./agents/claude/one-shot.ts"
 import { liveProvider, replayProvider, savedProvider } from "./agents/claude/provider.ts"
 import { codexKind } from "./agents/codex/agent.ts"
 import { Crashed } from "./agents/codex/transport.ts"
@@ -77,7 +76,7 @@ import { type Launcher, modelText, nameOf } from "./subagents/children.ts"
 import { loadDefinitions } from "./subagents/definitions.ts"
 import { agentClientTools, createSubagents, rowOf, type Subagents } from "./subagents/tool.ts"
 import type { ChildActions, ChildView } from "./ui/agents/tree.ts"
-import { tildePath } from "./rewind/common.ts"
+import { tildePath } from "./files.ts"
 import { follow } from "./session/follow.ts"
 import { createSession, loadHistory, type SessionStore } from "./session/session.ts"
 import { pickerModel } from "./ui/model-picker.tsx"
@@ -1471,7 +1470,6 @@ async function quit(code = 0): Promise<void> {
   const sweeping = fileRewind.stop().then(() => capture?.stop())
   const shells = sends.stopShells()
   closeSource()
-  stopOneShots()
   try {
     await Promise.race([destroyTreeSitterClient(), Bun.sleep(HIGHLIGHTER_WAIT_MS)])
   } finally {
@@ -1494,7 +1492,6 @@ process.on("exit", () => {
   void sends.stopShells()
   peers?.close()
   closeSource()
-  stopOneShots()
   removeViewedImages()
   removeAnswerImages()
 })

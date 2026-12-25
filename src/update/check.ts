@@ -1,11 +1,11 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
-import { dirname } from "node:path"
+import { readFileSync } from "node:fs"
 import { z } from "zod"
 import { appVersion } from "../build-info.ts"
 import { parseJson } from "../json.ts"
 import { cachePath } from "../paths.ts"
 import { log } from "../log/log.ts"
 import { type Channel, CHANNELS, type Channels, parseChannels, type Release } from "./channels.ts"
+import { saveFile } from "../files.ts"
 
 const CHANNELS_URL = "https://raw.githubusercontent.com/ardasarico/YellowCode/main/release/channels.json"
 export const CHECK_EVERY = 60 * 60 * 1000
@@ -73,12 +73,8 @@ export async function fetchChannels(channel: Channel, now = Date.now()): Promise
     return null
   }
   for (const problem of parsed.problems) log.warn(`update check: ${problem}`)
-  const file = cacheFile()
   try {
-    mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
-    const temp = `${file}.${process.pid}.tmp`
-    writeFileSync(temp, JSON.stringify({ checkedAt: now, channel, text }))
-    renameSync(temp, file)
+    saveFile(cacheFile(), JSON.stringify({ checkedAt: now, channel, text }))
   } catch (error) {
     log.warn("cannot cache the channel file", error)
   }

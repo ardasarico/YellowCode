@@ -5,7 +5,7 @@ import type { PromptId } from "../../agent/ids.ts"
 import type { FileBackup, SessionRef } from "../../agent/sessions.ts"
 import { parseJson } from "../../json.ts"
 import { CLAUDE_PROJECTS } from "./projects.ts"
-import { realPath } from "../../rewind/common.ts"
+import { realPath } from "../../files.ts"
 import { writtenContent } from "./summary.ts"
 import { inputFile, kindOf } from "./tools.ts"
 

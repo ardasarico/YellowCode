@@ -1,6 +1,6 @@
 import { createMemo, createSignal, untrack } from "solid-js"
 import { homePath } from "../../paths.ts"
-import { tildePath } from "../../rewind/common.ts"
+import { tildePath } from "../../files.ts"
 import { theme } from "../../theme/theme.ts"
 import {
   type DialogItem,

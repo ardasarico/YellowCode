@@ -12,25 +12,17 @@ import { elicitation } from "../questions.ts"
 import { type Call, type Named, OWN_SERVERS } from "../tools.ts"
 import { at, listAt, numberAt, stringAt } from "../wire.ts"
 import { copilotServers } from "./own-servers.ts"
+import { ownAlive } from "../../../process.ts"
 
 const VARIABLE = "COPILOT_CUSTOM_INSTRUCTIONS_DIRS"
 const FOLDER = "copilot-instructions"
 let made = 0
 
-const alive = (pid: number) => {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch {
-    return false
-  }
-}
-
 // Folders of a YellowCode that ended without taking them away.
 function sweep(root: string): void {
   for (const name of readdirSync(root)) {
     const pid = Number(name.split("-")[0])
-    if (Number.isInteger(pid) && !alive(pid)) rmSync(join(root, name), { recursive: true, force: true })
+    if (Number.isInteger(pid) && !ownAlive(pid)) rmSync(join(root, name), { recursive: true, force: true })
   }
 }
 

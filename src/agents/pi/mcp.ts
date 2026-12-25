@@ -1,13 +1,14 @@
 // The MCP servers YellowCode hands pi: registered at start by an extension of ours (mcp-extension.js), which pi
 // loads with `-e` from a copy under YellowCode's folder and which reads them from a file that an env variable of pi's
 // process names.
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
+import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { z } from "zod"
 import type { McpLaunch, StartOptions } from "../../agent/agent.ts"
 import { parseJson } from "../../json.ts"
 import { outsideFolder, projectFolders } from "../../trust/outside.ts"
 import source from "./mcp-extension.js" with { type: "text" }
+import { saveIfChanged } from "../../files.ts"
 
 export const MCP_VAR = "YELLOWCODE_PI_MCP"
 const HELD = "yellowcode:mcp-held "
@@ -102,16 +103,6 @@ export function extensionData(folder: string, extension: NonNullable<PiMcp["exte
 // The extension's copy, written again when this YellowCode has another one.
 export function extensionFile(folder: string): string {
   const path = join(folder, "mcp-extension.mjs")
-  let now: string | null = null
-  try {
-    now = readFileSync(path, "utf8")
-  } catch {
-    // Not written yet.
-  }
-  if (now === source) return path
-  mkdirSync(folder, { recursive: true, mode: 0o700 })
-  const temp = `${path}.${process.pid}.tmp`
-  writeFileSync(temp, source, { mode: 0o600 })
-  renameSync(temp, path)
+  saveIfChanged(path, source, 0o600)
   return path
 }

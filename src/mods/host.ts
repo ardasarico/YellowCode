@@ -1,4 +1,4 @@
-import { readdirSync, statSync } from "node:fs"
+import { modFolders } from "./install/checks.ts"
 import { join } from "node:path"
 import { catchError, createRoot } from "solid-js"
 import { createStore } from "solid-js/store"
@@ -159,27 +159,6 @@ function isDefinedMod(value: unknown): value is DefinedMod {
 function asError(error: unknown): ModError {
   if (error instanceof Error) return { message: String(error), stack: error.stack ?? null }
   return { message: String(error), stack: null }
-}
-
-// statSync follows a linked mod folder, which readdir reports as a symlink. A broken link is skipped.
-function isFolder(path: string): boolean {
-  try {
-    return statSync(path).isDirectory()
-  } catch {
-    return false
-  }
-}
-
-function modFolders(folder: string): string[] {
-  let names: string[]
-  try {
-    names = readdirSync(folder)
-  } catch {
-    return []
-  }
-  return names
-    .filter((name) => name !== "node_modules" && !name.startsWith(".") && isFolder(join(folder, name)))
-    .toSorted()
 }
 
 // Listed mods match by version, unlisted ones by commit SHA. A local mod has neither, so only a revoke of every

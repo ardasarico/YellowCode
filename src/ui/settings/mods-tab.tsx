@@ -11,7 +11,7 @@ import { counts, modKeys, modPanes, modServerErrors } from "../../mods/registry.
 import type { SettingsHandle } from "../../mods/settings.ts"
 import { apiVersion } from "../../mods/version.ts"
 import { homePath } from "../../paths.ts"
-import { tildePath } from "../../rewind/common.ts"
+import { tildePath } from "../../files.ts"
 import { theme } from "../../theme/theme.ts"
 import { blank, fact, header, text, title } from "../dialog/detail.ts"
 import type { DialogItem, DialogRow, DialogSection } from "../dialog/list.ts"

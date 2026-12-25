@@ -1,10 +1,10 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
-import { dirname } from "node:path"
+import { readFileSync } from "node:fs"
 import { z } from "zod"
 import { parseJson } from "../../json.ts"
 import { cachePath } from "../../paths.ts"
 import { log } from "../../log/log.ts"
 import { Agents, MOD_ID, Version } from "../manifest.ts"
+import { saveFile } from "../../files.ts"
 
 const LIST_URL = "https://raw.githubusercontent.com/ardasarico/YellowCode/main/mods.json"
 
@@ -129,10 +129,5 @@ export function readCachedList(): CachedList | null {
 }
 
 export function writeCachedList(list: ModList, fetchedAt = Date.now()): void {
-  const path = cacheFile()
-  mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
-  // The process's own, so two windows writing at once do not take each other's.
-  const temp = `${path}.${process.pid}.tmp`
-  writeFileSync(temp, JSON.stringify({ fetchedAt, list }, null, 2))
-  renameSync(temp, path)
+  saveFile(cacheFile(), JSON.stringify({ fetchedAt, list }, null, 2))
 }

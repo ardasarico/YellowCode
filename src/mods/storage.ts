@@ -1,10 +1,10 @@
-import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs"
-import { dirname } from "node:path"
+import { readFileSync, renameSync, statSync } from "node:fs"
 import { z } from "zod"
 import { homePath } from "../paths.ts"
 import { log } from "../log/log.ts"
 import { parseJson } from "../json.ts"
 import type { ModStorage } from "./api.ts"
+import { saveFile } from "../files.ts"
 
 function readValues(path: string): Record<string, unknown> {
   let text: string
@@ -49,17 +49,13 @@ export function modStorage(id: string): ModStorage {
     get: (key) => current()[key],
     set(key, value) {
       const next = { ...current(), [key]: value }
-      const temp = `${path}.${process.pid}.tmp`
       try {
         // A value JSON cannot hold throws here and is not kept.
         const text = `${JSON.stringify(next, null, 2)}\n`
         values = next
-        mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
-        writeFileSync(temp, text)
-        renameSync(temp, path)
+        saveFile(path, text)
         stamp = stampOf(path)
       } catch (error) {
-        rmSync(temp, { force: true })
         log.warn(`cannot save the data of mod ${id}`, error)
       }
     },

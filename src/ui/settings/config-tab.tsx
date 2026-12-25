@@ -3,7 +3,7 @@ import { batch, createEffect, createMemo, createSignal, on, onCleanup, Show, unt
 import type { Outcome } from "../../agent/ids.ts"
 import type { ModeRow } from "../../agent/lists.ts"
 import type { SettingRow, SettingValue } from "../../agent/settings.ts"
-import { tildePath } from "../../rewind/common.ts"
+import { tildePath } from "../../files.ts"
 import { settings } from "../../session/settings.ts"
 import { reloadThemes, theme } from "../../theme/theme.ts"
 import { searchFooter, type TabApi } from "../dialog/tabbed-dialog.tsx"

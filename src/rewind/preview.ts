@@ -4,7 +4,8 @@ import { isAbsolute, join, relative } from "node:path"
 import { log } from "../log/log.ts"
 import type { RewindDry, RewindExtras, RewindPreview } from "../session/rewind.ts"
 import type { ItemId, Session } from "../session/types.ts"
-import { blobId, covers, inRoot, tildePath } from "./common.ts"
+import { blobId, covers, inRoot } from "./common.ts"
+import { tildePath } from "../files.ts"
 import {
   type AgentWrite,
   agentWrites,

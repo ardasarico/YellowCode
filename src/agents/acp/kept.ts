@@ -2,13 +2,14 @@
 // and what the session was made with. One small file per session. A prompt is known by a hash of its text and how many
 // of that text came before it, as an agent gives a session back as texts.
 import { createHash } from "node:crypto"
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
+import { readFileSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { z } from "zod"
 import type { PromptId } from "../../agent/ids.ts"
 import { parseJson } from "../../json.ts"
 import { log } from "../../log/log.ts"
 import { homePath } from "../../paths.ts"
+import { saveFile } from "../../files.ts"
 
 const SAFE_ID = /^[\w-]+$/
 const stored = z.object({
@@ -43,13 +44,9 @@ export function readKept(session: string, dir = homePath("acp-prompts")): Kept {
 export function writeKept(session: string, kept: Kept, dir = homePath("acp-prompts")): void {
   const path = file(session, dir)
   if (path === null) return
-  const temp = `${path}.${process.pid}.tmp`
   try {
-    mkdirSync(dir, { recursive: true, mode: 0o700 })
-    writeFileSync(temp, JSON.stringify(kept), { mode: 0o600 })
-    renameSync(temp, path)
+    saveFile(path, JSON.stringify(kept), 0o600)
   } catch (error) {
-    rmSync(temp, { force: true })
     log.warn("cannot keep the prompt ids of a session", error)
   }
 }

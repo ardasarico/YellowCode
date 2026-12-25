@@ -3,20 +3,12 @@ import { join } from "node:path"
 import { z } from "zod"
 import { parseJson } from "../json.ts"
 import { log } from "../log/log.ts"
+import { ownAlive } from "../process.ts"
 
 // Loading a mod takes well under a second; one that another window is at for longer hangs there.
 const HANGS_MS = 10_000
 
 const Mark = z.object({ pid: z.number(), at: z.number(), version: z.string() })
-
-function alive(pid: number): boolean {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch {
-    return false
-  }
-}
 
 // Code that never returns, or takes the process down, cannot be stopped from inside. So a file marks the mod whose code
 // runs at the moment; one left behind by a YellowCode that is gone or hangs keeps the mod off from then on.
@@ -54,7 +46,7 @@ export function createLoadGuard(folder: string): LoadGuard {
       const json = parseJson(text)
       const mark = json.ok ? Mark.safeParse(json.value).data : undefined
       if (!mark || mark.version !== version || mark.pid === process.pid) return false
-      return !alive(mark.pid) || Date.now() - mark.at > HANGS_MS
+      return !ownAlive(mark.pid) || Date.now() - mark.at > HANGS_MS
     },
   }
 }

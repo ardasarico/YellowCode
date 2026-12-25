@@ -9,7 +9,6 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
-  readlinkSync,
   realpathSync,
   renameSync,
   rmSync,
@@ -20,7 +19,9 @@ import { homedir } from "node:os"
 import { dirname, join, resolve as resolvePath } from "node:path"
 import { log } from "../log/log.ts"
 import { projectFolder, snapshotsRoot } from "../paths.ts"
-import { alive, BIG_FILE, type GitRun, gitEnv, runGit } from "./common.ts"
+import { BIG_FILE, type GitRun, gitEnv, runGit } from "../git.ts"
+import { alive } from "../process.ts"
+import { saveFile } from "../files.ts"
 
 // Paths are relative to `root`, with `/` separators, as git prints them.
 export type Change = { path: string; status: "A" | "D" | "M" | "T"; plus: number | null; minus: number | null }
@@ -49,11 +50,8 @@ export type Snapshots = {
   // Line counts are null for binary files.
   changes: (from: string, to: string) => Promise<Change[]>
   entries: (tree: string, paths: readonly string[]) => Promise<Map<string, TreeEntry>>
-  blob: (sha: string) => Promise<Uint8Array>
   // Many blobs in one git call. A sha the store cannot find is left out of the map.
   blobs: (shas: readonly string[]) => Promise<Map<string, Uint8Array>>
-  // The blob sha a file or symlink would have now, or null when neither is at the path.
-  hashes: (paths: readonly string[]) => Promise<Map<string, string | null>>
   missing: (shas: readonly string[]) => Promise<Set<string>>
   ignored: (paths: readonly string[]) => Promise<Set<string>>
   // A tree under refs/yc/<id> that holds each path with the bytes of its source file (the agent's own backups).
@@ -180,10 +178,7 @@ function appendLines(path: string, lines: string[]): void {
 
 // Written anew at each open, so a line the project dropped goes too.
 function writeExclude(path: string, lines: string[]): void {
-  mkdirSync(dirname(path), { recursive: true })
-  const temp = `${path}.${process.pid}.tmp`
-  writeFileSync(temp, [...new Set(lines)].map((line) => `${line}\n`).join(""))
-  renameSync(temp, path)
+  saveFile(path, [...new Set(lines)].map((line) => `${line}\n`).join(""))
 }
 
 function excludeLine(path: string): string | null {
@@ -790,13 +785,6 @@ export async function openSnapshots(cwd: string, onOff?: (reason: string) => voi
         return found
       }),
 
-    blob: (sha) =>
-      queued(store, async () => {
-        const result = await run(["cat-file", "blob", sha])
-        if (result.code !== 0) throw failed("cat-file", result)
-        return result.stdout
-      }),
-
     blobs: (shas) =>
       queued(store, async () => {
         const found = new Map<string, Uint8Array>()
@@ -817,30 +805,6 @@ export async function openSnapshots(cwd: string, onOff?: (reason: string) => voi
           at += Number(size) + 1
         }
         return found
-      }),
-
-    hashes: (paths) =>
-      queued(store, async () => {
-        const result = new Map<string, string | null>()
-        const files: string[] = []
-        for (const path of paths) {
-          const full = join(root, path)
-          const stat = lstatSync(full, { throwIfNoEntry: false })
-          if (stat?.isFile()) files.push(path)
-          else if (stat?.isSymbolicLink()) {
-            // A symlink is stored as the text it points to, which hash-object would follow instead.
-            const link = await run(["hash-object", "--stdin"], { input: readlinkSync(full, { encoding: "buffer" }) })
-            if (link.code !== 0) throw failed("hash-object", link)
-            result.set(path, text(link.stdout).trim())
-          } else result.set(path, null)
-        }
-        for (const chunk of chunks(files)) {
-          const hashed = await run(["hash-object", "--no-filters", "--", ...chunk])
-          if (hashed.code !== 0) throw failed("hash-object", hashed)
-          const shas = text(hashed.stdout).split("\n")
-          chunk.forEach((path, at) => result.set(path, shas[at] ?? null))
-        }
-        return result
       }),
 
     missing: (shas) =>

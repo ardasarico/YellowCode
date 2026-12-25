@@ -2,7 +2,8 @@ import { mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { z } from "zod"
 import { parseJson } from "../json.ts"
-import { alive, startOf, writeJson } from "./common.ts"
+import { startOf, writeJson } from "./common.ts"
+import { alive } from "../process.ts"
 
 // One file per session with rewinds since its last send, at <store>/rewinds/<id>.json: what /redo needs, also after a
 // quit, and the snapshots pruning leaves alone for it. Written with `doing` before a restore starts and without it once

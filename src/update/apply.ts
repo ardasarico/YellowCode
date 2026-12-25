@@ -20,10 +20,11 @@ import { appVersion } from "../build-info.ts"
 import { parseJson } from "../json.ts"
 import { log } from "../log/log.ts"
 import { defaultPeersDir, forgetPeer, listPeers } from "../peers/registry.ts"
-import { alive } from "../rewind/common.ts"
+import { alive } from "../process.ts"
 import type { Channel, Platform, Release } from "./channels.ts"
 import { homePath, yellowcodeHome } from "../paths.ts"
 import { FORMULA, manualCommand, type Method, runsOnce } from "./method.ts"
+import { saveFile } from "../files.ts"
 
 // "available" is for a run that installs nothing; it is never saved, and neither is why one failed.
 export type UpdateState = {
@@ -54,10 +55,7 @@ export function readState(): UpdateState | null {
 function writeState(state: UpdateState | null): void {
   try {
     if (!state) return rmSync(stateFile(), { force: true })
-    mkdirSync(yellowcodeHome(), { recursive: true, mode: 0o700 })
-    const temp = `${stateFile()}.${process.pid}.tmp`
-    writeFileSync(temp, JSON.stringify(State.parse(state)))
-    renameSync(temp, stateFile())
+    saveFile(stateFile(), JSON.stringify(State.parse(state)))
   } catch (error) {
     log.warn("cannot save the update state", error)
   }
@@ -92,8 +90,7 @@ export function heldVersion(): string | null {
 export function holdBelow(version: string | null): void {
   try {
     if (!version) return rmSync(holdFile(), { force: true })
-    mkdirSync(yellowcodeHome(), { recursive: true, mode: 0o700 })
-    writeFileSync(holdFile(), JSON.stringify({ version }))
+    saveFile(holdFile(), JSON.stringify({ version }))
   } catch (error) {
     log.warn("cannot save the update hold", error)
   }

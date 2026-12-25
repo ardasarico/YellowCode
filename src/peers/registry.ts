@@ -4,7 +4,8 @@ import { join } from "node:path"
 import { z } from "zod"
 import { appVersion } from "../build-info.ts"
 import { parseJson } from "../json.ts"
-import { alive, writeJson } from "../rewind/common.ts"
+import { alive } from "../process.ts"
+import { replaceFile } from "../files.ts"
 
 const RECORD = z.object({
   pid: z.number().int(),
@@ -56,12 +57,12 @@ export function openRegistry(start: PeerState, dir = defaultPeersDir()): Registr
   const pid = process.pid
   const socket = ownSocket(dir)
   let record: PeerRecord = { ...start, pid, socket, version: appVersion }
-  writeJson(join(dir, `${pid}.json`), record)
+  replaceFile(join(dir, `${pid}.json`), JSON.stringify(record))
   return {
     socket,
     update(patch) {
       record = { ...record, ...patch }
-      writeJson(join(dir, `${pid}.json`), record)
+      replaceFile(join(dir, `${pid}.json`), JSON.stringify(record))
     },
     remove: () => removeFiles(dir, pid),
   }

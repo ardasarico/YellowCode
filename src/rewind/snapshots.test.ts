@@ -134,10 +134,9 @@ test("no filter, hook or line ending conversion runs", async () => {
     writeFileSync(join(dir, "crlf.txt"), "one\r\ntwo\r\n")
     const snapshots = await opened(dir)
     const tree = await taken(snapshots, "filters")
-    const entry = (await snapshots.entries(tree, ["crlf.txt"])).get("crlf.txt")
+    const sha = (await snapshots.entries(tree, ["crlf.txt"])).get("crlf.txt")?.sha ?? ""
 
-    expect(new TextDecoder().decode(await snapshots.blob(entry?.sha ?? ""))).toBe("one\r\ntwo\r\n")
-    expect((await snapshots.hashes(["crlf.txt"])).get("crlf.txt")).toBe(entry?.sha)
+    expect(new TextDecoder().decode((await snapshots.blobs([sha])).get(sha))).toBe("one\r\ntwo\r\n")
     expect(readdirSync(marks)).toEqual([])
   } finally {
     rmSync(join(home, ".gitconfig"))

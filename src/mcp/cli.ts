@@ -1,5 +1,5 @@
 import { done, problem, say, usage, warn } from "../cli-style.ts"
-import { tildePath } from "../rewind/common.ts"
+import { tildePath } from "../files.ts"
 import { configText } from "../source/safe-text.ts"
 import { folderTrusted } from "../trust/folder.ts"
 import { printable } from "../text.ts"

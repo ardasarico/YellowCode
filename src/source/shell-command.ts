@@ -1,5 +1,5 @@
 import { blockToken, marked, SHELLS_FOOTER, SHELLS_HEADER } from "../session/handoff.ts"
-import { KILL_AFTER_MS } from "./claude-cli.ts"
+import { KILL_AFTER_MS } from "../spawn.ts"
 
 // The end of a long output is what the row and Claude get.
 const KEEP_CHARS = 200_000

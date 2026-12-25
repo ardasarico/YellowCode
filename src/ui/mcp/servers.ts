@@ -1,7 +1,7 @@
 import type { McpPlace, McpServerRow, McpState } from "../../agent/lists.ts"
 import type { SharedSession } from "../../mcp/handover.ts"
 import { globalFile, type McpScope } from "../../mcp/servers.ts"
-import { tildePath } from "../../rewind/common.ts"
+import { tildePath } from "../../files.ts"
 import { shownText } from "../../text.ts"
 
 export type McpGroup = "shared" | "project" | "user" | "other"
