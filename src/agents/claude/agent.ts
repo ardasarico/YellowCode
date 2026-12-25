@@ -233,11 +233,12 @@ function contextReport(reply: unknown): ContextReport {
         name: category.name,
         tokens: category.tokens,
         kind: category.kind === "used" || category.kind === "free" ? category.kind : "other",
-        holds: id === "memory_files" ? "files" : id === "mcp_tools" ? "tools" : null,
+        holds: id === "memory_files" ? "files" : id.startsWith("mcp_tools") ? "tools" : null,
       }
     }),
     files: usage.memoryFiles.map(({ path, tokens }) => ({ path, tokens })),
-    tools: usage.mcpTools.map(({ name, serverName, tokens }) => ({
+    tools: usage.mcpTools.map(({ name, serverName, tokens, isLoaded }) => ({
+      loaded: isLoaded !== false,
       name: name.replace(toolPrefix(serverName), ""),
       server: serverName,
       tokens,

@@ -323,7 +323,7 @@ function InfoLineBase(props: StatusLineProps) {
           {(level) => (
             <text wrapMode="none">
               <span style={{ fg: theme.muted }}>{"  effort "}</span>
-              <span style={{ fg: effortColor(level(), theme.rgb) }}>{level()}</span>
+              <span style={{ fg: effortColor(level(), theme.rgb, theme.light) }}>{level()}</span>
             </text>
           )}
         </Show>

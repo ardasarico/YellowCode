@@ -8,9 +8,10 @@ import { settings } from "../../session/settings.ts"
 import { reloadThemes, theme } from "../../theme/theme.ts"
 import { searchFooter, type TabApi } from "../dialog/tabbed-dialog.tsx"
 import { type DialogSection, dialogLines, filterSections, moveSelection, selectableIds } from "../dialog/list.ts"
-import { type FooterAction, ListView, PAD_X, printable } from "../dialog/list-view.tsx"
+import { type FooterAction, ListView, PAD_X } from "../dialog/list-view.tsx"
 import { openFile } from "../dialog/open-file.ts"
 import { SearchField } from "../dialog/search-field.tsx"
+import { clearsSearch, editText, typedChar } from "../dialog/typing.ts"
 import {
   type AgentOption,
   currentOption,
@@ -49,6 +50,8 @@ export type AgentSettings = {
 }
 
 const AGENT_PREFIX = "agent:"
+// The agent writes its own values in lower case; here they read like YellowCode's.
+const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 // Each change may go to the agent as a command, so ←→ sends only where the presses stop.
 const STEP_SEND_MS = 600
 const choicesOf = (row: SettingRow) => (row.control.type === "choice" ? row.control.options : [])
@@ -104,10 +107,12 @@ export function ConfigTab(props: {
     const value = agentValue(row)
     const { control } = row
     if (control.type === "choice")
-      return value === null ? "…" : (choicesOf(row).find((option) => option.value === value)?.label ?? String(value))
-    if (value === null) return "default"
-    if (value === "") return "none"
-    if (control.type === "toggle") return value === true ? "on" : "off"
+      return value === null
+        ? "…"
+        : upper(choicesOf(row).find((option) => option.value === value)?.label ?? String(value))
+    if (value === null) return "Default"
+    if (value === "") return "None"
+    if (control.type === "toggle") return value === true ? "On" : "Off"
     return control.type === "number" && control.unit ? `${value} ${control.unit}` : String(value)
   }
   // Under the selected row: its own note, then the file its value comes from.
@@ -136,7 +141,7 @@ export function ConfigTab(props: {
       title: "",
       rows: choicesOf(row).map((option) => ({
         id: option.value,
-        label: option.label,
+        label: upper(option.label),
         value: option.value === agentValue(row) ? "current" : undefined,
       })),
     },
@@ -234,21 +239,23 @@ export function ConfigTab(props: {
       setChosen(`${AGENT_PREFIX}${row.id}`)
     })
 
+  const footer = (): FooterAction[] => {
+    const listing = list() ?? agentList()
+    const id = selectedId()
+    if (id === undefined) return searchFooter(listing ? "back" : "close")
+    if (listing) return LIST_FOOTER
+    if (waiting()) return [CLOSE]
+    const agentRow = agentFor(id)
+    if (agentRow) {
+      const count = changeable(agentRow) ? choicesOf(agentRow).length : 0
+      return [SELECT, ...(count > 0 ? [CHANGE] : []), ...(count > LONG ? [OPEN] : []), CLOSE]
+    }
+    const setting = settingFor(id)
+    return [SELECT, CHANGE, ...(setting && opensList(setting) ? [OPEN] : []), RESET, CLOSE]
+  }
+
   untrack(() => props.api).bind({
-    footer: () => {
-      const listing = list() ?? agentList()
-      const id = selectedId()
-      if (id === undefined) return searchFooter(listing ? "back" : "close")
-      if (listing) return LIST_FOOTER
-      if (waiting()) return [CLOSE]
-      const agentRow = agentFor(id)
-      if (agentRow) {
-        const count = changeable(agentRow) ? choicesOf(agentRow).length : 0
-        return [SELECT, ...(count > 0 ? [CHANGE] : []), ...(count > LONG ? [OPEN] : []), CLOSE]
-      }
-      const setting = settingFor(id)
-      return [SELECT, CHANGE, ...(setting && opensList(setting) ? [OPEN] : []), RESET, CLOSE]
-    },
+    footer: () => (query() ? clearsSearch(footer()) : footer()),
     keys: (key) => {
       if (waiting()) return key.name !== "escape"
       const id = selectedId()
@@ -270,7 +277,7 @@ export function ConfigTab(props: {
       const agentRow = id && !open && !openAgent ? agentFor(id) : undefined
       if (agentRow) {
         const file = fileOf(agentRow)
-        if (file && key.name === "e" && !key.shift && printable(key) && !query()) {
+        if (file && key.name === "e" && !key.shift && typedChar(key) && !query()) {
           void openFile(file)
           return true
         }
@@ -308,10 +315,14 @@ export function ConfigTab(props: {
         if (query()) search("")
         else if (open) back(open)
         else return false
-      } else if (key.ctrl && key.name === "u") search("")
-      else if (key.name === "backspace") search(Array.from(query()).slice(0, -1).join(""))
-      else if (printable(key)) search(query() + key.sequence)
+      } else {
+        const text = editText(query(), key)
+        if (text !== null) search(text)
+      }
       return true
+    },
+    paste: (line) => {
+      if (!waiting()) search(query() + line)
     },
   })
 

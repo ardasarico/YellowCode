@@ -145,8 +145,8 @@ export type ContextReport = {
     holds: "files" | "tools" | null
   }[]
   files: { path: string; tokens: number }[]
-  // `name` is the tool's own, without its server's.
-  tools: { name: string; server: string; tokens: number }[]
+  // `name` is the tool's own, without its server's. `loaded` is false for one that waits outside the window.
+  tools: { name: string; server: string; tokens: number; loaded: boolean }[]
 }
 
 export type UsageReport = {

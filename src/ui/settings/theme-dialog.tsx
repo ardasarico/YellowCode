@@ -34,6 +34,7 @@ export function ThemeDialog(props: { onClose: () => void }) {
   let adding = false
   onCleanup(() => {
     closed = true
+    preview(settings.theme)
   })
   const add = async (id: string) => {
     const entry = available().find((candidate) => candidate.id === id)
@@ -50,17 +51,14 @@ export function ThemeDialog(props: { onClose: () => void }) {
     THEME.set(id)
     props.onClose()
   }
-  const close = () => {
-    preview(settings.theme)
-    props.onClose()
-  }
   return (
     <Dialog
       title="Theme"
       sections={sections()}
       footer={[
-        { action: "Choose", key: "enter", needsRow: true },
-        { action: "Cancel", key: "esc" },
+        { key: "↑↓", action: "select", needsRow: true },
+        { key: "enter", action: "choose", needsRow: true },
+        { key: "esc", action: "cancel" },
       ]}
       view="theme"
       initialSelected={settings.theme}
@@ -74,7 +72,8 @@ export function ThemeDialog(props: { onClose: () => void }) {
         props.onClose()
       }}
       onKey={() => false}
-      onEscape={close}
+      onEscape={props.onClose}
+      empty={(query) => `No themes match "${query}".`}
     />
   )
 }

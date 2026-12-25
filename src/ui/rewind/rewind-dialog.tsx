@@ -303,7 +303,6 @@ export function RewindDialog(
               { action: "back", key: "esc" },
             ]
       }
-      footerStyle="keys"
       view={view()}
       initialSelected={losing() ? "cancel" : acting() ? "rewind" : selected()}
       search={false}

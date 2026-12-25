@@ -5,11 +5,14 @@ import { theme } from "../../theme/theme.ts"
 import { Frame } from "./frame.tsx"
 import { Footer, type FooterAction, onAccent, PAD_X } from "./list-view.tsx"
 import { ConfirmPanel } from "./panel.tsx"
+import { usePastedLine } from "./typing.ts"
 
 // What the open tab's body hands the dialog: it sees keys first while it has the focus.
 type TabBody = {
   keys: (key: KeyEvent) => boolean
   footer: () => FooterAction[]
+  // The first line of a paste.
+  paste?: (line: string) => void
 }
 
 export type TabApi<Id extends string = string> = {
@@ -127,6 +130,10 @@ export function TabbedDialog<Id extends string>(props: {
       }),
   }
 
+  usePastedLine((line) => {
+    if (!asking() && focus() === "body") body()?.paste?.(line)
+  })
+
   useKeyboard((key) => {
     key.stopPropagation()
     key.preventDefault()
@@ -217,10 +224,8 @@ export function TabbedDialog<Id extends string>(props: {
         <Rule />
         <Footer
           items={focus() === "strip" ? STRIP_FOOTER : (body()?.footer() ?? [])}
-          keys
           notice={notice()}
           width={inner()}
-          fit
         />
       </Frame>
       <Show when={asking()}>{(open) => <ConfirmPanel {...open().question} />}</Show>

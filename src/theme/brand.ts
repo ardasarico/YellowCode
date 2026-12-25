@@ -7,6 +7,14 @@ const EFFORT_HEX = {
   xhigh: "#FF9A3C",
   max: "#FF5C5C",
 }
+// The same hues, dark enough to read on a light background.
+const EFFORT_LIGHT_HEX: Record<keyof typeof EFFORT_HEX, string> = {
+  low: "#26608F",
+  medium: "#256B37",
+  high: "#785800",
+  xhigh: "#9A4400",
+  max: "#B02A2A",
+}
 const EFFORT_ANSI: Record<keyof typeof EFFORT_HEX, number> = { low: 4, medium: 2, high: 3, xhigh: 9, max: 1 }
 const hasColor = (level: string): level is keyof typeof EFFORT_HEX => Object.hasOwn(EFFORT_HEX, level)
 
@@ -33,9 +41,9 @@ export function yellow(rgb: boolean): RGBA {
 }
 
 // A level of another name takes high's color.
-export function effortColor(level: string, rgb: boolean): RGBA {
+export function effortColor(level: string, rgb: boolean, light: boolean): RGBA {
   const known = hasColor(level) ? level : "high"
-  return rgb ? RGBA.fromHex(EFFORT_HEX[known]) : RGBA.fromIndex(EFFORT_ANSI[known])
+  return rgb ? RGBA.fromHex((light ? EFFORT_LIGHT_HEX : EFFORT_HEX)[known]) : RGBA.fromIndex(EFFORT_ANSI[known])
 }
 
 export function ultracodePalette(rgb: boolean): RGBA[] {

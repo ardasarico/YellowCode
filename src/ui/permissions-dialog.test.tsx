@@ -54,10 +54,10 @@ test("/permissions lists the rule an always saved, and Delete removes it from op
   expect(run.transport.unused()).toEqual([])
   expect(frames[0]).toContain("shell git status *")
   expect(frames[0]).toContain("this project")
-  expect(frames[0]).toContain("Delete del")
+  expect(frames[0]).toContain("del delete")
   // The config file's rule stays, and has no Delete.
   expect(frames[1]).not.toContain("git status")
   expect(frames[1]).toContain("shell *")
   expect(frames[1]).toContain("everywhere")
-  expect(frames[1]).not.toContain("Delete del")
+  expect(frames[1]).not.toContain("del delete")
 })

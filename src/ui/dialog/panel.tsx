@@ -48,17 +48,20 @@ export function Panel(props: {
   )
 }
 
-// A question with one action and Cancel; whoever shows it handles enter and esc.
+// A question with one action and a way out; whoever shows it handles enter and esc.
 export function ConfirmPanel(props: { title: string; message: string; action: string }) {
-  const lines = () => wrapLines(props.message, WIDTH - PAD_X * 2, 20)
+  const dimensions = useTerminalDimensions()
+  const lines = () => wrapLines(props.message, Math.max(10, Math.min(WIDTH, dimensions().width) - PAD_X * 2), 20)
+  // Titles and mods write it as a label; the footer is lower case.
+  const action = () => props.action.charAt(0).toLowerCase() + props.action.slice(1)
   return (
     <Panel
       width={WIDTH}
       height={CHROME_ROWS + lines().length}
       title={props.title}
       footer={[
-        { action: props.action, key: "enter" },
-        { action: "Cancel", key: "esc" },
+        { key: "enter", action: action() },
+        { key: "esc", action: "cancel" },
       ]}
     >
       {() => <Index each={lines()}>{(line) => <text fg={theme.text}>{line()}</text>}</Index>}

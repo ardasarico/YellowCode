@@ -79,7 +79,6 @@ export function SkillsDialog(props: {
       filter={(_, query) => skillSections(matchSkills(props.skills, query), props.uses, query === "")}
       searchPlaceholder="Search skills"
       footer={(row, query) => footer(query, props.toggles && skillOf(row)?.locked !== true)}
-      footerStyle="keys"
       notice={notice()}
       view="list"
       minHeight={MIN_HEIGHT}

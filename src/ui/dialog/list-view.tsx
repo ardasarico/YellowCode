@@ -1,7 +1,7 @@
-import { type KeyEvent, RGBA, TextAttributes } from "@opentui/core"
+import { RGBA, TextAttributes } from "@opentui/core"
 import { createMemo, Index, Show } from "solid-js"
 import { theme } from "../../theme/theme.ts"
-import { cut } from "../format.ts"
+import { cut, cutStart } from "../format.ts"
 import type { Span } from "../notice.ts"
 import {
   type DialogLine,
@@ -18,11 +18,6 @@ export type FooterAction = { action: string; key: string; needsRow?: boolean }
 
 export const PAD_X = 4
 
-export function printable(key: KeyEvent): boolean {
-  const code = key.sequence.charCodeAt(0)
-  return !key.ctrl && !key.meta && code >= 32 && code !== 127
-}
-
 export const fill = () => theme.background ?? theme.tile ?? theme.canvas
 export const onAccent = () => theme.background ?? RGBA.fromIndex(0)
 const width = (text: string) => Bun.stringWidth(text)
@@ -34,9 +29,10 @@ function spread(left: string, right: string, room: number) {
 }
 
 function rowParts(row: DialogRow, value: string, room: number, tagColumn: number) {
-  const right = value ? cut(value, room) : ""
+  const cutValue = () => (row.typing ? cutStart(value, Math.max(0, room - width(row.label) - 1)) : cut(value, room))
+  const right = value ? cutValue() : ""
   const left = Math.max(0, room - width(right) - (right ? 1 : 0))
-  let label = cut(row.label, left)
+  let label = row.typing && !value ? cutStart(row.label, left) : cut(row.label, left)
   let tag = ""
   if (row.tag && tagColumn > 0 && left > tagColumn) {
     label = cut(row.label, Math.min(left, tagColumn - 2))
@@ -83,12 +79,9 @@ export function Line(props: { left: Span; right?: Span; bold?: boolean; width: n
   )
 }
 
-export function SearchRow(props: { query: string; placeholder?: string; pad?: number; cursor?: boolean }) {
-  const Cursor = () => (
-    <Show when={props.cursor ?? true} fallback=" ">
-      <span style={{ bg: theme.text }}> </span>
-    </Show>
-  )
+const Cursor = () => <span style={{ bg: theme.text }}> </span>
+
+export function SearchRow(props: { query: string; placeholder?: string; pad?: number; width: number }) {
   return (
     <box height={1} paddingLeft={props.pad ?? PAD_X}>
       <Show
@@ -101,7 +94,7 @@ export function SearchRow(props: { query: string; placeholder?: string; pad?: nu
         }
       >
         <text wrapMode="none">
-          <span style={{ fg: theme.text }}>{props.query}</span>
+          <span style={{ fg: theme.text }}>{cutStart(props.query, Math.max(0, props.width - 1))}</span>
           <Cursor />
         </text>
       </Show>
@@ -109,28 +102,25 @@ export function SearchRow(props: { query: string; placeholder?: string; pad?: nu
   )
 }
 
-const actionsWidth = (items: FooterAction[], separator: number) =>
-  items.reduce((sum, item, index) => sum + width(`${item.key} ${item.action}`) + (index ? separator : 0), 0)
+const SEPARATOR = " · "
 
-// "keys" draws each action as `key action`, joined by a faint dot; the notice sits at the right end, and takes
-// the whole line when it does not fit next to the actions.
-// With `fit`, the actions that do not fit are left out for a "…".
-export function Footer(props: {
-  items: FooterAction[]
-  keys?: boolean
-  notice?: string
-  width: number
-  fit?: boolean
-}) {
-  const separator = () => (props.keys ? 3 : 2)
-  const fitted = () => {
-    if (!props.fit || actionsWidth(props.items, separator()) <= props.width) return props.items
-    const more = { key: "…", action: "" }
-    const kept = [...props.items]
-    while (kept.length > 0 && actionsWidth([...kept, more], separator()) > props.width) kept.pop()
-    return [...kept, more]
-  }
-  const itemsWidth = () => actionsWidth(fitted(), separator())
+const actionsWidth = (items: FooterAction[]) =>
+  items.reduce((sum, item, index) => sum + width(`${item.key} ${item.action}`) + (index ? SEPARATOR.length : 0), 0)
+
+// The actions that fit, a "…" for the others. Esc is the way out, so it goes last.
+function fitActions(items: FooterAction[], room: number): FooterAction[] {
+  if (actionsWidth(items) <= room) return items
+  const esc = items.filter((item) => item.key === "esc")
+  const kept = items.filter((item) => item.key !== "esc")
+  const shown = () => [...kept, { key: "…", action: "" }, ...esc]
+  while (kept.length > 0 && actionsWidth(shown()) > room) kept.pop()
+  return shown()
+}
+
+// The notice sits at the right end, and takes the whole line when it does not fit next to the actions.
+export function Footer(props: { items: FooterAction[]; notice?: string; width: number }) {
+  const fitted = () => fitActions(props.items, props.width)
+  const itemsWidth = () => actionsWidth(fitted())
   const crowded = () => Boolean(props.notice) && props.width - itemsWidth() - 2 < width(props.notice ?? "")
   const items = () => (crowded() ? [] : fitted())
   const hintsWidth = () => (crowded() ? 0 : itemsWidth())
@@ -143,19 +133,11 @@ export function Footer(props: {
       <text wrapMode="none">
         <Index each={items()}>
           {(item, index) => (
-            <Show
-              when={props.keys}
-              fallback={
-                <>
-                  <span style={{ fg: theme.text }}>{`${index === 0 ? "" : "  "}${item().action}`}</span>
-                  <span style={{ fg: theme.panelMuted }}>{` ${item().key}`}</span>
-                </>
-              }
-            >
-              <span style={{ fg: theme.panelFaint }}>{index === 0 ? "" : " · "}</span>
+            <>
+              <span style={{ fg: theme.panelFaint }}>{index === 0 ? "" : SEPARATOR}</span>
               <span style={{ fg: theme.text }}>{item().key}</span>
               <span style={{ fg: theme.panelMuted }}>{` ${item().action}`}</span>
-            </Show>
+            </>
           )}
         </Index>
         <Show when={notice()}>
@@ -167,12 +149,14 @@ export function Footer(props: {
   )
 }
 
-const BarText = (barProps: { head: string; parts: ReturnType<typeof rowParts> }) => (
+const BarText = (barProps: { head: string; parts: ReturnType<typeof rowParts>; detailColor?: RGBA }) => (
   <text wrapMode="none">
     <span style={{ fg: onAccent(), bold: true }}>{`${barProps.head}${barProps.parts.label}`}</span>
     <span style={{ fg: onAccent() }}>{barProps.parts.tag}</span>
     <span style={{ fg: onAccent(), bold: true }}>
-      {`${barProps.parts.pad}${barProps.parts.detail}${barProps.parts.gap}${barProps.parts.value}`}
+      {barProps.parts.pad}
+      <span style={{ fg: barProps.detailColor }}>{barProps.parts.detail}</span>
+      {`${barProps.parts.gap}${barProps.parts.value}`}
     </span>
   </text>
 )
@@ -263,7 +247,9 @@ export function ListView(props: ListViewProps) {
               <span style={{ fg: theme.panelFaint }}>{parts().tag}</span>
               <Show when={parts().detail}>
                 {parts().pad}
-                <span style={{ fg: rowProps.row.valueColor ?? theme.panelMuted }}>{parts().detail}</span>
+                <span style={{ fg: rowProps.row.detailColor ?? rowProps.row.valueColor ?? theme.panelMuted }}>
+                  {parts().detail}
+                </span>
               </Show>
               {parts().gap}
               <span style={{ fg: rowProps.row.valueColor ?? theme.panelMuted }}>{parts().value}</span>
@@ -281,7 +267,11 @@ export function ListView(props: ListViewProps) {
               paddingLeft={1}
               backgroundColor={theme.accent}
             >
-              <BarText head={`${rowProps.row.marker?.text ?? "●"} `} parts={parts()} />
+              <BarText
+                head={`${rowProps.row.marker?.text ?? "●"} `}
+                parts={parts()}
+                detailColor={rowProps.row.detailColor}
+              />
             </box>
           }
         >

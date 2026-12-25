@@ -5,7 +5,7 @@ export const CLAUDE = "claude"
 export const CLAUDE_NAME = "Claude Code"
 export const CLAUDE_SHORT_NAME = "Claude"
 
-// Not "rules": claude keeps them in its own /permissions, which a typed /permissions opens.
+// Not "rules": claude keeps them in its settings files, which a typed /permissions names.
 const LISTS: ListName[] = ["commands", "models", "modes", "skills", "mcp", "loaded", "subagents"]
 
 export const CLAUDE_CAPS: Capabilities = {

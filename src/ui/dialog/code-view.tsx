@@ -229,7 +229,7 @@ export function CodeView(props: {
       </scrollbox>
       <Rule width={inner()} />
       <box height={1} flexDirection="row" paddingRight={PAD_X} flexShrink={0}>
-        <Footer items={actions()} keys width={inner()} />
+        <Footer items={actions()} width={inner()} />
         <box flexGrow={1} />
         <text wrapMode="none" flexShrink={0} fg={theme.panelMuted}>
           {notice() || (several() ? `${props.index + 1} / ${props.refs.length}` : "")}

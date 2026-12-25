@@ -62,7 +62,6 @@ export function ProvidersDialog(props: {
         { action: "add/remove", key: "space", needsRow: true },
         { action: "close", key: "esc" },
       ]}
-      footerStyle="keys"
       notice={notice()}
       search={false}
       view="providers"

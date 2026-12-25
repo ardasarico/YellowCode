@@ -6,8 +6,6 @@ import type { SessionList } from "../resume/rows.ts"
 import { type KeyAction, keyHint } from "../../keys/keymap.ts"
 import type { SettingDefinition } from "../settings/options.ts"
 
-export type PaletteKind = "command" | "action" | "model" | "session" | "setting"
-
 export type ActionId = "sidebar" | "ultracode" | "agents" | "mode" | "effort-up" | "effort-down" | "background"
 
 // `fill`: the command needs an argument, so it is written into the prompt instead of run.

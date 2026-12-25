@@ -79,11 +79,15 @@ function serverActivity(session: Session, servers: McpServerRow[]): ServerActivi
   return { used, running }
 }
 
+// A shared server that could not be started, such as one whose variable is not set.
+const notStarted = (server: McpServerRow) => server.state === "off" && server.error !== null
+
 function serverStatus(server: McpServerRow, activity: ServerActivity): ServerStatus {
   const base = { name: theme.text, word: "", problem: false, running: false }
   if (server.state === "failed") return { ...base, mark: "✕", color: theme.error, word: "failed", problem: true }
   if (server.state === "needs-login")
     return { ...base, mark: "!", color: theme.warning, word: "needs login", problem: true }
+  if (notStarted(server)) return { ...base, mark: "!", color: theme.warning, word: "not started", problem: true }
   if (server.state === "off") return { ...base, mark: "–", color: theme.faint, name: theme.faint, word: "off" }
   if (server.state === "connecting") return { ...base, mark: "◌", color: theme.accent }
   if (activity.running.has(server.name)) return { ...base, mark: "●", color: theme.accent, running: true }
@@ -184,7 +188,8 @@ function Heading(props: { left: string; right: string; onMouseDown?: (event: Mou
 function ServerRow(props: { server: McpServerRow; status: ServerStatus; width: number }) {
   const name = () => cut(oneRow(props.server.label), props.width - 2)
   const room = () => props.width - 4 - Bun.stringWidth(name())
-  const error = () => (props.server.state === "failed" ? props.server.error?.replace(/\s+/g, " ").trim() : "")
+  const error = () =>
+    props.server.state === "failed" || notStarted(props.server) ? props.server.error?.replace(/\s+/g, " ").trim() : ""
   return (
     <box flexDirection="column">
       <text wrapMode="none">
@@ -196,7 +201,7 @@ function ServerRow(props: { server: McpServerRow; status: ServerStatus; width: n
       </text>
       <Show when={error()}>
         {(text) => (
-          <text fg={theme.error} attributes={TextAttributes.DIM} wrapMode="none">
+          <text fg={props.status.color} attributes={TextAttributes.DIM} wrapMode="none">
             {`  ${cut(text(), props.width - 2)}`}
           </text>
         )}
@@ -208,7 +213,7 @@ function ServerRow(props: { server: McpServerRow; status: ServerStatus; width: n
 function Mcp(props: { session: Session; servers: McpServerRow[]; width: number }) {
   const [open, setOpen] = createSignal(false)
   const all = () => props.servers
-  const servers = () => all().filter((server) => server.state !== "off")
+  const servers = () => all().filter((server) => server.state !== "off" || notStarted(server))
   const activity = createMemo(() => serverActivity(props.session, all()))
   // A closed section still lists problems and running servers.
   const rows = createMemo(() =>
@@ -217,7 +222,14 @@ function Mcp(props: { session: Session; servers: McpServerRow[]; width: number }
       .toSorted((a, b) => serverRank(a) - serverRank(b)),
   )
   const ok = () => servers().filter((server) => server.state === "connected").length
-  const listed = () => (open() ? rows() : rows().filter((row) => row.status.problem || row.status.running))
+  // Several logins share one line while the section is closed.
+  const logins = () => all().filter((server) => server.state === "needs-login").length
+  const gathered = () => !open() && logins() > 1
+  const listed = () => {
+    if (open()) return rows()
+    const shown = rows().filter((row) => row.status.problem || row.status.running)
+    return gathered() ? shown.filter((row) => row.server.state !== "needs-login") : shown
+  }
   return (
     <box flexDirection="column" marginTop={SECTION_GAP} flexShrink={0}>
       <Heading
@@ -231,6 +243,11 @@ function Mcp(props: { session: Session; servers: McpServerRow[]; width: number }
       <Index each={listed()}>
         {(row) => <ServerRow server={row().server} status={row().status} width={props.width} />}
       </Index>
+      <Show when={gathered()}>
+        <text fg={theme.warning} wrapMode="none">
+          {`! ${logins()} need login`}
+        </text>
+      </Show>
     </box>
   )
 }

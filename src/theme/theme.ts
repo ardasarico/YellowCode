@@ -2,7 +2,7 @@ import { type NativeResourceOwner, RGBA, SyntaxStyle } from "@opentui/core"
 import { createSignal } from "solid-js"
 import { createStore } from "solid-js/store"
 import { claudeColor } from "./brand.ts"
-import { mix, readableGrey, type TerminalLook, type Tints } from "./palette.ts"
+import { isDark, mix, readableGrey, type TerminalLook, type Tints } from "./palette.ts"
 import { readThemes, type ThemeEntry } from "./theme-file.ts"
 
 type SyntaxTokens<T> = { keyword: T; string: T; number: T; function: T; type: T; comment: T }
@@ -23,7 +23,6 @@ export type Theme = {
   frame: RGBA
   dimFrame: RGBA
   accent: RGBA
-  dimAccent: RGBA
   // The `!` shell mode.
   shell: RGBA
   warning: RGBA
@@ -45,6 +44,8 @@ export type Theme = {
   claude: RGBA
   agents: RGBA[]
   rgb: boolean
+  // The canvas is light, so brand colours need their dark tones.
+  light: boolean
   syntax: SyntaxTokens<RGBA>
 }
 
@@ -57,7 +58,6 @@ export type ThemeColors = {
       | "panelFaint"
       | "dimFrame"
       | "dimTile"
-      | "dimAccent"
       | "shell"
       | "success"
       | "warningBand"
@@ -68,6 +68,7 @@ export type ThemeColors = {
       | "agents"
       | "syntax"
       | "rgb"
+      | "light"
       | "canvas"
       | "dim"
       | "chip"
@@ -106,7 +107,6 @@ export function terminalTheme(terminal: Terminal): Theme {
     frame: tint("frame") ?? ansi(8),
     dimFrame: tint("dimFrame") ?? ansi(8),
     accent: ansi(4),
-    dimAccent: tint("dimAccent") ?? text,
     shell: ansi(5),
     warning: ansi(3),
     error: ansi(1),
@@ -126,6 +126,7 @@ export function terminalTheme(terminal: Terminal): Theme {
     claude: claudeColor(terminal.rgb),
     agents: [6, 5, 2, 3, 4].map((index) => ansi(index)),
     rgb: terminal.rgb,
+    light: !isDark(terminal.background),
     syntax: { keyword: ansi(4), string: ansi(2), number: ansi(3), function: ansi(4), type: ansi(3), comment: muted },
   }
 }
@@ -144,7 +145,6 @@ function paintedTheme(c: ThemeColors): Theme {
     frame: hex(c.frame),
     dimFrame: hex(mix(c.frame, c.background, 0.45)),
     accent: hex(c.accent),
-    dimAccent: hex(mix(c.accent, c.text, 0.5)),
     shell: hex(c.agents[1] ?? c.accent),
     warning: hex(c.warning),
     error: hex(c.error),
@@ -164,6 +164,7 @@ function paintedTheme(c: ThemeColors): Theme {
     claude: claudeColor(true),
     agents: c.agents.map((value) => hex(value)),
     rgb: true,
+    light: !isDark(c.background),
     syntax: {
       keyword: hex(c.syntax.keyword),
       string: hex(c.syntax.string),

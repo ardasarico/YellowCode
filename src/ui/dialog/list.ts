@@ -15,9 +15,13 @@ export type DialogRow = {
   tag?: string
   // A text in a column after the label, drawn in valueColor.
   detail?: string
+  // The detail's own colour.
+  detailColor?: RGBA
   valueColor?: RGBA
   // Replaces the value while the row is selected.
   selectedValue?: string
+  // The value, or the label of a row with none, is being typed: a long one shows its end.
+  typing?: boolean
 }
 // A line that cannot be selected; a text with no spans is a blank line. One with `search` stays when that matches.
 export type DialogText = { id: string; spans: Span[]; indent?: number; search?: string }

@@ -13,7 +13,6 @@ export function TodoDialog(props: { session: Session; onClose: () => void }) {
       sections={[{ title: "", rows: rows() }]}
       search={false}
       footer={[{ key: "esc", action: "close" }]}
-      footerStyle="keys"
       view="tasks"
       onEnter={() => {}}
       onKey={() => false}

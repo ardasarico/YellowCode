@@ -81,7 +81,6 @@ export function StartAskDialog(props: { ask: StartAsk }) {
         { action: "run", key: "enter", needsRow: true },
         { action: "later", key: "esc" },
       ]}
-      footerStyle="keys"
       view="ask"
       search={false}
       onEnter={({ id }) => {

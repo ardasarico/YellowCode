@@ -4,8 +4,9 @@ import { theme } from "../../theme/theme.ts"
 import { pressed } from "../../keys/keymap.ts"
 import { Frame } from "../dialog/frame.tsx"
 import { type DialogLine, scrollWindow } from "../dialog/list.ts"
-import { Footer, Line, onAccent, PAD_X, printable } from "../dialog/list-view.tsx"
+import { Footer, Line, onAccent, PAD_X } from "../dialog/list-view.tsx"
 import { SearchField } from "../dialog/search-field.tsx"
+import { clearsSearch, editText, usePastedLine } from "../dialog/typing.ts"
 import { cut } from "../format.ts"
 import { type PaletteRow, type RankedRow, rankRows } from "./rows.ts"
 
@@ -19,7 +20,7 @@ const KIND_WIDTH = "command".length
 const GAP = 2
 
 const FOOTER = [
-  { key: "↑↓", action: "select" },
+  { key: "↑↓", action: "select", needsRow: true },
   { key: "enter", action: "run", needsRow: true },
   { key: "esc", action: "close" },
 ]
@@ -92,19 +93,30 @@ export function PaletteDialog(props: { rows: PaletteRow[]; onRun: (row: PaletteR
   )
   const shown = () => ranked().slice(scroll().start, scroll().end)
 
+  usePastedLine((line) => search(query() + line))
+
   useKeyboard((key) => {
     key.stopPropagation()
     key.preventDefault()
-    if (key.name === "escape" || pressed("palette", key)) props.onClose()
-    else if (key.name === "up") choose(Math.max(0, selected() - 1))
+    if (pressed("palette", key)) props.onClose()
+    else if (key.name === "escape") {
+      if (query()) search("")
+      else props.onClose()
+    } else if (key.name === "up") choose(Math.max(0, selected() - 1))
     else if (key.name === "down") choose(Math.min(ranked().length - 1, selected() + 1))
     else if (key.name === "return") {
       const row = ranked()[selected()]?.row
       if (row) props.onRun(row)
-    } else if (key.ctrl && key.name === "u") search("")
-    else if (key.name === "backspace") search(Array.from(query()).slice(0, -1).join(""))
-    else if (printable(key)) search(query() + key.sequence)
+    } else {
+      const text = editText(query(), key)
+      if (text !== null) search(text)
+    }
   })
+
+  const footer = () => {
+    const items = FOOTER.filter((item) => !item.needsRow || ranked().length > 0)
+    return query() ? clearsSearch(items) : items
+  }
 
   const Row = (rowProps: { ranked: RankedRow; selected: boolean }) => {
     const parts = () => rowParts(rowProps.ranked, inner(), shortcutWidth())
@@ -171,7 +183,7 @@ export function PaletteDialog(props: { rows: PaletteRow[]; onRun: (row: PaletteR
           <Line left={{ text: `↓ ${scroll().below} more`, fg: theme.panelFaint }} width={inner()} />
         </Show>
       </box>
-      <Footer items={FOOTER.filter((item) => !item.needsRow || ranked().length > 0)} keys width={inner()} />
+      <Footer items={footer()} width={inner()} />
     </Frame>
   )
 }

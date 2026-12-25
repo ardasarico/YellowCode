@@ -40,7 +40,7 @@ import type { Definition } from "../subagents/definitions.ts"
 import { mentionName } from "../subagents/mentions.ts"
 import { log } from "../log/log.ts"
 import { within } from "../rewind/common.ts"
-import { BtwBand } from "./btw-band.tsx"
+import { BtwBand, type SideTurn } from "./btw-band.tsx"
 import { ContextDialog } from "./context/context-dialog.tsx"
 import { UsageDialog } from "./usage/usage-dialog.tsx"
 import type { SessionEntry, SessionRef } from "../agent/sessions.ts"
@@ -215,9 +215,18 @@ const MENTION_MODELS = 6
 const NO_LIMITS: Session["usage"]["limits"] = { fiveHour: null, week: null, models: {} }
 
 const SIDE_MS = 120_000
-const sidePrompt = (question: string) =>
-  `A side question from the user, asked while the conversation goes on. Answer it briefly from what the conversation ` +
-  `already holds, and change nothing. Your answer stays out of the conversation.\n\n${question}`
+// Each question goes to a fresh copy of the session, which knows nothing of the ones before it.
+const sidePrompt = (question: string, earlier: SideTurn[]) => {
+  const before = earlier.flatMap((turn) =>
+    turn.answer ? [`Side question: ${turn.question}\nYour answer: ${turn.answer}`] : [],
+  )
+  return (
+    `A side question from the user, asked while the conversation goes on. Answer it briefly from what the conversation ` +
+    `already holds, and change nothing. Your answer stays out of the conversation.\n\n` +
+    (before.length > 0 ? `It follows these:\n\n${before.join("\n\n")}\n\nThe question now: ` : "") +
+    question
+  )
+}
 
 export type AppProps = {
   session: Session
@@ -1568,7 +1577,14 @@ export function App(props: AppProps) {
   const busy = () =>
     props.rewind !== undefined && props.replay === null && !props.readOnly && props.session.status === "running"
   // A side question goes to a copy of the session the agent does not keep; the conversation never sees it.
-  const [side, setSide] = createSignal<{ question: string; answer: string | null | undefined } | null>(null)
+  const [side, setSide] = createSignal<SideTurn[] | null>(null)
+  const askNext = (question: string, earlier: SideTurn[]) => {
+    const asked: SideTurn = { question, answer: undefined }
+    setSide([...earlier, asked])
+    void askSide(question, earlier).then((answer) =>
+      setSide((shown) => shown?.map((turn) => (turn === asked ? { question, answer } : turn)) ?? null),
+    )
+  }
   const sideQuestion = (question: string): boolean => {
     if (!question) {
       waitNotice("Type the question after /btw")
@@ -1578,13 +1594,11 @@ export function App(props: AppProps) {
       waitNotice(props.readOnly ? SAVED_NOTICE : `Not available with ${props.agent.name} yet`)
       return false
     }
-    const asked = { question, answer: undefined }
     // The prompt clears first; the band takes its place after.
     queueMicrotask(() => {
-      setSide(asked)
+      askNext(question, [])
       setDialog({ name: "btw" })
     })
-    void askSide(question).then((answer) => setSide((shown) => (shown === asked ? { question, answer } : shown)))
     return true
   }
   const closeSide = () => {
@@ -1596,11 +1610,11 @@ export function App(props: AppProps) {
     const id = props.session.info?.id
     return id ? { agent: props.agent.id, id } : (props.sessionRef?.() ?? null)
   }
-  const askSide = (question: string): Promise<string | null> => {
+  const askSide = (question: string, earlier: SideTurn[]): Promise<string | null> => {
     const from = sideRef()
     const model = settings.model ?? props.model()
     if (!props.oneShot || !from) return Promise.resolve(null)
-    return props.oneShot(sidePrompt(question), process.cwd(), {
+    return props.oneShot(sidePrompt(question, earlier), process.cwd(), {
       from,
       model: model ? modelRef(model) : null,
       timeoutMs: SIDE_MS,
@@ -2169,6 +2183,11 @@ export function App(props: AppProps) {
       openList("permissions")
       return true
     }
+    // Claude keeps its rules in its own files and answers /permissions only in its own screen.
+    if (command === "/permissions" && props.agent.id === "claude") {
+      waitNotice("Claude Code's rules are in .claude/settings.local.json and ~/.claude/settings.json")
+      return true
+    }
     const report =
       command === "/context" ? props.caps.context !== "none" : command === "/usage" && props.caps.usageReport
     if (report && props.info) {
@@ -2389,13 +2408,14 @@ export function App(props: AppProps) {
     fill: fill(),
   })
 
+  // One band for all its questions, so what is typed there stays when an answer comes.
+  const sideOpen = createMemo(() => side() !== null && dialog()?.name === "btw")
   const sideView = createMemo(() => {
-    const shown = side()
-    if (!shown || dialog()?.name !== "btw") return undefined
+    if (!sideOpen()) return undefined
     return (
       <BtwBand
-        question={shown.question}
-        answer={shown.answer}
+        turns={side() ?? []}
+        agent={called()}
         width={promptInnerWidth(chatWidth())}
         onCopy={(text) =>
           void copyText(text).then((copied) => {
@@ -2403,6 +2423,7 @@ export function App(props: AppProps) {
             showToast("Copied")
           })
         }
+        onAsk={(question) => askNext(question, side() ?? [])}
         onClose={closeSide}
       />
     )
@@ -2840,7 +2861,7 @@ export function App(props: AppProps) {
       <Show when={choiceKind() === "effort"}>
         <ChoiceDialog
           title="Effort"
-          groups={[{ title: "", choices: efforts() }]}
+          choices={efforts()}
           current={settings.effort}
           onChoose={(id) => {
             const level = efforts().find((known) => known.id === id)

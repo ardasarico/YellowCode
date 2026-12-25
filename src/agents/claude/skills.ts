@@ -33,16 +33,19 @@ export function skillList(rows: ClaudeSkillRow[], init: InitLists | null, source
   const skills: SkillRow[] = []
   for (const row of rows) {
     if (HIDDEN_SOURCES.has(row.source) || isLegacyCommand(row, init)) continue
-    const colon = row.name.indexOf(":")
-    const plugin = row.source === "plugin" && colon > 0 ? row.name.slice(0, colon) : null
+    // A skill synced from claude.ai can carry its plugin's name too, in the name it shows.
+    const group = sourceGroup(row.source)
+    const named = row.source === "plugin" ? row.name : group === "account" ? row.display_name : ""
+    const colon = named.indexOf(":")
+    const plugin = colon > 0 ? named.slice(0, colon) : null
     skills.push({
       id: row.name,
       name: row.name,
       command: row.display_name,
-      label: plugin === null ? row.display_name : row.name.slice(colon + 1),
+      label: plugin === null ? row.display_name : named.slice(colon + 1),
       plugin,
       description: row.description.replace(/\s+/g, " ").trim(),
-      group: plugin === null ? sourceGroup(row.source) : pluginGroup(plugin, sources),
+      group: plugin !== null && row.source === "plugin" ? pluginGroup(plugin, sources) : group,
       enabled: row.state !== "off",
       locked: row.locked_by !== undefined,
     })

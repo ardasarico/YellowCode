@@ -521,7 +521,11 @@ export const contextUsage = z.looseObject({
   percentage: z.number(),
   model: z.string(),
   memoryFiles: z.array(z.looseObject({ path: z.string(), tokens: z.number() })).default([]),
-  mcpTools: z.array(z.looseObject({ name: z.string(), serverName: z.string(), tokens: z.number() })).default([]),
+  mcpTools: z
+    .array(
+      z.looseObject({ name: z.string(), serverName: z.string(), tokens: z.number(), isLoaded: z.boolean().optional() }),
+    )
+    .default([]),
 })
 
 // get_usage: the session's cost, times, changed lines and tokens per model, and the plan.

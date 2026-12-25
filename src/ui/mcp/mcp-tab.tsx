@@ -62,7 +62,6 @@ function listRow(entry: McpEntry): DialogRow {
     return entry.row.tools === null
       ? row
       : { ...row, value: toolCount(entry.tools.length), valueColor: theme.panelFaint }
-  if (state === "needs-login") return { ...row, selectedValue: word }
   return { ...row, value: word }
 }
 
@@ -74,7 +73,9 @@ const listSections = (entries: McpEntry[]): DialogSection[] =>
 
 function entrySpan(entry: McpEntry): Span {
   if (entry.problem !== null)
-    return entry.attention ? { text: "! off", fg: theme.warning } : { text: `◯ ${entry.problem}`, fg: theme.panelFaint }
+    return entry.attention
+      ? { text: "! not started", fg: theme.warning }
+      : { text: `◯ ${entry.problem}`, fg: theme.panelFaint }
   if (entry.kind === "handed") return { text: "◯ handed over", fg: theme.panelMuted }
   return stateSpan(entry.row.state)
 }

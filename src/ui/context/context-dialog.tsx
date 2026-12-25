@@ -6,10 +6,11 @@ import { tildePath } from "../../rewind/common.ts"
 import { theme } from "../../theme/theme.ts"
 import { Dialog } from "../dialog/dialog.tsx"
 import { PAD_X } from "../dialog/list-view.tsx"
-import type { DialogItem, DialogSection } from "../dialog/list.ts"
+import type { DialogItem, DialogRow, DialogSection } from "../dialog/list.ts"
+import { mix } from "../color.ts"
 import { formatTokens, modelName } from "../format.ts"
 
-const WIDTH = 72
+const WIDTH = 80
 const message = (text: string): DialogSection[] => [
   { title: "", rows: [{ id: "message", spans: [{ text, fg: theme.panelMuted }] }] },
 ]
@@ -18,62 +19,117 @@ const percent = (tokens: number, max: number) => `${max > 0 ? Math.round((tokens
 
 type Category = ContextReport["categories"][number]
 
+// What claude keeps out of the window until a tool search asks for it.
+const DEFERRED = / \(deferred\)$/
+
 // The files or tools a category holds; a category opens only when it has some.
 const entriesOf = (usage: ContextReport, category: Category) =>
   category.holds === "files"
     ? usage.files.map((file) => [tildePath(file.path), file.tokens] as const)
     : category.holds === "tools"
-      ? usage.tools.map((tool) => [`${tool.server} · ${tool.name}`, tool.tokens] as const)
+      ? usage.tools
+          .filter((tool) => tool.loaded !== DEFERRED.test(category.name))
+          .map((tool) => [`${tool.server} · ${tool.name}`, tool.tokens] as const)
       : []
 
-function sectionsOf(usage: ContextReport, open: ReadonlySet<string>, barWidth: number): DialogSection[] {
-  const used = usage.categories.filter((category) => category.kind === "used")
-  const colorOf = new Map<string, RGBA>(
-    used.map((category, index) => [category.name, theme.agents[index % theme.agents.length] ?? theme.accent]),
-  )
-  // Each used category takes a cell at least, and the bar stops at its width however small the rest is.
-  let left = barWidth
-  const bar = used.map((category) => {
-    const share = usage.window > 0 ? Math.round((category.tokens / usage.window) * barWidth) : 0
-    const cells = Math.min(left, Math.max(1, share))
-    left -= cells
-    return { text: "█".repeat(cells), fg: colorOf.get(category.name) ?? theme.accent }
-  })
-  const filled = barWidth - left
-  const rows: DialogItem[] = [
-    {
-      id: "total",
-      spans: [
+// Every category its own colour: the theme's agent colours and its error colour, then paler ones of the same. The accent
+// is the selected row's.
+function colorAt(index: number): RGBA {
+  const base = [...theme.agents, theme.error].filter((color) => !color.equals(theme.accent))
+  const color = base[index % base.length] ?? theme.accent
+  return index < base.length ? color : mix(color, theme.muted, 0.5)
+}
+
+const LABEL_COLUMN = 27
+const VALUE_WIDTH = 11
+const MAX_BAR = 26
+
+const bySize = (kept: Category[]) => kept.toSorted((a, b) => b.tokens - a.tokens)
+const sum = (kept: Category[]) => formatTokens(kept.reduce((total, category) => total + category.tokens, 0))
+
+function sectionsOf(usage: ContextReport, open: ReadonlySet<string>, width: number): DialogSection[] {
+  const used = bySize(usage.categories.filter((category) => category.kind === "used"))
+  const deferred = bySize(usage.categories.filter((category) => DEFERRED.test(category.name)))
+  const rest = usage.categories.filter((category) => category.kind !== "used" && !deferred.includes(category))
+  const largest = used[0]?.tokens ?? 0
+  const room = Math.max(1, Math.min(MAX_BAR, width - LABEL_COLUMN - VALUE_WIDTH))
+
+  const total = `${formatTokens(usage.used)} of ${formatTokens(usage.window)} tokens`
+  const model = modelName(usage.model)
+  const filled =
+    usage.window > 0
+      ? Math.min(width, Math.max(usage.used > 0 ? 1 : 0, Math.round((usage.used / usage.window) * width)))
+      : 0
+  const rows = (kept: Category[], bars: boolean): DialogItem[] =>
+    kept.flatMap((category, index): DialogItem[] => {
+      const entries = entriesOf(usage, category)
+      const opened = open.has(category.id)
+      const color = bars ? colorAt(index) : undefined
+      const cells = largest > 0 ? Math.max(1, Math.round((category.tokens / largest) * room)) : 0
+      return [
         {
-          text: `${modelName(usage.model)} · ${formatTokens(usage.used)} / ${formatTokens(usage.window)} (${percent(usage.used, usage.window)})`,
-          fg: theme.text,
+          id: category.id,
+          label: category.name.replace(DEFERRED, ""),
+          detail: bars ? "█".repeat(cells) : "",
+          detailColor: color,
+          value: `${formatTokens(category.tokens)}${entries.length === 0 ? "  " : opened ? " ▾" : " ›"}`,
+          marker: color ? { text: "■", fg: color } : undefined,
+          labelColor: color ? undefined : theme.panelMuted,
+        },
+        ...(opened
+          ? entries
+              .toSorted(([, a], [, b]) => b - a)
+              .map(([name, tokens]) => ({
+                id: `${category.id}:${name}`,
+                indent: 4,
+                spans: [
+                  { text: `${formatTokens(tokens).padStart(6)}  `, fg: theme.panelMuted },
+                  { text: name, fg: theme.text },
+                ],
+              }))
+          : []),
+      ]
+    })
+  return [
+    {
+      title: "",
+      rows: [
+        {
+          id: "total",
+          spans: [
+            { text: total, fg: theme.text, bold: true },
+            { text: model.padStart(Math.max(model.length + 2, width - total.length)), fg: theme.panelMuted },
+          ],
+        },
+        {
+          id: "bar",
+          spans: [
+            { text: "━".repeat(filled), fg: theme.accent },
+            { text: "━".repeat(width - filled), fg: theme.frame },
+          ],
+        },
+        { id: "gap", spans: [] },
+      ],
+    },
+    { title: `In use · ${formatTokens(usage.used)}`, rows: rows(used, true) },
+    ...(deferred.length > 0
+      ? [{ title: `Loaded only when needed · ${sum(deferred)}`, rows: rows(deferred, false) }]
+      : []),
+    {
+      title: "",
+      rows: [
+        {
+          id: "rest",
+          spans: [
+            {
+              text: rest.map((category) => `${category.name} ${formatTokens(category.tokens)}`).join(" · "),
+              fg: theme.panelMuted,
+            },
+          ],
         },
       ],
     },
-    { id: "bar", spans: [...bar, { text: "░".repeat(Math.max(0, barWidth - filled)), fg: theme.panelFaint }] },
-    { id: "gap", spans: [] },
   ]
-  for (const category of usage.categories) {
-    const { id } = category
-    const entries = entriesOf(usage, category)
-    const opens = entries.length > 0
-    const color = colorOf.get(category.name)
-    rows.push({
-      id,
-      label: category.name,
-      value: `${formatTokens(category.tokens).padStart(6)}  ${percent(category.tokens, usage.window).padStart(4)}${opens ? (open.has(id) ? "  ▾" : "  ›") : "   "}`,
-      marker: { text: color ? "■" : "□", fg: color ?? theme.panelFaint },
-      labelColor: color ? undefined : theme.panelMuted,
-    })
-    if (opens && open.has(id))
-      for (const [name, tokens] of entries)
-        rows.push({
-          id: `${id}:${name}`,
-          indent: 4,
-          spans: [{ text: `${name}  ${formatTokens(tokens)}`, fg: theme.panelMuted }],
-        })
-  }
-  return [{ title: "", rows }]
 }
 
 // The bar and the total, for an agent that counts no categories.
@@ -120,6 +176,11 @@ export function ContextDialog(props: { load: () => Promise<ContextReport>; total
   onMount(() => {
     props.load().then(setUsage, (error: unknown) => setProblem(error instanceof Error ? error.message : String(error)))
   })
+  const opens = (row: DialogRow | undefined) => {
+    const shown = usage()
+    const category = shown?.categories.find((entry) => entry.id === row?.id)
+    return shown !== null && category !== undefined && entriesOf(shown, category).length > 0
+  }
   return (
     <Dialog
       title={(() => {
@@ -136,20 +197,17 @@ export function ContextDialog(props: { load: () => Promise<ContextReport>; total
       })()}
       footer={
         props.total === undefined
-          ? [
-              { key: "↑↓", action: "select" },
-              { key: "enter", action: "open", needsRow: true },
+          ? (row) => [
+              { key: "↑↓", action: "select", needsRow: true },
+              ...(opens(row) ? [{ key: "enter", action: open().has(row?.id ?? "") ? "fold" : "open" }] : []),
               { key: "esc", action: "close" },
             ]
           : [{ key: "esc", action: "close" }]
       }
-      footerStyle="keys"
       search={false}
       view="context"
       onEnter={(row) => {
-        const shown = usage()
-        const category = shown?.categories.find((entry) => entry.id === row.id)
-        if (!shown || !category || entriesOf(shown, category).length === 0) return
+        if (!opens(row)) return
         setOpen((previous) => {
           const next = new Set(previous)
           if (!next.delete(row.id)) next.add(row.id)

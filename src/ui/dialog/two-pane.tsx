@@ -13,9 +13,10 @@ import {
   moveSelection,
   selectableIds,
 } from "./list.ts"
-import { type FooterAction, ListView, onAccent, PAD_X, printable } from "./list-view.tsx"
+import { type FooterAction, ListView, onAccent, PAD_X } from "./list-view.tsx"
 import { SearchField } from "./search-field.tsx"
 import { searchFooter, type TabApi } from "./tabbed-dialog.tsx"
+import { clearsSearch, editText } from "./typing.ts"
 
 export type TwoPaneProps = {
   api: TabApi
@@ -38,6 +39,7 @@ export type TwoPaneProps = {
   actionsNote?: string
   // Sees the keys of the detail pane first, with the row or action that has the focus there.
   onDetailKey?: (key: KeyEvent, row: DialogRow, focused: DialogRow | undefined) => boolean
+  onDetailPaste?: (line: string) => void
   detailFooter?: (row: DialogRow, focused: DialogRow | undefined) => FooterAction[] | null
 }
 
@@ -156,9 +158,10 @@ export function TwoPane(props: TwoPaneProps) {
     } else if (key.name === "escape") {
       if (!query()) return false
       search("")
-    } else if (key.ctrl && key.name === "u") search("")
-    else if (key.name === "backspace") search(Array.from(query()).slice(0, -1).join(""))
-    else if (printable(key)) search(query() + key.sequence)
+    } else {
+      const text = editText(query(), key)
+      if (text !== null) search(text)
+    }
     return true
   }
 
@@ -228,7 +231,12 @@ export function TwoPane(props: TwoPaneProps) {
       const owner = selectedRow()
       if (pane() === "detail") return (owner && props.detailFooter?.(owner, focusedItem())) ?? detailFooter()
       const row = selectedRow()
-      return row ? props.footer(row) : searchFooter("close", props.api.strip())
+      const items = row ? props.footer(row) : searchFooter("close", props.api.strip())
+      return query() ? clearsSearch(items) : items
+    },
+    paste: (line) => {
+      if (pane() === "list") search(query() + line)
+      else props.onDetailPaste?.(line)
     },
   })
 

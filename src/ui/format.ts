@@ -36,6 +36,17 @@ export function cut(raw: string, max: number): string {
   return `${result}…`
 }
 
+// Cut at the start instead, for a text being typed: its end, where the cursor is, stays in view.
+export function cutStart(text: string, max: number): string {
+  if (Bun.stringWidth(text) <= max) return text
+  let tail = ""
+  for (const char of Array.from(text).toReversed()) {
+    if (Bun.stringWidth(char + tail) > max) break
+    tail = char + tail
+  }
+  return tail
+}
+
 // Pasted terminal output carries escape sequences and control characters that would show as stray text. Format
 // characters such as U+202E turn text around on screen; the joiners and tag characters stay, as emoji need them
 // (subdivision flags are made of tags). shownText strips them all.

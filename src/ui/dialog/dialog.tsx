@@ -14,7 +14,8 @@ import {
   moveSelection,
   selectableIds,
 } from "./list.ts"
-import { Footer, type FooterAction, Line, ListView, PAD_X, printable, SearchRow } from "./list-view.tsx"
+import { Footer, type FooterAction, Line, ListView, PAD_X, SearchRow } from "./list-view.tsx"
+import { clearsSearch, editText, usePastedLine } from "./typing.ts"
 
 export type { FooterAction }
 
@@ -33,8 +34,6 @@ type DialogProps = {
   searchPlaceholder?: string
   initialQuery?: string
   filter?: (sections: DialogSection[], query: string) => DialogSection[]
-  // "keys" draws each action as `key action`, joined by a faint dot.
-  footerStyle?: "keys"
   // Drawn at the right end of the footer line.
   notice?: string
   // Shorter views keep this height, so the panel does not jump as views change.
@@ -44,7 +43,7 @@ type DialogProps = {
   // Sees every key first; returning true keeps the dialog from handling it.
   onKey: (key: KeyEvent, row: DialogRow | undefined, query: string) => boolean
   onEscape: () => void
-  empty?: (query: string) => string
+  empty?: (query: string) => string | undefined
 }
 
 const WIDTH = 64
@@ -96,7 +95,8 @@ export function Dialog(props: DialogProps) {
   const inner = () => Math.max(0, panelWidth() - PAD_X * 2)
   const lines = createMemo((): DialogLine[] => {
     const body = dialogLines(visible(), selectedId())
-    const text = body.length === 0 ? props.empty?.(query()) : undefined
+    const nothing = query() ? `No matches for "${query()}".` : undefined
+    const text = body.length === 0 ? (props.empty?.(query()) ?? nothing) : undefined
     return text ? [{ kind: "text", text: { id: "empty", spans: [{ text, fg: theme.panelMuted }] } }] : body
   })
   const pinned = () => (props.pinned ?? []).map((text): DialogLine => ({ kind: "text", text }))
@@ -116,8 +116,15 @@ export function Dialog(props: DialogProps) {
   const top = () => Math.max(0, Math.floor((dimensions().height - Math.min(tallest(), dimensions().height - 2)) / 2))
   const footer = () => {
     const actions = typeof props.footer === "function" ? props.footer(selectedRow(), query()) : props.footer
-    return actions.filter((item) => !item.needsRow || ids().length > 0)
+    const shown = actions.filter((item) => !item.needsRow || ids().length > 0)
+    return escClears() ? clearsSearch(shown) : shown
   }
+  // A query the dialog opened with is not cleared: Esc closes what the command opened.
+  const escClears = () => searching() && query() !== "" && query() !== props.initialQuery
+
+  usePastedLine((line) => {
+    if (searching()) setQuery((text) => text + line)
+  })
 
   useKeyboard((key) => {
     const row = selectedRow()
@@ -128,11 +135,10 @@ export function Dialog(props: DialogProps) {
       setChosen(moveSelection(ids(), selectedId(), key.name === "up" ? -1 : 1))
     else if (key.name === "return") {
       if (row) props.onEnter(row)
-    } else if (key.name === "escape") props.onEscape()
-    else if (!searching()) return
-    else if (key.ctrl && key.name === "u") setQuery("")
-    else if (key.name === "backspace") setQuery((text) => Array.from(text).slice(0, -1).join(""))
-    else if (printable(key)) setQuery((text) => text + key.sequence)
+    } else if (key.name === "escape") {
+      if (escClears()) setQuery("")
+      else props.onEscape()
+    } else if (searching()) setQuery((text) => editText(text, key) ?? text)
   })
 
   return (
@@ -145,7 +151,7 @@ export function Dialog(props: DialogProps) {
       />
       <box height={1} />
       <Show when={searching()}>
-        <SearchRow query={query()} placeholder={props.searchPlaceholder} />
+        <SearchRow query={query()} placeholder={props.searchPlaceholder} width={inner()} />
         <box height={1} />
       </Show>
       <box height={areaRows()} flexDirection="column" overflow="hidden">
@@ -166,7 +172,7 @@ export function Dialog(props: DialogProps) {
           width={inner()}
         />
       </box>
-      <Footer items={footer()} keys={props.footerStyle === "keys"} notice={props.notice} width={inner()} />
+      <Footer items={footer()} notice={props.notice} width={inner()} />
     </Frame>
   )
 }

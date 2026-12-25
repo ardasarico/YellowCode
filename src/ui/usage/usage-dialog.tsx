@@ -105,7 +105,6 @@ export function UsageDialog(props: {
         return message(failed ? `Could not read the usage: ${failed}` : "Reading the usage…")
       })()}
       footer={[{ key: "esc", action: "close" }]}
-      footerStyle="keys"
       search={false}
       view="usage"
       onEnter={() => {}}

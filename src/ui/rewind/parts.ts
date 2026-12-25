@@ -2,7 +2,7 @@ import type { KeyEvent } from "@opentui/core"
 import { theme } from "../../theme/theme.ts"
 import type { DialogText } from "../dialog/list.ts"
 import { cut, cutPath, printable as clean } from "../format.ts"
-import { printable } from "../dialog/list-view.tsx"
+import { typedChar } from "../dialog/typing.ts"
 
 export const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`
 
@@ -45,7 +45,7 @@ export function enterGuard(): Guard {
   return (key) => {
     const now = Date.now()
     if (key.name === "return") return now - opened < OPEN_MS || now - typed < TYPING_MS
-    if (printable(key)) typed = now
+    if (typedChar(key)) typed = now
     return false
   }
 }

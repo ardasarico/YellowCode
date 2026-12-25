@@ -69,11 +69,10 @@ export function MemoryDialog(props: {
             { action: "open", key: "enter", needsRow: true },
             { action: "edit", key: "e", needsRow: true },
             { action: "delete", key: "d", needsRow: true },
-            { action: "tidy up", key: "t" },
+            { action: "tidy up", key: "t", needsRow: true },
             ...(undoable() ? [{ action: "undo", key: "u" }] : []),
             { action: "close", key: "esc" },
           ]}
-          footerStyle="keys"
           notice={deleting() ? "d again to delete" : undefined}
           pinned={said() ? [{ id: "said", spans: [{ text: said(), fg: theme.panelMuted }] }] : []}
           search={false}

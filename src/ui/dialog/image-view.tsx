@@ -126,7 +126,7 @@ export function ImageView(props: {
       </box>
       <Rule width={inner()} />
       <box height={1} flexDirection="row" paddingRight={PAD_X}>
-        <Footer items={actions()} keys width={inner()} />
+        <Footer items={actions()} width={inner()} />
         <box flexGrow={1} />
         <text wrapMode="none" flexShrink={0} fg={notice() ? theme.panelMuted : theme.panelFaint}>
           {notice() || path()}

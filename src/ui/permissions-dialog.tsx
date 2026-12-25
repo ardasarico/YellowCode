@@ -35,7 +35,7 @@ export function PermissionsDialog(props: {
     <Dialog
       title="Permissions"
       sections={[{ title: "", rows: rules().map(rowOf) }]}
-      footer={(row) => [...(removable(row) ? [{ action: "Delete", key: "del" }] : []), { action: "Close", key: "esc" }]}
+      footer={(row) => [...(removable(row) ? [{ key: "del", action: "delete" }] : []), { key: "esc", action: "close" }]}
       notice={notice()}
       search={false}
       view="permissions"

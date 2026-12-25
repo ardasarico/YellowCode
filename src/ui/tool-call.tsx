@@ -243,6 +243,8 @@ export function ToolCallRow(props: {
   }
 
   const folded = () => props.brief === true && !props.expanded
+  // The call's input has not arrived, so there is nothing to put in its brackets.
+  const writing = () => props.item.status === "running" && props.item.input === undefined
 
   // A new file reads as code from its first line; a long one folds after a few.
   const created = () => {
@@ -286,7 +288,7 @@ export function ToolCallRow(props: {
             <span style={{ fg: theme.muted }}>{` ${label().server}`}</span>
             <span style={{ fg: theme.text, bold: true }}>{label().tool}</span>
             <span style={{ fg: theme.text }}>
-              {modRow()?.parts.text !== undefined ? `  ${target()}` : `(${target()})`}
+              {modRow()?.parts.text !== undefined ? `  ${target()}` : writing() ? "" : `(${target()})`}
             </span>
             <span style={{ fg: theme.muted }}>{description() ? `  ${description()}` : ""}</span>
             <Show when={props.brief}>

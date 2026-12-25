@@ -88,7 +88,6 @@ export function AgentsDialog(props: {
             { action: "edit file", key: "e", needsRow: true },
             { action: "close", key: "esc" },
           ]}
-          footerStyle="keys"
           notice={notice() || off()}
           search={false}
           view="agents"

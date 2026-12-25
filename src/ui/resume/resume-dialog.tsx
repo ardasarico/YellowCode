@@ -49,8 +49,9 @@ export function ResumeDialog(props: { sessions: ResumeSessions; onClose: () => v
       width={72}
       sections={sections()}
       footer={[
-        { action: "Open", key: "enter", needsRow: true },
-        { action: "Search", key: "type" },
+        { key: "↑↓", action: "select", needsRow: true },
+        { key: "enter", action: "open", needsRow: true },
+        { key: "esc", action: "close" },
       ]}
       view="resume"
       onEnter={(row) => {
@@ -63,7 +64,7 @@ export function ResumeDialog(props: { sessions: ResumeSessions; onClose: () => v
       onEscape={props.onClose}
       empty={(query) => {
         if (entries() === null) return "Reading the sessions…"
-        if (failed()) return "Could not read the sessions"
+        if (failed()) return "Could not read the sessions."
         return query === "" ? "No sessions in this project." : `No sessions match "${query}".`
       }}
     />

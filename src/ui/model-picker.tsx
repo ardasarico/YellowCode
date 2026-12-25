@@ -15,7 +15,7 @@ import { isFavorite, isHidden, toggleFavorite, toggleHidden } from "../session/s
 import { theme } from "../theme/theme.ts"
 import { Dialog } from "./dialog/dialog.tsx"
 import type { DialogItem, DialogSection } from "./dialog/list.ts"
-import { printable } from "./dialog/list-view.tsx"
+import { typedChar } from "./dialog/typing.ts"
 import { modelName } from "./format.ts"
 
 export const pickerModel = (provider: AgentKindId, id: string, ref: ModelRef, rows: ModelRow[]): PickerModel => ({
@@ -114,7 +114,6 @@ export function ModelPicker(props: {
           )
         return [...keys, { action: showHidden() ? "leave out hidden" : "show hidden", key: "." }]
       }}
-      footerStyle="keys"
       view="model-picker"
       width={72}
       initialSelected={fallback()}
@@ -137,7 +136,7 @@ export function ModelPicker(props: {
         }
         // With a search typed, these letters go to the search.
         if (query) return false
-        if (key.sequence === "." && printable(key)) {
+        if (key.sequence === "." && typedChar(key)) {
           setShowHidden((shown) => !shown)
           return true
         }
@@ -151,6 +150,7 @@ export function ModelPicker(props: {
         return true
       }}
       onEscape={props.onClose}
+      empty={(query) => (query ? `No models match "${query}".` : undefined)}
     />
   )
 }

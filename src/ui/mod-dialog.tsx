@@ -4,8 +4,9 @@ import { createComponent, createSignal, ErrorBoundary, Match, Switch, untrack } 
 import type { ModChooseOptions, ModConfirmOptions, ModDialogOptions, ModInputOptions } from "../mods/api.ts"
 import { guarded, type ModDialogRequest, reportModError } from "../mods/registry.ts"
 import { Dialog } from "./dialog/dialog.tsx"
-import { printable, SearchRow } from "./dialog/list-view.tsx"
+import { SearchRow } from "./dialog/list-view.tsx"
 import { CHROME_ROWS, ConfirmPanel, Panel, WIDTH } from "./dialog/panel.tsx"
+import { editText, usePastedLine } from "./dialog/typing.ts"
 
 const WIDE_MARGIN = 6
 // More items than this get a search row.
@@ -20,8 +21,9 @@ function Choose(props: { options: ModChooseOptions; mod: string; close: Close })
       title={props.options.title}
       sections={[{ title: "", rows: props.options.items.map((item) => ({ ...item })) }]}
       footer={[
-        { action: "Choose", key: "enter", needsRow: true },
-        { action: "Cancel", key: "esc" },
+        { key: "↑↓", action: "select" },
+        { key: "enter", action: "choose", needsRow: true },
+        { key: "esc", action: "cancel" },
       ]}
       search={props.options.search ?? props.options.items.length > SEARCH_FROM}
       view={`mod-${props.mod}`}
@@ -49,21 +51,20 @@ function Input(props: { options: ModInputOptions; close: Close }) {
     key.preventDefault()
     if (key.name === "return") props.close(text())
     else if (key.name === "escape") props.close(null)
-    else if (key.ctrl && key.name === "u") setText("")
-    else if (key.name === "backspace") setText((value) => Array.from(value).slice(0, -1).join(""))
-    else if (printable(key)) setText((value) => value + key.sequence)
+    else setText((value) => editText(value, key) ?? value)
   })
+  usePastedLine((line) => setText((value) => value + line))
   return (
     <Panel
       width={WIDTH}
       height={CHROME_ROWS + 1}
       title={props.options.title}
       footer={[
-        { action: "Save", key: "enter" },
-        { action: "Cancel", key: "esc" },
+        { key: "enter", action: "save" },
+        { key: "esc", action: "cancel" },
       ]}
     >
-      {() => <SearchRow query={text()} placeholder={props.options.placeholder ?? ""} pad={0} />}
+      {(inner) => <SearchRow query={text()} placeholder={props.options.placeholder ?? ""} pad={0} width={inner()} />}
     </Panel>
   )
 }
@@ -92,7 +93,7 @@ function Custom(props: { options: ModDialogOptions; mod: string; close: Close })
       width={wide() ? dimensions().width - WIDE_MARGIN : WIDTH}
       height={wide() ? dimensions().height - 2 : NORMAL_HEIGHT}
       title={props.options.title}
-      footer={[...(props.options.hints ?? []), { action: "Close", key: "esc" }]}
+      footer={[...(props.options.hints ?? []), { key: "esc", action: "close" }]}
     >
       {(inner, rows) => (
         <ErrorBoundary

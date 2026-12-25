@@ -138,9 +138,9 @@ export function mcpEntries(rows: McpServerRow[] | null, shared?: SharedSession |
 export const hasShared = (shared: SharedSession | null | undefined) =>
   shared != null && shared.servers.length + shared.held.length > 0
 
-// The sidebar lists a shared server that is not running among the failed ones, its problem as the error.
+// The sidebar's rows: a shared server that was not started is off, with its problem as the error.
 export function withHeld(rows: McpServerRow[] | null, shared: SharedSession | null | undefined): McpServerRow[] | null {
   const held = (shared?.held ?? []).filter((server) => !server.waiting)
   if (held.length === 0) return rows
-  return [...(rows ?? []), ...held.map(({ name, problem }) => Object.assign(bare(name, "failed"), { error: problem }))]
+  return [...(rows ?? []), ...held.map(({ name, problem }) => Object.assign(bare(name, "off"), { error: problem }))]
 }

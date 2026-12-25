@@ -24,7 +24,8 @@ function mcpFact(servers: McpServerRow[] | null, shared: SharedSession | null | 
   const held = (attention: boolean) =>
     entries.filter((entry) => entry.problem !== null && entry.attention === attention).length
   const problems = [
-    ...counted(state("failed") + held(true), "failed"),
+    ...counted(state("failed"), "failed"),
+    ...counted(held(true), "not started"),
     ...counted(state("needs-login"), state("needs-login") === 1 ? "needs login" : "need login"),
     ...counted(state("off") + held(false), "off"),
   ]

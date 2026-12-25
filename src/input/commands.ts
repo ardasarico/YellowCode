@@ -43,10 +43,12 @@ export const OWN_COMMANDS: Command[] = [
   },
 ]
 
+// A skill or a custom command.
+const isInline = (command: Command) => !command.builtin && !command.mod && !OWN_COMMANDS.includes(command)
+
 // The commands a /name after the first word may name: skills and custom commands, which the agent reads from the text.
 // The agent's own commands, YellowCode's and the mods' run only at the start of a message.
-export const inlineCommands = (commands: Command[]): Command[] =>
-  commands.filter((command) => !command.builtin && !command.mod && !OWN_COMMANDS.includes(command))
+export const inlineCommands = (commands: Command[]): Command[] => commands.filter(isInline)
 
 // The agent's commands without the ones that work only in its own terminal UI, each name once, then YellowCode's.
 export function agentCommands(commands: ListedCommand[], terminalOnly: readonly string[]): Command[] {
@@ -137,6 +139,11 @@ function wordStart(name: string, needle: string): number {
 
 export function matchCommands(commands: Command[], query: string): CommandRow[] {
   const needle = query.toLowerCase()
+  // With nothing typed, the commands go before the skills, which can be many.
+  if (needle === "" && commands.some(isInline) && !commands.every(isInline))
+    return [commands.filter((command) => !isInline(command)), commands.filter(isInline)].flatMap((part) =>
+      matchCommands(part, ""),
+    )
   const groups: CommandRow[][] = [[], [], []]
   for (const command of commands) {
     const row = { name: command.name, description: flatten(command.description), argumentHint: command.argumentHint }

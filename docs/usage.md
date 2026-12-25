@@ -182,6 +182,8 @@ It does not open while the agent waits for your answer or another dialog is open
 
 `/btw` asks a copy of the session that the agent does not keep, so the answer never enters the conversation. The copy
 cannot change files: Claude Code, opencode and Pi get no tools, and Codex reads only.
+The band under the answer takes your next question, which knows the ones before it. Ctrl+Y copies the last answer and
+Esc closes them all.
 
 `/export [file]` saves straight to that file, relative to the folder you started in, and never replaces an existing
 one.

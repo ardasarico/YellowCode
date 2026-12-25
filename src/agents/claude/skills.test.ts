@@ -45,9 +45,9 @@ test("groups, labels and filters skill rows", () => {
     ["project", "parked", null, "parked", false, false],
     ["project", "three", "lplug", "lplug:three", true, true],
     ["project", "two", "pplug", "pplug:two", true, true],
-    ["account", "anthropic-skills:synced-skill-2", null, "anthropic-skills:synced-skill-2", true, false],
     ["account", "corp", null, "corp", true, false],
     ["account", "synced-skill-1", null, "synced-skill-1", true, false],
+    ["account", "synced-skill-2", "anthropic-skills", "anthropic-skills:synced-skill-2", true, false],
   ])
   expect(skills[0]?.description).toBe("Does things.")
 })

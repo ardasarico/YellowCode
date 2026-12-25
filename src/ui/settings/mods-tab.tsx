@@ -18,7 +18,7 @@ import type { FooterAction } from "../dialog/list-view.tsx"
 import { openPath } from "../dialog/open-file.ts"
 import type { TabApi } from "../dialog/tabbed-dialog.tsx"
 import { TwoPane } from "../dialog/two-pane.tsx"
-import { printable } from "../dialog/list-view.tsx"
+import { editText } from "../dialog/typing.ts"
 import { crowded } from "../mod-pane.tsx"
 import { cut } from "../format.ts"
 import type { Span } from "../notice.ts"
@@ -174,6 +174,7 @@ function settingItems(settings: SettingsHandle | null, editing: Editing | null, 
             ? "press a key"
             : `${editing.draft}▏`
           : shownValue(definition, settings.get(key)),
+        typing: typing && !editing.capture,
         note: definition.type === "number" ? undefined : definition.note,
         valueColor: typing ? theme.accent : undefined,
       }
@@ -312,9 +313,7 @@ export function ModsTab(props: { api: TabApi; host: ModHost; agent: AgentOption;
         settings?.set(typing.key, typing.draft)
         setEditing(null)
       } else if (key.name === "escape") setEditing(null)
-      else if (key.name === "backspace")
-        setEditing({ ...typing, draft: Array.from(typing.draft).slice(0, -1).join("") })
-      else if (printable(key)) setEditing({ ...typing, draft: typing.draft + key.sequence })
+      else setEditing({ ...typing, draft: editText(typing.draft, key) ?? typing.draft })
       return true
     }
     if (!settings || name === null) return false
@@ -488,6 +487,10 @@ export function ModsTab(props: { api: TabApi; host: ModHost; agent: AgentOption;
       }}
       actionsOnTop
       onDetailKey={detailKey}
+      onDetailPaste={(line) => {
+        const typing = editing()
+        if (typing && !typing.capture) setEditing({ ...typing, draft: typing.draft + line })
+      }}
       detailFooter={(row, focused) => {
         const name = settingKey(focused)
         const typing = editing()
