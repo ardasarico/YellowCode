@@ -153,8 +153,11 @@ export function toRuns(
           pushRef(String(token.text), { ...style, fg: theme.accent }, ref)
           break
         }
-        nested(token, { ...style, fg: theme.accent, underline: true }, href)
-        if (!hyperlinks && token.text !== href) push(` (${withoutScheme(href)})`, { ...style, fg: theme.muted })
+        // The terminal opens what it is given, so a file or an app's own scheme only shows where it leads.
+        const web = /^(?:https?:\/\/|mailto:)/i.test(href)
+        nested(token, { ...style, fg: theme.accent, underline: true }, web ? href : undefined)
+        if ((!hyperlinks || !web) && token.text !== href)
+          push(` (${web ? withoutScheme(href) : href})`, { ...style, fg: theme.muted })
         break
       }
       case "br":

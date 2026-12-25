@@ -46,3 +46,22 @@ test("a delete takes the session's file only, also when the trash command does n
   await removeSession(paths[0] ?? "", "/usr/bin/false")
   expect(paths.map((path) => existsSync(path))).toEqual([false, true])
 })
+
+test("with one id in two projects, the listed project's file is the one opened and deleted", async () => {
+  const dirs = ["/private/tmp/dup/old", "/private/tmp/dup/new"].map((cwd) => {
+    const { dir } = sessionsDir(cwd, env)
+    mkdirSync(dir, { recursive: true })
+    const path = join(dir, "2026-11-02T01-18-12-254Z_twice.jsonl")
+    writeFileSync(path, [JSON.stringify({ type: "session", id: "twice", cwd }), user("a1", null, cwd)].join("\n"))
+    return { cwd, path }
+  })
+  const opened = async (cwd: string) => {
+    await listSessions(cwd, env)
+    return findSession("twice", env)
+  }
+  expect(await opened("/private/tmp/dup/old")).toBe(dirs[0]?.path ?? "")
+  expect(await opened("/private/tmp/dup/new")).toBe(dirs[1]?.path ?? "")
+  // The listed file gone, the other project's one is not taken for it.
+  rmSync(dirs[1]?.path ?? "")
+  expect(findSession("twice", env)).toBeNull()
+})

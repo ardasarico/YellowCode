@@ -31,6 +31,8 @@ export function createSaved(deps: SavedDeps) {
     await deps.left(ref)
     if (await kind.heldElsewhere?.(ref))
       return { ok: false, problem: `This session is open in another ${kind.name}. Close it there first` }
+    const refusal = await kind.remove.refusal?.(ref)
+    if (refusal) return { ok: false, problem: refusal }
     return { ok: true, loses: kind.remove.loses }
   }
 

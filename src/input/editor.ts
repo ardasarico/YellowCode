@@ -1,9 +1,10 @@
 import type { CliRenderer } from "@opentui/core"
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { basename, join } from "node:path"
 import { createSignal } from "solid-js"
 import { log } from "../log/log.ts"
+import { removedOnExit } from "../temp-files.ts"
 import { type Draft, normalizePaste, type PlacedChip, chipLabel } from "./draft.ts"
 
 // `name`: "vim" for `/usr/bin/vim -u NONE`. `wait`: what makes an editor with a window of its own return only when the
@@ -120,7 +121,8 @@ const known = ({ name }: UserEditor) => PLUS_LINE.test(name) || COLON_LINE.test(
 
 // Lets the user change the draft in their editor. A string says why it stays as it is.
 export async function editDraft(editor: UserEditor, draft: Draft): Promise<Draft | string> {
-  const folder = mkdtempSync(join(tmpdir(), "yellowcode-prompt-"))
+  const folder = mkdtempSync(join(tmpdir(), `yellowcode-prompt-${process.pid}-`))
+  const remove = removedOnExit(folder)
   try {
     const file = join(folder, "prompt.md")
     writeFileSync(file, draft.text, { mode: 0o600 })
@@ -134,6 +136,6 @@ export async function editDraft(editor: UserEditor, draft: Draft): Promise<Draft
       return `${editor.name} returned at once. Add its option to wait for the file to $VISUAL`
     return editedDraft(draft, text)
   } finally {
-    rmSync(folder, { recursive: true, force: true })
+    remove()
   }
 }

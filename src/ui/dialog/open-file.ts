@@ -1,6 +1,6 @@
-import { existsSync } from "node:fs"
+import { existsSync, realpathSync, statSync, type Stats } from "node:fs"
 import { homedir } from "node:os"
-import { join } from "node:path"
+import { dirname, extname, join } from "node:path"
 import { runEditor, userEditor, type UserEditor } from "../../input/editor.ts"
 import { log } from "../../log/log.ts"
 import type { Editor } from "../../settings/settings-file.ts"
@@ -68,7 +68,6 @@ async function open(args: string[], command = OPENER): Promise<boolean> {
   return false
 }
 
-export const openPath = (path: string) => open([path])
 export const openUrl = (url: string) => open([url])
 
 function openIn(editor: App, path: string, line?: number): Promise<boolean> {
@@ -86,6 +85,51 @@ async function isText(path: string): Promise<boolean> {
   }
 }
 
+// What may open with the file's own app. Anything else could run or install something there.
+const VIEWED = /\.(?:png|jpe?g|gif|webp|avif|bmp|tiff?|heic|pdf)$/i
+
+async function openAsText(path: string): Promise<boolean> {
+  if (MAC) return open(["-t", path])
+  // xdg-open goes by the file's type and runs or installs some, so the editor for plain text is started itself.
+  try {
+    const query = Bun.spawn(["xdg-mime", "query", "default", "text/plain"], { env: process.env, stderr: "ignore" })
+    const editor = (await new Response(query.stdout).text()).trim()
+    return editor !== "" && (await open([editor, path], "gtk-launch"))
+  } catch (error) {
+    log.warn("open failed", error)
+    return false
+  }
+}
+
+type Way = { how: "app" | "text" | "shown"; real: string }
+
+// How the system may open a file or folder without ever running it; null for one that is not there.
+export async function wayToOpen(path: string): Promise<Way | null> {
+  let real: string
+  let found: Stats
+  try {
+    // The real file counts, as `open` follows a link.
+    real = realpathSync(path)
+    found = statSync(real)
+  } catch {
+    return null
+  }
+  const folder = found.isDirectory()
+  // On macOS a folder with an extension can be an app or a workflow.
+  const safe = folder ? !MAC || extname(real) === "" : (found.mode & 0o111) === 0 && VIEWED.test(real)
+  if (safe) return { how: "app", real }
+  // What is neither text nor safe is only shown where it is.
+  return { how: !folder && (await isText(real)) ? "text" : "shown", real }
+}
+
+export async function openPath(path: string): Promise<boolean> {
+  const way = await wayToOpen(path)
+  if (!way) return false
+  if (way.how === "app") return open([way.real])
+  if (way.how === "text") return openAsText(way.real)
+  return open(MAC ? ["-R", way.real] : [dirname(way.real)])
+}
+
 // False when it did not open, or the system's default app was used because the chosen editor could not open it.
 export async function openFile(path: string, line?: number): Promise<boolean> {
   const editor = settings.editor
@@ -93,7 +137,6 @@ export async function openFile(path: string, line?: number): Promise<boolean> {
   if (own && (await isText(path))) return (await runEditor(own, path, line)) !== null
   const app = editor === "default" || editor === "system" ? null : APPS[editor]
   if (app && (await openIn(app, path, line))) return true
-  // A file no app claims, such as settings.json.bak, opens in the default text editor.
-  const opened = (await open([path])) || (MAC && (await open(["-t", path])))
+  const opened = await openPath(path)
   return opened && app === null
 }

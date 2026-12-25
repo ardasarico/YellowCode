@@ -3,49 +3,12 @@ import { dirname, join } from "node:path"
 import { z } from "zod"
 import { log } from "../../log/log.ts"
 import { parseJson } from "../../json.ts"
+import { ours, processes } from "../shared/processes.ts"
 import { CLAUDE_PROJECTS } from "./projects.ts"
 
 // Claude Code lists each running claude in <pid>.json; the folder also holds key files, which are never opened.
 const REGISTRY = join(dirname(CLAUDE_PROJECTS), "sessions")
 const Running = z.looseObject({ pid: z.number(), sessionId: z.string() })
-
-type Process = { pid: number; parent: number; args: string }
-
-// Null when the list cannot be read.
-async function processes(): Promise<Process[] | null> {
-  try {
-    const child = Bun.spawn(["ps", "-Aww", "-o", "pid=", "-o", "ppid=", "-o", "args="], {
-      env: process.env,
-      stdout: "pipe",
-      stderr: "ignore",
-      timeout: 2000,
-    })
-    const [text, code] = await Promise.all([new Response(child.stdout).text(), child.exited])
-    if (code !== 0) return null
-    return text.split("\n").flatMap((line) => {
-      const match = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line)
-      return match ? [{ pid: Number(match[1]), parent: Number(match[2]), args: match[3] ?? "" }] : []
-    })
-  } catch {
-    return null
-  }
-}
-
-// YellowCode itself and everything it started, its own claude processes among them.
-function ours(all: Process[]): Set<number> {
-  const own = new Set([process.pid])
-  let grew = true
-  while (grew) {
-    grew = false
-    for (const { pid, parent } of all) {
-      if (own.has(parent) && !own.has(pid)) {
-        own.add(pid)
-        grew = true
-      }
-    }
-  }
-  return own
-}
 
 // A claude binary, started by name, by path, or as the script of node or bun; not any command that mentions it.
 export function isClaude(args: string): boolean {

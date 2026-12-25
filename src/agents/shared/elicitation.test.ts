@@ -38,3 +38,16 @@ test("a form's values go as their fields are typed, and what a field does not ta
   })
   expect(schemaFields({ properties: { token: { type: "string", format: "password" } } })).toBeNull()
 })
+
+const refused = (key: string, field: object) => schemaFields({ properties: { [key]: field } }) === null
+
+test("a text field named as a secret is secret without a mark", () => {
+  expect([
+    refused("v", { type: "string", title: "Password" }),
+    refused("v", { type: "string", title: "API key" }),
+    refused("githubToken", { type: "string" }),
+    refused("max_tokens", { type: "integer" }),
+    refused("token_url", { type: "string", format: "uri" }),
+    refused("tokenizer", { type: "string" }),
+  ]).toEqual([true, true, true, false, false, false])
+})

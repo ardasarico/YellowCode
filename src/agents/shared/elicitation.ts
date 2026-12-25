@@ -60,14 +60,28 @@ function controlOf(schema: Record<string, unknown>): { control: FormField["contr
   return { control, default: text(given) }
 }
 
-// The fields in the schema's order; null when one is marked secret, as such a form is never shown.
+// A name that tells of a secret, for a text that carries no mark.
+const SECRET_NAME = /\b(?:password|passwd|passphrase|secret|token|api ?keys?|(?:private|access) key|credentials?)\b/i
+
+function namedSecret(key: string, schema: Record<string, unknown>): boolean {
+  const { control } = controlOf(schema)
+  if (control.type !== "text" || control.format !== null) return false
+  const name = `${key} ${text(schema["title"]) ?? ""}`.replace(/([a-z\d])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ")
+  return SECRET_NAME.test(name)
+}
+
+// The fields in the schema's order; null when one is secret, as such a form is never shown.
 export function schemaFields(schema: unknown): FormField[] | null {
   if (!isRecord(schema) || !isRecord(schema["properties"])) return []
   const required = new Set(strings(schema["required"]))
   const properties = Object.entries(schema["properties"]).flatMap(([key, inner]) =>
     isRecord(inner) ? [{ key, inner }] : [],
   )
-  if (properties.some(({ inner }) => secret(inner) || (isRecord(inner["items"]) && secret(inner["items"])))) return null
+  const hidden = properties.some(
+    ({ key, inner }) =>
+      secret(inner) || (isRecord(inner["items"]) && secret(inner["items"])) || namedSecret(key, inner),
+  )
+  if (hidden) return null
   return properties.map(({ key, inner }) => {
     const { control, default: given } = controlOf(inner)
     const title = text(inner["title"]) ?? key

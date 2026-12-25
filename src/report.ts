@@ -169,9 +169,18 @@ export function logTail(count: number): string[][] {
   return entries.slice(-count)
 }
 
+// Only a report masks these: a memory may well name a header or a flag.
+const SENT = [
+  /\b((?:proxy-)?authorization\\?["']?\s*[:=]\s*\\?["']?(?:(?:basic|bearer|token|apikey|digest)\s+)?)[^\s"'\\,}]+/gi,
+  /\b((?:set-)?cookie\\?["']?\s*[:=]\s*)(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\r\n]+)/gi,
+  // As typed, and as a list of arguments in the log.
+  /(--(?:api[-_]?key|(?:access[-_]|auth[-_])?token|client[-_]secret|secret|password)(?:\s+|=|["'],\s*(?=["'])))(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s"'\\]+)/gi,
+]
+const unsent = (text: string) => SENT.reduce((shown, pattern) => shown.replace(pattern, "$1…"), text)
+
 // Keys, the project's folder, the home folder and the user name do not go into a report someone pastes in public.
 export function scrub(text: string, home = homedir(), user = userName(), cwd = process.cwd()): string {
-  let hidden = hideProject(maskSecrets(text), home, cwd)
+  let hidden = hideProject(maskSecrets(unsent(text)), home, cwd)
   // A home of "/" would take every slash.
   if (home.length > 1) hidden = hidden.replaceAll(home, "~")
   if (user.length < 3) return hidden

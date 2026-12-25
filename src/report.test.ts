@@ -30,6 +30,18 @@ test("a report masks keys, hides the project folder and keeps its slashes under 
   ).toBe("<project>/a.ts ~/code/acme-two snapshots/…-0123456789ab projects/…/1.jsonl")
 })
 
+test("a report masks what a request or a command sends along", () => {
+  const sent = [
+    "Authorization: Basic Q7Q7Q7Q7",
+    "cookie: sid=Q7Q7Q7Q7; theme=dark",
+    '{"set-cookie":"sid=Q7Q7Q7Q7"}',
+    "claude --api-key Q7Q7 --model x",
+    '"args":["--token","Q7Q7"]',
+    "xai-Q7Q7Q7Q7Q7Q7Q7Q7Q7Q7 gsk_Q7Q7Q7Q7Q7Q7Q7Q7Q7Q7",
+  ]
+  for (const line of sent) expect(scrub(line, "/home/a", "a", "/")).not.toContain("Q7Q7")
+})
+
 test("each agent's saved mode goes under its name", () => {
   const settings = {
     ...DEFAULT_SETTINGS,

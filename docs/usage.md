@@ -285,7 +285,8 @@ A terminal with the Program Resume Protocol (OSC 7577), such as Rex, can open yo
 Quitting YellowCode yourself ends that.
 
 A session that is open in another YellowCode window cannot be deleted, nor one open in Claude Code or Codex itself.
-opencode tells only of a session it is working in, and Pi of none, so close it there first.
+opencode tells only of a session it is working in, so close it there first. Pi tells of none: a Pi session is not deleted
+while a `pi` of your own runs in its folder, but one that opened it from another folder is not seen.
 
 ### Copies of a session
 
@@ -352,7 +353,8 @@ YellowCode. `e` on a row opens the file its value comes from.
 **Open files in** lists Zed, VS Code and Cursor when it finds them: on macOS in `/Applications` or `~/Applications`,
 elsewhere by the commands `zed` (or `zeditor`), `code` and `cursor`. When `$VISUAL` or `$EDITOR` names a terminal editor,
 such as `vim`, text files open there, in place of YellowCode until you close it, and the list also has System default.
-Without one, System default hands the file to `open` on macOS and `xdg-open` elsewhere.
+Without one, System default opens a text file in the system's default text editor, and a picture or a PDF in its own
+app. It never runs a file: anything else is shown in its folder. On Linux it needs `xdg-mime` and `gtk-launch` for text.
 
 With `NO_COLOR` set in the environment, YellowCode draws every theme in greys. Pictures keep their colors.
 
@@ -708,7 +710,9 @@ session or opens `/settings`, `/model` or `/providers`; the session it runs keep
 
 A few things go to the system's temporary folder instead, in folders whose names start with `yellowcode-`: pictures you
 paste into an answer or open from the chat, the empty folder a title request runs in, and the copy of a Pi session a
-`/btw` question reads. YellowCode removes the pictures when it quits, and the copy after the question. When the
+`/btw` question reads. YellowCode removes the pictures when it quits, and the copy after the question. The prompt you
+edit with Ctrl+G is there too while the editor is open, and `pi-extensions/` in `~/.yellowcode` holds for a moment the
+MCP servers handed to Pi: both are removed when YellowCode quits, and at the next start if it was killed. When the
 path of `~/.yellowcode` is too long for a socket, the `sessions/` folder is `/tmp/yellowcode-<uid>-<hash>` instead.
 
 Your agent keeps its own sessions and settings where it always does: `~/.claude` for Claude Code, `~/.codex` for Codex,

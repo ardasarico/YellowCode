@@ -80,12 +80,13 @@ const byOf = (context: Context, thread: string): TaskId | null =>
 
 // The options in Codex's order. `cancel`, which also stops the turn, is left out: one "No" declines, and Codex goes on
 // (owner answer 1). Codex 0.165 lists only `cancel` as its no for commands, and takes `decline` too.
-function commandOptions(decisions: CommandDecision[]): AskOption[] {
+function commandOptions(decisions: CommandDecision[], lasting: string): AskOption[] {
   const options: AskOption[] = []
   let networks = 0
   for (const decision of decisions) {
     if (decision === "accept") options.push(option("accept", "allow", "once"))
-    else if (decision === "acceptForSession") options.push(option("acceptForSession", "allow", "session"))
+    else if (decision === "acceptForSession")
+      options.push(option("acceptForSession", "allow", "session", { subject: lasting }))
     else if (decision === "decline") options.push(NO)
     else {
       const exec = execAmendment.safeParse(decision).data
@@ -185,7 +186,8 @@ function commandAsk(params: Request<"item/commandExecution/requestApproval">, co
     })),
     "decline",
   ]
-  const options = commandOptions(params.availableDecisions ?? fallback)
+  const lasting = network ? `connections to ${network.host}` : command || "this command"
+  const options = commandOptions(params.availableDecisions ?? fallback, lasting)
   const folder = otherFolder(params.cwd, context.cwd)
   const name = stdin ? "write_stdin" : (call?.name ?? "exec_command")
   const kind: ToolKind = call?.kind ?? "shell"

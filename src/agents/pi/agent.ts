@@ -1,7 +1,6 @@
 // One pi session on a `pi --mode rpc` of its own, spawned in the session's folder. Commands go to stdin as JSON lines
 // and are paired with their responses by id; everything else pi writes is a session event or an extension's request.
 import { instructionsFor } from "../../agent/yellowcode-prompt.ts"
-import { rmSync } from "node:fs"
 import { join } from "node:path"
 import type { Agent, AgentKind, Detection, Prompt, RestartOptions, StartOptions } from "../../agent/agent.ts"
 import type { AgentEvent, SessionInfo } from "../../agent/events.ts"
@@ -16,6 +15,8 @@ import { Crashed, crashOf, startFailure, stdioTransport, type Exit, type Transpo
 import { searchFiles } from "../shared/find-text.ts"
 import { createAsks } from "./asks.ts"
 import { PI, PI_CAPS, PI_NAME } from "./caps.ts"
+import { piRunsIn } from "./held.ts"
+import { removedOnExit } from "../../temp-files.ts"
 import { extensionData, extensionFile, heldIn, MCP_VAR, piMcp, replaces } from "./mcp.ts"
 import { detect } from "./detect.ts"
 import { historyPage } from "./history.ts"
@@ -69,6 +70,8 @@ export type Deps = {
   extensions: string
   // Where pi's folders are found (PI_CODING_AGENT_DIR and the like).
   env: Record<string, string | undefined>
+  // A pi that YellowCode did not start works in the folder.
+  runsIn(folder: string): Promise<boolean>
 }
 
 const realDeps: Deps = {
@@ -76,6 +79,7 @@ const realDeps: Deps = {
   prompts: promptMap(homePath("pi-prompts")),
   extensions: homePath("pi-extensions"),
   env: process.env,
+  runsIn: piRunsIn,
   spawn: (cwd, args, env = {}) =>
     stdioTransport({
       command: ["pi", "--mode", "rpc", folderTrusted(cwd) ? "--approve" : "--no-approve", ...args],
@@ -224,7 +228,7 @@ function mcpLaunch(
   if (!extension) return { args: flags, env: {}, done: () => {} }
   const args = [...flags, "-e", extensionFile(deps.extensions)]
   const data = extensionData(deps.extensions, extension)
-  return { args, env: { [MCP_VAR]: data }, done: () => rmSync(data, { force: true }) }
+  return { args, env: { [MCP_VAR]: data }, done: removedOnExit(data) }
 }
 
 export type PiAgent = Agent & {
@@ -947,7 +951,15 @@ export function piKind(deps: Partial<Deps> = {}): Omit<AgentKind, "start"> & {
       }
     },
     remove: {
-      loses: "Pi's file of the conversation goes to the trash, or is deleted for good where there is no trash command.",
+      loses:
+        "Pi's file goes to the trash, or is deleted for good without a trash command. Close it in any other pi first: " +
+        "what that one adds later is lost.",
+      async refusal(ref) {
+        const path = findSession(ref.id, merged.env)
+        const folder = path === null ? "" : (readSession(path)?.cwd ?? "")
+        if (folder === "" || !(await merged.runsIn(folder))) return null
+        return "Another pi is running in this session's folder and may have it open. Close that pi first"
+      },
       async run(ref) {
         const path = findSession(ref.id, merged.env)
         if (path === null) return { ok: false, problem: "Pi has no such session" }

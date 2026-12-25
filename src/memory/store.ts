@@ -32,6 +32,8 @@ const SECRETS = [
   /\bglpat-[A-Za-z0-9_-]{20,}/,
   /\bA[KS]IA[0-9A-Z]{16}\b/,
   /\bAIza[A-Za-z0-9_-]{30,}/,
+  /\bxai-[A-Za-z0-9_-]{20,}/,
+  /\bgsk_[A-Za-z0-9]{20,}/,
   /\bxox[abprs]-[A-Za-z0-9-]{10,}/,
   /\bxapp-\d-[A-Za-z0-9-]{10,}/,
   /\bnpm_[A-Za-z0-9]{30,}/,

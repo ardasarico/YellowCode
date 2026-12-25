@@ -175,6 +175,8 @@ export type Found = { hit(hit: SessionHit): void; done(ref: SessionRef): void }
 export type Remove = {
   // What is lost, said before the user agrees.
   loses: string
+  // Why this one cannot be deleted now, asked before the user agrees; null when it can.
+  refusal?(ref: SessionRef): Promise<string | null>
   run(ref: SessionRef): Promise<Outcome>
   // Which of the prompts are in another saved session too: a copy keeps the prompt ids of its original, and rewind
   // backups are filed under those. Absent: none are.

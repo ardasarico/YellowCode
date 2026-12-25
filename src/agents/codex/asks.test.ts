@@ -283,6 +283,8 @@ test("an ask Codex stops waiting for closes as cancelled, and so does one an app
   ])
   // Without a list, a command offers a yes, a yes for the session and the no.
   expect(asked(events)[0]?.options.map((option) => option.id)).toEqual(["accept", "acceptForSession", "decline"])
+  // The yes for the session says what it covers.
+  expect(asked(events)[0]?.options[1]?.subject).toBe("ls")
   expect(sent).toEqual([])
 })
 

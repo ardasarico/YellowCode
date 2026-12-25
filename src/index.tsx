@@ -57,6 +57,7 @@ import { everywhereAsk, peerAsk } from "./peers/ask.ts"
 import { sessionMessage } from "./peers/envelope.ts"
 import { startPeers } from "./peers/host.ts"
 import { removeAnswerImages } from "./ui/ask/pasted-image.ts"
+import { sweepLeftovers } from "./temp-files.ts"
 import { removeViewedImages } from "./ui/dialog/image-view.tsx"
 import { forgetRefs } from "./ui/markdown/refs.ts"
 import { deletedText } from "./ui/rewind/start-ask-dialog.tsx"
@@ -467,6 +468,8 @@ process.on("SIGHUP", () => {
   closeSource()
   process.exit(129)
 })
+// What an earlier YellowCode left when it was killed.
+sweepLeftovers()
 
 function start(): void {
   if (mode.kind === "live") live.hooks.begin?.()

@@ -95,7 +95,7 @@ export function heldIn(message: string): Held[] | null {
 // the servers' secrets to `ps` for as long as pi runs.
 export function extensionData(folder: string, extension: NonNullable<PiMcp["extension"]>): string {
   mkdirSync(folder, { recursive: true, mode: 0o700 })
-  const path = join(folder, `mcp-${crypto.randomUUID()}.json`)
+  const path = join(folder, `mcp-${process.pid}-${crypto.randomUUID()}.json`)
   writeFileSync(path, JSON.stringify(extension), { mode: 0o600, flag: "wx" })
   return path
 }

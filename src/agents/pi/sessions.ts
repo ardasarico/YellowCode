@@ -185,6 +185,10 @@ async function forList(path: string, size: number): Promise<SessionFile | null> 
   return file
 }
 
+// The file each listed session was read from, by pi's folder: a copied sessions folder holds the same id in another
+// project too.
+const listedAt = new Map<string, Map<string, string>>()
+
 // The newest sessions of the folder that have a prompt or a name, newest first.
 export async function listSessions(
   cwd: string,
@@ -199,6 +203,9 @@ export async function listSessions(
       return file ? [{ path, modified: file.mtimeMs, size: file.size }] : []
     }),
   )
+  const agent = agentDir(env)
+  const paths = listedAt.get(agent) ?? new Map<string, string>()
+  listedAt.set(agent, paths)
   const listed: SessionEntry[] = []
   let read = 0
   // One file at a time, so other work runs between them.
@@ -210,13 +217,16 @@ export async function listSessions(
     const file = await forList(path, size).catch(() => null)
     if (!file || (shared && resolve(file.cwd) !== resolve(cwd))) continue
     const row = entryOf(file, modified)
-    if (row.title !== "") listed.push(row)
+    if (row.title === "") continue
+    // Of two files with one id here, the newer is kept.
+    if (!listed.some((other) => other.ref.id === row.ref.id)) paths.set(row.ref.id, path)
+    listed.push(row)
   }
   /* oxlint-enable no-await-in-loop */
   return listed
 }
 
-// The file of every session in any project's folder, by the session's id.
+// The file of every session in any project's folder, by the session's id; a listed one is the file the list showed.
 export function sessionPaths(env: Record<string, string | undefined> = process.env): Map<string, string> {
   const agent = agentDir(env)
   const own = ownDir(agent, env)
@@ -227,7 +237,7 @@ export function sessionPaths(env: Record<string, string | undefined> = process.e
   } catch {
     // No sessions yet.
   }
-  const paths = new Map<string, string>()
+  const paths = new Map(listedAt.get(agent))
   for (const dir of dirs)
     for (const name of sessionFiles(dir)) {
       const id = /^[^_]+_(.+)\.jsonl$/.exec(name)?.[1]
@@ -236,8 +246,11 @@ export function sessionPaths(env: Record<string, string | undefined> = process.e
   return paths
 }
 
-export const findSession = (id: string, env: Record<string, string | undefined> = process.env): string | null =>
-  sessionPaths(env).get(id) ?? null
+// A listed file that is gone gives null, never another project's file of that id.
+export function findSession(id: string, env: Record<string, string | undefined> = process.env): string | null {
+  const path = sessionPaths(env).get(id)
+  return path !== undefined && existsSync(path) ? path : null
+}
 
 // Pi has no command or RPC that deletes a session. Its own session list does it like this: the file goes to the `trash`
 // command, and is deleted when there is none or it fails.
