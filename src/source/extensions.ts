@@ -5,7 +5,7 @@ import { parseJson, rowsOf } from "../json.ts"
 import { type ProtocolMessage, settingsSources, skillRow, skillsDialog } from "../protocol/messages.ts"
 import { getSettingsRequest, getSkillsDialogRequest } from "../protocol/outgoing.ts"
 import type { SessionStore } from "../session/session.ts"
-import { printable } from "../ui/format.ts"
+import { printable } from "../text.ts"
 import { type CliResult, runClaude } from "./claude-cli.ts"
 import { type Requests, RequestTimeout } from "./requests.ts"
 

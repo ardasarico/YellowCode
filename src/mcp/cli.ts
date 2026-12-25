@@ -2,7 +2,7 @@ import { done, problem, say, usage, warn } from "../cli-style.ts"
 import { tildePath } from "../rewind/common.ts"
 import { configText } from "../source/safe-text.ts"
 import { folderTrusted } from "../trust/folder.ts"
-import { printable } from "../ui/format.ts"
+import { printable } from "../text.ts"
 import {
   findProjectFile,
   globalFile,

@@ -2,7 +2,8 @@ import type { MouseEvent } from "@opentui/core"
 import { createEffect, createMemo, createSignal, For, on, Show } from "solid-js"
 import { syntaxStyle, theme } from "../../theme/theme.ts"
 import type { DiffRow } from "../diff.ts"
-import { cutStart, shownText } from "../format.ts"
+import { cutStart } from "../format.ts"
+import { shownText } from "../../text.ts"
 import { chunks, type Line } from "./notes.ts"
 
 const SIGN = { add: "+", del: "-", ctx: " " } as const

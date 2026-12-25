@@ -1,7 +1,8 @@
 import { RGBA, TextAttributes } from "@opentui/core"
 import { createEffect, createMemo, Index, Show } from "solid-js"
 import { theme } from "../../theme/theme.ts"
-import { cut, cutStart } from "../format.ts"
+import { cutStart } from "../format.ts"
+import { cut } from "../../text.ts"
 import type { Span } from "../notice.ts"
 import { useListMouse } from "./list-mouse.ts"
 import {

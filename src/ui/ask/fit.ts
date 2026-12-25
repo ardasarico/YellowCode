@@ -1,4 +1,4 @@
-import { cut } from "../format.ts"
+import { cut } from "../../text.ts"
 
 export function fitHints(full: string, short: string, width: number): string {
   return Bun.stringWidth(full) <= width ? full : short

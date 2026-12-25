@@ -4,7 +4,7 @@ import type { AgentKindId, ModeId, ModelRef, Outcome } from "../agent/ids.ts"
 import type { ModeKind, ModeRow } from "../agent/lists.ts"
 import { follow, showEarly } from "../session/follow.ts"
 import { createSession, type SessionStore } from "../session/session.ts"
-import { oneLine } from "../session/tool-summary.ts"
+import { oneLine } from "../text.ts"
 import type { Definition } from "./definitions.ts"
 import { childMode, narrower, type Permissions } from "./mode.ts"
 

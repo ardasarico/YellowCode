@@ -2,7 +2,8 @@ import { theme } from "../../theme/theme.ts"
 import type { Losing } from "../../changes/put-back.ts"
 import { Dialog } from "../dialog/dialog.tsx"
 import type { DialogText } from "../dialog/list.ts"
-import { cut, plural } from "../format.ts"
+import { plural } from "../format.ts"
+import { cut } from "../../text.ts"
 import { enterGuard } from "../rewind/parts.ts"
 
 const WIDTH = 72

@@ -2,7 +2,8 @@ import { createEffect, createSignal, on, Show } from "solid-js"
 import type { Session } from "../session/types.ts"
 import { theme } from "../theme/theme.ts"
 import { PawMark } from "./figures.tsx"
-import { cut, formatDuration } from "./format.ts"
+import { formatDuration } from "./format.ts"
+import { cut } from "../text.ts"
 import { useTicker } from "./ticker.ts"
 
 // What the agent is doing while its turn runs, from the latest item; "" when a running tool row already says it, null

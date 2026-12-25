@@ -1,7 +1,8 @@
 import type { RGBA } from "@opentui/core"
 import { theme } from "../../theme/theme.ts"
 import type { Span } from "../notice.ts"
-import { cut, wrapLines } from "../format.ts"
+import { wrapLines } from "../format.ts"
+import { cut } from "../../text.ts"
 import type { DialogItem, DialogText } from "./list.ts"
 
 // The detail pane of a two-pane tab: a header, label and value rows, and name lists.

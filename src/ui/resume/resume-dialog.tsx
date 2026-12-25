@@ -8,7 +8,8 @@ import { theme } from "../../theme/theme.ts"
 import { Dialog, panelWidth } from "../dialog/dialog.tsx"
 import type { DialogRow, DialogText } from "../dialog/list.ts"
 import { PAD_X } from "../dialog/list-view.tsx"
-import { cut, formatAgo, NO_PROMPT, wrapLines } from "../format.ts"
+import { formatAgo, NO_PROMPT, wrapLines } from "../format.ts"
+import { cut } from "../../text.ts"
 import { resumeSections, rowId, type SessionList, stillFound } from "./rows.ts"
 
 const WIDTH = 88

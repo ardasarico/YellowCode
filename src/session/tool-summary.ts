@@ -1,14 +1,8 @@
+import { oneLine } from "../text.ts"
 import type { Task, ToolCall } from "./types.ts"
 
 // The longest one-line summary a row gets.
 export const SUMMARY_LENGTH = 120
-
-// A name is drawn on one row, so it keeps no escapes, line breaks or tabs.
-export const oneLine = (text: string | undefined) =>
-  Bun.stripANSI(text ?? "")
-    .replace(/\p{Cc}/gu, " ")
-    .replace(/\s+/g, " ")
-    .trim()
 
 // A message to a subagent, named after it.
 export function messageSummary(to: string, text: string, tasks: Record<string, { name: string } | undefined>): string {

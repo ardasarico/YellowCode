@@ -8,7 +8,7 @@ import { holdsSecret } from "../../memory/store.ts"
 import type { SessionEnd } from "../../session/types.ts"
 import { describeExit } from "../../source/claude.ts"
 import { LINE_LIMIT, splitLines } from "../../source/lines.ts"
-import { printable } from "../../ui/format.ts"
+import { printable } from "../../text.ts"
 
 // `stderr`: the last lines the process wrote there, for the screen only, as they can quote the conversation.
 export type Exit = { code: number | null; signal: string | null; stderr?: string[] }

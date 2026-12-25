@@ -1,4 +1,4 @@
-import { cut } from "../format.ts"
+import { cut } from "../../text.ts"
 
 export type Slice = { label: string; value: number }
 export type Series = { kind: "bar" | "line"; values: number[]; name?: string }

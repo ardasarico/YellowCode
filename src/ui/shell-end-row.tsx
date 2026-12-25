@@ -2,7 +2,7 @@ import { createSignal, Show } from "solid-js"
 import { shellEndStatus } from "../session/shells.ts"
 import type { Session, ShellEnd, Task } from "../session/types.ts"
 import { theme } from "../theme/theme.ts"
-import { cut } from "./format.ts"
+import { cut } from "../text.ts"
 
 // The status and exit code always show; the command's description is cut to make room for them.
 function endText(task: Task, width: number): string {

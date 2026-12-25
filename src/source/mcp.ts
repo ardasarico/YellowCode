@@ -5,7 +5,7 @@ import { isOwnAskServer, mcpServerRows, mcpServerStatus, type ProtocolMessage } 
 import { mcpReconnectRequest, mcpStatusRequest, mcpToggleRequest } from "../protocol/outgoing.ts"
 import type { SessionStore } from "../session/session.ts"
 import type { McpServer } from "../session/types.ts"
-import { printable } from "../ui/format.ts"
+import { printable } from "../text.ts"
 import { shortName, showServers } from "../agents/claude/mcp-rows.ts"
 import { type Requests, RequestTimeout } from "./requests.ts"
 import { configOf, errorAbout } from "./safe-text.ts"

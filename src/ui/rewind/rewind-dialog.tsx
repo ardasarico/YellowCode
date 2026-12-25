@@ -6,7 +6,8 @@ import { theme } from "../../theme/theme.ts"
 import { Dialog, panelWidth } from "../dialog/dialog.tsx"
 import { PAD_X } from "../dialog/list-view.tsx"
 import type { DialogText } from "../dialog/list.ts"
-import { cut, plural, printable } from "../format.ts"
+import { plural } from "../format.ts"
+import { cut, printable } from "../../text.ts"
 import { blank, enterGuard, type Guard, fileLines, muted, named } from "./parts.ts"
 
 const WIDTH = 72

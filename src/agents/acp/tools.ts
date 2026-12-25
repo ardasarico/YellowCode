@@ -11,7 +11,8 @@ import {
   OWN_MEMORY_SERVER,
   OWN_SESSIONS_SERVER,
 } from "../../protocol/messages.ts"
-import { oneLine, SUMMARY_LENGTH } from "../../session/tool-summary.ts"
+import { SUMMARY_LENGTH } from "../../session/tool-summary.ts"
+import { oneLine } from "../../text.ts"
 import { questionsOf } from "../claude/ask-input.ts"
 import { diffText, hunksOf, wholeFile } from "../hunks.ts"
 import type { Profile } from "./profile.ts"

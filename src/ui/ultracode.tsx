@@ -3,7 +3,7 @@ import { Index } from "solid-js"
 import { ultracodeGradient, ultracodePalette } from "../theme/brand.ts"
 import { theme } from "../theme/theme.ts"
 import { mix } from "./color.ts"
-import { cut } from "./format.ts"
+import { cut } from "../text.ts"
 
 const WORD = "ultracode".split("")
 const WHITE = RGBA.fromInts(255, 255, 255)

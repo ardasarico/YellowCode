@@ -14,18 +14,8 @@ import { shownText } from "../session/agent-message.ts"
 import { type Todo, todoList } from "../session/todos.ts"
 import { todoMark } from "./todos/todo-row.tsx"
 import { theme } from "../theme/theme.ts"
-import {
-  cut,
-  cutPath,
-  formatAgo,
-  formatClock,
-  formatSpan,
-  formatUntil,
-  plain,
-  plural,
-  shownText as oneRow,
-  wrapLines,
-} from "./format.ts"
+import { cutPath, formatAgo, formatClock, formatSpan, formatUntil, plural, wrapLines } from "./format.ts"
+import { cut, plain, shownText as oneRow } from "../text.ts"
 import { EDGE_GAP, SIDEBAR_GAP } from "./layout.ts"
 import { levelColor, ThirdBar } from "./meters.tsx"
 import { useTicker } from "./ticker.ts"

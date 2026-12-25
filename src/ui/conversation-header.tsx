@@ -1,6 +1,7 @@
 import { settings } from "../session/settings.ts"
 import { theme } from "../theme/theme.ts"
-import { cut, cutPath, modelName } from "./format.ts"
+import { cutPath, modelName } from "./format.ts"
+import { cut } from "../text.ts"
 import { CatOrBlank, type Workspace } from "./welcome.tsx"
 
 const CAT_COLS = 7

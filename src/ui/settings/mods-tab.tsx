@@ -21,7 +21,7 @@ import type { TabApi } from "../dialog/tabbed-dialog.tsx"
 import { TwoPane } from "../dialog/two-pane.tsx"
 import { editText } from "../dialog/typing.ts"
 import { crowded } from "../mod-pane.tsx"
-import { cut } from "../format.ts"
+import { cut } from "../../text.ts"
 import type { Span } from "../notice.ts"
 import type { AgentOption } from "./options.ts"
 

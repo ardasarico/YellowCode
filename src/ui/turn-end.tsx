@@ -12,7 +12,8 @@ import { theme } from "../theme/theme.ts"
 import { PawMark } from "./figures.tsx"
 import { Counts } from "./changes/file-row.tsx"
 import { countText } from "./changes/rows.ts"
-import { cut, formatClock, formatDuration, plural } from "./format.ts"
+import { formatClock, formatDuration, plural } from "./format.ts"
+import { cut } from "../text.ts"
 import { blank, drawsMarks, onBackground, trackImage } from "./images.ts"
 
 // Each mark belongs to the agent's maker and is shown only to say which agent answered. YellowCode is not a product of

@@ -2,7 +2,7 @@
 import { constants } from "node:os"
 import { log } from "../log/log.ts"
 import type { SessionEnd } from "../session/types.ts"
-import { printable } from "../ui/format.ts"
+import { printable } from "../text.ts"
 import { hostEnv, KILL_AFTER_MS } from "./claude-cli.ts"
 import { LineTooLong, splitLines } from "./lines.ts"
 import type { Source, SourceEvent } from "./source.ts"

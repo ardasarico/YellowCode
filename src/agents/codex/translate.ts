@@ -4,7 +4,7 @@
 import type { AgentEvent } from "../../agent/events.ts"
 import type { ModeId, PartId, PromptId, TaskId, ToolId } from "../../agent/ids.ts"
 import type { Image, Todo } from "../../agent/tools.ts"
-import { oneLine } from "../../session/tool-summary.ts"
+import { oneLine } from "../../text.ts"
 import { blankEnd, callOf, calledOf, endOf, isTool, mediaOf, type Call, type ToolItem } from "./tools.ts"
 import { createMeter, limitsOf, type Meter } from "./usage.ts"
 import type { ThreadItem } from "./wire/items.ts"

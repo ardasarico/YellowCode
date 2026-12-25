@@ -15,7 +15,7 @@ import {
   valueOf,
 } from "../../agent/form.ts"
 import { theme } from "../../theme/theme.ts"
-import { cut } from "../format.ts"
+import { cut } from "../../text.ts"
 import { covered } from "../images.ts"
 import { AskScroll } from "./ask-scroll.tsx"
 import type { AskViewProps } from "./ask-surface.tsx"

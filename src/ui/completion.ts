@@ -32,7 +32,7 @@ import {
 } from "../input/token.ts"
 import { syntaxStyle } from "../theme/theme.ts"
 import { measureIn, tellPrompt, useChips } from "./chips.ts"
-import { cut } from "./format.ts"
+import { cut } from "../text.ts"
 import { type Suggestion, suggestionRows } from "./suggestion-list.tsx"
 
 // `now`: Ctrl+Enter or Cmd+Enter, which also sends the running tools to the background so the agent reads it at once.

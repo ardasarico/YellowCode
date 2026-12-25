@@ -2,7 +2,7 @@ import { createSignal, Show } from "solid-js"
 import type { Todo, TodoChange } from "../../session/todos.ts"
 import type { ToolCall } from "../../session/types.ts"
 import { theme } from "../../theme/theme.ts"
-import { cut } from "../format.ts"
+import { cut } from "../../text.ts"
 
 export const todoMark = (state: Todo["state"]) =>
   state === "done"

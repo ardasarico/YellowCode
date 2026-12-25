@@ -2,7 +2,7 @@
 /* oxlint-disable no-await-in-loop -- each page names the next, and the prompts are read a few at a time */
 import type { SessionEntry } from "../../agent/sessions.ts"
 import { withoutHandoff } from "../../session/handoff.ts"
-import { oneLine } from "../../session/tool-summary.ts"
+import { oneLine } from "../../text.ts"
 import { OPENCODE } from "./caps.ts"
 import { isChild } from "./leftovers.ts"
 import type { Query, Transport } from "./transport.ts"

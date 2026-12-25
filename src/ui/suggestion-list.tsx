@@ -1,7 +1,7 @@
 import { RGBA, TextAttributes } from "@opentui/core"
 import { Index, Show } from "solid-js"
 import { theme } from "../theme/theme.ts"
-import { cut } from "./format.ts"
+import { cut } from "../text.ts"
 import { invertCells } from "./invert.ts"
 
 export type Suggestion =

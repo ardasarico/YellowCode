@@ -1,6 +1,6 @@
 import type { Ask, ItemId, Session, ToolCall } from "../../session/types.ts"
 import { diffRows } from "../diff.ts"
-import { printable } from "../format.ts"
+import { printable } from "../../text.ts"
 import { foldsHolding, messageEntries } from "../markdown/folds.ts"
 import { isPeerSend } from "../peer-send-row.tsx"
 import { asksByTool, type Row } from "../structure.ts"

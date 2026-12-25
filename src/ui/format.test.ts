@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
-import { cut, formatTokens, modelName, pad, printable, windowTitle } from "./format.ts"
+import { formatTokens, modelName, pad, windowTitle } from "./format.ts"
+import { cut, printable } from "../text.ts"
 
 test("modelName turns model ids into display names", () => {
   expect(modelName("claude-haiku-5-5")).toBe("Haiku 5.5")

@@ -3,7 +3,8 @@ import type { RGBA } from "@opentui/core"
 import { createSignal, Index, Match, mergeProps, Show, Switch } from "solid-js"
 import type { Retry, SystemEvent } from "../session/types.ts"
 import { theme } from "../theme/theme.ts"
-import { cut, formatTokens, wrapLines } from "./format.ts"
+import { formatTokens, wrapLines } from "./format.ts"
+import { cut } from "../text.ts"
 import { useTicker } from "./ticker.ts"
 
 const REASONS: Record<string, string> = {

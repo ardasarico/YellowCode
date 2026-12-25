@@ -1,3 +1,5 @@
+import { cut, oneLine } from "../text.ts"
+
 // What an action the agent would run says when no agent is running (a replay or a saved conversation).
 export const SAVED_NOTICE = "Not available in a saved conversation"
 // Shown in place of a title when a session has no words to name it by.
@@ -17,25 +19,8 @@ export function formatDuration(ms: number): string {
   return `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, "0")}s`
 }
 
-// Escape sequences and other control characters would show as stray text.
-export function plain(text: string): string {
-  return Bun.stripANSI(text).replace(/\p{Cc}/gu, " ")
-}
-
 export function pad(text: string, width: number): string {
   return text + " ".repeat(Math.max(0, width - Bun.stringWidth(text)))
-}
-
-export function cut(raw: string, max: number): string {
-  const text = plain(raw)
-  if (Bun.stringWidth(text) <= max) return text
-  if (max < 1) return ""
-  let result = ""
-  for (const char of text) {
-    if (Bun.stringWidth(`${result}${char}…`) > max) break
-    result += char
-  }
-  return `${result}…`
 }
 
 // Cut at the start instead, for a text being typed: its end, where the cursor is, stays in view.
@@ -49,30 +34,10 @@ export function cutStart(text: string, max: number): string {
   return tail
 }
 
-// Pasted terminal output carries escape sequences and control characters that would show as stray text. Format
-// characters such as U+202E turn text around on screen; the joiners and tag characters stay, as emoji need them
-// (subdivision flags are made of tags). shownText strips them all.
-export function printable(text: string): string {
-  return Bun.stripANSI(text).replace(/(?![\n\t])\p{Cc}|(?!\u200c|\u200d|[\u{e0020}-\u{e007f}])\p{Cf}/gu, "")
-}
-
-// One row of text from a file, which cannot start another row nor turn on screen: no escape sequence, no control or
-// format character, no line break.
-export const shownText = (text: string) =>
-  Bun.stripANSI(text)
-    .replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, " ")
-    .replace(/\p{Cf}/gu, "")
-
 const TITLE_MAX = 200
 
 // The terminal rejects a window title with control characters or of a few KB.
-export function windowTitle(text: string): string {
-  const flat = Bun.stripANSI(text)
-    .replace(/\p{Cc}/gu, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-  return cut(flat, TITLE_MAX)
-}
+export const windowTitle = (text: string): string => cut(oneLine(text), TITLE_MAX)
 
 export function wrapLines(text: string, width: number, max: number): string[] {
   const lines: string[] = []

@@ -2,7 +2,8 @@ import type { Changes } from "../../changes/changes.ts"
 import type { Turn } from "../../changes/turns.ts"
 import { shownText as messageText } from "../../session/agent-message.ts"
 import type { ItemId, Session } from "../../session/types.ts"
-import { formatClock, plural, shownText } from "../format.ts"
+import { formatClock, plural } from "../format.ts"
+import { shownText } from "../../text.ts"
 import { type FileRow, turnRows, uncommittedRows } from "./rows.ts"
 
 export const VIEWS = ["turn", "session", "uncommitted"] as const

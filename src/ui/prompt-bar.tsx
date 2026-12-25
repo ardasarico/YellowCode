@@ -26,7 +26,8 @@ import { syntaxStyle, theme } from "../theme/theme.ts"
 import { agentColor } from "./agent-color.ts"
 import { useCompletion } from "./completion.ts"
 import { ContextRing } from "./figures.tsx"
-import { cut, formatTokens, modelName } from "./format.ts"
+import { formatTokens, modelName } from "./format.ts"
+import { cut } from "../text.ts"
 import { ImageStrip } from "./image-strip.tsx"
 import {
   type InputBlockProps,

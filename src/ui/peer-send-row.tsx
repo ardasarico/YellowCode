@@ -5,7 +5,7 @@ import type { ToolCall } from "../session/types.ts"
 import { theme } from "../theme/theme.ts"
 import { agentColor } from "./agent-color.ts"
 import { FoldHint } from "./fold-hint.tsx"
-import { printable } from "./format.ts"
+import { printable } from "../text.ts"
 
 const RESULT_INDENT = "  ⎿  "
 

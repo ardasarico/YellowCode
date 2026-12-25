@@ -1,7 +1,8 @@
 import type { KeyEvent } from "@opentui/core"
 import { theme } from "../../theme/theme.ts"
 import type { DialogText } from "../dialog/list.ts"
-import { cut, cutPath, printable as clean } from "../format.ts"
+import { cutPath } from "../format.ts"
+import { cut, printable as clean } from "../../text.ts"
 import { typedChar } from "../dialog/typing.ts"
 
 // `<head>: a.ts, b.ts, +1 more`, with as many names as fit.

@@ -1,7 +1,8 @@
 import { Show } from "solid-js"
 import { theme } from "../../theme/theme.ts"
 import { SearchMark } from "../figures.tsx"
-import { cut, cutStart } from "../format.ts"
+import { cutStart } from "../format.ts"
+import { cut } from "../../text.ts"
 import { drawsMarks } from "../images.ts"
 import { fill, PAD_X } from "./list-view.tsx"
 

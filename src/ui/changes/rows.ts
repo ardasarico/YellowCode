@@ -5,7 +5,7 @@ import type { TurnFile } from "../../changes/turns.ts"
 import { tildePath } from "../../rewind/common.ts"
 import { chatPaths } from "../../rewind/preview.ts"
 import { theme } from "../../theme/theme.ts"
-import { shownText } from "../format.ts"
+import { shownText } from "../../text.ts"
 
 // A changed file as the window and the sidebar list it.
 export type FileRow = {

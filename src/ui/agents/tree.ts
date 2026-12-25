@@ -7,7 +7,7 @@ import { shownItems } from "../../session/rewind.ts"
 import { shellNodeId, shellTasks } from "../../session/shells.ts"
 import type { ItemId, Session, Task, TaskState, ToolCall, WorkflowProgress } from "../../session/types.ts"
 import { workflowPlan } from "../../session/workflow-script.ts"
-import { plain } from "../format.ts"
+import { plain } from "../../text.ts"
 
 export type TreeNode = {
   id: string

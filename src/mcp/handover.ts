@@ -1,7 +1,7 @@
 import { type Accessor, createSignal } from "solid-js"
 import type { McpLaunch, OwnMcp } from "../agent/agent.ts"
 import { type Ask, type AskLine, onceOption } from "../agent/ask.ts"
-import { shownText } from "../ui/format.ts"
+import { shownText } from "../text.ts"
 import { placeOf, RUNS_HERE } from "../trust/outside.ts"
 import { EMPTY_CWD, type McpEntry, type McpFile, type McpScope, nameRule, type SharedServer } from "./servers.ts"
 import { type HeldServer, type SharedList, sessionServers, type TrustState } from "./trust.ts"

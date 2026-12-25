@@ -3,7 +3,7 @@ import { closeSync, openSync } from "node:fs"
 import tty from "node:tty"
 import { chipLabel, type Draft, normalizePaste } from "../input/draft.ts"
 import type { Submission } from "../ui/completion.ts"
-import { printable } from "../ui/format.ts"
+import { printable } from "../text.ts"
 
 // Of a longer input the start and the end are kept; a failing command says why at its end.
 export const HEAD_BYTES = 30_000

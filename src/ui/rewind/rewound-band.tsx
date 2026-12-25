@@ -2,7 +2,8 @@ import { TextAttributes } from "@opentui/core"
 import type { Rewound } from "../../session/rewind.ts"
 import { createSignal, For, Show } from "solid-js"
 import { theme } from "../../theme/theme.ts"
-import { cut, pad, plural } from "../format.ts"
+import { pad, plural } from "../format.ts"
+import { cut } from "../../text.ts"
 
 const HINT = "/redo to bring back"
 // A longer list shows this many files and a "+N more" line.

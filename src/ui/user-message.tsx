@@ -8,7 +8,7 @@ import type { UserMessage } from "../session/types.ts"
 import { theme } from "../theme/theme.ts"
 import { agentColor } from "./agent-color.ts"
 import { FoldHint } from "./fold-hint.tsx"
-import { printable } from "./format.ts"
+import { printable } from "../text.ts"
 import { labelId } from "./image-label.tsx"
 import { ImageTile } from "./image-tile.tsx"
 

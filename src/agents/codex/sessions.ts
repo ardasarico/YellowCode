@@ -2,7 +2,7 @@
 /* oxlint-disable no-await-in-loop -- each page names the next */
 import type { SessionEntry } from "../../agent/sessions.ts"
 import { withoutHandoff } from "../../session/handoff.ts"
-import { oneLine } from "../../session/tool-summary.ts"
+import { oneLine } from "../../text.ts"
 import { CODEX } from "./caps.ts"
 import type { Rpc } from "./transport.ts"
 import { page, resultOf, thread, type Thread } from "./wire/thread.ts"

@@ -9,7 +9,7 @@ import { useListMouse } from "../dialog/list-mouse.ts"
 import { Footer, Line, onAccent, PAD_X } from "../dialog/list-view.tsx"
 import { SearchField } from "../dialog/search-field.tsx"
 import { clearsSearch, editText, usePastedLine } from "../dialog/typing.ts"
-import { cut } from "../format.ts"
+import { cut } from "../../text.ts"
 import { type PaletteRow, type RankedRow, rankRows } from "./rows.ts"
 
 const WIDTH = 88

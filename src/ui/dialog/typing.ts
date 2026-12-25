@@ -1,7 +1,7 @@
 import { decodePasteBytes, type KeyEvent } from "@opentui/core"
 import { usePaste } from "@opentui/solid"
 import { typedText } from "../../keys/keys.ts"
-import { shownText } from "../format.ts"
+import { shownText } from "../../text.ts"
 import type { FooterAction } from "./list-view.tsx"
 
 export const typedChar = (key: KeyEvent): boolean => typedText(key) !== ""

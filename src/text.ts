@@ -1,0 +1,37 @@
+// Escape sequences and other control characters would show as stray text.
+export function plain(text: string): string {
+  return Bun.stripANSI(text).replace(/\p{Cc}/gu, " ")
+}
+
+export function cut(raw: string, max: number): string {
+  const text = plain(raw)
+  if (Bun.stringWidth(text) <= max) return text
+  if (max < 1) return ""
+  let result = ""
+  for (const char of text) {
+    if (Bun.stringWidth(`${result}${char}…`) > max) break
+    result += char
+  }
+  return `${result}…`
+}
+
+// Pasted terminal output carries escape sequences and control characters that would show as stray text. Format
+// characters such as U+202E turn text around on screen; the joiners and tag characters stay, as emoji need them
+// (subdivision flags are made of tags). shownText strips them all.
+export function printable(text: string): string {
+  return Bun.stripANSI(text).replace(/(?![\n\t])\p{Cc}|(?!\u200c|\u200d|[\u{e0020}-\u{e007f}])\p{Cf}/gu, "")
+}
+
+// One row of text from a file, which cannot start another row nor turn on screen: no escape sequence, no control or
+// format character, no line break.
+export const shownText = (text: string) =>
+  Bun.stripANSI(text)
+    .replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, " ")
+    .replace(/\p{Cf}/gu, "")
+
+// A name is drawn on one row, so it keeps no escapes, line breaks or tabs.
+export const oneLine = (text: string | undefined) =>
+  Bun.stripANSI(text ?? "")
+    .replace(/\p{Cc}/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim()

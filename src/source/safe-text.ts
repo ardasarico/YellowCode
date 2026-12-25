@@ -3,9 +3,7 @@ import { basename } from "node:path"
 import { z } from "zod"
 import type { McpLaunch } from "../agent/agent.ts"
 import type { McpConfig } from "../session/types.ts"
-import { printable } from "../ui/format.ts"
-
-export { shownText } from "../ui/format.ts"
+import { printable } from "../text.ts"
 
 const stdioConfig = z.looseObject({ command: z.string(), args: z.array(z.unknown()).optional() })
 

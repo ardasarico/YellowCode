@@ -6,7 +6,7 @@ import { type Ask, type AskLine, onceOption } from "../agent/ask.ts"
 import { trustLines } from "../mcp/handover.ts"
 import type { McpFile } from "../mcp/servers.ts"
 import { tildePath } from "../rewind/common.ts"
-import { shownText } from "../ui/format.ts"
+import { shownText } from "../text.ts"
 import { foldersUp } from "./folder.ts"
 
 // What the providers and YellowCode load from a project, one of each first, since a short terminal cuts the list. Named
