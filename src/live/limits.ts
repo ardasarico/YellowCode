@@ -5,7 +5,7 @@ import type { LimitsSource, SeenLimits } from "../ui/usage/usage-dialog.tsx"
 import type { Session } from "../session/types.ts"
 
 type Limits = Session["usage"]["limits"]
-type LimitsKind = Pick<AgentKind, "id" | "name" | "caps" | "limits">
+type LimitsKind = Pick<AgentKind, "id" | "name" | "shortName" | "caps" | "limits">
 
 export function createLimits(deps: {
   cwd: string
@@ -19,7 +19,11 @@ export function createLimits(deps: {
   const source: LimitsSource = {
     providers() {
       const { id, name } = deps.running()
-      return [{ id, name }, ...deps.added().filter((one) => one.id !== id)]
+      return [{ id, name }, ...deps.added().filter((one) => one.id !== id)].map((one) => ({
+        id: one.id,
+        name: one.name,
+        short: deps.kindOf(one.id)?.shortName ?? one.name,
+      }))
     },
     reads(id) {
       const kind = deps.kindOf(id)
