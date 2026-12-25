@@ -13,7 +13,7 @@ import {
   recordedSettingsSources,
   recordedSkillRows,
 } from "./connection/recording.ts"
-import { MODELS } from "../../settings/settings.ts"
+import { MODELS } from "../../models/choices.ts"
 import { BLOCKED_COMMANDS, CLAUDE_EFFORTS, CLAUDE_MODES, knobOf, settingOf } from "./lists.ts"
 import { type InitLists, skillList } from "./skills.ts"
 

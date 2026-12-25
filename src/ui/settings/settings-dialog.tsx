@@ -1,6 +1,7 @@
 import type { Capabilities } from "../../agent/capabilities.ts"
 import type { InputProvider } from "../../input/provider.ts"
-import { modeLabel, settings } from "../../settings/settings.ts"
+import { settings } from "../../settings/settings.ts"
+import { modeLabel } from "../../agent/modes.ts"
 import type { McpServerRow } from "../../agent/lists.ts"
 import type { SharedSession } from "../../mcp/handover.ts"
 import type { SessionInfo } from "../../session/types.ts"

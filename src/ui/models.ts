@@ -13,21 +13,9 @@ import {
   isModelOf,
   matches as modelMatches,
 } from "../models/picker.ts"
-import {
-  isFavorite,
-  isHidden,
-  setKnobs,
-  setModelChoices,
-  modelChoices,
-  providerModelId,
-  modelIds,
-  pickModel,
-  effortsOf,
-  setControlProblem,
-  modelRef,
-  settings,
-  pickedMode,
-} from "../settings/settings.ts"
+import { isFavorite, isHidden, setKnobs, pickModel, settings, pickedMode } from "../settings/settings.ts"
+import { setControlProblem } from "../session/problem.ts"
+import { setModelChoices, modelChoices, providerModelId, modelIds, effortsOf, modelRef } from "../models/choices.ts"
 import type { AppProps } from "./app.tsx"
 import type { Draft } from "../input/draft.ts"
 import { pickerModel } from "./model-picker.tsx"

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import type { Agent } from "../agent/agent.ts"
 import type { FilesOutcome } from "../rewind/rewind-files.ts"
 import { createSession } from "../session/session.ts"
-import { controlProblem } from "../settings/settings.ts"
+import { controlProblem } from "../session/problem.ts"
 import type { Live } from "./live.ts"
 import { createRewinds } from "./rewinds.ts"
 

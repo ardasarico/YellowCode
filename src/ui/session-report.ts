@@ -13,7 +13,8 @@ import {
   sharedSessionFact,
   logTail,
 } from "../report.ts"
-import { settings, modeLabel } from "../settings/settings.ts"
+import { settings } from "../settings/settings.ts"
+import { modeLabel } from "../agent/modes.ts"
 import { modelName } from "./format.ts"
 
 type ReportProps = Pick<

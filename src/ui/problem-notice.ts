@@ -2,7 +2,8 @@
 import { type Accessor, createSignal, createEffect, on } from "solid-js"
 import type { ItemId } from "../session/types.ts"
 import { SAVE_PROBLEM, failedSaves } from "../settings/settings-file.ts"
-import { controlProblem, settings, pickedMode } from "../settings/settings.ts"
+import { settings, pickedMode } from "../settings/settings.ts"
+import { controlProblem } from "../session/problem.ts"
 
 // `first`: the settings file's own, from the start. `lastUser`: the newest message, which clears what is past.
 export function useProblemNotice(first: string | null, lastUser: Accessor<ItemId | null>): Accessor<string | null> {

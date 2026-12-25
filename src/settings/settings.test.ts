@@ -9,8 +9,6 @@ import {
   addProvider,
   firstReplaced,
   initSettings,
-  modelChoices,
-  nextMode,
   pickedMode,
   refreshSettings,
   removeProvider,
@@ -22,6 +20,8 @@ import {
   settings,
   toggleFavorite,
 } from "./settings.ts"
+import { nextMode } from "../agent/modes.ts"
+import { modelChoices } from "../models/choices.ts"
 import { DEFAULT_SETTINGS, loadSettings, type StoredSettings } from "./settings-file.ts"
 
 const next = (mode: string | null) => nextMode(CLAUDE_MODES, mode)

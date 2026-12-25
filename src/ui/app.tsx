@@ -48,17 +48,9 @@ import {
   rewindPoints,
   shownItems as itemsShown,
 } from "../session/rewind.ts"
-import {
-  modeOf,
-  nextMode,
-  pickEffort,
-  refreshSettings,
-  setControlProblem,
-  setKnobs,
-  settings,
-  stepEffort,
-  toggleUltracode,
-} from "../settings/settings.ts"
+import { pickEffort, refreshSettings, setKnobs, settings, stepEffort, toggleUltracode } from "../settings/settings.ts"
+import { modeOf, nextMode } from "../agent/modes.ts"
+import { setControlProblem } from "../session/problem.ts"
 import { ChoiceDialog } from "./dialog/choice-dialog.tsx"
 import { existsSync, statSync } from "node:fs"
 import { resolve } from "node:path"

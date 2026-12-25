@@ -21,14 +21,10 @@ import {
   thinkingDisplayRequest,
 } from "../wire/outgoing.ts"
 import type { SessionStore } from "../../../session/session.ts"
-import {
-  controlProblem,
-  modeLabel,
-  modelChoices,
-  setControlProblem,
-  setKnobs,
-  setModelChoices,
-} from "../../../settings/settings.ts"
+import { setKnobs } from "../../../settings/settings.ts"
+import { modeLabel } from "../../../agent/modes.ts"
+import { controlProblem, setControlProblem } from "../../../session/problem.ts"
+import { modelChoices, setModelChoices } from "../../../models/choices.ts"
 import type { Launch } from "./args.ts"
 import type { Requests } from "./requests.ts"
 import { errorText } from "../../../errors.ts"

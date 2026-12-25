@@ -21,18 +21,9 @@ import type { Requests } from "./connection/requests.ts"
 import { agentMessage } from "../../session/agent-message.ts"
 import { createSession, type SessionStore } from "../../session/session.ts"
 import { DEFAULT_SETTINGS, type StoredSettings } from "../../settings/settings-file.ts"
-import {
-  controlProblem,
-  initSettings,
-  modelRef,
-  pickEffort,
-  pickModel,
-  setControlProblem,
-  setKnobs,
-  setModelChoices,
-  settings,
-  toggleUltracode,
-} from "../../settings/settings.ts"
+import { initSettings, pickEffort, pickModel, setKnobs, settings, toggleUltracode } from "../../settings/settings.ts"
+import { controlProblem, setControlProblem } from "../../session/problem.ts"
+import { modelRef, setModelChoices } from "../../models/choices.ts"
 import { keptReply } from "../shared/kept-reply.ts"
 
 const IMAGES: outgoing.OutgoingImage[] = [

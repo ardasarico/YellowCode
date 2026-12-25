@@ -28,14 +28,8 @@ import { log } from "./log/log.ts"
 import { loadShared } from "./mcp/trust.ts"
 import { tildePath } from "./files.ts"
 import { createSession, loadHistory, type SessionStore } from "./session/session.ts"
-import {
-  controlProblem,
-  initSettings,
-  setControlProblem,
-  setKnobs,
-  setSessionSettings,
-  settings,
-} from "./settings/settings.ts"
+import { initSettings, setKnobs, setSessionSettings, settings } from "./settings/settings.ts"
+import { controlProblem, setControlProblem } from "./session/problem.ts"
 import { loadSettings } from "./settings/settings-file.ts"
 import { commandLine } from "./cli/command-line.ts"
 import { addedIds, KNOWN_AGENTS } from "./cli/known-agents.ts"
