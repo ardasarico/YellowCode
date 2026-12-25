@@ -117,11 +117,12 @@ function listView(
   width: number,
   space: number,
 ): { shown: ListRow[]; fold: string | null } {
-  const whole = lineRows(
-    lines.filter((line) => !line.whenCut),
-    width,
-  )
-  if (whole.length <= Math.min(LINE_ROWS + 1, space)) return { shown: whole, fold: null }
+  const all = lines.filter((line) => !line.whenCut)
+  // Nothing is cut while it fits without its blank rows.
+  for (const kept of [all, all.filter((line) => !line.whenWhole)]) {
+    const whole = lineRows(kept, width)
+    if (whole.length <= Math.min(LINE_ROWS + 1, space)) return { shown: whole, fold: null }
+  }
   const rows = lineRows(
     lines.filter((line) => !line.whenWhole),
     width,
