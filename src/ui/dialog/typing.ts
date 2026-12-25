@@ -1,12 +1,10 @@
 import { decodePasteBytes, type KeyEvent } from "@opentui/core"
 import { usePaste } from "@opentui/solid"
+import { typedText } from "../../keys/keys.ts"
 import { shownText } from "../format.ts"
 import type { FooterAction } from "./list-view.tsx"
 
-export function typedChar(key: KeyEvent): boolean {
-  const code = key.sequence.charCodeAt(0)
-  return !key.ctrl && !key.meta && !key.super && code >= 32 && code !== 127
-}
+export const typedChar = (key: KeyEvent): boolean => typedText(key) !== ""
 
 // A one-line field's text after the key; null when the key does not edit it.
 export function editText(text: string, key: KeyEvent): string | null {

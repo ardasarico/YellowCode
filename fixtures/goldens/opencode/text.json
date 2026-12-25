@@ -172,7 +172,7 @@
     },
     {
       "type": "context.used",
-      "tokens": 1200,
+      "tokens": 1380,
       "at": 1798211157154
     },
     {
@@ -261,7 +261,7 @@
           },
           {
             "type": "context.used",
-            "tokens": 1200,
+            "tokens": 1380,
             "at": 1798211156033
           }
         ],
@@ -343,7 +343,7 @@
       "tokens": 1380,
       "costUsd": 0.00861,
       "context": {
-        "used": 1200,
+        "used": 1380,
         "window": 200000
       },
       "limits": {

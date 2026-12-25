@@ -19,7 +19,7 @@
     "ea448891c27a",
     "ea448891c27a",
     "4965b8ea24f5",
-    "6ec06d94ea4f"
+    "7b7ec110ed93"
   ],
   "fileOriginals": [],
   "state": {
@@ -257,7 +257,7 @@
         "by": "user",
         "costUsd": 0.0016347000000000002,
         "durationMs": 1083,
-        "inputTokens": 2,
+        "inputTokens": 22405,
         "outputTokens": 4,
         "error": null,
         "retries": 0,

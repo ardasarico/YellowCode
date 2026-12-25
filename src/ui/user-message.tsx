@@ -1,6 +1,6 @@
 import { overridable } from "../mods/overridable.tsx"
 import type { BorderCharacters, TextRenderable } from "@opentui/core"
-import { createEffect, createSignal, Index, onCleanup, onMount, Show } from "solid-js"
+import { createEffect, createSignal, Index, mergeProps, onCleanup, onMount, Show } from "solid-js"
 import type { SettingChange } from "../agent/settings.ts"
 import type { Command } from "../input/commands.ts"
 import { highlightRanges } from "../input/token.ts"
@@ -190,4 +190,27 @@ function UserMessageRowBase(props: UserMessageRowProps) {
   )
 }
 
-export const UserMessageRow = overridable("user-message", UserMessageRowBase)
+export const UserMessageRow = overridable("user-message", UserMessageRowBase, {
+  read: (props) => ({
+    get text() {
+      return props.item.text
+    },
+    get to() {
+      return props.item.to?.name ?? null
+    },
+    get selected() {
+      return props.selected
+    },
+    get expanded() {
+      return props.expanded
+    },
+  }),
+  change(props, changes) {
+    const item = mergeProps(() => props.item, {
+      get text() {
+        return changes.text
+      },
+    })
+    return mergeProps(props, { item })
+  },
+})

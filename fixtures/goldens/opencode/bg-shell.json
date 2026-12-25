@@ -166,7 +166,7 @@
     },
     {
       "type": "context.used",
-      "tokens": 1200,
+      "tokens": 1380,
       "at": 1798211272915
     },
     {
@@ -201,7 +201,7 @@
     },
     {
       "type": "context.used",
-      "tokens": 1200,
+      "tokens": 1380,
       "at": 1798211272951
     },
     {
@@ -279,7 +279,7 @@
     },
     {
       "type": "context.used",
-      "tokens": 1200,
+      "tokens": 1380,
       "at": 1798211273959
     },
     {
@@ -401,7 +401,7 @@
     },
     {
       "type": "context.used",
-      "tokens": 1200,
+      "tokens": 1380,
       "at": 1798211274022
     },
     {
@@ -436,7 +436,7 @@
     },
     {
       "type": "context.used",
-      "tokens": 1200,
+      "tokens": 1380,
       "at": 1798211274107
     },
     {
@@ -511,7 +511,7 @@
     },
     {
       "type": "context.used",
-      "tokens": 1200,
+      "tokens": 1380,
       "at": 1798211274191
     },
     {
@@ -614,7 +614,7 @@
           },
           {
             "type": "context.used",
-            "tokens": 1200,
+            "tokens": 1380,
             "at": 1798211272476
           },
           {
@@ -643,7 +643,7 @@
           },
           {
             "type": "context.used",
-            "tokens": 1200,
+            "tokens": 1380,
             "at": 1798211272922
           },
           {
@@ -678,7 +678,7 @@
           },
           {
             "type": "context.used",
-            "tokens": 1200,
+            "tokens": 1380,
             "at": 1798211273926
           },
           {
@@ -757,7 +757,7 @@
           },
           {
             "type": "context.used",
-            "tokens": 1200,
+            "tokens": 1380,
             "at": 1798211273977
           },
           {
@@ -786,7 +786,7 @@
           },
           {
             "type": "context.used",
-            "tokens": 1200,
+            "tokens": 1380,
             "at": 1798211274032
           },
           {
@@ -821,7 +821,7 @@
           },
           {
             "type": "context.used",
-            "tokens": 1200,
+            "tokens": 1380,
             "at": 1798211274137
           }
         ],
@@ -1095,7 +1095,7 @@
       "tokens": 8280,
       "costUsd": 0.05060999999999999,
       "context": {
-        "used": 1200,
+        "used": 1380,
         "window": 200000
       },
       "limits": {

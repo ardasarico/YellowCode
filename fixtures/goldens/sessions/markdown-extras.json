@@ -67,7 +67,7 @@
     "4bfba33a37a8",
     "4bfba33a37a8",
     "911edf91cb95",
-    "ac4255dd8402"
+    "35ba375eeb2a"
   ],
   "fileOriginals": [],
   "state": {
@@ -222,7 +222,7 @@
         "by": "user",
         "costUsd": 0.0017641100000000002,
         "durationMs": 7638,
-        "inputTokens": 2,
+        "inputTokens": 17932,
         "outputTokens": 1661,
         "error": null,
         "retries": 0,

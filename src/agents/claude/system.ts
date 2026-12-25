@@ -174,19 +174,16 @@ export function createSystem() {
     if (stopped) log.info("turn stopped during execution", errors.join("\n"))
     const reason = stopped ? "stopped during execution" : message.result || errors.join("\n") || message.subtype
     const usage = message.usage
+    const input = usage.input_tokens + (usage.cache_creation_input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0)
     out.push({
       type: "turn.end",
       error: message.is_error ? reason : null,
       interrupted: false,
       local: !!message.local_command,
       durationMs: message.duration_ms,
-      inputTokens: usage.input_tokens,
+      inputTokens: input,
       outputTokens: usage.output_tokens,
-      tokens:
-        usage.input_tokens +
-        usage.output_tokens +
-        (usage.cache_creation_input_tokens ?? 0) +
-        (usage.cache_read_input_tokens ?? 0),
+      tokens: input + usage.output_tokens,
       sessionCostUsd: message.total_cost_usd,
       prompts: message.user_message_uuids ?? [],
     })

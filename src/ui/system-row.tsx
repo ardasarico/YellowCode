@@ -1,6 +1,6 @@
 import { overridable } from "../mods/overridable.tsx"
 import type { RGBA } from "@opentui/core"
-import { createSignal, Index, Match, Show, Switch } from "solid-js"
+import { createSignal, Index, Match, mergeProps, Show, Switch } from "solid-js"
 import type { Retry, SystemEvent } from "../session/types.ts"
 import { theme } from "../theme/theme.ts"
 import { cut, formatTokens, wrapLines } from "./format.ts"
@@ -121,4 +121,27 @@ function SystemRowBase(props: SystemRowProps) {
   )
 }
 
-export const SystemRow = overridable("system-row", SystemRowBase)
+export const SystemRow = overridable("system-row", SystemRowBase, {
+  read: (props) => ({
+    get level() {
+      return props.item.level
+    },
+    get text() {
+      return props.item.text
+    },
+    get detail() {
+      return [...(props.item.detail ?? [])]
+    },
+  }),
+  change(props, changes) {
+    const item = mergeProps(() => props.item, {
+      get text() {
+        return changes.text
+      },
+      get detail() {
+        return changes.detail && [...changes.detail]
+      },
+    })
+    return { item }
+  },
+})

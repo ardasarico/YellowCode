@@ -21,7 +21,7 @@ A mod is a folder of TypeScript that YellowCode loads at startup. See [what a mo
 [MCP servers in the manifest](#mcp-servers-in-the-manifest) · [Events](#events) ·
 [The app and the session](#the-app-and-the-session)
 
-**Publishing:** [Versions](#versions) · [Getting a mod listed](#getting-a-mod-listed)
+**Publishing:** [What stays the same](#what-stays-the-same) · [From 0.2 to 1.0](#from-02-to-10) · [Getting a mod listed](#getting-a-mod-listed)
 
 ## A first mod
 
@@ -43,7 +43,7 @@ a folder for a mod in the mods folder:
   "name": "Hello",
   "version": "0.1.0",
   "description": "Says hello.",
-  "api": "^0.2",
+  "api": "^1",
   "agents": "any",
   "entry": "index.tsx"
 }
@@ -171,6 +171,8 @@ These mods in this repo are complete examples:
   own rows, takes notes on lines and puts them in the prompt.
 - `examples/csv`: a fence that draws `csv` and `tsv` blocks as tables.
 - `official/mods/terminal`: shells in a pane, settings, shortcuts read from settings, two tools for the agent and rows for them.
+- `official/mods/notify`: a request to a server on an event, only while the user is away, with settings, storage and a
+  dialog.
 
 To try one, copy its folder into your mods folder.
 
@@ -184,7 +186,7 @@ Every mod folder has a `yellowcode-mod.json`:
 | `name`        | yes      | The name shown in `/mods`.                                                                                          |
 | `version`     | yes      | The mod's own version, a semver version like `"0.1.0"`, shown in `/mods`.                                           |
 | `description` | no       | One line, shown in `/mods`.                                                                                         |
-| `api`         | yes      | A semver range of mod API versions the mod works with, like `"^0.2"`.                                               |
+| `api`         | yes      | A semver range of mod API versions the mod works with, like `"^1"`.                                                 |
 | `agents`      | yes      | The agents the mod is made for, like `["claude"]`, or `"any"`. See [Agents](#agents).                               |
 | `entry`       | yes      | The `.ts` or `.tsx` file to load, relative to the folder and inside it.                                             |
 | `mcpServers`  | no       | MCP servers to give the agent while the mod is on. See [MCP servers in the manifest](#mcp-servers-in-the-manifest). |
@@ -192,8 +194,8 @@ Every mod folder has a `yellowcode-mod.json`:
 
 A manifest that is missing, is not valid JSON, or has a wrong field marks the mod as failed, and `/mods` names the
 problem. A mod whose `api` range does not match the running mod API version (`apiVersion`, exported by `yellowcode/mod`)
-is marked incompatible and is not loaded. Before 1.0 the API only gains things within a minor version, so `"^0.2"` keeps
-working through every 0.2.x and stops at 0.3.
+is marked incompatible and is not loaded; `/mods` says which side needs an update. `"^1"` holds until 2.0. A mod that
+uses something a later 1.x added names that version, like `"^1.2"`. See [What stays the same](#what-stays-the-same).
 
 ### Agents
 
@@ -201,7 +203,7 @@ YellowCode runs one agent at a time, and `agents` says which ones the mod is mad
 `"opencode"`, `"pi"`, `"copilot"` or `"grok"`.
 On an agent the list leaves out, the mod does not load at all, and `/mods` shows it as "not for this agent". A mod that
 uses only YellowCode's own API, such as commands, panes, fences or the sidebar, can say `"any"` to load with every
-agent; YellowCode does not check that it stays out of the agent-bound parts. Those are the tools a mod gives the agent
+agent, also with ones YellowCode gets later; YellowCode does not check that it stays out of the agent-bound parts. Those are the tools a mod gives the agent
 ([`mod.tools`](#tools-for-the-agent) and [`mcpServers`](#mcp-servers-in-the-manifest)), and anything that relies on one
 agent's own tool names, modes or replies. A manifest without `agents` does not load, and `/mods` says it needs an
 `agents` list.
@@ -234,9 +236,12 @@ memos created in `setup` stop with the mod too, but only those made before the f
 `createRoot` and dispose of it with `mod.onDispose`.
 
 Keep `setup` light. YellowCode waits for every mod's `setup` before it shows its window, and `/mods` shows how long each
-one took. A `setup` still running after 5 seconds fails with "setup did not finish in 5 s". Dialogs answer `null` until
+one took. A `setup` still running after 5 seconds fails with "setup did not finish in 5 s". Dialogs answer as on Esc until
 the window is drawn, so do not wait for one in `setup` at startup. Start timers, sockets and processes on the first
 event or command, not in `setup`.
+
+Give each program you start YellowCode's environment, `Bun.spawn(command, { env: process.env })`. Without `env`, Bun
+passes on the one YellowCode was started with, whose `PATH` can lead into a project the user has not trusted.
 
 ## Working on a mod
 
@@ -255,23 +260,26 @@ adds, its MCP server errors and its last error.
 
 ### When a mod fails
 
-A mod fails when:
-
-- its manifest is wrong or its entry has no default `defineMod` export,
-- `setup` throws or its promise rejects,
-- later, while it runs: a command, shortcut or event handler throws (or its promise rejects), one of its views throws (a
-  pane, section, dialog, tool row, code block or wrap), or a row renderer, fence test or before-send function throws.
-
 A mod that fails is turned off at once: everything it added is removed and its cleanups run. The rest of YellowCode and
-the other mods keep going, and a part the mod drew goes back to the app's own. The notice line says `! Mod <id> failed
-and was turned off · /mods`, or at startup `! Mod <id> did not load · /mods` (`! 2 mods did not load · /mods` for
-more), and `/mods` shows the error with the mod's own stack frames. A failed mod loads again on the next start or a
-reload.
+the other mods keep going, and a part the mod drew goes back to the app's own. The line under the prompt names the mod
+and the reason, like `! Mod hello was turned off, see /mods: x is not a function`, and `/mods` shows the error with the
+mod's own stack frames. A failed mod loads again on the next start or a reload.
 
-A tool that throws is different: the agent gets the error message as the tool's result, and the mod stays on.
+| What goes wrong                                                                                                 | What happens                                                                                        |
+| --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| The manifest is wrong, or the entry has no default `defineMod` export                                           | The mod does not load.                                                                              |
+| The entry file or `setup` throws, rejects, or takes over 5 seconds                                              | The mod does not load.                                                                              |
+| `setup` hands over something of the wrong type, or names an event or part that does not exist                   | The mod does not load, and the reason names the field.                                              |
+| Code that never returns, or ends the process, while the mod loads                                               | Ctrl+C ends YellowCode. From the next start on the mod stays off until a reload or another version. |
+| A command, shortcut, key or event handler, `beforeSend`, `onChange` or a fence test throws or rejects           | The mod is turned off.                                                                              |
+| A view throws, at once or later, returns something that is no element, or uses an element OpenTUI does not have | The mod is turned off.                                                                              |
+| An element of the mod throws while OpenTUI draws it or handles a click on it                                    | The mod is turned off.                                                                              |
+| A timer, or a promise nobody waits for, throws in the mod's files                                               | The mod is turned off.                                                                              |
+| A tool throws                                                                                                   | The agent gets the message as the tool's result, and the mod stays on.                              |
 
-Errors in your own timers, sockets and unawaited promises are not caught for you. Catch them and log them, as the Git
-mod does.
+Two things YellowCode cannot contain. An error without a stack in a promise nobody waits for, as a failed `fetch` gives,
+cannot be told from the app's own: the user sees "Something went wrong" and the mod stays on, so catch those. And code
+that never returns once the mod runs stops the whole window, as mods share its process.
 
 ## Settings
 
@@ -325,7 +333,7 @@ export default defineMod({
 ```
 
 `mod.settings.get(id)` is typed from the declaration: a string for `text`, one of the option ids for `choice`, a
-boolean, or a number. A choice stores the option's `id`, so its `label` can change without losing what users picked.
+boolean, or a number. Each type takes a `note`, shown under the setting while it is selected. A choice stores the option's `id`, so its `label` can change without losing what users picked.
 `mod.settings.set(id, value)` changes a value; one that does not fit the declaration is ignored and logged. `onChange`
 runs right after a value changes, from `/mods` or from `set`.
 
@@ -342,12 +350,10 @@ const greetings = Number(mod.storage.get("greetings") ?? 0) + 1
 mod.storage.set("greetings", greetings)
 ```
 
-The values live in `~/.yellowcode/mod-data/<id>.json` (under `$YELLOWCODE_HOME` when that is set; `mod.storage.path` is
-the real path), outside the mod's folder, so replacing the folder with a new version keeps them. `get` returns
-`unknown`: check the value before you use it. Each `set` writes the file.
-
-The same file holds the mod's setting values and the open or closed state of its sidebar sections, under keys starting
-with `__yellowcode.`; `mod.storage` refuses those keys. `set(key, undefined)` removes a key.
+The values are kept outside the mod's folder, in `mod-data/` of YellowCode's own folder, so a new version of the mod
+finds them. `get` returns `unknown`: check the value before you use it. Each `set` writes to disk, and another open
+YellowCode sees the new value at its next `get`. `set(key, undefined)` removes a key. Keys starting with
+`__yellowcode.` are refused: the mod's setting values are kept beside its own.
 
 ## Commands
 
@@ -384,10 +390,10 @@ A key of one character with no `ctrl` or `alt`, like `"g"`, is allowed but takes
 included; `/mods` warns about it. The key that leaves a focused pane, Ctrl+G unless the user
 changed it, cannot be a mod's key there.
 
-A key with `when: "always"`, the default, works anywhere but in a dialog or a question of the agent, also while a
-pane has the focus. A key with
-`when: "pane"` works only while one of the mod's own panes has the focus. Pick keys YellowCode does not use: a mod's key
-can shadow one of the app's, and the Keys tab of `/settings` marks such a key.
+A key with `when: "always"`, the default, works anywhere but in a dialog, also while a pane has the focus. While the
+agent asks something, shortcuts wait for the answer; only those of the mod whose pane has the focus work then, in that
+pane. A key with `when: "pane"` works only while one of the mod's own panes has the focus. Pick keys YellowCode does not
+use: a mod's key can shadow one of the app's, and the Keys tab of `/settings` marks such a key.
 
 ## Panes
 
@@ -416,7 +422,7 @@ export default defineMod({
           if (key.name === "escape") pane.hide()
           else if (key.name === "backspace") save(text().slice(0, -1))
           else if (key.name === "return") save(`${text()}\n`)
-          else if (key.sequence.length === 1 && !key.ctrl && !key.meta) save(text() + key.sequence)
+          else if (key.text) save(text() + key.text)
         })
         return <text fg={props.focused ? theme.text : theme.muted}>{text() || "Type here."}</text>
       },
@@ -443,6 +449,16 @@ included, except the mods' shortcuts and Ctrl+G, which leaves the pane for the c
 user leaves the pane first. The view is built again each time the pane is shown: keep state that must survive outside
 the view, as the scratch text is here.
 
+### Keys
+
+`onKey` of a pane and of a dialog gets a `ModKeyEvent`:
+
+- `name`: the key as shortcuts name it, like `"a"`, `"return"`, `"escape"`, `"space"`, `"backspace"`, `"up"`,
+  `"pagedown"` or `"f5"`,
+- `text`: what the key types, like `"A"`; empty for a key that types nothing, and with ctrl, alt or cmd,
+- `ctrl`, `shift`, `alt` and `cmd`,
+- `native`: OpenTUI's own `KeyEvent`, to hand on to one of its elements, as the Terminal mod does.
+
 One pane is drawn per position. When the window has no room for a shown pane, it loses the focus and `/mods` says so.
 
 ## Sidebar sections
@@ -465,7 +481,7 @@ export default defineMod({
       else setDone((n) => n + 1)
     })
     mod.events.on("turn-end", () => setTurns((n) => n + 1))
-    mod.events.on("focus", () => mod.log.info("welcome back"))
+    mod.events.on("window-focused", () => mod.log.info("welcome back"))
 
     mod.sidebar.add({
       id: "tools",
@@ -493,15 +509,15 @@ view gets the sidebar's `width`.
 - `"body"`, the default: between the session title and usage,
 - `"bottom"`: under usage.
 
-`order` places it in its zone, lowest first. The built-in Tasks section is 10, Changes 15 and MCP 20; a mod's section is 30 when
-`order` is left out. This puts a section between Tasks and MCP, and another one at the very bottom:
+`order` places it in its zone, lowest first. The built-in Tasks section is 10, Changes 15 and MCP 20; a mod's section is
+30 when `order` is left out. This puts a section between Tasks and Changes, and another one at the very bottom:
 
 ```tsx
 mod.sidebar.add({
   id: "pinned",
   title: "Pinned",
-  order: 15,
-  view: () => <text fg={theme.text}>Between Tasks and MCP</text>,
+  order: 12,
+  view: () => <text fg={theme.text}>Between Tasks and Changes</text>,
 })
 mod.sidebar.add({
   id: "footer",
@@ -514,7 +530,8 @@ mod.sidebar.add({
 ## Dialogs
 
 `mod.dialogs` opens the app's own dialogs. One dialog is open at a time: while another one is open, while the agent asks
-the user something, or before the window is drawn, a call answers `null` at once and shows nothing.
+the user something, or before the window is drawn, a call answers as on Esc at once and shows nothing. When the agent
+asks something, or the user opens another dialog, the mod's closes.
 
 ```tsx
 mod.commands.add({
@@ -544,7 +561,7 @@ mod.commands.add({
 - `choose` lists items and answers the chosen item's `id`, or `null` on Esc. A `note` shows under the selected item.
   More than eight items get a search row; `search` turns it on or off.
 - `input` answers the typed text, or `null` on Esc.
-- `confirm` shows a message with an action on Enter. It answers `true` on Enter and `null` on Esc.
+- `confirm` shows a message with an action on Enter. It answers `true` on Enter and `false` on Esc.
 - `open` shows your own view; see the next section.
 
 ## The UI kit
@@ -553,8 +570,9 @@ mod.commands.add({
 
 - `theme`: the current theme's colors: `background` (null when the theme leaves the terminal's own), `text`, `muted`,
   `faint`, `accent`, `success`, `warning`, `error`, `frame`, `selection` (null when the theme has none), `diffAddText`
-  and `diffDelText`, and the row tints `diffAdd` and `diffDel` (null when the theme has none). Read them inside a view and the view follows a theme change. Only these are part of the API
-  (`ModTheme`).
+  and `diffDelText`, and the row tints `diffAdd` and `diffDel` (null when the theme has none). Read them inside a view
+  and the view follows a theme change. Only these are part of the API (`ModTheme`). A color is for an element's `fg`,
+  `bg` or `borderColor`; what else can be done with it is OpenTUI's.
 - `Diff`: a unified diff, as `git diff` prints it, drawn like the diffs in the chat. Props: `diff`, and optionally
   `lang` (a fence info string like `"ts"`) for highlighting and `context` lines (3 by default).
 - `Code`: highlighted code with line numbers. Props: `code` and `lang`, a fence info string like `"ts"`.
@@ -607,10 +625,9 @@ export default defineMod({
 ```
 
 `open` takes a `title`, `wide` for nearly the whole screen instead of the usual width, footer `hints`, and the `view`.
-The view gets the room for its content (`width`, `height`), `onKey`, which gets every key, and `close()`. Esc closes the
-dialog. Since 0.2.2 the `onKey` handler gets Esc as well, and returning `true` for it keeps the dialog open, as a view
-does to leave an input of its own; a handler that returns nothing still lets Esc close it. `open` returns `{
-shown, close(), closed }`, where `shown` is false when the dialog was refused, and `closed` is a promise that resolves
+The view gets the room for its content (`width`, `height`), `onKey`, which gets [every key](#keys), and `close()`. Esc
+closes the dialog, unless the `onKey` handler returns `true` for it, as a view does to leave an input of its own. `open`
+returns `{ shown, close(), closed }`, where `shown` is false when the dialog was refused, and `closed` is a promise that resolves
 when the dialog closes. The Git mod's diff dialog draws its own rows instead of `Diff`, so it can keep a cursor on a
 line.
 
@@ -646,13 +663,14 @@ export default defineMod({
 
 `render` gets the tool call and runs again as it changes, from running to done. The call has:
 
-- `name`: the agent's own name for the tool, like `"Bash"` or `"mcp__mod-dice__roll"` on Claude Code,
+- `name`: the tool's own name, like `"roll"`. A tool of an MCP server, a mod's among them, has the same one on every
+  agent. The agents' own tools differ, so go by `kind` for those.
+- `server`: the MCP server, like `"mod-dice"`, or `null` for the agent's own tools,
 - `kind`: what the tool does, whatever the agent calls it: `"shell"`, `"read"`, `"search"`, `"edit"`, `"write"`,
   `"delete"`, `"move"`, `"fetch"`, `"websearch"`, `"agent"` (a subagent), `"message"` (to a running subagent),
   `"workflow"`, `"question"`, `"plan"`, `"mode"`, `"think"`, `"skill"`, `"todo"`, `"mcp"` or `"other"`,
-- `short`: the name the app shows, without the MCP server, like `"roll"`,
-- `source`: the MCP server, like `"mod-dice"`, or `null` for the agent's own tools,
-- `input`, `result` and `status` (`"running"`, `"done"`, `"error"` or `"stopped"`),
+- `rawName`: the name as the agent writes it, like `"mcp__mod-dice__roll"` on Claude Code,
+- `input`, `result` and `status` (`"running"`, `"done"`, `"error"` or `"stopped"`); the shape of `input` is the tool's,
 - `summary`: the app's one-line summary of the input, like a path or a command.
 
 It returns the parts to draw, or `null` to leave the row to the next mod and in the end to the app. Each part left out
@@ -660,7 +678,7 @@ is drawn by the app: `title` replaces the tool's name, `text` the summary next t
 row. `body` gets the `width` and whether the row is `expanded`.
 
 Mods are asked in load order, and the first one that returns parts draws the row. A mod that draws only its own tools
-can check ``tool.source === `mod-${mod.id}` ``, as the Terminal mod does.
+can check ``tool.server === `mod-${mod.id}` ``, as the Terminal mod does.
 
 ## Code fences
 
@@ -706,52 +724,49 @@ The text follows the fence: it is added with it and goes when the fence is dispo
 
 ### Wrapping a part of the screen
 
-`mod.overrides.wrap(point, wrap)` replaces one of six parts of the screen with your own component, which gets the part
-as it is drawn now and usually draws it inside:
+`mod.overrides.wrap(part, wrap)` replaces one of six parts of the screen with your own component, which gets the part as
+it is drawn now and usually draws it inside. The component gets a few read-only props, and may change some of them for
+the part it draws:
 
-| Point          | What it is                                    |
-| -------------- | --------------------------------------------- |
-| `user-message` | A message the user sent, in the chat.         |
-| `thinking`     | A thinking row.                               |
-| `turn-end`     | The line at the end of a turn.                |
-| `system-row`   | A system line in the chat, like an API retry. |
-| `prompt`       | The prompt bar.                               |
-| `status-line`  | The line under the prompt.                    |
+| Part           | What it is                                    | Props                                                     | Can change       |
+| -------------- | --------------------------------------------- | --------------------------------------------------------- | ---------------- |
+| `user-message` | A message the user sent, in the chat.         | `text`, `to`, `selected`, `expanded`                      | `text`           |
+| `thinking`     | A thinking row.                               | `text`, `streaming`, `durationMs`, `selected`, `expanded` | `text`           |
+| `turn-end`     | The line at the end of a turn.                | `turns`, `waiting`                                        | nothing          |
+| `system-row`   | A system line in the chat, like an API retry. | `level`, `text`, `detail`                                 | `text`, `detail` |
+| `prompt`       | The prompt bar.                               | `focused`, `width`, `placeholder`                         | `placeholder`    |
+| `status-line`  | The line under the prompt.                    | `width`, `model`, `mode`, `asking`                        | `width`          |
 
-This adds the turn's output tokens under the turn-end line:
+This adds the turn's output tokens under the turn-end line, and an icon before each system line:
 
 ```tsx
 import { theme } from "yellowcode/mod"
 
 mod.overrides.wrap("turn-end", (Original) => (props) => (
   <box flexDirection="column">
-    <Original {...props} />
-    <text fg={theme.muted}>{`  ${props.parts.reduce((sum, part) => sum + part.outputTokens, 0)} tokens out`}</text>
+    <Original />
+    <text fg={theme.muted}>{`  ${props.turns.reduce((sum, turn) => sum + turn.outputTokens, 0)} tokens out`}</text>
   </box>
 ))
+mod.overrides.wrap("system-row", (Original) => (props) => <Original text={`☂ ${props.text}`} />)
 ```
 
-`wrap` gets `Original` and returns a component with the same props. What a wrap can read is typed in
-`ModOverridePoints`, a small read-only part of what the app passes:
+`<Original />` draws the part as it would be without the wrap. A prop it takes, named under "Can change", stands in for
+the app's; anything else given to it is ignored, so `<Original {...props} />` is the same as `<Original />`. The types are
+`ModPartProps` and `ModPartChanges`.
 
-| Point          | Props                                                                                                       |
-| -------------- | ----------------------------------------------------------------------------------------------------------- |
-| `user-message` | `item` (`id`, `text`, `to`), `selected`, `expanded`                                                         |
-| `thinking`     | `item` (`id`, `text`, `streaming`, `durationMs`), `selected`, `expanded`                                    |
-| `turn-end`     | `parts`, each with `durationMs`, tokens, `costUsd`, `error`, `retries`, `interrupted`, `endedAt`; `waiting` |
-| `system-row`   | `item` (`level`, `text`, `detail`)                                                                          |
-| `prompt`       | `focused`, `width`, `placeholder`                                                                           |
-| `status-line`  | `width`, `model`, `mode` (as `mod.session.mode()` gives it), `asking`                                       |
+`turns` holds the turn and the ones it continued, oldest first, each with `durationMs`, `inputTokens`, `outputTokens`,
+`costUsd`, `error`, `retries`, `interrupted` and `endedAt`. `inputTokens` is what the model read in the turn, tokens from
+the cache included, on every agent; `costUsd` is 0 on an agent that tells no cost. `waiting` counts the background agents
+still running, and `mode` is as `mod.session.mode()` gives it.
 
-Pass the props on to `Original` whole, `<Original {...props} />`: the original needs more than the typed fields. A wrap
-may change a field it can read, such as `item.text`, by passing `{...props, item: {...props.item, text}}`. When several
-mods wrap the same point, the one loaded first wraps the app's part and a later one wraps that. If a wrap throws, its
-mod is turned off and the part below it is drawn.
+When several mods wrap the same part, the one loaded first wraps the app's part and a later one wraps that; what the
+later one changes, the first one reads. If a wrap throws, its mod is turned off and the part below it is drawn.
 
 ### Changing a message before it is sent
 
-`mod.overrides.beforeSend(change)` sees each message the user sends. It returns the text to send, or `null` to keep the
-message in the prompt, where the user sees "A mod stopped this message":
+`mod.overrides.beforeSend(change)` sees each message the user sends. It gives the text to send, or `null` to put the
+message back in the prompt, where the user sees "A mod stopped this message":
 
 ```ts
 mod.overrides.beforeSend((text) => {
@@ -760,8 +775,12 @@ mod.overrides.beforeSend((text) => {
 })
 ```
 
-It runs on typed messages only, not on `/commands` or `!` shell commands. With several mods, each gets the text the one
-before returned, in load order.
+It may also give a promise of one of the two, for a check that takes a moment. The message is out of the prompt
+meanwhile, and no other goes ahead of it. After 10 seconds without an answer the mod is turned off and the message goes
+out as it was.
+
+It runs on typed messages only, not on `/commands` or `!` shell commands, and a text it gives is sent as a message even
+when it starts with `/` or `!`. With several mods, each gets the text the one before returned, in load order.
 
 ## Telling the agent
 
@@ -807,9 +826,9 @@ export default defineMod({
 ```
 
 Each mod's tools form an MCP server named `mod-<id>`, which YellowCode serves itself, so Claude Code sees this tool as
-`mcp__mod-dice__roll`. Tools are agent-bound: list the agents that take them in `agents`. On an agent that takes no
-tools from YellowCode (Pi), the first `mod.tools.add` stops the mod, and `/mods` lists it as not for that agent. Declare
-such a mod for the agents that take tools, in `agents`. `name` is letters, digits, `_` and `-`, up to 64 characters, and
+`mcp__mod-dice__roll`. Pi takes no tools from YellowCode: there the first `mod.tools.add` stops the mod, and `/mods` says
+why. Leave Pi out of `agents`, or, for a mod that is of use without its tools, add them only where
+`mod.tools.supported` is true, as the Terminal mod does. `name` is letters, digits, `_` and `-`, up to 64 characters, and
 unique in the mod. `annotations` takes `readOnlyHint`, `destructiveHint` and `title`; they tell the agent how the tool
 behaves. `inputSchema` is the JSON schema of the arguments. `run` gets the arguments as the agent sent them,
 so check them yourself. It returns the text the agent reads, or `{ text, isError: true }` for an error, and may be
@@ -832,7 +851,7 @@ remote server. Any other field fails the manifest.
   "name": "Dice",
   "version": "0.1.0",
   "description": "Lets the agent roll dice.",
-  "api": "^0.2",
+  "api": "^1",
   "agents": ["claude"],
   "entry": "index.ts",
   "mcpServers": {
@@ -843,26 +862,42 @@ remote server. Any other field fails the manifest.
 
 A server name may use letters, digits, `_` and `-`. Each one is given to the agent as `mod-<id>--<name>`, here
 `mod-dice--memory`, while the mod is on. A `command` is not resolved against the mod's folder; write `${modDir}` for
-it, as in `"args": ["${modDir}/server.ts"]`. It is filled in `command`, `args`, `env` values and `url`. With Claude
-Code, if a server cannot connect, `/mods` shows the error on the mod's page. On an agent that takes no MCP servers or
+it, as in `"args": ["${modDir}/server.ts"]`. It is filled in `command`, `args`, `env` values and `url`.
+
+A server runs in the project's folder once the user trusts that folder, and in the home folder until then, so that it
+picks up nothing a cloned project left for it. Do not count on the working directory. An `sse` server reaches Claude
+Code, Copilot and Grok; Codex, opencode and Pi cannot connect to one, so prefer `http`.
+
+With Claude Code, if a server cannot connect, `/mods` shows the error on the mod's page. On an agent that takes no MCP servers or
 tools from YellowCode, a mod that adds them does not load, and `/mods` says why. Claude Code takes a mod's MCP servers
-while it runs; the other providers take them when a session starts, so a change reaches them in the next one.
+while it runs; the others take them when a session starts, so a change reaches them in the next one.
 
 ## Events
 
 `mod.events.on(event, handler)` listens to:
 
-| Event           | Data                                                                | When                                    |
-| --------------- | ------------------------------------------------------------------- | --------------------------------------- |
-| `tool-done`     | `{ name, kind, status }`, status `"done"`, `"error"` or `"stopped"` | One of the agent's tools finished.      |
-| `turn-end`      | `{ error }`, `null` when the turn went well                         | The agent's turn ended.                 |
-| `focus`         | `{}`                                                                | The terminal window got the focus back. |
-| `message-sent`  | `{ text }`, after every before-send                                 | The user sent a message they typed.     |
-| `model-changed` | `{ model }`                                                         | The session's model changed.            |
+| Event             | Data                                      | When                                                         |
+| ----------------- | ----------------------------------------- | ------------------------------------------------------------ |
+| `tool-done`       | `{ name, server, kind, rawName, status }` | One of the agent's tools finished.                           |
+| `turn-end`        | `{ error, interrupted, durationMs, by }`  | The agent stopped working and waits for the user.            |
+| `ask-opened`      | `{ id, kind, tool }`                      | The agent asks the user something, once for each ask.        |
+| `message-sent`    | `{ text }`                                | The user sent a message they typed, after every before-send. |
+| `model-changed`   | `{ model }`                               | The session's model changed.                                 |
+| `session-changed` | `{ id }`                                  | The window shows another session.                            |
+| `window-focused`  | `{}`                                      | The terminal window got the focus back.                      |
 
-`tool-done` and `turn-end` fire only while a turn runs, not for a session loaded from history. `focus` needs a terminal
-that reports focus changes. The sidebar example above uses all three. The Git mod refreshes its file list on each of
-them.
+- `tool-done` names the tool as a [tool row](#tool-rows) does; `status` is `"done"`, `"error"` or `"stopped"`.
+- `turn-end`: `error` is `null` when it went well, `durationMs` is how long the agent worked, and `by` is `"user"` for an
+  answer to the user's message and `"agent"` for a turn it started itself, as when a background task ends.
+- `ask-opened`: `kind` is `"permission"`, `"question"` or `"plan"`. `tool` names the tool a permission is for, as a tool
+  row does, and is `null` for the other two. What the tool was given is not in it. `mod.session.asking()` turns false once
+  the user answered. YellowCode's own questions, such as whether to trust a folder, are no asks.
+- `session-changed` comes after `/clear`, `/resume`, `/fork` or a change of agent, once the new session's id is known,
+  and not for the first session.
+- `window-focused` needs a terminal that reports focus changes.
+
+`tool-done` and `turn-end` fire only while a turn runs, not for a session loaded from history. The Git mod refreshes its
+file list on them and on `window-focused`; the Notify mod listens to `ask-opened` and `turn-end`.
 
 ## The app and the session
 
@@ -876,31 +911,67 @@ mod.notify("Push failed", { level: "error" }) // "info" (default), "warning" or 
 await mod.clipboard.write(text) // false when no clipboard took it
 await mod.open("https://example.com") // a URL in the browser, or a path in the user's editor
 mod.prompt.insert("@notes.md ") // text at the prompt's cursor; sending stays with the user
-mod.session.model() // also id() and running(); null before the session is known
-mod.session.mode() // { id: "acceptEdits", label: "acceptEdits", kind: "edits" }, or null
+mod.session.model() // null before the session is known, like id(), mode() and agent()
+mod.session.mode() // { id: "acceptEdits", label: "acceptEdits", kind: "edits" }
+mod.session.agent() // { id: "codex", name: "Codex" }
+mod.session.running() // a turn is running
+mod.session.asking() // the agent waits for an answer
+mod.window.away() // the user is not at the window, as YellowCode's own notifications judge it
 ```
 
-The `mod.session` values are signals: read them in a view or an effect and it follows changes. `mode()` is the session's
-mode: `id` is the agent's own, `label` the name YellowCode shows, and `kind` what it does whatever the agent calls it:
-`"default"`, `"edits"`, `"plan"`, `"auto"`, `"bypass"`, `"readonly"` or `"other"`. A mod cannot send a message to the
-agent by itself.
+The values of `mod.session` and `mod.window` are signals: read them in a view or an effect and it follows changes.
+`mode()` is the session's mode: `id` is the agent's own, `label` the name YellowCode shows, and `kind` what it does
+whatever the agent calls it: `"default"`, `"edits"`, `"plan"`, `"auto"`, `"bypass"`, `"readonly"` or `"other"`. `away()`
+is always true in a terminal that does not report its focus. A mod cannot send a message to the agent by itself.
 
-## Versions
+## What stays the same
 
-`apiVersion`, exported by `yellowcode/mod`, is the version of everything in this guide; the manifest's `api` names the
-range a mod works with. The API is still 0.x, so a minor version may change things. Additions raise the patch version
-(0.2.1) and only add things: new fields, methods, events, union members and props. So handle a value you do not know,
-like a new `status` or `kind`, instead of assuming a list is complete. A change that can break a mod raises the minor
-version (0.3.0), and mods asking for `"^0.2"` then show as incompatible. From 1.0 on the usual semver rules apply.
+`apiVersion`, exported by `yellowcode/mod`, is the version of this API; the manifest's `api` names the range a mod works
+with. It follows semver on its own, apart from YellowCode's version. Until 2.0:
 
-0.2 made mods agent-aware. To move a 0.1 mod: set `"api": "^0.2"`, add `agents`, read `mod.session.mode().id` where it
-read `mod.session.permissionMode()`, and `props.mode?.id` where a `status-line` wrap read `props.permissionMode`. Tool
-calls and `tool-done` gained `kind`. YellowCode's own question tool, which stands in for Claude Code's AskUserQuestion,
-now reaches row renderers as `short` `"AskUserQuestion"` with `source` `null`, like the tool it replaces; its `name` is
-unchanged.
+**Promised.** Everything `yellowcode/mod` exports and this guide describes: the functions of `mod` and what they take
+and give, the manifest's fields, events and their data, the six parts and their props, tool calls, `ModKeyEvent`, the
+theme's color names, `Diff`, `Code` and `Rule`, the server names `mod-<id>` and `mod-<id>--<name>`, and that a mod's
+settings and storage are kept when it is updated. A mod written for 1.0 loads and works the same.
 
-0.2.2 hands Esc to a dialog's `onKey` handler too: returning `true` for it keeps the dialog open. A handler that returns
-nothing works as before, and Esc closes the dialog.
+**Added to.** New fields, methods, events, parts, props and union members raise the minor version. So handle a value you
+do not know, like a new `kind` or `status`, instead of assuming a list is complete.
+
+**Not promised:**
+
+- OpenTUI and Solid, which draw a mod's views: the elements and their props, their hooks and classes, and their types
+  where this API names them (`JSX.Element`, `KeyEvent` in `ModKeyEvent.native`, the `RGBA` behind a theme color, the
+  `SyntaxStyle` of `syntaxStyle()`). A mod gets the versions YellowCode runs, and when YellowCode moves to a new OpenTUI, a
+  mod that draws may need an update. Until it has one it is turned off with the reason, and the app goes on. The kit's
+  parts and the built-in dialogs are the safe way to draw.
+- How the app looks: colors, texts, rows and spacing.
+- What comes from the agent as it is: `rawName`, the names of its own tools, `input`, `result`, `mode().id` and model
+  ids.
+- Files on disk, the log's format, and anything reached around `mod`, such as YellowCode's own files.
+
+## From 0.2 to 1.0
+
+A mod for 0.2 does not load; `/mods` says it needs a newer version. Set `"api": "^1"` and change:
+
+| 0.2                                                  | 1.0                                                                                      |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `tool.short`, `tool.source`                          | `tool.name`, `tool.server`                                                               |
+| `tool.name`, `name` of `tool-done`                   | `rawName`; `name` is now the tool's own name, and `tool-done` has `server` too           |
+| event `focus`                                        | `window-focused`                                                                         |
+| `turn-end` with `error`                              | also `interrupted`, `durationMs` and `by`; an agent that went away in a turn is an error |
+| `KeyEvent` in `onKey`: `sequence`, `meta`, `super`   | `ModKeyEvent`: `text`, `alt`, `cmd`; OpenTUI's own is `native`                           |
+| `dialogs.confirm` answers `true` or `null`           | `true` or `false`                                                                        |
+| wraps: `props.item.text`, `props.parts`              | `props.text`, `props.turns`; no ids, and `to` is a name                                  |
+| `<Original {...props} />` is needed                  | `<Original />`; only the props named under [Overrides](#overrides) change it             |
+| `ModOverridePoints`, `ModWrap<Props>`                | `ModPartProps`, `ModPartChanges`, `ModWrap<"turn-end">`                                  |
+| `beforeSend` is sync                                 | may give a promise                                                                       |
+| `inputTokens` without the cache on some agents       | with it on every agent                                                                   |
+| `storage.path`                                       | gone                                                                                     |
+| `tools.add` on Pi stops the mod, and `setup` goes on | `setup` ends there; ask `mod.tools.supported` first                                      |
+| a shortcut works in any focused pane during an ask   | only in the mod's own pane                                                               |
+
+New: the events `ask-opened` and `session-changed`, `mod.session.agent()` and `asking()`, `mod.window.away()`, and `note`
+on a number setting.
 
 ## Getting a mod listed
 
@@ -917,7 +988,7 @@ files:
   "version": "0.1.0",
   "sha": "<the full 40-character commit SHA>",
   "treeHash": "sha256-...",
-  "api": "^0.2",
+  "api": "^1",
   "agents": "any"
 }
 ```

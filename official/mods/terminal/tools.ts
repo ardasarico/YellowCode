@@ -7,7 +7,7 @@ const MAX_LINES = 400
 const number = (value: unknown, fallback: number) =>
   typeof value === "number" && Number.isInteger(value) && value > 0 ? value : fallback
 
-// Read-only: Claude can see the terminals but never type into them.
+// Read-only: the agent can see the terminals but never type into them.
 export function addTools(mod: ModApi, terminals: Terminals): void {
   mod.tools.add({
     name: "terminal_list",

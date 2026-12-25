@@ -9,6 +9,7 @@ import { forAgent, incompatibleText } from "../../mods/manifest.ts"
 import { installedNow, installListed, modList, modsAreOff, refreshModList, updatedTo } from "../../mods/mods.ts"
 import { counts, modKeys, modPanes, modServerErrors } from "../../mods/registry.ts"
 import type { SettingsHandle } from "../../mods/settings.ts"
+import { apiVersion } from "../../mods/version.ts"
 import { homePath } from "../../paths.ts"
 import { tildePath } from "../../rewind/common.ts"
 import { theme } from "../../theme/theme.ts"
@@ -175,7 +176,7 @@ function settingItems(settings: SettingsHandle | null, editing: Editing | null, 
             : `${editing.draft}▏`
           : shownValue(definition, settings.get(key)),
         typing: typing && !editing.capture,
-        note: definition.type === "number" ? undefined : definition.note,
+        note: definition.note,
         valueColor: typing ? theme.accent : undefined,
       }
     }),
@@ -210,6 +211,9 @@ function detailItems(entry: ModEntry, width: number, settings: SettingsHandle | 
     ...description,
     ...(updatedTo[entry.id]
       ? fact("updated", "Update", `updated to ${updatedTo[entry.id]} · restart to load`, width, theme.accent)
+      : []),
+    ...(manifest && entry.status === "incompatible"
+      ? fact("api", "Mod API", `made for ${manifest.api}, this is ${apiVersion}`, width, theme.warning)
       : []),
     ...fact("source", "Source", tildePath(entry.folder), width),
     ...fact("adds", "Adds", adds.length > 0 ? adds.join(" · ") : "nothing", width),

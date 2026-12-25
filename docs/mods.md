@@ -49,7 +49,8 @@ shows what it adds, its settings and its last error.
 Each mod names the providers it is made for, or works with any provider. With a provider it was not made for, it stays
 off and `/mods` shows it as "not for this agent"; a listed mod shows its providers under Available before you install
 it, and `yellowcode mod add` installs it all the same but says so when the provider YellowCode opens with is not one of
-them. A mod that names none was made for an older YellowCode and does not load until it is updated.
+them. A mod made for an older YellowCode does not load until it is updated; one from the list updates itself, and the new
+version loads on the start after.
 
 - `Space` turns a mod on or off.
 - `→` opens its settings.
@@ -61,17 +62,18 @@ In the chat, `Ctrl+G` leaves a mod pane that has focus.
 When a mod fails, YellowCode turns it off, keeps going and says so under the prompt. `/mods` shows why. It
 loads again on the next start, or when you reload it with `Ctrl+R`.
 
-| When                  | The line under the prompt                      |
-| --------------------- | ---------------------------------------------- |
-| At start              | `! Mod <id> did not load · /mods`              |
-| While YellowCode runs | `! Mod <id> failed and was turned off · /mods` |
+| When                  | The line under the prompt                        |
+| --------------------- | ------------------------------------------------ |
+| At start              | `! Mod <id> did not load, see /mods: <reason>`   |
+| While YellowCode runs | `! Mod <id> was turned off, see /mods: <reason>` |
 
-If a mod keeps YellowCode from starting, run `yellowcode --no-mods`. That run loads no mods, so `/mods` lists none:
+A mod that hangs while it loads keeps YellowCode from opening. Press `Ctrl+C` and start again: YellowCode leaves that mod
+off from then on, until you reload it or it is updated. You can also run `yellowcode --no-mods`. That run loads no mods, so `/mods` lists none:
 remove the mod with `yellowcode mod remove <id>`, or move its folder out of the mods folder, then start normally.
 
 ## Examples
 
-This repo has three mods you can copy into your mods folder, the official ones in
+This repo has four mods you can copy into your mods folder, the official ones in
 [`official/mods/`](../official/mods) and an example in [`examples/`](../examples):
 
 - `git`: the changed files in the sidebar, with a diff on click, and `/git` to pick one by keyboard. In a diff, `n`
@@ -79,3 +81,5 @@ This repo has three mods you can copy into your mods folder, the official ones i
   [by itself](usage.md#what-changed) now; while the mod is installed, its section takes the place of the built-in one.
 - `csv`: draws `csv` and `tsv` blocks as tables.
 - `terminal`: shells in a pane.
+- `notify`: a notification on your phone, through [ntfy](https://ntfy.sh), when the agent needs an answer and you are
+  away. `/notify` sets it up.

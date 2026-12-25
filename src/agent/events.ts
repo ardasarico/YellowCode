@@ -146,6 +146,7 @@ type Events =
       // A command the agent ran without its model; it gets no turn row unless it failed.
       local: boolean
       durationMs: number
+      // What the model read, tokens from the cache included, on every agent.
       inputTokens: number
       outputTokens: number
       // Every token the turn used, cache reads and writes included.

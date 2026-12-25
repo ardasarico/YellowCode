@@ -1,5 +1,5 @@
 import { type Accessor, batch, createSignal } from "solid-js"
-import { createStore, produce } from "solid-js/store"
+import { createStore, produce, unwrap } from "solid-js/store"
 import type { Ask as AgentAsk, AskOption, AskOutcome, AskReply } from "../agent/ask.ts"
 import type { AgentEvent, BackgroundTask, SessionInfo as AgentInfo } from "../agent/events.ts"
 import type { AskId, PartId, PromptId, TaskId, ToolId } from "../agent/ids.ts"
@@ -24,6 +24,7 @@ import type {
   ToolCall,
   Window,
 } from "./types.ts"
+import { countChanges } from "./walk.ts"
 
 type Event<T extends AgentEvent["type"]> = Extract<AgentEvent, { type: T }>
 
@@ -91,6 +92,22 @@ const planOption = (id: string, effect: "allow" | "deny"): AskOption => ({
   endsTurn: false,
   mode: null,
 })
+
+// What streams in or only counts up: no walk over the chat reads it, so it runs none of them again.
+const STREAMED = new Set<AgentEvent["type"]>([
+  "text.delta",
+  "thinking.delta",
+  "tool.input.delta",
+  "tool.output",
+  "task.progress",
+  "task.output",
+  "workflow",
+  "context.used",
+  "context.window",
+  "limits",
+  "seen",
+  "hook",
+])
 
 const FIVE_HOURS = 5 * 60
 const FLUSH_MS = 50
@@ -252,6 +269,7 @@ export function createSession(options?: { idPrefix?: string; starting?: boolean;
     carried: [],
     unfinished: [],
   })
+  const noteChange = countChanges(state)
   const [lists, setPushed] = createSignal<PushedLists>({})
   const push = (pushed: PushedLists) => setPushed((before) => ({ ...before, ...pushed }))
   // Text and thinking parts by the agent's id; `main` is false for a subagent's.
@@ -277,6 +295,8 @@ export function createSession(options?: { idPrefix?: string; starting?: boolean;
   let onHiddenStart: (() => void) | null = null
   // A turn the agent started by itself runs and is not shown.
   let hiding = false
+  // The turn's end is told and the turn is still to close.
+  let closing = false
   // Shells whose end already has its row; a repeated notification adds no second one.
   const shellEnds = new Set<string>()
   // The live API retry row; it goes once a reply starts or the turn ends.
@@ -289,6 +309,8 @@ export function createSession(options?: { idPrefix?: string; starting?: boolean;
   // The call each tool call runs under; null for the main agent's.
   const toolParents = new Map<ToolId, ToolId | null>()
   const explained = new Set<ToolId>()
+  // `!` commands the agent has yet to read.
+  const untold = new Set<ItemId>()
   // User messages by the prompt id they went out with.
   const prompts = new Map<PromptId, ItemId>()
   const idPrefix = options?.idPrefix ?? ""
@@ -897,7 +919,8 @@ export function createSession(options?: { idPrefix?: string; starting?: boolean;
 
   // A tool of the ended turn that never got its result no longer runs, unless it goes on as a background task.
   function settleTurn(): void {
-    for (const id of state.items.toReversed()) {
+    for (let index = state.items.length - 1; index >= 0; index--) {
+      const id = state.items[index] ?? ""
       if (state.byId[id]?.kind === "turn-end") return
       settleTool(id)
     }
@@ -917,11 +940,10 @@ export function createSession(options?: { idPrefix?: string; starting?: boolean;
 
   function cutLastText(): void {
     let id: ItemId | undefined
-    for (const shown of state.items.toReversed()) {
+    for (let index = state.items.length - 1; index >= 0 && id === undefined; index--) {
+      const shown = state.items[index] ?? ""
       const item = state.byId[shown]
-      if (item?.kind === "user" && item.queue === "queued") continue
-      id = shown
-      break
+      if (item?.kind !== "user" || item.queue !== "queued") id = shown
     }
     const item = id ? state.byId[id] : undefined
     if (!id || item?.kind !== "text") return
@@ -979,10 +1001,16 @@ export function createSession(options?: { idPrefix?: string; starting?: boolean;
       }),
     )
     for (const prompt of event.prompts) settleQueued(prompt)
+    closing = true
+  }
+
+  function closeTurn(): void {
+    closing = false
     setState("turn", null)
     setState("turnFrom", undefined)
     // A message still queued runs next, so the session keeps running.
     setState("status", waiting.size > 0 ? "running" : "idle")
+    noteChange()
   }
 
   function fromPeer(prompt: PromptId): boolean {
@@ -1327,13 +1355,11 @@ export function createSession(options?: { idPrefix?: string; starting?: boolean;
     }
     // A message sent after a rewind makes it final.
     commitCut()
-    for (const shown of state.items) {
-      const item = state.byId[shown]
-      if (item?.kind === "tool" && item.local && !item.local.told)
-        update(shown, (tool) => {
-          if (tool.kind === "tool" && tool.local) tool.local.told = true
-        })
-    }
+    for (const shell of untold)
+      update(shell, (tool) => {
+        if (tool.kind === "tool" && tool.local) tool.local.told = true
+      })
+    untold.clear()
     const running = state.status === "running"
     const text = withoutHandoff(user.text)
     // A prompt that only carries `!` output starts a turn without a row of its own.
@@ -1523,17 +1549,31 @@ export function createSession(options?: { idPrefix?: string; starting?: boolean;
     state,
     lists,
     event(event) {
-      // A start or end of the agent alone keeps the clock of the last event and does not start the session's.
-      if (event.type !== "starting" && event.type !== "ended") tick(event.at)
-      if (event.type !== "text.delta" && event.type !== "thinking.delta") flushText()
-      if (
-        event.type === "tool.start" ||
-        event.type === "tool.called" ||
-        event.type === "tool.end" ||
-        event.type === "hook"
-      )
-        for (const listener of toolListeners) listener(event)
-      onEvent(event)
+      // The error of a change is thrown after its batch: Solid drops the updates of a batch that throws, and what waits
+      // for them would never run again.
+      const failed: unknown[] = []
+      batch(() => {
+        try {
+          // A start or end of the agent alone keeps the clock of the last event and does not start the session's.
+          if (event.type !== "starting" && event.type !== "ended") tick(event.at)
+          if (event.type !== "text.delta" && event.type !== "thinking.delta") flushText()
+          if (
+            event.type === "tool.start" ||
+            event.type === "tool.called" ||
+            event.type === "tool.end" ||
+            event.type === "hook"
+          )
+            for (const listener of toolListeners) listener(event)
+          onEvent(event)
+        } catch (error) {
+          failed.push(error)
+        }
+        if (!STREAMED.has(event.type)) noteChange()
+      })
+      // An update of its own, after the one that adds the end row: the calls of a closed turn fold, and with a row new
+      // below them too, the chat would take out the rows between and put them in again, and lose the reader's place.
+      if (closing) batch(closeTurn)
+      if (failed.length > 0) throw failed[0]
     },
     flush: flushText,
     prepend(events) {
@@ -1549,9 +1589,11 @@ export function createSession(options?: { idPrefix?: string; starting?: boolean;
       // The agent holds the conversation cut back to a prompt of this part.
       const { rewound } = earlier.state
       if (rewound && state.rewound === null) setState("rewound", { ...rewound })
+      noteChange()
     },
     startShell(command, told) {
       const id = newId("shell")
+      if (!told) untold.add(id)
       add(
         {
           kind: "tool",
@@ -1583,6 +1625,7 @@ export function createSession(options?: { idPrefix?: string; starting?: boolean;
         },
         null,
       )
+      noteChange()
       return id
     },
     shellOutput(id, output) {
@@ -1599,16 +1642,22 @@ export function createSession(options?: { idPrefix?: string; starting?: boolean;
           : output
         item.status = stopped ? "stopped" : failed ? "error" : "done"
       })
+      noteChange()
     },
     askFolder(id, folder) {
       update(`ask-${id}`, (item) => {
         if (item.kind === "ask" && item.status === "pending") item.folder = folder
       })
+      noteChange()
     },
     rewind(rewound) {
       setState("rewound", { ...rewound, last: rewound.last ?? state.items.at(-1) })
+      noteChange()
     },
-    redo,
+    redo() {
+      redo()
+      noteChange()
+    },
     onFileOriginal(listener) {
       originalListeners.push(listener)
     },
@@ -1621,6 +1670,7 @@ export function createSession(options?: { idPrefix?: string; starting?: boolean;
     },
     showEarly(prompt) {
       addUser(prompt, true)
+      noteChange()
     },
     notSent(prompt) {
       const startsTurn = early.get(prompt)
@@ -1637,6 +1687,7 @@ export function createSession(options?: { idPrefix?: string; starting?: boolean;
         setState("turnFrom", undefined)
         setState("status", "idle")
       }
+      noteChange()
     },
     hold(prompt, text, images) {
       const id = newId("user")
@@ -1654,17 +1705,23 @@ export function createSession(options?: { idPrefix?: string; starting?: boolean;
         },
         null,
       )
+      noteChange()
     },
     unhold(prompt, next) {
       const id = prompts.get(prompt)
       if (!id) return
-      if (next === "goes") return drop([id])
-      update(id, (item) => {
-        if (item.kind === "user") item.queue = "not sent"
-      })
+      if (next === "goes") drop([id])
+      else
+        update(id, (item) => {
+          if (item.kind === "user") item.queue = "not sent"
+        })
+      noteChange()
     },
     // For a stored transcript: work with no recorded outcome will never finish.
-    stopRunning,
+    stopRunning() {
+      stopRunning()
+      noteChange()
+    },
     setLists(next) {
       if (next.mcpServers !== undefined) setState("mcpServers", next.mcpServers)
       if (next.plugins !== undefined) setState("plugins", next.plugins)
@@ -1680,6 +1737,7 @@ export function createSession(options?: { idPrefix?: string; starting?: boolean;
           ? { status: "allowed" }
           : { status: "denied", said: "", why: "declined", note: "" },
       )
+      noteChange()
     },
     interrupting() {
       if (state.turn !== null) setState("interrupting", true)
@@ -1689,7 +1747,7 @@ export function createSession(options?: { idPrefix?: string; starting?: boolean;
 
 // The Agent call a task read back from a transcript ran under: claude names a task only in its call's result there.
 export function agentCallOf(session: Session, task: TaskId): ItemId | null {
-  for (const item of Object.values(session.byId))
+  for (const item of Object.values(unwrap(session.byId)))
     if (item.kind === "tool" && item.agent !== null && item.taskId === task) return item.id
   return null
 }

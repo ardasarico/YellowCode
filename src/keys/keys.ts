@@ -61,6 +61,12 @@ export function keyText(key: KeyEventLike): string {
   return [ctrl && "ctrl", alt && "alt", key.shift && "shift", key.super && "cmd", name].filter(Boolean).join("+")
 }
 
+// What a key types into a field; empty when it types nothing.
+export function typedText(key: KeyEventLike & { sequence: string }): string {
+  const code = key.sequence.charCodeAt(0)
+  return !key.ctrl && !key.meta && !key.super && code >= 32 && code !== 127 ? key.sequence : ""
+}
+
 // A key string as the hints show it, like "ctrl+enter", "shift+↑" or "F3".
 export function showKey(text: string): string {
   const parts = text.toLowerCase().split("+")

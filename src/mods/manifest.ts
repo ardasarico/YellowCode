@@ -49,7 +49,7 @@ const Manifest = z.object({
   name: z.string().min(1),
   version: Version,
   description: z.string().default(""),
-  // A semver range of mod API versions, like "^0.2".
+  // A semver range of mod API versions, like "^1".
   api: z.string().refine(isRange),
   agents: Agents,
   entry: z.string().regex(/\.tsx?$/),
@@ -91,7 +91,7 @@ export function readManifest(folder: string): ManifestResult {
   if (parsed.error?.issues.some((issue) => issue.path[0] === "version"))
     return { ok: false, problem: `${MANIFEST}: "version" must be a semver version, like "1.0.0"` }
   if (parsed.error?.issues.some((issue) => issue.path[0] === "api"))
-    return { ok: false, problem: `${MANIFEST}: "api" must be a range of mod API versions, like "^0.2"` }
+    return { ok: false, problem: `${MANIFEST}: "api" must be a range of mod API versions, like "^1"` }
   if (parsed.error?.issues.some((issue) => issue.path[0] === "screenshots"))
     return {
       ok: false,

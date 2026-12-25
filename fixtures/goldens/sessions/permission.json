@@ -35,7 +35,7 @@
     "e4aba8e8139a",
     "9695b8b6614b",
     "9695b8b6614b",
-    "ef39207e2b68"
+    "3891df59f61c"
   ],
   "fileOriginals": [
     {
@@ -319,7 +319,7 @@
         "by": "user",
         "costUsd": 0.00118575,
         "durationMs": 2023,
-        "inputTokens": 4,
+        "inputTokens": 35780,
         "outputTokens": 131,
         "error": null,
         "retries": 0,

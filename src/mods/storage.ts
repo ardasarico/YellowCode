@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { dirname } from "node:path"
 import { z } from "zod"
 import { homePath } from "../paths.ts"
@@ -26,22 +26,29 @@ function readValues(path: string): Record<string, unknown> {
   return {}
 }
 
-// fresh reads the file again, so a value another running YellowCode saved is not written over.
-export type AppStorage = ModStorage & { fresh(key: string): unknown }
+// Tells one state of the file from the next; every save makes a new file.
+function stampOf(path: string): string {
+  const stat = statSync(path, { throwIfNoEntry: false })
+  return stat ? `${stat.ino} ${stat.mtimeMs}` : ""
+}
 
-export function modStorage(id: string): AppStorage {
+export function modStorage(id: string): ModStorage {
   const path = homePath("mod-data", `${id}.json`)
-  let values: Record<string, unknown> | null = null
-  const current = () => (values ??= readValues(path))
-  return {
-    path,
-    get: (key) => current()[key],
-    fresh(key) {
+  let values: Record<string, unknown> = {}
+  let stamp: string | null = null
+  // Read again once another YellowCode saved.
+  const current = () => {
+    const now = stampOf(path)
+    if (now !== stamp) {
       values = readValues(path)
-      return values[key]
-    },
+      stamp = now
+    }
+    return values
+  }
+  return {
+    get: (key) => current()[key],
     set(key, value) {
-      const next = { ...readValues(path), [key]: value }
+      const next = { ...current(), [key]: value }
       const temp = `${path}.${process.pid}.tmp`
       try {
         // A value JSON cannot hold throws here and is not kept.
@@ -50,6 +57,7 @@ export function modStorage(id: string): AppStorage {
         mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
         writeFileSync(temp, text)
         renameSync(temp, path)
+        stamp = stampOf(path)
       } catch (error) {
         rmSync(temp, { force: true })
         log.warn(`cannot save the data of mod ${id}`, error)
@@ -65,10 +73,6 @@ export function readAppValue(storage: ModStorage, name: "settings" | "sections")
   return storage.get(`${APP_PREFIX}${name}`)
 }
 
-export function readFreshAppValue(storage: AppStorage, name: "settings" | "sections"): unknown {
-  return storage.fresh(`${APP_PREFIX}${name}`)
-}
-
 export function writeAppValue(storage: ModStorage, name: "settings" | "sections", value: unknown): void {
   storage.set(`${APP_PREFIX}${name}`, value)
 }
@@ -80,7 +84,6 @@ function checkModKey(key: string): void {
 // What the mod gets as mod.storage.
 export function modFacingStorage(storage: ModStorage): ModStorage {
   return {
-    path: storage.path,
     get(key) {
       checkModKey(key)
       return storage.get(key)

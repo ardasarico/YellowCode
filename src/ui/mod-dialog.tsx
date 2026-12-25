@@ -1,8 +1,15 @@
-import type { KeyEvent } from "@opentui/core"
 import { useKeyboard, useTerminalDimensions } from "@opentui/solid"
-import { createComponent, createSignal, ErrorBoundary, Match, Switch, untrack } from "solid-js"
-import type { ModChooseOptions, ModConfirmOptions, ModDialogOptions, ModInputOptions } from "../mods/api.ts"
-import { guarded, type ModDialogRequest, reportModError } from "../mods/registry.ts"
+import { createComponent, createSignal, Match, Switch, untrack } from "solid-js"
+import type {
+  ModChooseOptions,
+  ModConfirmOptions,
+  ModDialogOptions,
+  ModInputOptions,
+  ModKeyEvent,
+} from "../mods/api.ts"
+import { modKeyEvent } from "../mods/key-event.ts"
+import { ModView } from "../mods/mod-view.tsx"
+import { guarded, type ModDialogRequest, must } from "../mods/registry.ts"
 import { Dialog } from "./dialog/dialog.tsx"
 import { InputRow } from "./dialog/list-view.tsx"
 import { CHROME_ROWS, ConfirmPanel, Panel, WIDTH } from "./dialog/panel.tsx"
@@ -72,7 +79,7 @@ function Input(props: { options: ModInputOptions; close: Close }) {
 function Custom(props: { options: ModDialogOptions; mod: string; close: Close }) {
   const dimensions = useTerminalDimensions()
   const mod = untrack(() => props.mod)
-  let handler: ((key: KeyEvent) => boolean | void) | null = null
+  let handler: ((key: ModKeyEvent) => boolean | void) | null = null
   useKeyboard((key) => {
     key.stopPropagation()
     key.preventDefault()
@@ -80,7 +87,7 @@ function Custom(props: { options: ModDialogOptions; mod: string; close: Close })
     if (handler) {
       const run = handler
       guarded(mod, () => {
-        const result = run(key)
+        const result = run(modKeyEvent(key))
         kept = result === true
         return result
       })
@@ -96,35 +103,41 @@ function Custom(props: { options: ModDialogOptions; mod: string; close: Close })
       footer={[...(props.options.hints ?? []), { key: "esc", action: "close" }]}
     >
       {(inner, rows) => (
-        <ErrorBoundary
-          fallback={(error: unknown) => {
-            queueMicrotask(() => reportModError(mod, error))
-            return null
-          }}
-        >
-          {createComponent(props.options.view, {
-            get width() {
-              return inner()
-            },
-            get height() {
-              return rows()
-            },
-            onKey: (next) => {
-              handler = next
-              return () => {
-                if (handler === next) handler = null
-              }
-            },
-            close: () => props.close(null),
-          })}
-        </ErrorBoundary>
+        <ModView
+          mod={mod}
+          view={() =>
+            createComponent(
+              untrack(() => props.options.view),
+              {
+                get width() {
+                  return inner()
+                },
+                get height() {
+                  return rows()
+                },
+                onKey: (next) => {
+                  must({ handler: next }, "handler", "function", "onKey")
+                  handler = next
+                  return () => {
+                    if (handler === next) handler = null
+                  }
+                },
+                close: () => props.close(null),
+              },
+            )
+          }
+        />
       )}
     </Panel>
   )
 }
 
-// The dialog a mod opened, drawn with the parts of the built-in ones.
-export function ModDialogView(props: { request: ModDialogRequest }) {
+// The dialog a mod opened, drawn with the parts of the built-in ones. Options it cannot be drawn from are the mod's fault.
+export const ModDialogView = (props: { request: ModDialogRequest }) => (
+  <ModView mod={props.request.mod} view={() => <DialogOf request={props.request} />} />
+)
+
+function DialogOf(props: { request: ModDialogRequest }) {
   const close: Close = (answer) => props.request.close(answer)
   return (
     <Switch>

@@ -1,9 +1,10 @@
 import { infoStringToFiletype, RGBA } from "@opentui/core"
 import { extname } from "node:path"
-import { createComponent, createMemo, createSignal, ErrorBoundary, Index, Show } from "solid-js"
+import { createComponent, createMemo, createSignal, Index, Show } from "solid-js"
 import type { AskOutcome } from "../agent/ask.ts"
 import type { ModToolCall } from "../mods/api.ts"
-import { reportModError, rowPartsFor } from "../mods/registry.ts"
+import { ModView } from "../mods/mod-view.tsx"
+import { rowPartsFor } from "../mods/registry.ts"
 import { severe } from "../session/ask.ts"
 import type { Ask, Task, ToolCall } from "../session/types.ts"
 import { theme } from "../theme/theme.ts"
@@ -163,16 +164,16 @@ export function ToolCallRow(props: {
   }
   const info: ModToolCall = {
     get name() {
-      return props.item.name
+      return props.item.title
+    },
+    get server() {
+      return props.item.server
     },
     get kind() {
       return props.item.toolKind
     },
-    get short() {
-      return props.item.title
-    },
-    get source() {
-      return props.item.server
+    get rawName() {
+      return props.item.name
     },
     get input() {
       return props.item.input
@@ -358,22 +359,19 @@ export function ToolCallRow(props: {
           }
         >
           {(body) => (
-            <ErrorBoundary
-              fallback={(error: unknown) => {
-                const mod = modRow()?.mod
-                if (mod) queueMicrotask(() => reportModError(mod, error))
-                return null
-              }}
-            >
-              {createComponent(body(), {
-                get width() {
-                  return width()
-                },
-                get expanded() {
-                  return props.expanded
-                },
-              })}
-            </ErrorBoundary>
+            <ModView
+              mod={modRow()?.mod ?? ""}
+              view={() =>
+                createComponent(body(), {
+                  get width() {
+                    return width()
+                  },
+                  get expanded() {
+                    return props.expanded
+                  },
+                })
+              }
+            />
           )}
         </Show>
       </Show>

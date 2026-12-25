@@ -43,7 +43,7 @@ export default defineMod({
         const shell = mod.settings.get("shell").trim()
         return shell === "" || shell === "$SHELL" ? (process.env["SHELL"] ?? "/bin/sh") : shell
       },
-      cwd: process.cwd(),
+      cwd: mod.cwd,
       size: () => ({ cols: right() ? mod.settings.get("width") : 80, rows: right() ? 24 : mod.settings.get("height") }),
       onEmpty: () => pane.hide(),
       onFailed: (message) => mod.notify(message, { level: "error" }),
@@ -89,7 +89,7 @@ export default defineMod({
         if (!TAB_RANGE.test(mod.settings.get("tabKeys"))) throw new Error("no 1…9 at the end")
         const prefix = tabPrefix(mod.settings.get("tabKeys"))
         for (let tab = 1; tab <= 9; tab++)
-          unbind.push(mod.keys.add({ key: `${prefix}${tab}`, when: "pane", run: () => terminals.select(tab) }))
+          unbind.push(mod.keys.add({ key: `${prefix}${tab}`, when: "pane", run: () => void terminals.select(tab) }))
       } catch (error) {
         mod.notify(`Tab keys "${mod.settings.get("tabKeys")}" are not keys`, { level: "warning" })
         mod.log.warn("the tab keys setting is not a key", error)
@@ -114,7 +114,8 @@ export default defineMod({
       },
     })
 
-    addTools(mod, terminals)
+    // Pi takes no tools from YellowCode; there the terminals are the user's alone.
+    if (mod.tools.supported) addTools(mod, terminals)
     addRows(mod)
     return () => terminals.closeAll()
   },

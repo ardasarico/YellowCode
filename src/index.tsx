@@ -108,7 +108,7 @@ import { fallbackAgents, loadSettings, pickAgent } from "./session/settings-file
 import { commandLine } from "./cli/command-line.ts"
 import { addedIds, KNOWN_AGENTS, lastProvider } from "./cli/known-agents.ts"
 import { NO_PROVIDER, settleProviders } from "./setup/providers.ts"
-import { modOfError, mods, modsFor, startModUpdates, startMods } from "./mods/mods.ts"
+import { blameMod, mods, modsFor, startModUpdates, startMods } from "./mods/mods.ts"
 import { answerImport, claudeMemoryFolder, importAsk, importCount, importOf } from "./memory/import.ts"
 import { memoryInstructions } from "./memory/prompt.ts"
 import { listMemories, memoryFolder } from "./memory/store.ts"
@@ -714,11 +714,14 @@ let pickedNotice = picked.notice
 let startNotice: { text: string } | null = null
 // The provider that opens, once a failed start fell back to another.
 let firstRunner = picked.runner
+// Nothing here runs while a mod's code does not come back, so Ctrl+C reaches the process as a signal until they are loaded.
+process.stdin.setRawMode(false)
 await startMods(values["no-mods"], {
   id: firstRunner.kind.id,
   name: firstRunner.kind.name,
   caps: firstRunner.kind.caps,
 })
+process.stdin.setRawMode(true)
 
 // The shared MCP list of the folder, as a session of `runner` gets it now.
 function sharedFor(runner: Runner, shared = loadShared(cwd)): Handover {
@@ -1411,10 +1414,12 @@ function reportProblem(error: unknown): void {
 }
 
 process.on("uncaughtException", (error) => {
+  if (blameMod(error)) return
   log.error("uncaught exception", error)
   reportProblem(error)
 })
 process.on("unhandledRejection", (reason) => {
+  if (blameMod(reason)) return
   log.error("unhandled rejection", reason)
   reportProblem(reason)
 })
@@ -1438,11 +1443,14 @@ renderer.on(CliRenderEvents.FOCUS, () => {
   void applyTerminal()
   void refreshBranch()
 })
-// OpenTUI catches a mouse handler's throw; one from a mod's own box turns that mod off.
-renderer.on(CliRenderEvents.HANDLER_ERROR, ({ error }: { error: unknown }) => {
-  const mod = modOfError(error)
-  if (mod) mods.fail(mod, error)
-  else log.error("a mouse handler failed", error)
+// OpenTUI catches what a mouse handler or the drawing of a frame throws. One from a mod's own element turns that mod off;
+// a frame that fails is not shown, so the mod's element has to go for the next one to be.
+renderer.on(CliRenderEvents.HANDLER_ERROR, ({ error, event }: { error: unknown; event: { target?: unknown } }) => {
+  if (!blameMod(error, event.target)) log.error("a mouse handler failed", error)
+})
+renderer.on(CliRenderEvents.RENDER_ERROR, ({ error, renderable }: { error: unknown; renderable?: unknown }) => {
+  if (blameMod(error, renderable)) renderer.requestRender()
+  else log.error("a frame failed", error)
 })
 
 let quitting = false

@@ -9,8 +9,8 @@ import { useTicker } from "./ticker.ts"
 // when nothing should show: no turn, an ask open, or a compaction the prompt bar counts.
 export function workingText(session: Session): string | null {
   if (session.turn === null || session.status !== "running" || session.compacting) return null
-  for (const id of session.items.toReversed()) {
-    const item = session.byId[id]
+  for (let index = session.items.length - 1; index >= 0; index--) {
+    const item = session.byId[session.items[index] ?? ""]
     if (!item || (item.kind === "user" && item.queue !== null)) continue
     if (item.kind === "ask") {
       if (item.status === "pending") return null

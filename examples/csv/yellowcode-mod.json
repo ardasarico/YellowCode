@@ -3,7 +3,7 @@
   "name": "CSV",
   "version": "0.1.0",
   "description": "Shows csv and tsv code blocks as tables.",
-  "api": "^0.2",
+  "api": "^1",
   "agents": "any",
   "entry": "index.tsx"
 }

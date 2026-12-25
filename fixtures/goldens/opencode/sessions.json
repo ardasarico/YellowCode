@@ -109,7 +109,7 @@
       },
       {
         "type": "context.used",
-        "tokens": 1200,
+        "tokens": 1380,
         "at": 1798211127133
       },
       {
@@ -138,7 +138,7 @@
       },
       {
         "type": "context.used",
-        "tokens": 1200,
+        "tokens": 1380,
         "at": 1798211127240
       },
       {
@@ -183,7 +183,7 @@
       },
       {
         "type": "context.used",
-        "tokens": 1200,
+        "tokens": 1380,
         "at": 1798211127282
       },
       {
@@ -228,7 +228,7 @@
       },
       {
         "type": "context.used",
-        "tokens": 1200,
+        "tokens": 1380,
         "at": 1798211127320
       },
       {
@@ -353,7 +353,7 @@
       "tokens": 0,
       "costUsd": 0,
       "context": {
-        "used": 1200,
+        "used": 1380,
         "window": null
       },
       "limits": {

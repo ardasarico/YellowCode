@@ -40,15 +40,15 @@ async function replayed(scenario: AgentScenario) {
   return { ...run, store, reports }
 }
 
-test("the context is the last step's input and cache, out of the model's window", async () => {
+test("the context is the last step's input, cache and reply, out of the model's window", async () => {
   const { events, store, reports } = await replayed(usage)
   expect(told(events, "context.window").map((event) => event.tokens)).toEqual([200_000])
-  expect(told(events, "context.used").map((event) => event.tokens)).toEqual([33_000, 84_000])
-  expect(store.state.usage.context).toEqual({ used: 84_000, window: 200_000 })
+  expect(told(events, "context.used").map((event) => event.tokens)).toEqual([33_180, 84_180])
+  expect(store.state.usage.context).toEqual({ used: 84_180, window: 200_000 })
   // Before the first step the session runs opencode's default model, its own free one while it still loads the folder.
   expect(reports).toMatchObject([
     { model: "opencode/big-pickle", used: 0, window: 200_000, categories: [] },
-    { model: "anthropic/claude-opus-5-5", used: 84_000, window: 200_000, categories: [] },
+    { model: "anthropic/claude-opus-5-5", used: 84_180, window: 200_000, categories: [] },
   ])
   const [end] = told(events, "turn.end")
   expect(end?.sessionCostUsd).toBe(store.state.usage.costUsd)
@@ -63,8 +63,8 @@ test("an asked and an automatic compaction each show once, and only the asked on
     kinds: run.store.state.items.map((id) => run.store.state.byId[id]?.kind),
   }))
   expect(told(events, "compacted")).toMatchObject([
-    { before: 152_000, after: 180 },
-    { before: 196_000, after: 180 },
+    { before: 152_180, after: 180 },
+    { before: 196_180, after: 180 },
   ])
   expect(told(events, "turn.end").map((end) => end.local)).toEqual([false, true, false, false, false])
   expect(kinds).toEqual([
@@ -84,7 +84,7 @@ test("an asked and an automatic compaction each show once, and only the asked on
     "turn-end",
   ])
   expect(store.state.compacting).toBe(false)
-  expect(store.state.usage.context.used).toBe(4000)
+  expect(store.state.usage.context.used).toBe(4180)
 })
 
 // An automatic compaction that fails fails the prompt's turn with the same text, which shows once, on the turn's row.

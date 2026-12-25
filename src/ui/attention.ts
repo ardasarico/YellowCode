@@ -64,13 +64,16 @@ export function watchFocus(renderer: CliRenderer): void {
   renderer.on(CliRenderEvents.BLUR, () => setTerminalFocused(false))
 }
 
+// Whether the user is somewhere else. A terminal that does not tell its focus counts as left alone.
+export const userAway = (renderer: CliRenderer): boolean =>
+  editorOpen() || renderer.capabilities?.focus_tracking === false || !terminalFocused()
+
 export function useAttention(
   renderer: CliRenderer,
   session: () => Session,
   level: () => NotificationSetting,
   agent: () => string,
 ): Accessor<boolean> {
-  const focused = terminalFocused
   // Set from a notification until the user comes back to the terminal or replies.
   const [flagged, setFlagged] = createSignal(false)
   const onFocus = () => setFlagged(false)
@@ -91,7 +94,7 @@ export function useAttention(
             : { app: "yellowcode", state: current.state, message },
         )
       }
-      const away = editorOpen() || capabilities?.focus_tracking === false || !focused()
+      const away = userAway(renderer)
       const text = notification(current, level(), agent())
       const notified = away && text !== null && !editorOpen() && renderer.triggerNotification(text, "YellowCode")
       if (away && text !== null && !notified) ringBell(renderer)

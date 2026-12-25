@@ -41,7 +41,7 @@
     "8aa61d127f84",
     "faa298eac28e",
     "faa298eac28e",
-    "3c6d3f86d594"
+    "e11fe01d056f"
   ],
   "fileOriginals": [],
   "state": {
@@ -299,7 +299,7 @@
         "by": "user",
         "costUsd": 0.0038686400000000004,
         "durationMs": 2204,
-        "inputTokens": 4,
+        "inputTokens": 35956,
         "outputTokens": 163,
         "error": null,
         "retries": 0,

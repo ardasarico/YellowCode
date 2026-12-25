@@ -31,7 +31,7 @@
     "41b1a26a7871",
     "1d7c1e975c77",
     "1d7c1e975c77",
-    "488060c116f7"
+    "eb2e3a63c29b"
   ],
   "fileOriginals": [],
   "state": {
@@ -277,7 +277,7 @@
         "by": "user",
         "costUsd": 0.00394071,
         "durationMs": 2649,
-        "inputTokens": 4,
+        "inputTokens": 36968,
         "outputTokens": 95,
         "error": null,
         "retries": 0,

@@ -19,7 +19,7 @@
     "2f18116d30e9",
     "2f18116d30e9",
     "43034c44d4cd",
-    "ce41e501f859"
+    "4f4bbd7c0d58"
   ],
   "fileOriginals": [],
   "state": {
@@ -320,7 +320,7 @@
         "by": "user",
         "costUsd": 0.004556,
         "durationMs": 7327,
-        "inputTokens": 2,
+        "inputTokens": 22771,
         "outputTokens": 4,
         "error": null,
         "retries": 0,

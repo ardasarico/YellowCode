@@ -6,25 +6,28 @@ import { diffRows, unifiedHunks } from "../ui/diff.ts"
 import { DiffView } from "../ui/diff-view.tsx"
 import { CodeBlock } from "../ui/markdown/code-block.tsx"
 
+// A color of the theme, for an element's `fg`, `bg`, `backgroundColor` or `borderColor`.
+export type ModColor = RGBA
+
 // The theme colors a mod may use. Themes can reshape the rest, so only these are promised.
 export type ModTheme = {
   // Null when the theme leaves the terminal's own background.
-  readonly background: RGBA | null
-  readonly text: RGBA
-  readonly muted: RGBA
-  readonly faint: RGBA
-  readonly accent: RGBA
-  readonly success: RGBA
-  readonly warning: RGBA
-  readonly error: RGBA
-  readonly frame: RGBA
+  readonly background: ModColor | null
+  readonly text: ModColor
+  readonly muted: ModColor
+  readonly faint: ModColor
+  readonly accent: ModColor
+  readonly success: ModColor
+  readonly warning: ModColor
+  readonly error: ModColor
+  readonly frame: ModColor
   // Null when the theme has no selection color.
-  readonly selection: RGBA | null
-  readonly diffAddText: RGBA
-  readonly diffDelText: RGBA
+  readonly selection: ModColor | null
+  readonly diffAddText: ModColor
+  readonly diffDelText: ModColor
   // The row tints under added and removed lines; null when the theme has none.
-  readonly diffAdd: RGBA | null
-  readonly diffDel: RGBA | null
+  readonly diffAdd: ModColor | null
+  readonly diffDel: ModColor | null
 }
 
 // The current theme's colors. Read them in a view or an effect and they follow theme changes.

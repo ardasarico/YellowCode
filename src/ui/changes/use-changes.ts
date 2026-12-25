@@ -6,6 +6,7 @@ import { log } from "../../log/log.ts"
 import { addListener } from "../../mods/registry.ts"
 import { shownItems } from "../../session/rewind.ts"
 import type { ItemId, Session } from "../../session/types.ts"
+import { forWalk } from "../../session/walk.ts"
 import type { Turn } from "../../changes/turns.ts"
 
 // Calls that leave files alone.
@@ -49,7 +50,7 @@ export function useChanges(
   // elsewhere.
   onCleanup(addListener("yellowcode", "tool-done", ({ kind }) => (READING.has(kind) ? undefined : soon())))
   onCleanup(addListener("yellowcode", "turn-end", soon))
-  onCleanup(addListener("yellowcode", "focus", soon))
+  onCleanup(addListener("yellowcode", "window-focused", soon))
 
   const [uncommitted, setUncommitted] = createSignal<ReadUncommitted | null>(null)
   const read = coalesced(async () => {
@@ -93,7 +94,7 @@ export function useChanges(
   )
   // The last end row of each prompt's turn, which shows the sum, and the prompt it answers.
   const ends = createMemo(() => {
-    const { items, byId, rewound } = session()
+    const { items, byId, rewound } = forWalk(session())
     const last = new Map<ItemId, ItemId>()
     let prompt: ItemId | undefined
     for (const id of shownItems(items, rewound)) {

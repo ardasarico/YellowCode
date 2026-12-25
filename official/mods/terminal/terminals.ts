@@ -9,11 +9,14 @@ const CONTROLLING_TTY = `use POSIX; POSIX::setsid(); ioctl(STDIN, ${TIOCSCTTY}, 
 
 // The process groups on the shell's terminal other than the shell's own.
 function jobsOn(shell: number): number[] {
-  const tty = Bun.spawnSync(["ps", "-o", "tty=", "-p", String(shell)])
+  const tty = Bun.spawnSync(["ps", "-o", "tty=", "-p", String(shell)], { env: process.env })
     .stdout.toString()
     .trim()
   if (!tty || tty.startsWith("?")) return []
-  const groups = Bun.spawnSync(["ps", "-o", "pgid=", "-t", tty]).stdout.toString().split("\n").map(Number)
+  const groups = Bun.spawnSync(["ps", "-o", "pgid=", "-t", tty], { env: process.env })
+    .stdout.toString()
+    .split("\n")
+    .map(Number)
   return [...new Set(groups)].filter((group) => group > 0 && group !== shell)
 }
 
@@ -46,7 +49,7 @@ export type Terminal = {
   // Made once and kept: the pane mounts it while shown, so hiding the pane keeps the screen.
   view: EmbeddedTerminalRenderable | null
   pty: Bun.Terminal
-  // Output that came before the view existed, and a plain-text log of everything for Claude.
+  // Output that came before the view existed, and a plain-text log of everything for the agent.
   pending: Uint8Array[]
   log: string[]
   partial: string
@@ -224,7 +227,7 @@ export function createTerminals(options: {
 
 async function output(command: string[]): Promise<string> {
   try {
-    const child = Bun.spawn(command, { stdout: "pipe", stderr: "ignore" })
+    const child = Bun.spawn(command, { env: process.env, stdout: "pipe", stderr: "ignore" })
     const text = await new Response(child.stdout).text()
     await child.exited
     return text

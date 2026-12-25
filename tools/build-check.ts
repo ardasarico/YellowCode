@@ -51,7 +51,8 @@ export default defineMod({
   setup() {
     const same = createSignal === depSignal && typeof BoxRenderable === "function" && typeof Probe === "function"
     writeFileSync(${JSON.stringify(result)}, String(same))
-    process.exit(0)
+    // After setup: a mod that takes YellowCode down while it loads is kept off at the next start.
+    setTimeout(() => process.exit(0), 0)
   },
 })
 `,

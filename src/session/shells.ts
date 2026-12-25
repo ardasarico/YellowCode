@@ -1,6 +1,6 @@
-import { unwrap } from "solid-js/store"
 import { shownItems } from "./rewind.ts"
 import type { ItemId, Session, Task } from "./types.ts"
+import { forWalk } from "./walk.ts"
 
 export function isShell(task: Task): boolean {
   return task.kind === "shell" && task.background
@@ -9,7 +9,7 @@ export function isShell(task: Task): boolean {
 // The tool calls the chat still shows, subagents' included: none from a rewind's prompt on, none a later send dropped.
 // Agents a /clear carried over count too.
 export function shownTools(session: Session): Set<ItemId> {
-  const byId = unwrap(session.byId)
+  const { byId, items, carried, rewound } = forWalk(session)
   const shown = new Set<ItemId>()
   const visit = (id: ItemId) => {
     const item = byId[id]
@@ -17,8 +17,8 @@ export function shownTools(session: Session): Set<ItemId> {
     shown.add(id)
     for (const child of item.children) visit(child)
   }
-  for (const id of session.carried) visit(id)
-  for (const id of shownItems(session.items, session.rewound)) visit(id)
+  for (const id of carried) visit(id)
+  for (const id of shownItems(items, rewound)) visit(id)
   return shown
 }
 
@@ -27,13 +27,13 @@ function shownShells(session: Session): Task[] {
   const shells = Object.values(session.tasks).filter(isShell)
   if (shells.length === 0) return shells
   const shown = shownTools(session)
-  const byId = unwrap(session.byId)
+  const { byId } = forWalk(session)
   return shells.filter((task) => !task.toolUseId || !byId[task.toolUseId] || shown.has(task.toolUseId))
 }
 
 // Foreground shell commands and subagents the agent can send to the background, with the time each started.
 export function foregroundTasks(session: Session): Task[] {
-  const byId = unwrap(session.byId)
+  const { byId } = forWalk(session)
   return Object.values(session.tasks).filter((task) => {
     const call = task.toolUseId ? byId[task.toolUseId] : undefined
     return (

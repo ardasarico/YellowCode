@@ -1,9 +1,9 @@
 import { createSignal } from "solid-js"
 import { log } from "../log/log.ts"
-import type { ModSettings, ModSettingDefinition, ModSettingDefinitions, ModSettingValue } from "./api.ts"
+import type { ModSettings, ModSettingDefinition, ModSettingDefinitions, ModSettingValue, ModStorage } from "./api.ts"
 import { parseKey } from "../keys/keys.ts"
 import { guarded } from "./registry.ts"
-import { readAppValue, readFreshAppValue, writeAppValue, type AppStorage } from "./storage.ts"
+import { readAppValue, writeAppValue } from "./storage.ts"
 
 export type SettingsHandle = ModSettings<ModSettingDefinitions> & { readonly definitions: ModSettingDefinitions }
 
@@ -25,7 +25,7 @@ function valid(definition: ModSettingDefinition, value: unknown): value is ModSe
 }
 
 // The values live in the mod's data file, next to what it keeps with mod.storage.
-export function createSettings(id: string, definitions: ModSettingDefinitions, storage: AppStorage): SettingsHandle {
+export function createSettings(id: string, definitions: ModSettingDefinitions, storage: ModStorage): SettingsHandle {
   const stored = readAppValue(storage, "settings")
   const saved: Record<string, unknown> = typeof stored === "object" && stored !== null ? { ...stored } : {}
   const initial: Record<string, ModSettingValue> = {}
@@ -49,7 +49,7 @@ export function createSettings(id: string, definitions: ModSettingDefinitions, s
       const definition = definitions[key]
       if (!definition || !valid(definition, value)) return log.warn(`mod ${id}: ignored an invalid ${key}`)
       setValues((current) => ({ ...current, [key]: value }))
-      const onDisk = readFreshAppValue(storage, "settings")
+      const onDisk = readAppValue(storage, "settings")
       writeAppValue(storage, "settings", {
         ...(typeof onDisk === "object" && onDisk !== null ? onDisk : {}),
         [key]: value,

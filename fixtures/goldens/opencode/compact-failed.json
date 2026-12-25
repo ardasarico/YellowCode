@@ -121,7 +121,7 @@
     },
     {
       "type": "context.used",
-      "tokens": 196000,
+      "tokens": 196180,
       "at": 1798211459115
     },
     {
@@ -130,7 +130,7 @@
       "interrupted": false,
       "local": false,
       "durationMs": 81,
-      "inputTokens": 1000,
+      "inputTokens": 196000,
       "outputTokens": 180,
       "tokens": 196180,
       "sessionCostUsd": 0.046810000000000004,
@@ -270,7 +270,7 @@
           },
           {
             "type": "context.used",
-            "tokens": 196000,
+            "tokens": 196180,
             "at": 1798211459054
           },
           {
@@ -369,7 +369,7 @@
         "by": "user",
         "costUsd": 0.046810000000000004,
         "durationMs": 81,
-        "inputTokens": 1000,
+        "inputTokens": 196000,
         "outputTokens": 180,
         "error": null,
         "retries": 0,
@@ -413,7 +413,7 @@
       "tokens": 196180,
       "costUsd": 0.13541,
       "context": {
-        "used": 196000,
+        "used": 196180,
         "window": 200000
       },
       "limits": {

@@ -31,7 +31,7 @@ export function TerminalPane(props: ModPaneViewProps & { terminals: Terminals })
   )
   untrack(() => props.onKey)((key) => {
     const terminal = terminals.active()
-    if (terminal?.view) terminal.pty.write(terminal.view.encodeKey(key))
+    if (terminal?.view) terminal.pty.write(terminal.view.encodeKey(key.native))
   })
   // The terminal's own default colors follow the theme (OSC 10 and 11), so blank cells match the chat. A theme that
   // leaves the window's background gives none, and the terminal keeps its own.

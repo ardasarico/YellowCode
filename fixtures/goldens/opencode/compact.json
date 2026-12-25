@@ -121,7 +121,7 @@
     },
     {
       "type": "context.used",
-      "tokens": 152000,
+      "tokens": 152180,
       "at": 1798211453411
     },
     {
@@ -130,7 +130,7 @@
       "interrupted": false,
       "local": false,
       "durationMs": 122,
-      "inputTokens": 2000,
+      "inputTokens": 152000,
       "outputTokens": 180,
       "tokens": 152180,
       "sessionCostUsd": 0.04181,
@@ -150,7 +150,7 @@
     },
     {
       "type": "compacted",
-      "before": 152000,
+      "before": 152180,
       "after": 180,
       "at": 1798211453540
     },
@@ -222,7 +222,7 @@
     },
     {
       "type": "context.used",
-      "tokens": 3000,
+      "tokens": 3180,
       "at": 1798211453591
     },
     {
@@ -293,7 +293,7 @@
     },
     {
       "type": "context.used",
-      "tokens": 196000,
+      "tokens": 196180,
       "at": 1798211453682
     },
     {
@@ -302,7 +302,7 @@
       "interrupted": false,
       "local": false,
       "durationMs": 88,
-      "inputTokens": 1000,
+      "inputTokens": 196000,
       "outputTokens": 180,
       "tokens": 196180,
       "sessionCostUsd": 0.11241,
@@ -339,7 +339,7 @@
     },
     {
       "type": "compacted",
-      "before": 196000,
+      "before": 196180,
       "after": 180,
       "at": 1798211453803
     },
@@ -375,7 +375,7 @@
     },
     {
       "type": "context.used",
-      "tokens": 4000,
+      "tokens": 4180,
       "at": 1798211453836
     },
     {
@@ -401,7 +401,7 @@
     {
       "context": {
         "model": "anthropic/claude-opus-5-5",
-        "used": 4000,
+        "used": 4180,
         "window": 200000,
         "categories": [],
         "files": [],
@@ -453,12 +453,12 @@
           },
           {
             "type": "context.used",
-            "tokens": 152000,
+            "tokens": 152180,
             "at": 1798211453320
           },
           {
             "type": "compacted",
-            "before": 152000,
+            "before": 152180,
             "after": 180,
             "at": 1798211453420
           },
@@ -504,7 +504,7 @@
           },
           {
             "type": "context.used",
-            "tokens": 3000,
+            "tokens": 3180,
             "at": 1798211453559
           },
           {
@@ -549,7 +549,7 @@
           },
           {
             "type": "context.used",
-            "tokens": 196000,
+            "tokens": 196180,
             "at": 1798211453603
           },
           {
@@ -570,7 +570,7 @@
           },
           {
             "type": "compacted",
-            "before": 196000,
+            "before": 196180,
             "after": 180,
             "at": 1798211453697
           },
@@ -600,7 +600,7 @@
           },
           {
             "type": "context.used",
-            "tokens": 4000,
+            "tokens": 4180,
             "at": 1798211453808
           }
         ],
@@ -662,7 +662,7 @@
         "by": "user",
         "costUsd": 0.04181,
         "durationMs": 122,
-        "inputTokens": 2000,
+        "inputTokens": 152000,
         "outputTokens": 180,
         "error": null,
         "retries": 0,
@@ -675,7 +675,7 @@
         "text": "context compacted",
         "level": "info",
         "tokens": {
-          "before": 152000,
+          "before": 152180,
           "after": 180
         }
       },
@@ -728,7 +728,7 @@
         "by": "user",
         "costUsd": 0.11241,
         "durationMs": 88,
-        "inputTokens": 1000,
+        "inputTokens": 196000,
         "outputTokens": 180,
         "error": null,
         "retries": 0,
@@ -750,7 +750,7 @@
         "text": "context compacted",
         "level": "info",
         "tokens": {
-          "before": 196000,
+          "before": 196180,
           "after": 180
         }
       },
@@ -782,7 +782,7 @@
       "tokens": 355720,
       "costUsd": 0.14041,
       "context": {
-        "used": 4000,
+        "used": 4180,
         "window": 200000
       },
       "limits": {

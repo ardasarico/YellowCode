@@ -1,7 +1,7 @@
 /* oxlint-disable no-await-in-loop */
 import { expect, test } from "bun:test"
 import { testRender } from "@opentui/solid"
-import { createSignal, Show } from "solid-js"
+import { batch, createSignal, getOwner, Show } from "solid-js"
 import type { AgentEvent } from "../agent/events.ts"
 import { memoryCaps, memoryKind } from "../session/memory-kind.ts"
 import { createSession } from "../session/session.ts"
@@ -64,12 +64,16 @@ const end: AgentEvent = {
   at,
 }
 
-test("rows that come or fold away above the lines the user reads leave them where they are", async () => {
+type Node = { updatedAt?: number | null; owned?: Node[] | null; sources?: Node[] | null; observers?: Node[] | null }
+
+async function mount() {
   const store = createSession({ starting: true })
   const [themed, setThemed] = createSignal(false)
+  let owner: Node | null = null
   const setup = await testRender(
     () => (
       <Show when={themed()}>
+        {(() => void (owner = getOwner()))()}
         <App
           session={store.state}
           lists={store.lists}
@@ -104,8 +108,14 @@ test("rows that come or fold away above the lines the user reads leave them wher
   startTheme(setup.renderer.nativeScene, "terminal")
   setup.renderer.triggerNotification = () => false
   setThemed(true)
+  store.event({ type: "ready", at })
+  return { store, setup, owner: () => owner }
+}
+
+test("rows that come or fold away above the lines the user reads leave them where they are", async () => {
+  const { store, setup } = await mount()
   const edits = ["t1", "t2", "t3"].flatMap(edit)
-  for (const event of [{ type: "ready", at } as const, ...user("a"), ...edits, ...text("reply", 30)]) store.event(event)
+  for (const event of [...user("a"), ...edits, ...text("reply", 30)]) store.event(event)
   await setup.renderOnce()
   for (let step = 0; step < 4; step++) {
     await setup.mockMouse.scroll(30, 8, "up")
@@ -125,4 +135,43 @@ test("rows that come or fold away above the lines the user reads leave them wher
   await setup.renderOnce()
   expect(view()).toBe(before)
   setup.renderer.destroy()
+})
+
+// Every computation and signal that hangs together with `from`.
+function graphOf(from: Node | null): Set<Node> {
+  const seen = new Set<Node>()
+  const next = [from]
+  for (let node = next.pop(); node !== undefined; node = next.pop()) {
+    if (!node || seen.has(node)) continue
+    seen.add(node)
+    next.push(...(node.owned ?? []), ...(node.sources ?? []), ...(node.observers ?? []))
+  }
+  return seen
+}
+
+// What runs again for a call's start and for its end in a turn of that many calls: all it reads and all that waits for it.
+async function updates(calls: number): Promise<number[]> {
+  const { store, setup, owner } = await mount()
+  batch(() => {
+    for (const event of user("a")) store.event(event)
+    for (let index = 0; index < calls; index++)
+      for (const event of [...edit(`t${index}`), ...text(`x${index}`, 1)]) store.event(event)
+  })
+  await setup.renderOnce()
+  const counts: number[] = []
+  for (const event of edit("last")) {
+    const before = new Map([...graphOf(owner())].map((node) => [node, node.updatedAt]))
+    store.event(event)
+    const again = [...before].filter(([node, updatedAt]) => node.updatedAt !== updatedAt).map(([node]) => node)
+    counts.push(again.reduce((sum, node) => sum + (node.sources?.length ?? 0) + (node.observers?.length ?? 0), 0))
+    await setup.renderOnce()
+  }
+  setup.renderer.destroy()
+  return counts
+}
+
+test("a tool call updates no more in a long turn than in a short one", async () => {
+  const short = await updates(20)
+  expect(Math.min(...short)).toBeGreaterThan(0)
+  expect(await updates(120)).toEqual(short)
 })

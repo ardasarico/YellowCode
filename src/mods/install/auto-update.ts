@@ -3,11 +3,18 @@ import { log } from "../../log/log.ts"
 import { editedLocally, listedEntry, modFolders } from "./checks.ts"
 import { installAt } from "./install.ts"
 import { readCachedList, refreshList } from "./list.ts"
+import { compatible, readManifest } from "../manifest.ts"
 import { readRecord } from "./record.ts"
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
-// Fetches the list when the cached one is a day old, then moves each listed mod to the list's commit. The running
+// A YellowCode with another mod API turns a listed mod off until its next version, which the list may have by now.
+const outdated = (mods: string, id: string): boolean => {
+  const read = readManifest(join(mods, id))
+  return read.ok && !compatible(read.manifest) && readRecord(mods, id)?.listed === true
+}
+
+// Fetches the list when the cached one is a day old, or a mod waits for its next version, then moves each listed mod to the list's commit. The running
 // copy is left alone; the next start loads the new files. Unlisted, local and locally edited mods are not touched.
 export async function autoUpdate(
   mods: string,
@@ -16,13 +23,14 @@ export async function autoUpdate(
 ): Promise<void> {
   const cached = readCachedList()
   let list = cached?.list ?? null
-  if (!cached || now() - cached.fetchedAt >= DAY_MS) {
+  const installed = modFolders(mods)
+  if (!cached || now() - cached.fetchedAt >= DAY_MS || installed.some((id) => outdated(mods, id))) {
     const fetched = await refreshList(now())
     if (fetched.ok) list = fetched.list
     else log.info("mod list not fetched", fetched.problem)
   }
   if (!list) return
-  for (const id of modFolders(mods)) {
+  for (const id of installed) {
     const record = readRecord(mods, id)
     if (!record?.listed) continue
     const entry = listedEntry(list, id)

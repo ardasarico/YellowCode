@@ -138,4 +138,23 @@ function TurnEndRowBase(props: TurnEndRowProps) {
   )
 }
 
-export const TurnEndRow = overridable("turn-end", TurnEndRowBase)
+export const TurnEndRow = overridable("turn-end", TurnEndRowBase, {
+  read: (props) => ({
+    get turns() {
+      return props.parts.map((turn) => ({
+        durationMs: turn.durationMs,
+        inputTokens: turn.inputTokens,
+        outputTokens: turn.outputTokens,
+        costUsd: turn.costUsd,
+        error: turn.error,
+        retries: turn.retries,
+        interrupted: turn.interrupted,
+        endedAt: turn.endedAt,
+      }))
+    },
+    get waiting() {
+      return props.waiting
+    },
+  }),
+  change: (props) => props,
+})

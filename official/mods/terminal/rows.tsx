@@ -59,9 +59,9 @@ function listRow(tool: ModToolCall) {
 export function addRows(mod: ModApi): void {
   mod.toolRows.add({
     render(tool) {
-      if (tool.source !== `mod-${mod.id}`) return null
-      if (tool.short === "terminal_read") return readRow(tool)
-      if (tool.short === "terminal_list") return listRow(tool)
+      if (tool.server !== `mod-${mod.id}`) return null
+      if (tool.name === "terminal_read") return readRow(tool)
+      if (tool.name === "terminal_list") return listRow(tool)
       return null
     },
   })

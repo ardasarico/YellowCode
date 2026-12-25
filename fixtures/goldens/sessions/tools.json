@@ -94,7 +94,7 @@
     "7bd8acc3bce0",
     "ee57a40b9127",
     "ee57a40b9127",
-    "d4d71506c737"
+    "31570e88a09f"
   ],
   "fileOriginals": [
     {
@@ -469,7 +469,7 @@
         "by": "user",
         "costUsd": 0.0017845300000000003,
         "durationMs": 5657,
-        "inputTokens": 8,
+        "inputTokens": 72269,
         "outputTokens": 470,
         "error": null,
         "retries": 0,

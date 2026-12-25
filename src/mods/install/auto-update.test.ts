@@ -49,12 +49,12 @@ function publish(id: string, version: string) {
   mkdirSync(tree, { recursive: true })
   writeFileSync(
     join(tree, "yellowcode-mod.json"),
-    JSON.stringify({ id, name: id, version, api: "^0.2", agents: "any", entry: "index.ts" }),
+    JSON.stringify({ id, name: id, version, api: "^1", agents: "any", entry: "index.ts" }),
   )
   writeFileSync(join(tree, "index.ts"), `export default {} // ${version}\n`)
   tarballs.set(sha, Bun.spawnSync(["tar", "-czf", "-", "-C", stage, `${id}-${sha}`]).stdout)
   const treeHash = hashEntries(dirEntries(tree).files)
-  return { id, name: id, description: "", repo: `someone/${id}`, version, sha, treeHash, api: "^0.2", agents: "any" }
+  return { id, name: id, description: "", repo: `someone/${id}`, version, sha, treeHash, api: "^1", agents: "any" }
 }
 
 async function install(mod: ReturnType<typeof publish>, listed: boolean) {
@@ -90,4 +90,14 @@ test("listed mods update from a stale list; edited and unlisted ones stay", asyn
     () => day + day - 1,
   )
   expect(fetches).toBe(1)
+
+  // A mod for another mod API is off until its next version, so the list is asked for at once.
+  const manifest = { id: "demo", name: "demo", version: "2.0.0", api: "^0.2", agents: "any", entry: "index.ts" }
+  writeFileSync(join(mods, "demo", "yellowcode-mod.json"), JSON.stringify(manifest))
+  await autoUpdate(
+    mods,
+    () => {},
+    () => day + day - 1,
+  )
+  expect(fetches).toBe(2)
 })

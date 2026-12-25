@@ -4,6 +4,7 @@ import { shownTools } from "../session/shells.ts"
 import { type TodoChange, todoChanges } from "../session/todos.ts"
 import { isBackgroundShell } from "../session/tool-summary.ts"
 import type { Ask, Item, ItemId, Session, ToolCall } from "../session/types.ts"
+import { itemsOf } from "../session/walk.ts"
 import { plural } from "./format.ts"
 
 // The band that stands for the items a rewind hides.
@@ -114,12 +115,7 @@ function foldable(session: Session, asks: Map<string, Ask>, tool: ToolCall): boo
 }
 
 export function asksByTool(session: Session): Map<string, Ask> {
-  const asks = new Map<string, Ask>()
-  for (const id of session.items) {
-    const item = session.byId[id]
-    if (item?.kind === "ask") asks.set(item.toolUseId, item)
-  }
-  return asks
+  return new Map(itemsOf(session, "ask").map((ask) => [ask.toolUseId, ask]))
 }
 
 // Finished reads, searches and commands shrink to one line, and those in a row with only thoughts between them

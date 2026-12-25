@@ -1,12 +1,13 @@
 import { readdirSync, statSync } from "node:fs"
 import { join } from "node:path"
-import { createRoot } from "solid-js"
+import { catchError, createRoot } from "solid-js"
 import { createStore } from "solid-js/store"
 import type { ClientTool, McpLaunch } from "../agent/agent.ts"
 import type { Capabilities } from "../agent/capabilities.ts"
 import type { AgentKindId } from "../agent/ids.ts"
 import { log } from "../log/log.ts"
 import type { DefinedMod, Dispose, ModApi, ModSettingDefinitions, ModTool, ModToolResult } from "./api.ts"
+import type { LoadGuard } from "./load-guard.ts"
 import { compatible, forAgent, incompatibleText, type Manifest, type McpServer, readManifest } from "./manifest.ts"
 import {
   addCommand,
@@ -20,13 +21,17 @@ import {
   addSection,
   addTool,
   addWrap,
-  guarded,
   appBridge,
+  asMod,
   countLoad,
+  guarded,
   modDialogs,
   modNotify,
   modTools,
+  must,
+  reportModError,
   setLoadOrder,
+  within,
 } from "./registry.ts"
 import type { ModList } from "./install/list.ts"
 import { type InstallRecord, readRecord } from "./install/record.ts"
@@ -123,7 +128,7 @@ function clientTool(tool: ModTool & { mod: string }): ClientTool {
       : null,
     async run(input) {
       try {
-        return textOf(await tool.run(input))
+        return textOf(await asMod(mod, () => tool.run(input)))
       } catch (error) {
         log.warn(`mod ${mod}: tool ${name} failed`, error)
         return { text: error instanceof Error ? error.message : String(error), error: true }
@@ -194,25 +199,25 @@ export function revokedReason(
   return match?.reason ?? null
 }
 
-// YellowCode waits for every setup before it draws, so one that hangs would keep the window from opening.
+// YellowCode waits for every mod before it draws, so one that hangs would keep the window from opening.
 const SETUP_LIMIT_MS = 5000
 
-function withinLimit<T>(value: T | Promise<T>, limitMs: number, late: (value: T) => void): Promise<T> | T {
-  if (!(value instanceof Promise)) return value
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const limit = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      void value.then(late, () => {})
-      reject(new Error(`setup did not finish in ${limitMs / 1000} s`))
-    }, limitMs)
-  })
-  return Promise.race([value, limit]).finally(() => clearTimeout(timer))
+const STUCK = "YellowCode did not get past loading it last time · reload to try again"
+
+// The mod failed already once its time was up; a cleanup its setup gives after all still runs.
+function cleanUp(cleanup: void | Dispose): void {
+  if (typeof cleanup === "function") cleanup()
 }
+
+// Ends the setup of a mod that is of no use on this agent; the mod's entry says why already.
+class NotHere extends Error {}
 
 export function createModHost(options: {
   folder: string
   // How long a setup may take; 5 s by default.
   setupLimitMs?: number
+  // Keeps a mod off that did not get through its last load; without one each start tries again.
+  guard?: LoadGuard
   disabled: () => readonly string[]
   saveDisabled: (ids: string[]) => void
   // Why a mod was taken off the list, or null when it may load.
@@ -249,8 +254,9 @@ export function createModHost(options: {
       return { ...base, manifest, status: "elsewhere", problem: NOT_FOR_AGENT }
     if (Object.keys(manifest.mcpServers ?? {}).length > 0 && agent.caps.mcpServers === "none")
       return { ...base, manifest, status: "elsewhere", problem: `${agent.name} takes no MCP servers from mods` }
-    const off = options.disabled().includes(id)
-    return { ...base, manifest, status: off ? "off" : "on", problem: null }
+    if (options.disabled().includes(id)) return { ...base, manifest, status: "off", problem: null }
+    if (options.guard?.stuck(id, manifest.version)) return { ...base, manifest, status: "failed", problem: STUCK }
+    return { ...base, manifest, status: "on", problem: null }
   }
 
   function disposeState(id: string, state: Running): void {
@@ -272,10 +278,14 @@ export function createModHost(options: {
     disposeState(id, state)
   }
 
-  async function load(id: string): Promise<void> {
+  // Resolves once the mod's code has run up to its first wait; `rest` is what its setup still does after that.
+  async function load(id: string): Promise<{ rest: Promise<void> }> {
+    const nothing = { rest: Promise.resolve() }
     const entry = entries[indexOf(id)]
-    if (!entry?.manifest || entry.status !== "on") return
+    if (!entry?.manifest || entry.status !== "on") return nothing
+    const { version } = entry.manifest
     const file = join(entry.folder, entry.manifest.entry)
+    const limitMs = options.setupLimitMs ?? SETUP_LIMIT_MS
     const state: Running = { disposers: [], cleanup: null, settings: null }
     running.set(id, state)
     countLoad(id)
@@ -286,15 +296,27 @@ export function createModHost(options: {
       else state.disposers.push(disposer)
       return disposer
     }
+    const failed = (error: unknown) => {
+      if (error instanceof NotHere) return
+      if (stale()) return log.warn(`mod ${id} failed at a setup that was already replaced`, error)
+      unload(id)
+      update(id, { status: "failed", error: asError(error), loadMs: null })
+      log.warn(`mod ${id} failed at setup`, error)
+    }
     const started = performance.now()
+    options.guard?.enter(id, version)
     try {
-      const module: unknown = await import(`${file}?v=${++imports}`)
+      const module: unknown = await within(
+        asMod(id, () => import(`${file}?v=${++imports}`)),
+        limitMs,
+        "loading its files",
+      )
       const definition = typeof module === "object" && module !== null && "default" in module ? module.default : null
-      if (stale()) return
+      if (stale()) return nothing
       if (!isDefinedMod(definition)) {
         unload(id)
         update(id, { status: "failed", problem: `${entry.manifest.entry} has no default defineMod export` })
-        return
+        return nothing
       }
       const storage = modStorage(id)
       const settings = createSettings(id, definition.settings ?? {}, storage)
@@ -314,11 +336,18 @@ export function createModHost(options: {
         commands: {
           add(command) {
             if (!COMMAND_NAME.test(command.name)) throw new Error(`"${command.name}" is not a command name`)
+            must(command, "run", "function", `/${command.name}`)
             return own(addCommand({ ...command, mod: id, run: (args) => guarded(id, () => command.run(args)) }))
           },
         },
-        keys: { add: (key) => own(addKey(id, { ...key, run: () => guarded(id, () => key.run()) })) },
+        keys: {
+          add(key) {
+            must(key, "run", "function", `the shortcut ${key.key}`)
+            return own(addKey(id, { ...key, run: () => guarded(id, () => key.run()) }))
+          },
+        },
         tools: {
+          supported: agent?.caps.clientTools !== "none",
           add(tool) {
             if (!TOOL_NAME.test(tool.name)) throw new Error(`"${tool.name}" is not a tool name`)
             if (modTools().some((other) => other.mod === id && other.name === tool.name))
@@ -326,7 +355,7 @@ export function createModHost(options: {
             if (agent?.caps.clientTools === "none") {
               unload(id)
               update(id, { status: "elsewhere", problem: `${agent.name} takes no tools from mods`, loadMs: null })
-              return () => {}
+              throw new NotHere(`${agent.name} takes no tools from mods`)
             }
             return own(addTool({ ...tool, mod: id }))
           },
@@ -362,38 +391,62 @@ export function createModHost(options: {
         notify: (text, notifyOptions) => {
           if (!stale()) modNotify(id, text, notifyOptions?.level ?? "info")
         },
-        clipboard: { write: async (text) => (await appBridge()?.copy(text)) ?? false },
-        open: async (target) => (await appBridge()?.open(target)) ?? false,
-        session: {
-          model: () => appBridge()?.session.model() ?? null,
-          id: () => appBridge()?.session.id() ?? null,
-          running: () => appBridge()?.session.running() ?? false,
-          mode: () => appBridge()?.session.mode() ?? null,
+        clipboard: {
+          async write(text) {
+            must({ text }, "text", "string", "clipboard.write")
+            return (await appBridge()?.copy(text)) ?? false
+          },
         },
-        prompt: { insert: (text) => appBridge()?.insert(text) },
+        async open(target) {
+          must({ target }, "target", "string", "open")
+          return (await appBridge()?.open(target)) ?? false
+        },
+        session: {
+          agent: () => appBridge()?.session.agent() ?? null,
+          id: () => appBridge()?.session.id() ?? null,
+          model: () => appBridge()?.session.model() ?? null,
+          mode: () => appBridge()?.session.mode() ?? null,
+          running: () => appBridge()?.session.running() ?? false,
+          asking: () => appBridge()?.session.asking() ?? false,
+        },
+        window: { away: () => appBridge()?.window.away() ?? false },
+        prompt: {
+          insert(text) {
+            must({ text }, "text", "string", "prompt.insert")
+            appBridge()?.insert(text)
+          },
+        },
       }
       // Effects and memos made in setup belong to the mod and end with it. Code after an await in setup has no owner.
+      const thrown: { error: unknown }[] = []
+      let inSetup = true
       const setup = createRoot((disposeRoot) => {
         own(disposeRoot)
-        return definition.setup(api)
+        // An effect that throws later does so while the app updates its own state, which must go on.
+        return catchError(
+          () => asMod(id, () => definition.setup(api)),
+          (error) => {
+            if (inSetup) thrown.push({ error })
+            else queueMicrotask(() => reportModError(id, error))
+          },
+        )
       })
-      const cleanup = await withinLimit(setup, options.setupLimitMs ?? SETUP_LIMIT_MS, (late) => {
-        // The mod failed already; a cleanup its setup returns after all still runs.
-        if (typeof late === "function") late()
-      })
-      if (typeof cleanup === "function") state.cleanup = cleanup
-      if (stale()) {
-        disposeState(id, { disposers: [], cleanup: state.cleanup, settings: null })
-        return
+      inSetup = false
+      if (thrown[0]) throw thrown[0].error
+      const settle = (cleanup: void | Dispose) => {
+        if (typeof cleanup === "function") state.cleanup = cleanup
+        if (stale()) return disposeState(id, { disposers: [], cleanup: state.cleanup, settings: null })
+        const loadMs = Math.round(performance.now() - started)
+        update(id, { loadMs, error: null, problem: null })
+        log.info(`mod ${id} loaded in ${loadMs} ms`)
       }
-      const loadMs = Math.round(performance.now() - started)
-      update(id, { loadMs, error: null, problem: null })
-      log.info(`mod ${id} loaded in ${loadMs} ms`)
+      if (!(setup instanceof Promise)) return (settle(setup), nothing)
+      return { rest: within(setup, limitMs, "setup", cleanUp).then(settle).catch(failed) }
     } catch (error) {
-      if (stale()) return log.warn(`mod ${id} failed at a setup that was already replaced`, error)
-      unload(id)
-      update(id, { status: "failed", error: asError(error), loadMs: null })
-      log.warn(`mod ${id} failed at setup`, error)
+      failed(error)
+      return nothing
+    } finally {
+      options.guard?.leave(id)
     }
   }
 
@@ -401,8 +454,11 @@ export function createModHost(options: {
     unload(id)
     const index = indexOf(id)
     if (index < 0) return
+    options.guard?.leave(id)
     setEntries(index, freshEntry(id))
-    await load(id)
+    await (
+      await load(id)
+    ).rest
   }
 
   function serversOf(id: string): Record<string, McpServer> {
@@ -426,7 +482,11 @@ export function createModHost(options: {
       setEntries(ids.map(freshEntry))
     },
     async loadAll() {
-      await Promise.all(entries.map((entry) => load(entry.id)))
+      // One after the other, so that the guard names the one whose code runs; what they wait for goes on side by side.
+      const waiting: Promise<void>[] = []
+      // oxlint-disable-next-line no-await-in-loop
+      for (const { id } of entries) waiting.push((await load(id)).rest)
+      await Promise.all(waiting)
       for (const entry of entries) {
         if (entry.status === "failed" || entry.status === "incompatible" || entry.status === "revoked")
           emit({ id: entry.id, late: false })

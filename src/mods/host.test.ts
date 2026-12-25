@@ -29,7 +29,7 @@ test("a throwing, incompatible or other agent's mod is marked and the others sti
   writeMod(
     folder,
     "works",
-    "^0.2",
+    "^1",
     `import { defineMod } from "yellowcode/mod"
 const calls = (globalThis as any).modTestCalls
 export default defineMod({
@@ -43,18 +43,18 @@ export default defineMod({
   writeMod(
     folder,
     "throws",
-    "^0.2",
+    "^1",
     `import { defineMod } from "yellowcode/mod"
 export default defineMod({ setup() { throw new Error("broken setup") } })`,
   )
   const setupRan = `import { defineMod } from "yellowcode/mod"
 const calls = (globalThis as any).modTestCalls
 export default defineMod({ setup() { calls.push("should not run") } })`
-  writeMod(folder, "too-new", "^0.3", setupRan)
-  writeMod(folder, "too-old", "^0.1", setupRan)
-  writeMod(folder, "pulled", "^0.2", setupRan)
-  writeMod(folder, "unlisted-agents", "^0.2", setupRan, null)
-  writeMod(folder, "other-agent", "^0.2", setupRan, ["codex"])
+  writeMod(folder, "too-new", "^2", setupRan)
+  writeMod(folder, "too-old", "^0.2", setupRan)
+  writeMod(folder, "pulled", "^1", setupRan)
+  writeMod(folder, "unlisted-agents", "^1", setupRan, null)
+  writeMod(folder, "other-agent", "^1", setupRan, ["codex"])
 
   let disabled: string[] = []
   const host = createModHost({
@@ -104,7 +104,7 @@ test("a revoke that arrives while the mod runs turns it off at once", async () =
   writeMod(
     folder,
     "later-pulled",
-    "^0.2",
+    "^1",
     `import { defineMod } from "yellowcode/mod"
 const calls = (globalThis as any).modTestCalls
 export default defineMod({ setup() { return () => calls.push("later-pulled cleanup") } })`,
@@ -130,7 +130,7 @@ test("a revoke matches listed mods by version, unlisted by SHA and local ones on
     name: "x",
     description: "",
     version: "1.0.0",
-    api: "^0.2",
+    api: "^1",
     agents: "any" as const,
     entry: "index.ts",
   }
@@ -158,7 +158,7 @@ test("turning a mod off while its setup awaits removes what it adds afterwards",
   writeMod(
     folder,
     "slow",
-    "^0.2",
+    "^1",
     `import { defineMod } from "yellowcode/mod"
 const calls = (globalThis as any).modTestCalls
 export default defineMod({
@@ -190,7 +190,7 @@ test("an effect a mod makes in setup stops when the mod is turned off", async ()
   writeMod(
     folder,
     "effect",
-    "^0.2",
+    "^1",
     `import { createEffect } from "solid-js"
 import { defineMod } from "yellowcode/mod"
 const calls = (globalThis as any).modTestCalls
@@ -233,8 +233,8 @@ test("another agent loads the mods again: a mod for Claude only is elsewhere the
   const folder = join(mkdtempSync(join(tmpdir(), "yellowcode-mods-")), "mods")
   mkdirSync(folder, { recursive: true })
   linkRuntime(folder)
-  writeMod(folder, "anywhere", "^0.2", withTool("any_tool"))
-  writeMod(folder, "claude-only", "^0.2", withTool("claude_tool"), ["claude"])
+  writeMod(folder, "anywhere", "^1", withTool("any_tool"))
+  writeMod(folder, "claude-only", "^1", withTool("claude_tool"), ["claude"])
   calls.length = 0
   const host = createModHost({ folder, disabled: () => [], saveDisabled: () => {} })
   host.discover(claude)
@@ -270,14 +270,14 @@ test("manifest servers become launches, other fields fail the manifest, and an a
   writeMod(
     folder,
     "served",
-    "^0.2",
+    "^1",
     `import { defineMod } from "yellowcode/mod"\nexport default defineMod({ setup() {} })`,
   )
   const mcpServers = {
     local: { command: "node", args: ["${modDir}/s.js"], env: { A: "b" } },
     remote: { type: "http", url: "https://example.test/mcp", headers: { X: "y" } },
   }
-  const manifest = { id: "served", name: "served", version: "1.0.0", api: "^0.2", agents: "any", entry: "index.ts" }
+  const manifest = { id: "served", name: "served", version: "1.0.0", api: "^1", agents: "any", entry: "index.ts" }
   const write = (servers: unknown) =>
     writeFileSync(join(folder, "served", "yellowcode-mod.json"), JSON.stringify({ ...manifest, mcpServers: servers }))
   write(mcpServers)
@@ -312,7 +312,7 @@ test("a manifest whose api is not a version range is refused", () => {
   for (const api of ["junk", "^abc", "latest", "^0.2 || junk", ">=", "^0.2 ||"])
     expect(read(api)).toEqual({
       ok: false,
-      problem: 'yellowcode-mod.json: "api" must be a range of mod API versions, like "^0.2"',
+      problem: 'yellowcode-mod.json: "api" must be a range of mod API versions, like "^1"',
     })
   for (const api of ["^0.2", "^0.2.2", "^0.2 || ^1", ">= 0.2.0 < 2", "0.2 - 1.0", "1.x", "*"])
     expect(read(api).ok).toBe(true)
@@ -325,7 +325,7 @@ test("a setup that never finishes fails after the limit", async () => {
   writeMod(
     folder,
     "hangs",
-    "^0.2",
+    "^1",
     `import { defineMod } from "yellowcode/mod"
 export default defineMod({ setup: () => new Promise(() => {}) })`,
   )
@@ -344,7 +344,7 @@ test("a mod's instructions reach the agent until the mod is off, and an over-lon
   writeMod(
     folder,
     "teach",
-    "^0.2",
+    "^1",
     `import { defineMod } from "yellowcode/mod"
 export default defineMod({
   setup(mod) {
@@ -356,7 +356,7 @@ export default defineMod({
   writeMod(
     folder,
     "long",
-    "^0.2",
+    "^1",
     `import { defineMod } from "yellowcode/mod"
 export default defineMod({ setup: (mod) => void mod.instructions.add("x".repeat(801)) })`,
   )

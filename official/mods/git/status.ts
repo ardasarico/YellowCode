@@ -6,6 +6,9 @@ async function git(cwd: string, args: string[]): Promise<{ ok: boolean; out: str
     // Reading must not take the index lock the agent's own git commands need.
     const child = Bun.spawn(["git", "--no-optional-locks", "-c", "diff.autoRefreshIndex=false", ...args], {
       cwd,
+      // Bun gives a program the PATH YellowCode was started with unless told otherwise; YellowCode takes a folder that is
+      // not trusted out of it.
+      env: process.env,
       stdout: "pipe",
       stderr: "ignore",
     })

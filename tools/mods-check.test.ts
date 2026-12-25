@@ -13,7 +13,7 @@ const mod = (id: string): ListedMod => ({
   version: "1.0.0",
   sha: "a".repeat(40),
   treeHash: `sha256-${"A".repeat(43)}=`,
-  api: "^0.2",
+  api: "^1",
   agents: "any",
 })
 

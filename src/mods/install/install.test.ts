@@ -42,7 +42,7 @@ const manifest = (fields: object = {}) =>
     id: "demo",
     name: "Demo",
     version: "1.0.0",
-    api: "^0.2",
+    api: "^1",
     agents: "any",
     entry: "index.ts",
     ...fields,

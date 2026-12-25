@@ -1,6 +1,6 @@
 import { overridable } from "../mods/overridable.tsx"
 import { RGBA } from "@opentui/core"
-import { Show } from "solid-js"
+import { mergeProps, Show } from "solid-js"
 import type { Thinking } from "../session/types.ts"
 import { theme } from "../theme/theme.ts"
 import { useElapsedSeconds } from "./elapsed.ts"
@@ -105,4 +105,30 @@ function ThinkingRowBase(props: ThinkingRowProps) {
   )
 }
 
-export const ThinkingRow = overridable("thinking", ThinkingRowBase)
+export const ThinkingRow = overridable("thinking", ThinkingRowBase, {
+  read: (props) => ({
+    get text() {
+      return props.item.text
+    },
+    get streaming() {
+      return props.item.streaming
+    },
+    get durationMs() {
+      return props.item.durationMs
+    },
+    get selected() {
+      return props.selected ?? false
+    },
+    get expanded() {
+      return props.expanded ?? false
+    },
+  }),
+  change(props, changes) {
+    const item = mergeProps(() => props.item, {
+      get text() {
+        return changes.text
+      },
+    })
+    return mergeProps(props, { item })
+  },
+})

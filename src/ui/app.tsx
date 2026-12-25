@@ -103,6 +103,7 @@ import { foregroundTasks, runningShellCount, shellNodeId, shellTasks } from "../
 import type { PushedLists } from "../session/session.ts"
 import { type OneShot, type SessionTitle, titleSession } from "../session/titler.ts"
 import type { Ask, ChatImage, Session, SessionInfo, UserMessage } from "../session/types.ts"
+import { forRows, forWalk, itemsOf } from "../session/walk.ts"
 import { setTheme, theme } from "../theme/theme.ts"
 import { AgentPanel, childWord, panelNodes, shownNodes } from "./agents/agent-panel.tsx"
 import { AgentView } from "./agents/agent-view.tsx"
@@ -121,7 +122,7 @@ import {
 } from "./agents/tree.ts"
 import { AskSurface, pendingAsk } from "./ask/ask-surface.tsx"
 import { held, heldKey, holdKeys, rushedSubmit, takeTyped } from "./ask/typing.ts"
-import { attentionState, useAttention } from "./attention.ts"
+import { attentionState, useAttention, userAway } from "./attention.ts"
 import { ChatView, createRows, holdsSelection, pageScroll, type ScrollState } from "./chat-view.tsx"
 import { AgentOfChat } from "./turn-end.tsx"
 import { promptNotice } from "./chips.ts"
@@ -158,8 +159,9 @@ import {
   modDialog,
   modKeys,
   modPanes,
-  paneKeys,
+  ownerOf,
   panePaste,
+  sendPaneKey,
   type RegisteredPane,
   setAppBridge,
   setAppDialogOpen,
@@ -735,12 +737,15 @@ export function App(props: AppProps) {
           setFill((previous) => ({ draft: { text, chips: [] }, seq: (previous?.seq ?? 0) + 1, insert: true })),
         ),
       session: {
-        model: () => settings.model ?? props.model(),
+        agent: () => ({ id: props.agent.id, name: props.agent.name }),
         id: () => props.session.info?.id ?? null,
-        running: () => props.session.status === "running",
+        model: () => settings.model ?? props.model(),
         mode: () =>
           modeOf(props.provider.modes(), props.session.permissionMode ?? props.firstInfo?.permissionMode ?? null),
+        running: () => props.session.status === "running",
+        asking: () => pendingAsk(props.session) !== null,
       },
+      window: { away: () => userAway(renderer) },
     })
     onMount(() => setAppShown(true))
     // A paste goes to the focused element, the prompt; while a mod's pane has the focus it goes to the pane.
@@ -750,7 +755,7 @@ export function App(props: AppProps) {
       event.preventDefault()
       event.stopPropagation()
       const sink = panePaste(pane)
-      if (sink) guarded(pane.slice(0, pane.indexOf("/")), () => sink(decodePasteBytes(event.bytes)))
+      if (sink) guarded(ownerOf(pane), () => sink(decodePasteBytes(event.bytes)))
     }
     onMount(() => {
       renderer.keyInput.on("paste", pasteToPane)
@@ -890,8 +895,7 @@ export function App(props: AppProps) {
     }
   })
 
-  const userItems = () =>
-    props.session.items.map((id) => props.session.byId[id]).filter((item) => item?.kind === "user")
+  const userItems = () => itemsOf(props.session, "user")
   // The drafts of messages sent from here, by the index their user item will get, so a recalled message gets its chips
   // back. The text check skips a draft whose message never arrived.
   const drafts = new Map<number, { text: string; draft: Draft }>()
@@ -993,10 +997,7 @@ export function App(props: AppProps) {
     return ["↑ edit", ...(all.length > 1 ? hinted("focus", "select") : [])].join(" · ")
   }
 
-  const lastUser = createMemo(() => {
-    for (const id of props.session.items.toReversed()) if (props.session.byId[id]?.kind === "user") return id
-    return null
-  })
+  const lastUser = createMemo(() => userItems().at(-1)?.id ?? null)
   createEffect(on(lastUser, () => setMcpFailure(null), { defer: true }))
 
   const [settingsProblem, setSettingsProblem] = createSignal(untrack(() => props.settingsProblem))
@@ -1061,11 +1062,18 @@ export function App(props: AppProps) {
 
   createEffect(() => renderer.setBackgroundColor(theme.canvas))
 
-  const imageCounts = createMemo(() =>
-    imagesBefore(props.session.items, (id) => {
-      const item = props.session.byId[id]
-      return item?.kind === "user" ? item.images.length : 0
-    }),
+  // The same map, with the new items in it, until the count of one already in it changes: every text reads its own.
+  // Without images it stays empty.
+  const imageCounts = forRows(
+    createMemo((before: Map<string, number>) => {
+      const images = new Map(itemsOf(props.session, "user").map((item) => [item.id, item.images.length]))
+      if (before.size === 0 && ![...images.values()].some((count) => count > 0)) return before
+      const now = imagesBefore(forWalk(props.session).items, (id) => images.get(id) ?? 0)
+      if (before.size === 0) return now
+      for (const [id, count] of now) if ((before.get(id) ?? count) !== count) return now
+      for (const [id, count] of now) before.set(id, count)
+      return before
+    }, new Map()),
   )
   const imagesOf = (id: string) => imageCounts().get(id) ?? 0
   // A message's folds and references, worked out again only when its text, its open folds, the images before it or
@@ -1977,8 +1985,8 @@ export function App(props: AppProps) {
       return
     }
     // A focused mod pane takes every key but the shortcuts mods registered, even while the agent asks something: keys
-    // typed for the pane must not answer the ask. The leave-pane key, a click on the chat or the pane's own key
-    // leaves it.
+    // typed for the pane must not answer the ask. Other mods' shortcuts wait for the answer, as they do outside a pane.
+    // The leave-pane key, a click on the chat or the pane's own key leaves it.
     const pane = focusedPane()
     if (pane !== null && !dialog()) {
       key.preventDefault()
@@ -1987,15 +1995,12 @@ export function App(props: AppProps) {
         setFocusedPane(null)
         return
       }
-      const owner = pane.slice(0, pane.indexOf("/"))
+      const owner = ownerOf(pane)
       const shortcut = modKeys().find(
-        (entry) => (entry.when !== "pane" || entry.mod === owner) && matches(entry.binding, key),
+        (entry) => (entry.mod === owner || (entry.when !== "pane" && !pending())) && matches(entry.binding, key),
       )
-      if (shortcut) shortcut.run()
-      else {
-        const sink = paneKeys(pane)
-        if (sink) guarded(owner, () => sink(key))
-      }
+      if (shortcut) void shortcut.run()
+      else sendPaneKey(pane, key)
       return
     }
     if (key.ctrl && key.name === "c" && shellRunning()) {
@@ -2036,7 +2041,7 @@ export function App(props: AppProps) {
     if (modKey) {
       key.preventDefault()
       key.stopPropagation()
-      modKey.run()
+      void modKey.run()
       return
     }
     if (pressed("report", key) && copiedReport && !pending()) {
@@ -2298,12 +2303,49 @@ export function App(props: AppProps) {
   // Unless something else was typed there meanwhile.
   const refill = (draft: Draft) => setFill((previous) => ({ draft, seq: (previous?.seq ?? 0) + 1, ifEmpty: true }))
 
+  // The message a mod's before-send takes its time over. It is out of the prompt meanwhile, and no other goes ahead of it.
+  let atMods: Draft | null = null
+  onCleanup(() => {
+    if (atMods) heldDraft.current = atMods
+  })
+  const waitForMods = (next: Promise<string | null>, submission: Submission, to: ReturnType<typeof messageTo>) => {
+    const kept = to ? { ...submission.draft, to } : submission.draft
+    const from = props.session
+    const { conversation } = from
+    atMods = kept
+    if (to) setMessageTo(null)
+    waitNotice("A mod is checking your message…")
+    void next.then((text) => {
+      if (atMods !== kept) return
+      atMods = null
+      const same = props.session === from && from.conversation === conversation
+      if (text === null) waitNotice("A mod stopped this message")
+      if (text !== null && same) {
+        const writingTo = messageTo()
+        setMessageTo(to)
+        const gone = submit({ ...submission, text, checked: true })
+        setMessageTo(writingTo)
+        if (gone) return
+      }
+      // ↑ brings it back when something else was typed meanwhile.
+      sent.push({ conversation, draft: kept })
+      refill(kept)
+    })
+  }
+
   const submit = ({ text, images, draft, now = false, checked = false }: Submission): boolean => {
-    if (rushedSubmit()) return false
+    if (!checked && rushedSubmit()) return false
+    if (atMods) {
+      waitNotice("A mod is still checking your last message")
+      return false
+    }
     clearModNotice()
     const to = messageTo()
     if (!to && (text.trim() || images.length > 0)) {
-      const typed = shellMode() ? { text: `!${text}`, images, draft: shellDraft(draft) } : { text, images, draft, now }
+      const typed =
+        shellMode() && !checked
+          ? { text: `!${text}`, images, draft: shellDraft(draft) }
+          : { text, images, draft, now, checked }
       if (props.switching?.hold(typed)) {
         setShellMode(false)
         jumpDown()
@@ -2315,7 +2357,8 @@ export function App(props: AppProps) {
       if (lastWaiting() !== null && foreground().length > 0) sendToBackground()
       return false
     }
-    const command = to ? "" : text.trim()
+    // A mod changed a checked text, which makes it no command.
+    const command = to || checked ? "" : text.trim()
     if (to && images.length > 0) {
       waitNotice("Images cannot go to an agent")
       return false
@@ -2332,7 +2375,7 @@ export function App(props: AppProps) {
       showToast(`Sent to ${child.name}`)
       return true
     }
-    if (!to && (shellMode() || command.startsWith("!"))) {
+    if (!to && !checked && (shellMode() || command.startsWith("!"))) {
       const line = shellMode() ? text.trim() : command.slice(1).trim()
       if (!line) return false
       if (!props.onShell) {
@@ -2463,8 +2506,12 @@ export function App(props: AppProps) {
     else {
       // Mods see what the user typed, not the commands the agent runs.
       // A path such as /Users/me/x.ts is a message; a command name has no second slash.
-      const message = text.trim() !== "" && !/^\/[^\s/]+(\s|$)/.test(text.trim())
+      const message = text.trim() !== "" && (checked || !/^\/[^\s/]+(\s|$)/.test(text.trim()))
       const changed = message && !checked ? beforeSend(text) : text
+      if (changed instanceof Promise) {
+        waitForMods(changed, { text, images, draft, now }, to)
+        return true
+      }
       if (changed === null) {
         waitNotice("A mod stopped this message")
         return false

@@ -2,6 +2,7 @@ import { createMemo, createSignal, Match, Switch } from "solid-js"
 import type { AskReply, FormField, Matrix, QuestionPage } from "../../agent/ask.ts"
 import type { Capabilities } from "../../agent/capabilities.ts"
 import type { Ask, ChatImage, Session } from "../../session/types.ts"
+import { itemsOf } from "../../session/walk.ts"
 import { MatrixAsk } from "./matrix-ask.tsx"
 import { PlanBand } from "./plan-band.tsx"
 import { PermissionBand } from "./permission-band.tsx"
@@ -36,11 +37,9 @@ export type AskSurfaceProps = Omit<AskViewProps, "onAnswer" | "answered"> & {
 type Form = { title: string; fields: FormField[] }
 
 export function pendingAsk(session: Session): Ask | null {
-  for (const id of session.items) {
-    const item = session.byId[id]
-    if (item?.kind === "ask" && item.status === "pending") return item
-  }
-  return null
+  const id = itemsOf(session, "ask").find((ask) => ask.status === "pending")?.id
+  const ask = id === undefined ? undefined : session.byId[id]
+  return ask?.kind === "ask" ? ask : null
 }
 
 export const asksQuestions = (ask: Pick<Ask, "toolKind">) => ask.toolKind === "question"

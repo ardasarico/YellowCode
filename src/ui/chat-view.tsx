@@ -2,6 +2,8 @@ import type { OptimizedBuffer, Renderable, ScrollBoxRenderable } from "@opentui/
 import { useRenderer } from "@opentui/solid"
 import {
   type Accessor,
+  batch,
+  createComputed,
   createEffect,
   createMemo,
   createSignal,
@@ -12,6 +14,7 @@ import {
   onMount,
   Show,
   Switch,
+  untrack,
 } from "solid-js"
 import type { SettingChange } from "../agent/settings.ts"
 import type { Totals } from "../changes/changed-file.ts"
@@ -21,6 +24,7 @@ import { settings } from "../session/settings.ts"
 import { type TodoChange, todoChanges } from "../session/todos.ts"
 import { shellNodeId } from "../session/shells.ts"
 import type { Ask, Item, ItemId, Session } from "../session/types.ts"
+import { forRows, forWalk, itemsOf } from "../session/walk.ts"
 import { theme } from "../theme/theme.ts"
 import { AgentRow } from "./agent.tsx"
 import { pendingAsk } from "./ask/ask-surface.tsx"
@@ -49,7 +53,7 @@ import type { Workspace } from "./welcome.tsx"
 
 export type ScrollState = { atBottom: boolean; newLines: number }
 
-const sameIds = (a: string[], b: string[]) => a.length === b.length && a.every((id, index) => b[index] === id)
+const sameList = <T,>(a: T[], b: T[]) => a.length === b.length && a.every((one, index) => b[index] === one)
 
 type ChatProps = {
   session: Session
@@ -299,26 +303,58 @@ export const holdsSelection = (row: Row, selected: string | null) =>
 
 const rowKeys = (rows: Row[]) => rows.map((row) => `${row.kind} ${row.id}`)
 
-// A row keeps its object while it stays the same, so its view does not run again. The rows of a run in `expanded`
-// follow it.
+// A row keeps its object while it stays the same, and the list its own, so their views do not run again. The rows of a
+// run in `expanded` follow it.
 export function createRows(session: () => Session, expanded: Record<string, boolean>) {
-  const built = createMemo((previous: Row[]) => {
-    const old = new Map(previous.map((row) => [row.id, row]))
-    const asks = asksByTool(session())
-    const rows = buildRows(session(), asks)
-    return (settings.finishedTurns === "fold" ? foldRuns(session(), rows, asks) : rows).map((row) => {
-      const kept = old.get(row.id)
-      if (!kept || kept.kind !== row.kind) return row
-      if (kept.kind === "end" && row.kind === "end") return sameIds(kept.turnEnds, row.turnEnds) ? kept : row
-      if (kept.kind === "group" && row.kind === "group") return sameIds(kept.members, row.members) ? kept : row
-      if (kept.kind === "run" && row.kind === "run") return sameIds(rowKeys(kept.rows), rowKeys(row.rows)) ? kept : row
-      return kept
-    })
-  }, [])
+  const built = createMemo(
+    (previous: Row[]) => {
+      const chat = forWalk(session())
+      const old = new Map(previous.map((row) => [row.id, row]))
+      const asks = asksByTool(chat)
+      const rows = buildRows(chat, asks)
+      return (settings.finishedTurns === "fold" ? foldRuns(chat, rows, asks) : rows).map((row) => {
+        const kept = old.get(row.id)
+        if (!kept || kept.kind !== row.kind) return row
+        if (kept.kind === "end" && row.kind === "end") return sameList(kept.turnEnds, row.turnEnds) ? kept : row
+        if (kept.kind === "group" && row.kind === "group") return sameList(kept.members, row.members) ? kept : row
+        if (kept.kind === "run" && row.kind === "run")
+          return sameList(rowKeys(kept.rows), rowKeys(row.rows)) ? kept : row
+        return kept
+      })
+    },
+    [],
+    { equals: sameList },
+  )
   return createMemo(() =>
     built().flatMap((row) => {
       const rows: Row[] = [row]
       return row.kind === "run" && expanded[row.id] === true ? rows.concat(row.rows) : rows
+    }),
+  )
+}
+
+// What a row's view needs from the whole chat.
+type Place = { row: Row; previous: Row["kind"] | undefined; agentIndex: number; nested: boolean }
+
+// The rows' places by id, each the one `before` has while it stays the same.
+function placesOf(rows: Row[], before: ReadonlyMap<string, Place>): ReadonlyMap<string, Place> {
+  const nested = new Set(rows.flatMap((row) => (row.kind === "run" ? row.rows.map((inner) => inner.id) : [])))
+  let agents = 0
+  return new Map(
+    rows.map((row, index) => {
+      const old = before.get(row.id)
+      const place: Place = {
+        row,
+        previous: rows[index - 1]?.kind,
+        agentIndex: row.kind === "agent" ? agents++ : 0,
+        nested: nested.has(row.id),
+      }
+      const same =
+        old?.row === row &&
+        old.previous === place.previous &&
+        old.agentIndex === place.agentIndex &&
+        old.nested === place.nested
+      return [row.id, same ? old : place]
     }),
   )
 }
@@ -331,8 +367,9 @@ function textBefore(session: Session, ask: Ask): ItemId | null {
   // A subagent's ask follows no text of this chat.
   if (ask.agent) return null
   let first: ItemId | null = null
-  for (let index = session.items.indexOf(ask.id) - 1; index >= 0; index--) {
-    const item = session.byId[session.items[index] ?? ""]
+  const { items, byId } = forWalk(session)
+  for (let index = items.indexOf(ask.id) - 1; index >= 0; index--) {
+    const item = byId[items[index] ?? ""]
     // A message still waiting for the agent sits among the items, though the chat draws it below them.
     if (!item || item.kind === "ask" || item.kind === "thinking" || (item.kind === "user" && item.queue === "queued"))
       continue
@@ -343,6 +380,19 @@ function textBefore(session: Session, ask: Ask): ItemId | null {
     } else if (first !== null || item.kind !== "tool" || item.status !== "running") break
   }
   return first
+}
+
+// Where the items `test` holds for start, when it holds for all that follow the first one.
+function firstOf<T>(items: readonly T[], test: (item: T) => boolean): number {
+  let low = 0
+  let high = items.length
+  while (low < high) {
+    const middle = (low + high) >> 1
+    const item = items[middle]
+    if (item !== undefined && test(item)) high = middle
+    else low = middle + 1
+  }
+  return low
 }
 
 // How long the search waits for a match it opened something for; then its row has to do.
@@ -394,30 +444,25 @@ export function ChatView(props: ChatViewProps) {
       { defer: true },
     ),
   )
-  const runIds = createMemo(() => rowIds().filter((id) => id.endsWith(RUN_SUFFIX)), [], { equals: sameIds })
+  const runIds = createMemo(() => rowIds().filter((id) => id.endsWith(RUN_SUFFIX)), [], { equals: sameList })
   createEffect(on(runIds, holdPlace, { defer: true }))
-  const rowById = createMemo(() => new Map(props.rows().map((row) => [row.id, row])))
-  const nested = createMemo(
-    () => new Set(props.rows().flatMap((row) => (row.kind === "run" ? row.rows.map((inner) => inner.id) : []))),
+  const places = createMemo((before: ReadonlyMap<string, Place>) => placesOf(props.rows(), before), new Map())
+  // The asks' ids by the call they are about.
+  const asks = forRows(
+    createMemo(
+      () => new Map(itemsOf(props.session, "ask").map((ask) => [ask.toolUseId, ask.id])),
+      new Map<string, ItemId>(),
+      { equals: (a, b) => a.size === b.size && [...b].every(([tool, ask]) => a.get(tool) === ask) },
+    ),
   )
-  const agentIndex = createMemo(
-    () =>
-      new Map(
-        props
-          .rows()
-          .filter((row) => row.kind === "agent")
-          .map((row, index) => [row.id, index]),
-      ),
+  const askOf = (tool: string) => {
+    const id = asks().get(tool)
+    const item = id === undefined ? undefined : props.session.byId[id]
+    return item?.kind === "ask" ? item : null
+  }
+  const changes = forRows(
+    createMemo(() => todoChanges(props.session), undefined, { equals: (a, b) => Bun.deepEquals(a, b) }),
   )
-  const askByTool = createMemo(() => {
-    const asks = new Map<string, Ask>()
-    for (const id of props.session.items) {
-      const item = props.session.byId[id]
-      if (item?.kind === "ask") asks.set(item.toolUseId, item)
-    }
-    return asks
-  })
-  const changes = createMemo(() => todoChanges(props.session))
   const waitingAgents = createMemo(
     () =>
       Object.values(props.session.tasks).filter(
@@ -431,12 +476,11 @@ export function ChatView(props: ChatViewProps) {
       .map((task) => task.description || task.command.split(/\s+/)[0] || "shell"),
   )
   // The end of the latest turn, unless a new message went out after it.
-  const latestEnd = createMemo(() => {
-    const index = props.rows().findLastIndex((row) => row.kind === "end" || row.kind === "user")
-    return props.rows()[index]?.kind === "end" ? props.rows()[index]?.id : undefined
-  })
-  const previousKind = createMemo(
-    () => new Map(props.rows().map((row, index) => [row.id, props.rows()[index - 1]?.kind])),
+  const latestEnd = forRows(
+    createMemo(() => {
+      const last = props.rows().findLast((row) => row.kind === "end" || row.kind === "user")
+      return last?.kind === "end" ? last.id : undefined
+    }),
   )
   // A divider right above the prompt's rule reads as one block, so it gets a row of its own.
   const endsWithDivider = createMemo(() => {
@@ -449,7 +493,29 @@ export function ChatView(props: ChatViewProps) {
   // The turn still running and the selected row always draw.
   const boxes = new Map<string, Renderable>()
   const heights = new Map<string, number>()
-  const [frozen, setFrozen] = createSignal<ReadonlySet<string>>(new Set())
+  // Each row has signals of its own. With one for all, each of them would run whenever anything in the chat changed.
+  const views = new Map<string, { move: (place: Place) => void; freeze: (height: number | undefined) => void }>()
+  createComputed(
+    on(
+      places,
+      (now, before) => {
+        for (const [id, place] of now) if (before?.get(id) !== place) views.get(id)?.move(place)
+      },
+      { defer: true },
+    ),
+  )
+  let frozen = new Set<string>()
+  function setFrozen(next: Set<string>): void {
+    const before = frozen
+    frozen = next
+    batch(() => {
+      for (const id of before) if (!next.has(id)) views.get(id)?.freeze(undefined)
+      for (const id of next) if (!before.has(id)) views.get(id)?.freeze(heights.get(id))
+    })
+  }
+  const thaw = (id: string) => {
+    if (frozen.has(id)) setFrozen(new Set([...frozen].filter((other) => other !== id)))
+  }
   let lastView = ""
   createEffect(
     on(
@@ -468,7 +534,7 @@ export function ChatView(props: ChatViewProps) {
       (id) => {
         if (!id) return
         const row = props.rows().find((candidate) => holdsSelection(candidate, id))
-        if (row && frozen().has(row.id)) setFrozen(new Set([...frozen()].filter((other) => other !== row.id)))
+        if (row) thaw(row.id)
         // A selection in a frozen row, or in a row made just now, has its place only after the next layout.
         scroll?.afterLayout(() => scroll?.scrollChildIntoView(id))
       },
@@ -505,7 +571,7 @@ export function ChatView(props: ChatViewProps) {
         showMatchBy = Date.now() + MATCH_MS
         matchFrames = 0
         scroll.content.viewportCulling = false
-        if (frozen().has(at.row)) setFrozen(new Set([...frozen()].filter((id) => id !== at.row)))
+        thaw(at.row)
         scroll.requestRender()
       },
       { defer: true },
@@ -531,7 +597,7 @@ export function ChatView(props: ChatViewProps) {
     const view = scroll.viewport
     const inView = rowIds().flatMap((id) => {
       const box = boxes.get(id)
-      return box && !frozen().has(id) && box.y < view.y + view.height && box.y + box.height > view.y ? [box] : []
+      return box && !frozen.has(id) && box.y < view.y + view.height && box.y + box.height > view.y ? [box] : []
     })
     markMatches(buffer, inView, view, props.find.pattern, matchAt())
   }
@@ -553,20 +619,33 @@ export function ChatView(props: ChatViewProps) {
     const page = box.viewport.height
     const top = box.viewport.y
     const bottom = top + page
-    const before = frozen()
+    const before = frozen
     const next = new Set<string>()
-    props.rows().forEach((row, index) => {
-      const element = boxes.get(row.id)
-      if (!element) return
+    const placed = props
+      .rows()
+      .slice(0, Math.max(turnStart(), 0))
+      .flatMap((row) => {
+        const element = boxes.get(row.id)
+        return element ? [{ row, element }] : []
+      })
+    // The rows within `margin` of the view, from the first to before the last. Each is below the one before it, so few
+    // of them are asked for their place.
+    const within = (margin: number) => [
+      firstOf(placed, ({ element }) => element.y + element.height >= top - margin),
+      firstOf(placed, ({ element }) => element.y > bottom + margin),
+    ]
+    // A row draws again a page before it comes into view and stops two pages after it left, so scrolling back and
+    // forth does not build it over and over.
+    const [drawFrom = 0, drawTo = 0] = within(page)
+    const [keepFrom = 0, keepTo = 0] = within(2 * page)
+    placed.forEach(({ row, element }, index) => {
       const isFrozen = before.has(row.id)
+      if (isFrozen ? index >= drawFrom && index < drawTo : index >= keepFrom && index < keepTo) return
+      if (holdsSelection(row, props.selected) || row.id === props.find?.at?.row) return
       if (!isFrozen) heights.set(row.id, element.height)
-      if (index >= turnStart() || holdsSelection(row, props.selected) || row.id === props.find?.at?.row) return
-      // A row draws again a page before it comes into view and stops two pages after it left, so scrolling back and
-      // forth does not build it over and over.
-      const margin = isFrozen ? page : 2 * page
-      if (element.y + element.height < top - margin || element.y > bottom + margin) next.add(row.id)
+      next.add(row.id)
     })
-    if (next.size !== before.size || [...next].some((id) => !before.has(id))) setFrozen(next)
+    setFrozen(next)
   }
 
   const asked = createMemo(() => {
@@ -616,6 +695,7 @@ export function ChatView(props: ChatViewProps) {
         stickyScroll
         stickyStart="bottom"
         paddingX={EDGE_GAP}
+        contentOptions={{ layoutMode: "list" }}
         verticalScrollbarOptions={{ visible: false }}
       >
         <Show when={props.session.conversation > 0}>
@@ -634,34 +714,35 @@ export function ChatView(props: ChatViewProps) {
                   {(rewound) => <RewoundBand rewound={rewound()} onRedo={props.onRedo} />}
                 </Show>
               )
-            const ask = createMemo(() => askByTool().get(id) ?? null)
-            const previous = createMemo(() => previousKind().get(id))
-            const index = createMemo(() => agentIndex().get(id) ?? 0)
+            const first = untrack(places).get(id)
+            if (!first) return null
+            const [place, setPlace] = createSignal(first)
+            const [height, setHeight] = createSignal<number>()
+            views.set(id, { move: setPlace, freeze: setHeight })
+            const ask = createMemo(() => askOf(id))
             onCleanup(() => {
+              views.delete(id)
+              frozen.delete(id)
               boxes.delete(id)
               heights.delete(id)
             })
             return (
-              <Show when={rowById().get(id)}>
-                {(row) => (
-                  <RowView
-                    {...props}
-                    width={props.width - 2 * EDGE_GAP}
-                    row={row()}
-                    ask={ask()}
-                    askOf={(tool) => askByTool().get(tool) ?? null}
-                    todoChange={(tool) => changes().get(tool) ?? null}
-                    previous={previous()}
-                    agentIndex={index()}
-                    nested={nested().has(id)}
-                    waiting={id === latestEnd() ? waitingAgents() : 0}
-                    shells={id === latestEnd() ? waitingShells() : []}
-                    viewport={() => scroll?.viewport}
-                    frozen={frozen().has(id) ? heights.get(id) : undefined}
-                    onBox={(box) => boxes.set(id, box)}
-                  />
-                )}
-              </Show>
+              <RowView
+                {...props}
+                width={props.width - 2 * EDGE_GAP}
+                row={place().row}
+                ask={ask()}
+                askOf={askOf}
+                todoChange={(tool) => changes().get(tool) ?? null}
+                previous={place().previous}
+                agentIndex={place().agentIndex}
+                nested={place().nested}
+                waiting={id === latestEnd() ? waitingAgents() : 0}
+                shells={id === latestEnd() ? waitingShells() : []}
+                viewport={() => scroll?.viewport}
+                frozen={height()}
+                onBox={(box) => boxes.set(id, box)}
+              />
             )
           }}
         </For>

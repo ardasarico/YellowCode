@@ -7,7 +7,6 @@ import {
   createContext,
   createMemo,
   createSignal,
-  ErrorBoundary,
   Index,
   Match,
   type JSX,
@@ -17,7 +16,8 @@ import {
   useContext,
 } from "solid-js"
 import type { ModFence } from "../../mods/api.ts"
-import { fenceFor, type Owned, reportModError } from "../../mods/registry.ts"
+import { ModView } from "../../mods/mod-view.tsx"
+import { fenceFor, type Owned } from "../../mods/registry.ts"
 import type { ChatImage } from "../../session/types.ts"
 import { theme } from "../../theme/theme.ts"
 import { DiffView, HEAD_LIMIT } from "../diff-view.tsx"
@@ -337,26 +337,22 @@ function modFence(token: Entry, streaming: boolean) {
 
 function ModFenceView(props: { fence: Owned<ModFence>; code: string; lang: string; width: number }) {
   return (
-    <ErrorBoundary
-      fallback={(error: unknown) => {
-        // Read at the throw: another mod's fence can take this block's place when one is turned off.
-        const mod = untrack(() => props.fence.mod)
-        queueMicrotask(() => reportModError(mod, error))
-        return null
-      }}
-    >
-      {createComponent(props.fence.view, {
-        get code() {
-          return props.code
-        },
-        get lang() {
-          return props.lang
-        },
-        get width() {
-          return props.width
-        },
-      })}
-    </ErrorBoundary>
+    <ModView
+      mod={props.fence.mod}
+      view={() =>
+        createComponent(props.fence.view, {
+          get code() {
+            return props.code
+          },
+          get lang() {
+            return props.lang
+          },
+          get width() {
+            return props.width
+          },
+        })
+      }
+    />
   )
 }
 

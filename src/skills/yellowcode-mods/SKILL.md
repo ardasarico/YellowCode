@@ -3,9 +3,9 @@ name: yellowcode-mods
 description: Write, change or debug a YellowCode mod — a TypeScript add-on that adds commands, shortcuts, panes, sidebar sections, dialogs, tool rows, code fences, overrides, agent tools or MCP servers to YellowCode. Use when the user wants YellowCode itself to do or show something new.
 ---
 
-`mod-api.md` is the full API of the installed version; read the parts you need before writing code. `examples/` holds the official Git, csv and terminal mods.
+`mod-api.md` is the full API of the installed version; read the parts you need before writing code. `examples/` holds the official Git, Notify and Terminal mods and a csv one.
 
-`mod-api.md` is copied from the YellowCode repo: where it names `official/mods/git`, `examples/csv` and `official/mods/terminal`, read `examples/git`, `examples/csv` and `examples/terminal` here. Its `../` links point into the repo (https://github.com/ardasarico/YellowCode), and `mods.md` is in the `yellowcode-docs` skill.
+`mod-api.md` is copied from the YellowCode repo: where it names `official/mods/<name>` or `examples/csv`, read `examples/<name>` here. Its `../` links point into the repo (https://github.com/ardasarico/YellowCode), and `mods.md` is in the `yellowcode-docs` skill.
 
 Work like this:
 
@@ -15,7 +15,10 @@ Work like this:
 
 Pitfalls:
 
-- A mod that throws in setup, a handler or a view is turned off at once; catch errors in your own timers, sockets and promises and log them.
+- A mod that throws in setup, a handler, a view, a timer or a promise is turned off at once. Catch what may fail in normal use, such as a `fetch`, and log it or tell the user with `mod.notify`.
+- Nothing checks a mod's types when it loads: run `tsc` as `mod-api.md` describes when TypeScript is at hand.
+- Pass `env: process.env` to every `Bun.spawn`.
+- Prefer the kit (`Diff`, `Code`, `Rule`), the built-in dialogs and plain `<box>` and `<text>`: OpenTUI is not covered by the API's promise, so a mod that leans on more of it can need an update later.
 - `setup` has 5 seconds.
 - Mods run with no sandbox; do not add network calls or file writes the user did not ask for.
 - Theme colours are not mods: point the user to themes in the `yellowcode-docs` skill.

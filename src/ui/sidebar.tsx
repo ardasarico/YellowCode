@@ -1,13 +1,15 @@
 import { type MouseEvent, RGBA, TextAttributes } from "@opentui/core"
 import type { Capabilities } from "../agent/capabilities.ts"
 import type { McpServerRow } from "../agent/lists.ts"
-import { createComponent, createMemo, createSignal, ErrorBoundary, For, Index, Show, untrack } from "solid-js"
+import { createComponent, createMemo, createSignal, For, Index, Show } from "solid-js"
 import type { ModSidebarZone } from "../mods/api.ts"
-import { DEFAULT_SECTION_ORDER, modSections, type RegisteredSection, reportModError } from "../mods/registry.ts"
+import { ModView } from "../mods/mod-view.tsx"
+import { DEFAULT_SECTION_ORDER, modSections, type RegisteredSection } from "../mods/registry.ts"
 import { FileLine } from "./changes/file-row.tsx"
 import type { FileRow } from "./changes/rows.ts"
 import type { SessionTitle } from "../session/titler.ts"
 import type { Session, Window } from "../session/types.ts"
+import { forWalk } from "../session/walk.ts"
 import { shownText } from "../session/agent-message.ts"
 import { type Todo, todoList } from "../session/todos.ts"
 import { todoMark } from "./todos/todo-row.tsx"
@@ -69,7 +71,7 @@ function firstUserLine(session: Session): string {
 }
 
 function serverActivity(session: Session, servers: McpServerRow[]): ServerActivity {
-  const items = Object.values(session.byId)
+  const items = Object.values(forWalk(session).byId)
   const tools = items.flatMap((item) => (item.kind === "tool" ? [item] : []))
   const waiting = new Set(
     items.flatMap((item) => (item.kind === "ask" && item.status === "pending" ? [item.toolUseId] : [])),
@@ -382,36 +384,32 @@ function Usage(props: {
   )
 }
 
+type SectionProps = { section: RegisteredSection; width: number; above: number; below: number }
+
 // A mod's section: the app's heading over the mod's view. A throw in any of the mod's code turns the mod off.
-function ModSection(props: { section: RegisteredSection; width: number; above: number; below: number }) {
-  const mod = untrack(() => props.section.mod)
+const ModSection = (props: SectionProps) => <ModView mod={props.section.mod} view={() => <SectionOf {...props} />} />
+
+function SectionOf(props: SectionProps) {
   return (
-    <ErrorBoundary
-      fallback={(error: unknown) => {
-        queueMicrotask(() => reportModError(mod, error))
-        return null
-      }}
-    >
-      <Show when={props.section.visible?.() ?? true}>
-        <box flexDirection="column" marginTop={props.above} marginBottom={props.below} flexShrink={0}>
-          <Heading
-            left={`${props.section.open() ? "▾" : "▸"} ${props.section.title}`}
-            right={props.section.right?.() ?? ""}
-            onMouseDown={(event) => {
-              event.preventDefault()
-              props.section.setOpen(!props.section.open())
-            }}
-          />
-          <Show when={props.section.open()}>
-            {createComponent(props.section.view, {
-              get width() {
-                return props.width
-              },
-            })}
-          </Show>
-        </box>
-      </Show>
-    </ErrorBoundary>
+    <Show when={props.section.visible?.() ?? true}>
+      <box flexDirection="column" marginTop={props.above} marginBottom={props.below} flexShrink={0}>
+        <Heading
+          left={`${props.section.open() ? "▾" : "▸"} ${props.section.title}`}
+          right={props.section.right?.() ?? ""}
+          onMouseDown={(event) => {
+            event.preventDefault()
+            props.section.setOpen(!props.section.open())
+          }}
+        />
+        <Show when={props.section.open()}>
+          {createComponent(props.section.view, {
+            get width() {
+              return props.width
+            },
+          })}
+        </Show>
+      </box>
+    </Show>
   )
 }
 

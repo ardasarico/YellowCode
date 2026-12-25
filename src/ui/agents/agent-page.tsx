@@ -108,7 +108,7 @@ export function PageScroll(props: { scrollRef: (scroll: ScrollBoxRenderable) => 
         trackOptions: { foregroundColor: theme.muted, backgroundColor: RGBA.fromValues(0, 0, 0, 0) },
       }}
     >
-      <box flexDirection="column" gap={1}>
+      <box flexDirection="column" gap={1} layoutMode="list">
         {props.children}
       </box>
     </scrollbox>

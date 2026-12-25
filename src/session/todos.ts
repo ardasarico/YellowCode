@@ -1,6 +1,7 @@
 import { z } from "zod"
 import { shownItems } from "./rewind.ts"
 import type { ItemId, Session, ToolCall } from "./types.ts"
+import { forWalk, itemsOf } from "./walk.ts"
 
 export type TodoState = "pending" | "active" | "done"
 export type Todo = { id: string; text: string; state: TodoState }
@@ -41,11 +42,13 @@ function apply(list: Todo[], tool: ToolCall): Todo[] {
   return list
 }
 
-const mainTodoCalls = (session: Session): ToolCall[] =>
-  shownItems(session.items, session.rewound).flatMap((id) => {
-    const item = session.byId[id]
-    return item?.kind === "tool" && item.toolKind === "todo" && item.status !== "error" ? [item] : []
-  })
+function mainTodoCalls(session: Session): ToolCall[] {
+  const { items, rewound } = forWalk(session)
+  const calls = itemsOf(session, "tool").filter((tool) => tool.toolKind === "todo" && tool.status !== "error")
+  if (calls.length === 0 || !rewound) return calls
+  const shown = new Set(shownItems(items, rewound))
+  return calls.filter((call) => shown.has(call.id))
+}
 
 // An agent that tells its steps as a list has them in the session; the others' come from their todo calls.
 export function todoList(session: Session): Todo[] {

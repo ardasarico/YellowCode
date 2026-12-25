@@ -1,10 +1,10 @@
-import { createComponent, createSignal, ErrorBoundary, untrack } from "solid-js"
+import { createComponent, createSignal, untrack } from "solid-js"
+import { ModView } from "../mods/mod-view.tsx"
 import type { ModPanePosition, ModPaneViewProps } from "../mods/api.ts"
 import {
   focusedPane,
   modPanes,
   type RegisteredPane,
-  reportModError,
   setFocusedPane,
   setPaneKeys,
   setPanePaste,
@@ -26,7 +26,6 @@ export function ModPaneView(props: {
   height: number
   onResizeStart: () => void
 }) {
-  const mod = untrack(() => props.pane.mod)
   const bottom = () => props.pane.position() === "bottom"
   const focused = () => focusedPane() === props.pane.key
   const edge = () => (focused() ? theme.accent : theme.frame)
@@ -53,14 +52,15 @@ export function ModPaneView(props: {
         setFocusedPane(props.pane.key)
       }}
     >
-      <ErrorBoundary
-        fallback={(error: unknown) => {
-          queueMicrotask(() => reportModError(mod, error))
-          return null
-        }}
-      >
-        {createComponent(props.pane.view, viewProps)}
-      </ErrorBoundary>
+      <ModView
+        mod={props.pane.mod}
+        view={() =>
+          createComponent(
+            untrack(() => props.pane.view),
+            viewProps,
+          )
+        }
+      />
     </box>
   )
   return (

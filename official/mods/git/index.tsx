@@ -1,7 +1,7 @@
-import { infoStringToFiletype, type KeyEvent } from "@opentui/core"
+import { infoStringToFiletype } from "@opentui/core"
 import { extname } from "node:path"
 import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js"
-import { defineMod, type ModApi, syntaxStyle, theme } from "yellowcode/mod"
+import { defineMod, type ModApi, type ModKeyEvent, syntaxStyle, theme } from "yellowcode/mod"
 import {
   chunks,
   diffLines,
@@ -47,10 +47,6 @@ const SIGN = { add: "+", del: "-", ctx: " " } as const
 const lineColor = (kind: Line["kind"]) =>
   kind === "add" ? theme.diffAddText : kind === "del" ? theme.diffDelText : theme.muted
 const plural = (count: number) => `${count} ${count === 1 ? "note" : "notes"}`
-const printable = (key: KeyEvent) => {
-  const code = key.sequence.charCodeAt(0)
-  return !key.ctrl && !key.meta && code >= 32 && code !== 127
-}
 
 type NoteStore = { notes: () => Notes; setNotes: (change: (notes: Notes) => Notes) => void }
 
@@ -131,7 +127,7 @@ async function showDiff(
           }
         setCursor(next)
       }
-      const typing = (key: KeyEvent, text: string) => {
+      const typing = (key: ModKeyEvent, text: string) => {
         const line = lineAt(cursor())
         if (key.name === "return") {
           if (line) store.setNotes((notes) => withNote(notes, path, line, text, change.from))
@@ -139,10 +135,10 @@ async function showDiff(
         } else if (key.name === "escape") setDraft(null)
         else if (key.ctrl && key.name === "u") setDraft("")
         else if (key.name === "backspace") setDraft(Array.from(text).slice(0, -1).join(""))
-        else if (printable(key)) setDraft(text + key.sequence)
+        else if (key.text) setDraft(text + key.text)
       }
       // True keeps the dialog open on Esc: it only drops the note being typed.
-      const pressed = (key: KeyEvent): boolean => {
+      const pressed = (key: ModKeyEvent): boolean => {
         const text = draft()
         if (text !== null) {
           typing(key, text)
@@ -269,7 +265,7 @@ function Row(props: { change: Change; width: number; onOpen: () => void }) {
 
 export default defineMod({
   setup(mod) {
-    const cwd = process.cwd()
+    const cwd = mod.cwd
     const [state, setState] = createSignal<GitState | null>(null)
 
     // One read at a time; a refresh asked for during one runs once more after it.
@@ -372,7 +368,7 @@ export default defineMod({
     const update = () => void refresh().catch((error: unknown) => mod.log.warn("cannot read git", error))
     mod.events.on("tool-done", update)
     mod.events.on("turn-end", update)
-    mod.events.on("focus", update)
+    mod.events.on("window-focused", update)
     update()
   },
 })

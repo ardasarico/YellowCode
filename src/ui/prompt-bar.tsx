@@ -2,7 +2,18 @@ import type { ModMode } from "../mods/api.ts"
 import { overridable } from "../mods/overridable.tsx"
 import { RGBA, TextAttributes } from "@opentui/core"
 import { useTerminalDimensions } from "@opentui/solid"
-import { type Accessor, createEffect, createSignal, Index, type JSX, onCleanup, onMount, Show, untrack } from "solid-js"
+import {
+  type Accessor,
+  createEffect,
+  createSignal,
+  Index,
+  type JSX,
+  mergeProps,
+  onCleanup,
+  onMount,
+  Show,
+  untrack,
+} from "solid-js"
 import { readClipboard } from "../input/clipboard.ts"
 import type { Draft } from "../input/draft.ts"
 import { loadImage } from "../input/image-file.ts"
@@ -481,6 +492,45 @@ function PromptBarBase(props: PromptBarProps) {
   )
 }
 
-export const PromptBar = overridable("prompt", PromptBarBase)
+export const PromptBar = overridable("prompt", PromptBarBase, {
+  read: (props) => ({
+    get focused() {
+      return props.focused
+    },
+    get width() {
+      return props.width
+    },
+    get placeholder() {
+      return props.placeholder
+    },
+  }),
+  change: (props, changes) =>
+    mergeProps(props, {
+      get placeholder() {
+        return changes.placeholder
+      },
+    }),
+})
 
-const InfoLine = overridable("status-line", InfoLineBase)
+const InfoLine = overridable("status-line", InfoLineBase, {
+  read: (props) => ({
+    get width() {
+      return props.width
+    },
+    get model() {
+      return props.model
+    },
+    get mode() {
+      return props.mode ?? null
+    },
+    get asking() {
+      return props.asking
+    },
+  }),
+  change: (props, changes) =>
+    mergeProps(props, {
+      get width() {
+        return changes.width
+      },
+    }),
+})

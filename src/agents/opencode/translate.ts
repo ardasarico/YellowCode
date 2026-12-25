@@ -298,18 +298,19 @@ export function createTranslator(options: { lasting?: boolean } = {}) {
   function count(message: string, tokens: Tokens, child: Child | undefined): Events {
     if (counted.has(message)) return []
     counted.add(message)
-    const cache = tokens.cache.read + tokens.cache.write
-    const all = tokens.input + tokens.output + tokens.reasoning + cache
+    const input = tokens.input + tokens.cache.read + tokens.cache.write
+    const all = input + tokens.output + tokens.reasoning
     if (child) {
       child.tokens += all
       return []
     }
     if (turn) {
-      turn.input += tokens.input
+      turn.input += input
       turn.output += tokens.output
       turn.tokens += all
     }
-    used = tokens.input + cache
+    // The reply is in the context of the next request.
+    used = all
     return [{ type: "context.used", tokens: used, at: 0 }]
   }
 

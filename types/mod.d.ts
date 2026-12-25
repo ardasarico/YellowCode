@@ -2,23 +2,24 @@
 import type { KeyEvent, RGBA, SyntaxStyle } from "@opentui/core"
 import type { Component, JSX } from "solid-js"
 
-export declare const apiVersion = "0.2.2"
+export declare const apiVersion = "1.0.0"
 
+export type ModColor = RGBA
 export type ModTheme = {
-  readonly background: RGBA | null
-  readonly text: RGBA
-  readonly muted: RGBA
-  readonly faint: RGBA
-  readonly accent: RGBA
-  readonly success: RGBA
-  readonly warning: RGBA
-  readonly error: RGBA
-  readonly frame: RGBA
-  readonly selection: RGBA | null
-  readonly diffAddText: RGBA
-  readonly diffDelText: RGBA
-  readonly diffAdd: RGBA | null
-  readonly diffDel: RGBA | null
+  readonly background: ModColor | null
+  readonly text: ModColor
+  readonly muted: ModColor
+  readonly faint: ModColor
+  readonly accent: ModColor
+  readonly success: ModColor
+  readonly warning: ModColor
+  readonly error: ModColor
+  readonly frame: ModColor
+  readonly selection: ModColor | null
+  readonly diffAddText: ModColor
+  readonly diffDelText: ModColor
+  readonly diffAdd: ModColor | null
+  readonly diffDel: ModColor | null
 }
 export declare const theme: ModTheme
 export declare const syntaxStyle: () => SyntaxStyle
@@ -29,7 +30,6 @@ export declare function Rule(props: { width: number }): JSX.Element
 export type ModStorage = {
   get(key: string): unknown
   set(key: string, value: unknown): void
-  readonly path: string
 }
 export type ModLog = {
   info(message: string, detail?: unknown): void
@@ -62,6 +62,7 @@ export type ModSettingDefinition =
       step: number
       default: number
       unit?: string
+      note?: string
     }
   | {
       type: "text"
@@ -105,15 +106,24 @@ export type ModCommand = {
 }
 export type ModKey = {
   key: string
-  run(): void
+  run(): void | Promise<void>
   when?: "always" | "pane"
+}
+export type ModKeyEvent = {
+  readonly name: string
+  readonly text: string
+  readonly ctrl: boolean
+  readonly shift: boolean
+  readonly alt: boolean
+  readonly cmd: boolean
+  readonly native: KeyEvent
 }
 export type ModPanePosition = "bottom" | "right"
 export type ModPaneViewProps = {
   width: number
   height: number
   focused: boolean
-  onKey: (handler: (key: KeyEvent) => void) => Dispose
+  onKey: (handler: (key: ModKeyEvent) => void) => Dispose
   onPaste: (handler: (text: string) => void) => Dispose
 }
 export type ModPaneOptions = {
@@ -143,22 +153,59 @@ export type ModSectionOptions = {
   visible?: () => boolean
   view: (props: { width: number }) => JSX.Element
 }
+export type ModToolKind =
+  | "shell"
+  | "read"
+  | "search"
+  | "edit"
+  | "write"
+  | "delete"
+  | "move"
+  | "fetch"
+  | "websearch"
+  | "agent"
+  | "message"
+  | "workflow"
+  | "question"
+  | "plan"
+  | "mode"
+  | "think"
+  | "skill"
+  | "todo"
+  | "mcp"
+  | "other"
+export type ModToolRef = {
+  readonly name: string
+  readonly server: string | null
+  readonly kind: ModToolKind
+  readonly rawName: string
+}
+export type ModAskKind = "permission" | "question" | "plan"
 export type ModEvents = {
-  "tool-done": {
-    name: string
-    kind: ModToolKind
-    status: "done" | "error" | "stopped"
+  "tool-done": ModToolRef & {
+    readonly status: "done" | "error" | "stopped"
   }
   "turn-end": {
-    error: string | null
+    readonly error: string | null
+    readonly interrupted: boolean
+    readonly durationMs: number
+    readonly by: "user" | "agent"
   }
-  focus: Record<string, never>
+  "ask-opened": {
+    readonly id: string
+    readonly kind: ModAskKind
+    readonly tool: ModToolRef | null
+  }
   "message-sent": {
-    text: string
+    readonly text: string
   }
   "model-changed": {
-    model: string | null
+    readonly model: string
   }
+  "session-changed": {
+    readonly id: string
+  }
+  "window-focused": Record<string, never>
 }
 export type ModNotifyOptions = {
   level?: "info" | "warning" | "error"
@@ -170,10 +217,18 @@ export type ModMode = {
   kind: ModModeKind
 }
 export type ModSession = {
-  model(): string | null
+  agent(): {
+    readonly id: string
+    readonly name: string
+  } | null
   id(): string | null
-  running(): boolean
+  model(): string | null
   mode(): ModMode | null
+  running(): boolean
+  asking(): boolean
+}
+export type ModWindow = {
+  away(): boolean
 }
 export type ModChooseOptions = {
   title: string
@@ -197,7 +252,7 @@ export type ModInputOptions = {
 export type ModDialogViewProps = {
   width: number
   height: number
-  onKey: (handler: (key: KeyEvent) => boolean | void) => Dispose
+  onKey: (handler: (key: ModKeyEvent) => boolean | void) => Dispose
   close(): void
 }
 export type ModDialogOptions = {
@@ -216,36 +271,11 @@ export type ModDialogHandle = {
 }
 export type ModDialogs = {
   choose(options: ModChooseOptions): Promise<string | null>
-  confirm(options: ModConfirmOptions): Promise<true | null>
+  confirm(options: ModConfirmOptions): Promise<boolean>
   input(options: ModInputOptions): Promise<string | null>
   open(options: ModDialogOptions): ModDialogHandle
 }
-export type ModToolKind =
-  | "shell"
-  | "read"
-  | "search"
-  | "edit"
-  | "write"
-  | "delete"
-  | "move"
-  | "fetch"
-  | "websearch"
-  | "agent"
-  | "message"
-  | "workflow"
-  | "question"
-  | "plan"
-  | "mode"
-  | "think"
-  | "skill"
-  | "todo"
-  | "mcp"
-  | "other"
-export type ModToolCall = {
-  readonly name: string
-  readonly kind: ModToolKind
-  readonly short: string
-  readonly source: string | null
+export type ModToolCall = ModToolRef & {
   readonly input: unknown
   readonly result: string
   readonly status: "running" | "done" | "error" | "stopped"
@@ -273,31 +303,22 @@ export type ModFence = {
   ) => JSX.Element
   instructions?: string
 }
-export type ModOverridePoints = {
+export type ModPartProps = {
   "user-message": {
-    readonly item: {
-      readonly id: string
-      readonly text: string
-      readonly to: {
-        readonly id: string
-        readonly name: string
-      } | null
-    }
+    readonly text: string
+    readonly to: string | null
     readonly selected: boolean
     readonly expanded: boolean
   }
   thinking: {
-    readonly item: {
-      readonly id: string
-      readonly text: string
-      readonly streaming: boolean
-      readonly durationMs: number | null
-    }
-    readonly selected?: boolean
-    readonly expanded?: boolean
+    readonly text: string
+    readonly streaming: boolean
+    readonly durationMs: number | null
+    readonly selected: boolean
+    readonly expanded: boolean
   }
   "turn-end": {
-    readonly parts: readonly {
+    readonly turns: readonly {
       readonly durationMs: number
       readonly inputTokens: number
       readonly outputTokens: number
@@ -310,11 +331,9 @@ export type ModOverridePoints = {
     readonly waiting: number
   }
   "system-row": {
-    readonly item: {
-      readonly level: "info" | "warning" | "error"
-      readonly text: string
-      readonly detail?: readonly string[]
-    }
+    readonly level: "info" | "warning" | "error"
+    readonly text: string
+    readonly detail: readonly string[]
   }
   prompt: {
     readonly focused: boolean
@@ -324,14 +343,35 @@ export type ModOverridePoints = {
   "status-line": {
     readonly width: number
     readonly model: string | null
-    readonly mode?: ModMode | null
+    readonly mode: ModMode | null
     readonly asking: boolean
   }
 }
-export type ModWrap<P extends ModOverridePoints[keyof ModOverridePoints]> = (Original: Component<P>) => Component<P>
+export type ModPartChanges = {
+  "user-message": {
+    readonly text?: string
+  }
+  thinking: {
+    readonly text?: string
+  }
+  "turn-end": object
+  "system-row": {
+    readonly text?: string
+    readonly detail?: readonly string[]
+  }
+  prompt: {
+    readonly placeholder?: string
+  }
+  "status-line": {
+    readonly width?: number
+  }
+}
+export type ModWrap<K extends keyof ModPartProps> = (
+  Original: Component<ModPartChanges[K]>,
+) => Component<ModPartProps[K]>
 export type ModOverrides = {
-  wrap<K extends keyof ModOverridePoints>(point: K, wrap: ModWrap<ModOverridePoints[K]>): Dispose
-  beforeSend(change: (text: string) => string | null): Dispose
+  wrap<K extends keyof ModPartProps>(part: K, wrap: ModWrap<K>): Dispose
+  beforeSend(change: (text: string) => string | null | Promise<string | null>): Dispose
 }
 export type ModToolResult =
   | string
@@ -350,6 +390,10 @@ export type ModTool = {
   }
   run(input: Record<string, unknown>): ModToolResult | Promise<ModToolResult>
 }
+export type ModTools = {
+  readonly supported: boolean
+  add(tool: ModTool): Dispose
+}
 export type ModApi<S extends ModSettingDefinitions = ModSettingDefinitions> = {
   readonly id: string
   readonly storage: ModStorage
@@ -364,9 +408,7 @@ export type ModApi<S extends ModSettingDefinitions = ModSettingDefinitions> = {
   readonly panes: {
     add(pane: ModPaneOptions): ModPane
   }
-  readonly tools: {
-    add(tool: ModTool): Dispose
-  }
+  readonly tools: ModTools
   readonly sidebar: {
     add(section: ModSectionOptions): Dispose
   }
@@ -391,6 +433,7 @@ export type ModApi<S extends ModSettingDefinitions = ModSettingDefinitions> = {
   }
   open(target: string): Promise<boolean>
   readonly session: ModSession
+  readonly window: ModWindow
   readonly prompt: {
     insert(text: string): void
   }

@@ -8,13 +8,16 @@ import { createModHost, type ModAgent, revokedReason } from "./host.ts"
 import { autoUpdate } from "./install/auto-update.ts"
 import { installAt } from "./install/install.ts"
 import { type ListedMod, type ModList, onListFetched, readCachedList, refreshList } from "./install/list.ts"
-import { onModError, onModNotify } from "./registry.ts"
+import { modRunning, onModError, onModNotify } from "./registry.ts"
+import { createLoadGuard } from "./load-guard.ts"
+import { modOfElement } from "./mod-view.tsx"
 import { linkRuntime } from "./runtime.ts"
 
 export const mods = createModHost({
   folder: homePath("mods"),
   disabled: () => settings.disabledMods,
   saveDisabled: setDisabledMods,
+  guard: createLoadGuard(homePath("mod-loading")),
   revoked: (id, manifest, record) => revokedReason(readCachedList()?.list.revoked ?? [], id, manifest, record),
 })
 
@@ -33,16 +36,23 @@ function inFolder(error: unknown, folder: string): boolean {
   return stack.includes(`${folder}/`) || stack.includes(`${real(folder)}/`)
 }
 
-// Whether the error's stack points into the mod's folder.
-export function raisedByMod(id: string, error: unknown): boolean {
-  const entry = mods.entries.find((candidate) => candidate.id === id)
-  return entry !== undefined && inFolder(error, entry.folder)
+// The mod whose files appear in the error's stack. An error without a stack, such as a thrown text, tells no more than
+// whose timer it came from.
+function modOfError(error: unknown): string | null {
+  if (!(error instanceof Error) || !error.stack?.includes("\n")) return modRunning()
+  return mods.entries.find((entry) => inFolder(error, entry.folder))?.id ?? null
 }
 
-// The running mod whose files appear in an error's stack, for errors thrown where no mod is known, like a mouse handler.
-export function modOfError(error: unknown): string | null {
-  const entry = mods.entries.find((candidate) => candidate.status === "on" && inFolder(error, candidate.folder))
-  return entry?.id ?? null
+// For errors that surface where no mod is known: a timer, a promise nobody waits for, a mouse handler, a frame that could
+// not be drawn (`element` is the one that threw). Turns the mod they came from off, or answers false when they are no
+// mod's.
+export function blameMod(error: unknown, element?: unknown): boolean {
+  const mod = modOfError(error) ?? modOfElement(element)
+  if (mod === null) return false
+  if (mods.entries.some((entry) => entry.id === mod && entry.status === "on")) mods.fail(mod, error)
+  // What a mod that is off already left running may fail for as long as it likes.
+  else log.debug(`mod ${mod}: an error after it was turned off`, error)
+  return true
 }
 
 // `problem` is false for the plain "mods are off" line; `error` is a mod's notice at its error level.
@@ -66,6 +76,13 @@ onListFetched(() => {
     setModNotice({ text: `${revoked.length} mods were revoked and turned off · /mods`, problem: true })
 })
 
+// Why a mod is off, for the end of the notice line, where a narrow window cuts it; /mods has the rest.
+function reasonOf(id: string | undefined): string {
+  const entry = mods.entries.find((candidate) => candidate.id === id)
+  const reason = entry?.error?.message.replace(/^Error: /, "") ?? entry?.problem ?? ""
+  return reason === "" ? "" : `: ${reason.split("\n")[0]}`
+}
+
 // The agent the mods loaded for last, and the load of the moment; null while mods are off.
 let loadedFor: ModAgent | null = null
 let loading = Promise.resolve()
@@ -78,10 +95,15 @@ async function loadFor(agent: ModAgent): Promise<void> {
     if (!failed.includes(id)) failed.push(id)
   })
   mods.discover(agent)
-  if (mods.entries.length > 0) linkRuntime(mods.folder)
+  if (mods.entries.length > 0) {
+    linkRuntime(mods.folder)
+    // An error deep in Solid or OpenTUI still names the mod's file that led there; the default is ten calls.
+    Error.stackTraceLimit = 50
+  }
   await mods.loadAll()
   stop()
-  if (failed.length === 1) setModNotice({ text: `Mod ${failed[0]} did not load · /mods`, problem: true })
+  if (failed.length === 1)
+    setModNotice({ text: `Mod ${failed[0]} did not load, see /mods${reasonOf(failed[0])}`, problem: true })
   else if (failed.length > 1) setModNotice({ text: `${failed.length} mods did not load · /mods`, problem: true })
   for (const entry of mods.entries) log.info(`mod ${entry.id}: ${entry.status}`, entry.problem ?? undefined)
 }
@@ -106,7 +128,7 @@ export async function startMods(off: boolean, agent: ModAgent): Promise<void> {
     turnedOff.add(id)
     const text =
       turnedOff.size === 1
-        ? `Mod ${id} failed and was turned off · /mods`
+        ? `Mod ${id} was turned off, see /mods${reasonOf(id)}`
         : `${turnedOff.size} mods failed and were turned off · /mods`
     setModNotice({ text, problem: true })
     setTimeout(() => turnedOff.clear(), 0)

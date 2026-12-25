@@ -6,7 +6,7 @@ tabs. `` Ctrl+` `` shows or hides the pane, `Ctrl+1` to `Ctrl+9` switch tabs, an
 The agent gets two read-only tools, `terminal_list` and `terminal_read`, so it can read what a dev server or a test
 run printed. It cannot type into your terminals.
 
-It works with Claude Code and Codex.
+It works with every agent. Pi takes no tools from YellowCode, so there it cannot read your terminals.
 
 ## Settings
 

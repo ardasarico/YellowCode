@@ -11,7 +11,7 @@
     "087925990222",
     "087925990222",
     "a348db7530ad",
-    "b99eb9693ee0"
+    "426ff3cf8920"
   ],
   "fileOriginals": [],
   "state": {
@@ -173,7 +173,7 @@
         "by": "user",
         "costUsd": 0.0009235100000000001,
         "durationMs": 1187,
-        "inputTokens": 2,
+        "inputTokens": 17869,
         "outputTokens": 5,
         "error": null,
         "retries": 0,

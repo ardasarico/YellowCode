@@ -173,7 +173,7 @@
     },
     {
       "type": "context.used",
-      "tokens": 33000,
+      "tokens": 33180,
       "at": 1798211450862
     },
     {
@@ -208,7 +208,7 @@
     },
     {
       "type": "context.used",
-      "tokens": 84000,
+      "tokens": 84180,
       "at": 1798211450890
     },
     {
@@ -217,7 +217,7 @@
       "interrupted": false,
       "local": false,
       "durationMs": 118,
-      "inputTokens": 3000,
+      "inputTokens": 117000,
       "outputTokens": 360,
       "tokens": 117360,
       "sessionCostUsd": 0.06141,
@@ -244,7 +244,7 @@
     {
       "context": {
         "model": "anthropic/claude-opus-5-5",
-        "used": 84000,
+        "used": 84180,
         "window": 200000,
         "categories": [],
         "files": [],
@@ -335,7 +335,7 @@
         "by": "user",
         "costUsd": 0.06141,
         "durationMs": 118,
-        "inputTokens": 3000,
+        "inputTokens": 117000,
         "outputTokens": 360,
         "error": null,
         "retries": 0,
@@ -351,7 +351,7 @@
       "tokens": 117360,
       "costUsd": 0.06141,
       "context": {
-        "used": 84000,
+        "used": 84180,
         "window": 200000
       },
       "limits": {

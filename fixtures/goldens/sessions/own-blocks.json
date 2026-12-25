@@ -97,7 +97,7 @@
     "24c238d7992e",
     "24c238d7992e",
     "d11dcaeca857",
-    "f36b391aa70e"
+    "04ac59fc832e"
   ],
   "fileOriginals": [],
   "state": {
@@ -252,7 +252,7 @@
         "by": "user",
         "costUsd": 0.0017641100000000002,
         "durationMs": 7638,
-        "inputTokens": 2,
+        "inputTokens": 17932,
         "outputTokens": 1661,
         "error": null,
         "retries": 0,

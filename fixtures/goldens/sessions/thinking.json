@@ -43,7 +43,7 @@
     "a559c2c11e03",
     "a559c2c11e03",
     "f4914a8e1226",
-    "2b90cd97431d"
+    "a3c6ef36ecff"
   ],
   "fileOriginals": [],
   "state": {
@@ -206,7 +206,7 @@
         "by": "user",
         "costUsd": 0.003684,
         "durationMs": 2347,
-        "inputTokens": 2,
+        "inputTokens": 18201,
         "outputTokens": 88,
         "error": null,
         "retries": 0,
