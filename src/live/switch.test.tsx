@@ -277,6 +277,10 @@ test("what is sent right after /clear waits, and goes to the new session once an
   // A command goes out once the agent has told which ones it has.
   expect(texts()).toEqual([[], ["hello"]])
   expect(await screen()).toContain("❯ half a")
+  // The `!` command runs in a real shell, and only what it said by then goes along.
+  const ran = () => Object.values(agents[1]?.store.state.byId ?? {}).some((item) => item.kind === "tool" && item.result)
+  // oxlint-disable-next-line no-await-in-loop
+  for (let tries = 0; tries < 60 && !ran(); tries++) await settle()
   agents[1]?.store.event({
     type: "lists",
     lists: {
@@ -286,9 +290,7 @@ test("what is sent right after /clear waits, and goes to the new session once an
     },
     at: 0,
   })
-  // The `!` command between them runs in a real shell.
-  // oxlint-disable-next-line no-await-in-loop
-  for (let tries = 0; tries < 60 && agents[1]?.sent.length !== 3; tries++) await settle()
+  await settle()
   expect(texts()).toEqual([[], ["hello", "/note this", "bye"]])
   expect(agents[1]?.sent[1]?.command).toEqual({ name: "note", args: "this" })
   expect(agents[1]?.sent[2]?.context).toContain("shell-output")
