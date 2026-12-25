@@ -1,5 +1,5 @@
 import { log } from "../log/log.ts"
-import type { AgentKind } from "./agent.ts"
+import type { AgentKind, Detection } from "./agent.ts"
 import type { AgentKindId } from "./ids.ts"
 import type { SessionEntry, SessionRef } from "./sessions.ts"
 
@@ -54,3 +54,10 @@ export function createRegistry(kinds: SessionKind[], waitMs = LIST_MS) {
     },
   }
 }
+
+// One that cannot tell counts as not installed.
+export const detectSafely = (kind: Pick<AgentKind, "id" | "detect">): Promise<Detection> =>
+  kind.detect().catch((error: unknown) => {
+    log.warn(`${kind.id} detection failed`, String(error))
+    return { installed: false }
+  })

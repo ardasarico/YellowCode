@@ -1,8 +1,6 @@
 import { type Ask, onceOption, appAsk } from "../agent/ask.ts"
 import type { Handoff } from "../session/handoff.ts"
 
-const PREFIX = "move-"
-
 const messages = (count: number) => `${count} ${count === 1 ? "message" : "messages"}`
 
 // "6 messages and 2 images", and whether images stay behind with none going along.
@@ -25,7 +23,7 @@ export function moveAsk(id: string, handoff: Handoff, from: string, to: string, 
   const left = handoff.leftOut > 0 ? `, ${handoff.leftOut} left out` : ""
   const { what, stay } = moving(handoff)
   return appAsk("switch", {
-    id: `${PREFIX}${id}`,
+    id: `move-${id}`,
     title: `Switch to ${model} · ${to}`,
     target:
       `A new ${to} session takes over. This conversation goes along as text ahead of your message: ` +
@@ -33,5 +31,3 @@ export function moveAsk(id: string, handoff: Handoff, from: string, to: string, 
     options: [onceOption("switch", "allow", "Switch and send"), onceOption("cancel", "deny", "Cancel")],
   })
 }
-
-export const moveOf = (askId: string): string | null => (askId.startsWith(PREFIX) ? askId.slice(PREFIX.length) : null)

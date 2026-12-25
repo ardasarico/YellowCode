@@ -20,7 +20,7 @@ export type SwitchDeps = {
   start(runner: Runner, options: StartOptions, store: SessionStore): Promise<Live>
   startOptions(runner: Runner, resume: StartOptions["resume"]): StartOptions
   // What the user is told of a failed start. `detail`, the last lines of a process that died, is for the screen only.
-  startProblem(runner: Runner, error: unknown): SessionEnd
+  startProblem(error: unknown): SessionEnd
   // The mods load for the agent before it starts, so it starts with their tools.
   modsFor(kind: Runner["kind"]): Promise<void>
   capture(): Pick<Capture, "follow" | "adopt"> | null
@@ -322,7 +322,7 @@ export function createSwitch(deps: SwitchDeps) {
           throw error
         })
     } catch (error) {
-      const said = deps.startProblem(runner, error)
+      const said = deps.startProblem(error)
       log.error(`cannot start ${kind.id}`, said.text)
       following?.()
       const text = `Cannot start ${kind.name}: ${said.text}`

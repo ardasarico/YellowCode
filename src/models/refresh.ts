@@ -7,7 +7,7 @@ import { catalogFile, readCatalog, saveListed } from "./catalog.ts"
 
 const PROBE_MS = 60_000
 
-type Probed = Pick<AgentKind, "id" | "detect" | "listModels">
+export type Probed = Pick<AgentKind, "id" | "detect" | "listModels">
 
 const probes = new Map<AgentKindId, Promise<boolean>>()
 

@@ -402,3 +402,5 @@ export function createSends(deps: SendDeps) {
     carriedBy: (store: SessionStore) => (carrying?.store === store ? carrying.handoff : null),
   }
 }
+
+export type Sends = ReturnType<typeof createSends>

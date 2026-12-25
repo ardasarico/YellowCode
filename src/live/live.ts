@@ -7,6 +7,7 @@ import type { ClaudeHooks } from "../agents/claude/agent.ts"
 import type { InputProvider } from "../input/provider.ts"
 import type { SharedMcp } from "../mcp/handover.ts"
 import type { SessionStore } from "../session/session.ts"
+import type { Session } from "../session/types.ts"
 import type { Subagents } from "../subagents/tool.ts"
 
 export type Back = { ok: true } | { ok: false; problem: string | null }
@@ -61,6 +62,13 @@ export type View = {
 
 // The agent of the moment, compared by identity: Claude's changes with each claude its agent starts.
 export const runOf = (running: Live) => running.hooks.run ?? running.agent
+
+// Whether the user sent the session something; what waits for the next one is not its own.
+export const hasMessage = (state: Session): boolean =>
+  state.items.some((id) => {
+    const item = state.byId[id]
+    return item?.kind === "user" && !item.held
+  })
 
 // Sessions of different agents may share an id.
 export const sameSession = (a: SessionRef, b: SessionRef) => a.agent === b.agent && a.id === b.id
