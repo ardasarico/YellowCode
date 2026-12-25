@@ -29,9 +29,9 @@ export const gitRead = (
 const FILTERS = ["config", "--null", "--name-only", "--get-regexp", "^filter\\."]
 const FILTER_OFF = { clean: "", smudge: "", process: "", required: "false" }
 
-// `git diff` against the files on disk, without git's locks: it writes the index when it may refresh it, whatever
-// --no-optional-locks says. So a raw listing also names files of which only the time changed. `filters` names the filters that would have run. The caller
-// gives no option that brings a program back.
+// `git diff` against the files on disk, without git's locks. Allowed to refresh the index it writes it, whatever
+// --no-optional-locks says, so it may not, and a raw listing also names files of which only the time changed. `filters`
+// names the filters that would have run. The caller gives no option that brings a program back.
 export async function gitDiff(
   args: string[],
   cwd: string,
@@ -52,6 +52,6 @@ export async function gitDiff(
   const safe = ["--no-ext-diff", "--no-textconv", "--submodule=short", "--ignore-submodules=dirty", "--no-color"]
   // Listing failed: which filters there are is not known, so nothing is read.
   if (listed === null || (listed.code ?? 2) > 1) return { run: null, filters }
-  const diff = ["--no-optional-locks", ...BIG_FILE, "-c", "diff.autoRefreshIndex=true", "diff", ...safe, ...args]
+  const diff = ["--no-optional-locks", ...BIG_FILE, "-c", "diff.autoRefreshIndex=false", "diff", ...safe, ...args]
   return { run: await gitRead(diff, cwd, timeoutMs, { env }), filters }
 }
