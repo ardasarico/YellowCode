@@ -321,4 +321,9 @@ type Events =
 // `at` is epoch milliseconds, when the agent said it; a replay passes the recorded time.
 export type AgentEvent = { at: number } & Events
 
+type Untimed<E> = E extends unknown ? Omit<E, "at"> : never
+
+// An event before it gets its time.
+export type EventDraft = Untimed<AgentEvent>
+
 export type AgentEventType = AgentEvent["type"]

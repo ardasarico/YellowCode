@@ -51,3 +51,9 @@ export type SubagentCall = { name: string; task: string; prompt: string; type: s
 
 // `id` stays the same while the text changes.
 export type Todo = { id: string; text: string; state: "pending" | "running" | "done" }
+
+// The longest one-line summary a call's row gets.
+export const SUMMARY_LENGTH = 120
+
+export const cutSummary = (line: string): string =>
+  line.length <= SUMMARY_LENGTH ? line : `${line.slice(0, SUMMARY_LENGTH - 1)}…`

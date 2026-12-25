@@ -5,11 +5,12 @@ import type { AgentEvent } from "../../agent/events.ts"
 import type { ModeId, PartId, PromptId, TaskId, ToolId } from "../../agent/ids.ts"
 import type { Image, Todo } from "../../agent/tools.ts"
 import { oneLine } from "../../text.ts"
-import { blankEnd, callOf, calledOf, endOf, isTool, mediaOf, type Call, type ToolItem } from "./tools.ts"
+import { callOf, calledOf, endOf, isTool, mediaOf, type Call, type ToolItem } from "./tools.ts"
 import { createMeter, limitsOf, type Meter } from "./usage.ts"
 import type { ThreadItem } from "./wire/items.ts"
 import type { Notification } from "./wire/notifications.ts"
 import type { Turn } from "./wire/thread.ts"
+import { plainEnd } from "../shared/calls.ts"
 
 type Events = AgentEvent[]
 type UserMessage = Extract<ThreadItem, { type: "userMessage" }>
@@ -376,7 +377,7 @@ export function createTranslator(
     for (const [id, known] of tools) {
       if (known.ended || known.thread !== of) continue
       known.ended = true
-      events.push(blankEnd(id, "stopped", known.output))
+      events.push(plainEnd(id, "stopped", known.output))
     }
     return events
   }
@@ -798,7 +799,7 @@ export function createTranslator(
             agentType: "",
             at: 0,
           },
-          { ...blankEnd(terminal.itemId, "done", known.output), background: true, task: terminal.itemId },
+          { ...plainEnd(terminal.itemId, "done", known.output), background: true, task: terminal.itemId },
         )
       }
       return stamp(events, at)

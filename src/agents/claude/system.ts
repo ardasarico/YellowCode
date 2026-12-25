@@ -1,8 +1,8 @@
-import type { LimitWindow, SessionInfo } from "../../agent/events.ts"
+import type { LimitWindow, SessionInfo, EventDraft } from "../../agent/events.ts"
 import type { McpServerRow } from "../../agent/lists.ts"
 import { log } from "../../log/log.ts"
 import { type ProtocolMessage } from "./wire/messages.ts"
-import { type Draft, textOf } from "./draft.ts"
+import { textOf } from "./draft.ts"
 import { LOGIN_HINT, needsLogin } from "./login.ts"
 import { placeOf, shortName, stateOf, toolServer } from "./mcp-rows.ts"
 import { mcpOf } from "./tools.ts"
@@ -59,10 +59,10 @@ export function initInfo(message: System<"init">): SessionInfo {
 }
 
 // A mode change reports itself as a status too, and says nothing about a compaction going on.
-function statusOf(message: System<"status">): Draft[] {
+function statusOf(message: System<"status">): EventDraft[] {
   const prompts = message.user_message_uuids ?? []
   const requesting = message.status === "requesting"
-  const out: Draft[] = []
+  const out: EventDraft[] = []
   if (!requesting && prompts.length > 0) out.push({ type: "user.taken", prompts })
   if (message.permissionMode) out.push({ type: "mode", mode: message.permissionMode })
   if (message.status === "compacting") out.push({ type: "compaction", running: true })
@@ -71,7 +71,7 @@ function statusOf(message: System<"status">): Draft[] {
   return out
 }
 
-export function limitsOf(message: Of<"rate_limit_event">): Draft[] {
+export function limitsOf(message: Of<"rate_limit_event">): EventDraft[] {
   const info = message.rate_limit_info
   const family = info.rateLimitType?.match(/^seven_day_(opus|sonnet)$/)?.[1] ?? null
   const windows: LimitWindow[] = []
@@ -99,7 +99,7 @@ export function limitsOf(message: Of<"rate_limit_event">): Draft[] {
 }
 
 // The system lines that need nothing kept between lines; null for one this file does not take.
-export function systemOf(message: Of<"system">): Draft[] | null {
+export function systemOf(message: Of<"system">): EventDraft[] | null {
   switch (message.subtype) {
     case "status":
       return statusOf(message)
@@ -146,7 +146,7 @@ export function createSystem() {
   let loginNeeded = false
   let loginShown = false
 
-  function init(message: System<"init">): Draft[] {
+  function init(message: System<"init">): EventDraft[] {
     model = message.model
     return [
       { type: "info", info: initInfo(message) },
@@ -155,14 +155,14 @@ export function createSystem() {
   }
 
   // claude repeats an API error as a reply of its own, and the turn's end already shows it.
-  function apiError(message: Of<"assistant">): Draft[] {
+  function apiError(message: Of<"assistant">): EventDraft[] {
     const text = textOf(message.message.content)
     if (needsLogin(message.error, text)) loginNeeded = true
     return []
   }
 
-  function result(message: Of<"result">): Draft[] {
-    const out: Draft[] = []
+  function result(message: Of<"result">): EventDraft[] {
+    const out: EventDraft[] = []
     const window = model === null ? undefined : message.modelUsage?.[model]?.contextWindow
     if (window !== undefined) out.push({ type: "context.window", tokens: window })
     const errors = message.errors ?? []

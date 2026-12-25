@@ -7,11 +7,12 @@ import { type ProtocolMessage, type UserBlock, INTERRUPTED_CALL } from "./wire/m
 import { OWN_ASK, OWN_SESSIONS } from "../../own-tools/names.ts"
 import { oneLine } from "../../text.ts"
 import { questionsOf } from "./questions.ts"
-import { type Draft, imagesOf } from "./draft.ts"
+import { imagesOf } from "./draft.ts"
 import { resultOutcome } from "../../own-tools/ask-result.ts"
 import { writtenContent } from "./summary.ts"
 import { summarizeToolInput } from "../shared/summary.ts"
 import type { Relay } from "./relay.ts"
+import type { EventDraft } from "../../agent/events.ts"
 
 type Of<T extends ProtocolMessage["type"]> = Extract<ProtocolMessage, { type: T }>
 type ResultContent = Extract<UserBlock, { type: "tool_result" }>["content"]
@@ -138,7 +139,7 @@ function resultImages(name: string | undefined, input: unknown, content: ResultC
 }
 
 // Read numbers each line it gives back; Glob gives one path a line.
-function countOf(name: string | undefined, result: string): Extract<Draft, { type: "tool.end" }>["count"] {
+function countOf(name: string | undefined, result: string): Extract<EventDraft, { type: "tool.end" }>["count"] {
   const lines = result.split("\n").filter((line) => line.trim() !== "")
   if (name === "Read") {
     const numbered = lines.filter((line) => /^\s*\d+\t/.test(line))
@@ -169,7 +170,7 @@ export function createTools(relay: Relay) {
   // Searches kept out of the chat until their input says what they load.
   const searches = new Set<ToolId>()
 
-  function start(id: ToolId, parent: ToolId | null, name: string): Draft[] {
+  function start(id: ToolId, parent: ToolId | null, name: string): EventDraft[] {
     const kind = kindOf(name)
     calls.set(id, { name, kind, parent, input: undefined })
     const relayed = parent === null && relay.tool(id, name)
@@ -181,7 +182,7 @@ export function createTools(relay: Relay) {
   }
 
   // An assistant line's tool_use block: the call's whole input. A call that did not stream starts here.
-  function called(block: { id: ToolId; name: string; input: unknown }, parent: ToolId | null): Draft[] {
+  function called(block: { id: ToolId; name: string; input: unknown }, parent: ToolId | null): EventDraft[] {
     const out = calls.has(block.id) ? [] : start(block.id, parent, block.name)
     const call = calls.get(block.id)
     if (call) call.input = block.input
@@ -210,12 +211,12 @@ export function createTools(relay: Relay) {
     return out
   }
 
-  function results(message: Of<"user">): Draft[] {
+  function results(message: Of<"user">): EventDraft[] {
     const content = message.message.content
     if (message.isReplay || typeof content === "string") return []
     const fileResult = message.tool_use_result
     const main = !message.parent_tool_use_id
-    const out: Draft[] = []
+    const out: EventDraft[] = []
     for (const block of content) {
       if (block.type !== "tool_result") continue
       const id = block.tool_use_id

@@ -4,13 +4,12 @@ import { basename, extname, isAbsolute, join } from "node:path"
 import type { AgentEvent } from "../../agent/events.ts"
 import type { ToolId } from "../../agent/ids.ts"
 import type { FileChange, Image, SubagentCall, ToolKind } from "../../agent/tools.ts"
-import { SUMMARY_LENGTH } from "../../session/tool-summary.ts"
-import { oneLine } from "../../text.ts"
 import { summarizeToolInput } from "../shared/summary.ts"
 import { resultOutcome } from "../../own-tools/ask-result.ts"
 import { hunksOf } from "../shared/hunks.ts"
 import type { ThreadItem } from "./wire/items.ts"
 import { ownAskQuestions } from "../../own-tools/ask-input.ts"
+import { pathLine, shortLine, lineCount, plainEnd } from "../shared/calls.ts"
 
 type Called = Extract<AgentEvent, { type: "tool.called" }>
 type Ended = Extract<AgentEvent, { type: "tool.end" }>
@@ -59,14 +58,6 @@ const absolute = (path: string, directory: string | null) =>
     ? path
     : join(directory, path)
 
-const short = (text: string) => {
-  const line = oneLine(text.split("\n")[0])
-  return line.length <= SUMMARY_LENGTH ? line : `${line.slice(0, SUMMARY_LENGTH - 1)}…`
-}
-
-// A path stays whole, as the row cuts it from the start.
-const pathLine = (path: string) => (Bun.stripANSI(path).split("\n")[0] ?? "").replace(/\p{Cc}/gu, " ")
-
 type Command = Item<"commandExecution">
 
 const SINGLE = /^(?:\S*\/)?(?:ba|z)?sh -l?c '((?:[^']|'\\'')*)'$/s
@@ -102,9 +93,9 @@ function commandSummary(item: Command, kind: ToolKind): string {
   if (kind === "search") {
     const [action] = actions
     const where = action?.path ? absolute(action.path, cwd) : cwd
-    return action?.query ? short(`${action.query} in ${where}`) : pathLine(where)
+    return action?.query ? shortLine(`${action.query} in ${where}`) : pathLine(where)
   }
-  return short(commandOf(item))
+  return shortLine(commandOf(item))
 }
 
 type Change = Item<"fileChange">["changes"][number]
@@ -154,12 +145,19 @@ function collabCall(item: Item<"collabAgentToolCall">): Call {
   const base = { name: item.tool, mcp: null, command: null, agent: null, message: null }
   const input = { prompt: item.prompt ?? null, model: item.model ?? null, agents: item.receiverThreadIds }
   if (item.tool === "spawnAgent") {
-    const agent = { name: "agent", task: short(prompt), prompt, type: "", model: item.model ?? "" }
-    return { ...base, kind: "agent", title: "agent", input, summary: short(prompt), agent }
+    const agent = { name: "agent", task: shortLine(prompt), prompt, type: "", model: item.model ?? "" }
+    return { ...base, kind: "agent", title: "agent", input, summary: shortLine(prompt), agent }
   }
   const [to] = item.receiverThreadIds
   if (MESSAGES.has(item.tool) && to !== undefined)
-    return { ...base, kind: "message", title: "message", input, summary: short(prompt), message: { to, text: prompt } }
+    return {
+      ...base,
+      kind: "message",
+      title: "message",
+      input,
+      summary: shortLine(prompt),
+      message: { to, text: prompt },
+    }
   const count = item.receiverThreadIds.length
   const summary = count === 0 ? "" : count === 1 ? "1 agent" : `${count} agents`
   return { ...base, kind: "other", title: item.tool, input, summary }
@@ -225,7 +223,7 @@ export function callOf(item: ToolItem, cwd: string | null): Call {
         kind: "websearch",
         title: "websearch",
         input: { query, action: item.action },
-        summary: short(query),
+        summary: shortLine(query),
       }
     }
     case "imageView": {
@@ -240,7 +238,7 @@ export function callOf(item: ToolItem, cwd: string | null): Call {
       }
     }
     case "imageGeneration":
-      return other("image_generation", { prompt: item.revisedPrompt ?? null }, short(item.revisedPrompt ?? ""))
+      return other("image_generation", { prompt: item.revisedPrompt ?? null }, shortLine(item.revisedPrompt ?? ""))
     case "sleep":
       return other("sleep", { durationMs: item.durationMs }, `${item.durationMs} ms`)
     case "functionCallOutput":
@@ -248,7 +246,7 @@ export function callOf(item: ToolItem, cwd: string | null): Call {
     case "hookPrompt":
       break
   }
-  return other("hook", { fragments: item.fragments }, short(item.fragments[0]?.text ?? ""))
+  return other("hook", { fragments: item.fragments }, shortLine(item.fragments[0]?.text ?? ""))
 }
 
 // What a web search's action names: its query, its queries, or the page it opened.
@@ -282,27 +280,6 @@ export function calledOf(id: ToolId, call: Call): Called {
   }
 }
 
-export function blankEnd(id: ToolId, status: Ended["status"], result: string): Ended {
-  return {
-    type: "tool.end",
-    id,
-    status,
-    result,
-    images: [],
-    patch: null,
-    created: false,
-    content: null,
-    unchanged: false,
-    exitCode: null,
-    count: null,
-    outcome: null,
-    background: false,
-    task: null,
-    files: [],
-    at: 0,
-  }
-}
-
 const DENIED: Ended["outcome"] = { status: "denied", said: "", why: "declined", note: "" }
 
 const MEDIA: Record<string, string> = {
@@ -315,11 +292,10 @@ const MEDIA: Record<string, string> = {
 
 export const mediaOf = (path: string) => MEDIA[extname(path).toLowerCase()] ?? "image/png"
 
-const lines = (text: string) => (text === "" ? 0 : text.replace(/\n$/, "").split("\n").length)
 const filled = (text: string) => text.split("\n").filter((line) => line.trim() !== "").length
 
 function countOf(kind: ToolKind, title: string, output: string): Ended["count"] {
-  if (kind === "read") return { n: lines(output), noun: "line" }
+  if (kind === "read") return { n: lineCount(output), noun: "line" }
   if (kind === "search") return { n: filled(output), noun: title === "list" ? "file" : "match" }
   return null
 }
@@ -357,7 +333,7 @@ const STATUS: Record<string, Ended["status"]> = {
 export function endOf(item: ToolItem, call: Call, output: string, cwd: string | null): Ended {
   const reported = "status" in item && typeof item.status === "string" ? item.status : "completed"
   const status = STATUS[reported] ?? "done"
-  const end = { ...blankEnd(item.id, status, ""), outcome: reported === "declined" ? DENIED : null }
+  const end = { ...plainEnd(item.id, status, ""), outcome: reported === "declined" ? DENIED : null }
   switch (item.type) {
     case "commandExecution": {
       const result = item.aggregatedOutput ?? output

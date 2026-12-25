@@ -6,7 +6,7 @@ import { join } from "node:path"
 import type { Agent, AgentKind, Detection, Prompt, RestartOptions, StartOptions } from "../../agent/agent.ts"
 import type { AgentEvent, SessionInfo } from "../../agent/events.ts"
 import type { EffortId, ModelRef, ModeId, Outcome, PromptId } from "../../agent/ids.ts"
-import type { CommandRow, ListName, ModeRow } from "../../agent/lists.ts"
+import { type CommandRow, type ListName, type ModeRow, commandRow } from "../../agent/lists.ts"
 import { suggestFiles } from "../../input/files.ts"
 import { log } from "../../log/log.ts"
 import { homePath } from "../../paths.ts"
@@ -41,6 +41,8 @@ import { errorText } from "../../errors.ts"
 import { isRecord } from "../../json.ts"
 import { type ReplyErrors, createReplies } from "../shared/replies.ts"
 import { createQueue } from "../shared/queue.ts"
+import { notBuilt } from "../shared/not-built.ts"
+import { contextTotal } from "../shared/calls.ts"
 
 const REQUEST_MS = 60_000
 const GONE = { text: "Pi stopped responding", detail: [] }
@@ -84,19 +86,13 @@ const realDeps: Deps = {
 }
 
 const now = () => Date.now()
-const notYet = (what: string): Outcome => ({ ok: false, problem: `Pi ${what} is not built yet` })
-const later = (what: string) => () => Promise.resolve(notYet(what))
+const later = notBuilt("Pi")
 
 // Pi runs /compact over its own RPC command; get_commands does not list it.
-const COMPACT: CommandRow = {
-  name: "compact",
-  description: "Summarize the conversation to free up context",
+const COMPACT = commandRow("compact", "Summarize the conversation to free up context", {
   argumentHint: "[instructions]",
-  aliases: [],
   builtin: true,
-  setting: null,
-  knob: null,
-}
+})
 
 type Client = {
   // `ms`: how long to wait for the answer, null as long as pi runs.
@@ -148,15 +144,7 @@ function client(transport: Transport): Client {
 function commandRows(data: unknown): CommandRow[] {
   const parsed = commands.safeParse(data)
   if (!parsed.success) return []
-  return parsed.data.commands.map((row) => ({
-    name: row.name,
-    description: row.description ?? "",
-    argumentHint: "",
-    aliases: [],
-    builtin: false,
-    setting: null,
-    knob: null,
-  }))
+  return parsed.data.commands.map((row) => commandRow(row.name, row.description ?? ""))
 }
 
 async function usable(deps: Deps): Promise<string> {
@@ -928,15 +916,7 @@ async function start(options: StartOptions, deps: Deps): Promise<PiAgent> {
     skills: { toggle: later("skills"), reload: later("skills") },
     permissions: { remove: later("permissions") },
     settings: { rows: () => Promise.reject(new Error("Pi settings are not built yet")), write: later("settings") },
-    context: () =>
-      Promise.resolve({
-        model: model?.id ?? "",
-        used,
-        window: window ?? 0,
-        categories: [],
-        files: [],
-        tools: [],
-      }),
+    context: () => Promise.resolve(contextTotal(model?.id ?? "", used, window ?? 0)),
     usage: () => Promise.reject(new Error("Pi usage is not built yet")),
     // Pi has no file search over RPC; its own editor lists the files locally too.
     files: (query) => suggestFiles(query),

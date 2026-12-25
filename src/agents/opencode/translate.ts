@@ -18,7 +18,6 @@ import { imagesOf, messageOf, promptImages, promptOf } from "./prompts.ts"
 import { createTasks, type Child } from "./tasks.ts"
 import {
   absolute,
-  blankEnd,
   called,
   executeNames,
   goesOn,
@@ -33,6 +32,7 @@ import { modelKey, retryReason, type Windows } from "./usage.ts"
 import type { Form, PermissionRequest } from "./wire/asks.ts"
 import type { OpencodeEvent } from "./wire/events.ts"
 import { userPayload, type Message } from "./wire/messages.ts"
+import { plainEnd } from "../shared/calls.ts"
 
 type Events = AgentEvent[]
 const backgroundResult = z.looseObject({ source: z.literal("subagent"), childID: z.string(), state: z.string() })
@@ -518,7 +518,7 @@ export function createTranslator(options: { lasting?: boolean } = {}) {
     if (tools.get(id)?.ended !== false) return []
     const task = tasks.ofCall(id)
     const stopped = error.type === "aborted" || (task !== null && tasks.stopped(task))
-    const end = { ...blankEnd(id, stopped ? "stopped" : "error", error.message), task }
+    const end = { ...plainEnd(id, stopped ? "stopped" : "error", error.message), task }
     if (error.type === "permission.rejected")
       end.outcome = { status: "denied", said: error.message, why: "declined", note: error.message }
     return [...tasks.settled(id, stopped ? "stopped" : "failed", now, turn !== null), ...toolDone(id, end)]

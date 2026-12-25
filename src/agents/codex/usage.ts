@@ -1,5 +1,5 @@
 // Codex's token counts and account limits as the chat's usage events. Codex reports no cost.
-import type { AccountLimits, ContextReport } from "../../agent/agent.ts"
+import type { AccountLimits } from "../../agent/agent.ts"
 import type { AgentEvent, LimitWindow } from "../../agent/events.ts"
 import type { RateLimits, RateLimitsReply, TokenUsage } from "./wire/thread.ts"
 
@@ -45,15 +45,6 @@ export function createMeter() {
 export type Meter = ReturnType<typeof createMeter>
 
 // Codex has no categories, only the total.
-export const contextReport = (model: string, used: number, window: number): ContextReport => ({
-  model,
-  used,
-  window,
-  categories: [],
-  files: [],
-  tools: [],
-})
-
 // The account's own limit; another names the model it is for.
 const ACCOUNT_LIMIT = "codex"
 

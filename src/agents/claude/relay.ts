@@ -1,8 +1,9 @@
 import type { PartId, PromptId, ToolId } from "../../agent/ids.ts"
 import type { ProtocolMessage } from "./wire/messages.ts"
 import { readAgentMessage } from "../../session/agent-message.ts"
-import { type Draft, textOf } from "./draft.ts"
+import { textOf } from "./draft.ts"
 import { stripShellContext } from "./user.ts"
+import type { EventDraft } from "../../agent/events.ts"
 
 type Pending = { to: string; prompt: PromptId | null; own: boolean; touched: boolean }
 
@@ -29,7 +30,7 @@ export function createRelay() {
   let afterSend = false
   let running = false
 
-  function shown(parts: PartId[], tools: ToolId[]): Draft[] {
+  function shown(parts: PartId[], tools: ToolId[]): EventDraft[] {
     for (const id of [...parts, ...tools]) quiet.delete(id)
     return [{ type: "shown", parts, tools }]
   }
@@ -77,19 +78,19 @@ export function createRelay() {
       return true
     },
     // A long text is an answer of its own, not the short line after passing a message on.
-    textEnd(part: PartId, text: string): Draft[] {
+    textEnd(part: PartId, text: string): EventDraft[] {
       if (!quiet.has(part) || !(text.trim().includes("\n") || text.length > 160)) return []
       return shown([part], [])
     },
     // A quiet call whose input turns out to pass nothing on is shown.
-    called(id: ToolId, input: unknown): Draft[] {
+    called(id: ToolId, input: unknown): EventDraft[] {
       const name = quiet.get(id)
       if (name === "ToolSearch" && !(JSON.stringify(input) ?? "").includes("SendMessage")) return shown([], [id])
       if (name === "SendMessage" && messageTo(input) === undefined) return shown([], [id])
       return []
     },
     // The result of a SendMessage call.
-    settle(input: unknown, failed: boolean, text: string): Draft[] {
+    settle(input: unknown, failed: boolean, text: string): EventDraft[] {
       const to = messageTo(input)
       if (to === undefined) return []
       const index = pending.findIndex((entry) => entry.to === to)

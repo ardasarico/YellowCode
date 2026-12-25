@@ -1,14 +1,12 @@
 // An earlier pi session as events, read from its file: the branch it is on, one turn per user message. The whole
 // branch is one page.
-import type { AgentEvent } from "../../agent/events.ts"
+import type { AgentEvent, EventDraft } from "../../agent/events.ts"
 import type { PromptId } from "../../agent/ids.ts"
 import type { HistoryPage } from "../../agent/sessions.ts"
 import { calledOf, endOf, imagesOf, labelOf } from "./tools.ts"
 import type { Entry } from "./sessions.ts"
 import { branchOf } from "./sessions.ts"
 import { message as messageSchema, type Message } from "./wire.ts"
-
-type Bare = AgentEvent extends infer E ? (E extends AgentEvent ? Omit<E, "at"> : never) : never
 
 const timeOf = (entry: Entry, message: Message | null) =>
   message?.timestamp ?? (typeof entry["timestamp"] === "string" ? Date.parse(entry["timestamp"]) || 0 : 0)
@@ -26,7 +24,7 @@ export function historyEvents(entries: Entry[], prompts: Map<string, PromptId>, 
     start: number
     last: number
   } = { input: 0, output: 0, tokens: 0, error: null, interrupted: false, start: 0, last: 0 }
-  const push = (at: number, ...bare: Bare[]) => {
+  const push = (at: number, ...bare: EventDraft[]) => {
     for (const one of bare) events.push({ ...one, at })
   }
 

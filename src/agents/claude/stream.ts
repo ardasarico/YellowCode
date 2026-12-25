@@ -1,9 +1,10 @@
 import type { PartId, ToolId } from "../../agent/ids.ts"
 import type { ProtocolMessage } from "./wire/messages.ts"
-import { type Draft, textOf } from "./draft.ts"
+import { textOf } from "./draft.ts"
 import type { Relay } from "./relay.ts"
 import type { Tasks } from "./tasks.ts"
 import type { Tools } from "./tools.ts"
+import type { EventDraft } from "../../agent/events.ts"
 
 type Of<T extends ProtocolMessage["type"]> = Extract<ProtocolMessage, { type: T }>
 type Block = { kind: "text" | "thinking"; part: PartId } | { kind: "tool"; id: ToolId }
@@ -21,19 +22,19 @@ export function createStream(tools: Tools, relay: Relay, tasks: Tasks) {
 
   const quietText = (part: PartId, parent: ToolId | null) => parent === null && relay.text(part)
 
-  function end(block: Extract<Block, { part: PartId }>, text: string | null): Draft {
+  function end(block: Extract<Block, { part: PartId }>, text: string | null): EventDraft {
     open.delete(block.part)
     return { type: block.kind === "text" ? "text.end" : "thinking.end", part: block.part, text }
   }
 
-  function endOpen(cursor: Cursor): Draft[] {
-    const ends: Draft[] = []
+  function endOpen(cursor: Cursor): EventDraft[] {
+    const ends: EventDraft[] = []
     for (const block of cursor.blocks.values())
       if (block.kind !== "tool" && open.has(block.part)) ends.push(end(block, null))
     return ends
   }
 
-  function streamEvent(message: Of<"stream_event">): Draft[] {
+  function streamEvent(message: Of<"stream_event">): EventDraft[] {
     const thread = message.parent_tool_use_id
     const parent = tasks.current(thread)
     const cursor = cursors.get(thread)
@@ -92,7 +93,7 @@ export function createStream(tools: Tools, relay: Relay, tasks: Tasks) {
     return []
   }
 
-  function assistant(message: Of<"assistant">): Draft[] {
+  function assistant(message: Of<"assistant">): EventDraft[] {
     const local = message.message.model === "<synthetic>"
     if (local && message.uuid) {
       if (localReplies.has(message.uuid)) return []
@@ -105,7 +106,7 @@ export function createStream(tools: Tools, relay: Relay, tasks: Tasks) {
     }
     const thread = message.parent_tool_use_id ?? null
     const parent = tasks.current(thread)
-    const out: Draft[] = [{ type: "reply" }]
+    const out: EventDraft[] = [{ type: "reply" }]
     const usage = message.message.usage
     if (usage && !parent && !local) {
       const tokens =
@@ -149,7 +150,7 @@ export function createStream(tools: Tools, relay: Relay, tasks: Tasks) {
     return out
   }
 
-  function localOutput(content: string): Draft[] {
+  function localOutput(content: string): EventDraft[] {
     const part = `part-${++parts}`
     return [
       { type: "text.start", part, parent: null, text: content, local: true, quiet: relay.text(part) },
@@ -158,7 +159,7 @@ export function createStream(tools: Tools, relay: Relay, tasks: Tasks) {
   }
 
   // A turn's end closes every part still streaming.
-  function finish(): Draft[] {
+  function finish(): EventDraft[] {
     const ends = [...cursors.values()].flatMap(endOpen)
     cursors.clear()
     return ends

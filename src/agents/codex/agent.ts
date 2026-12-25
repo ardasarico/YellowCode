@@ -43,7 +43,7 @@ import { removeThread, searchThreads, sharedPrompts } from "./saved.ts"
 import { listSessions } from "./sessions.ts"
 import { createSettings } from "./settings.ts"
 import { createDelivery } from "./steer.ts"
-import { accountLimits, allLimits, contextReport, limitsOf } from "./usage.ts"
+import { accountLimits, allLimits, limitsOf } from "./usage.ts"
 import { answerOnce } from "./titles.ts"
 import { createTranslator } from "./translate.ts"
 import { folderTrusted } from "../../trust/folder.ts"
@@ -65,6 +65,8 @@ import {
 } from "./wire/thread.ts"
 import { errorText } from "../../errors.ts"
 import { createQueue } from "../shared/queue.ts"
+import { notBuilt } from "../shared/not-built.ts"
+import { contextTotal } from "../shared/calls.ts"
 
 const START_MS = 15_000
 const GONE = { text: "Codex stopped responding", detail: [] }
@@ -135,8 +137,7 @@ const realDeps: Deps = {
   openUrl,
 }
 
-const notYet = (what: string): Outcome => ({ ok: false, problem: `Codex ${what} is not built yet` })
-const later = (what: string) => () => Promise.resolve(notYet(what))
+const later = notBuilt("Codex")
 
 function within<T>(promise: Promise<T>, what: string, ms = START_MS): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -1036,7 +1037,7 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
       rows: () => (ended || closed ? Promise.reject(new Error(DOWN)) : config.rows()),
       write: (id, value) => (ended || closed ? Promise.resolve({ ok: false, problem: DOWN }) : config.write(id, value)),
     },
-    context: () => Promise.resolve(contextReport(now.model, translator.meter.used(), translator.meter.window())),
+    context: () => Promise.resolve(contextTotal(now.model, translator.meter.used(), translator.meter.window())),
     usage: () => Promise.reject(new Error("Codex usage is not built yet")),
     files: (query) => (ended || closed ? Promise.resolve([]) : findFiles(rpc, opened.cwd, query)),
     setClientTools: later("client tools"),

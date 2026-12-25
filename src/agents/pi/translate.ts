@@ -3,7 +3,7 @@
 // not echo our prompt ids, so a user message is matched to the oldest prompt we sent with the same text, or else the
 // oldest one (a prompt template changes the text).
 import type { Prompt } from "../../agent/agent.ts"
-import type { AgentEvent } from "../../agent/events.ts"
+import type { AgentEvent, EventDraft } from "../../agent/events.ts"
 import type { PromptId, ToolId } from "../../agent/ids.ts"
 import { existsSync } from "node:fs"
 import { parseJson } from "../../json.ts"
@@ -14,9 +14,6 @@ export type Via = "start" | "steer" | "queue"
 
 // `late`: the chat shows the prompt waiting until pi takes it in, as one sent again after an Esc.
 type Own = { prompt: Prompt; text: string; via: Via; late: boolean }
-
-// Events without their time; the translator stamps them.
-type Bare = AgentEvent extends infer E ? (E extends AgentEvent ? Omit<E, "at"> : never) : never
 
 export type Translator = {
   sent(prompt: Prompt, text: string, via: Via, late?: boolean): void
@@ -44,7 +41,7 @@ const reasonOf = (text: string | undefined) => RETRY_REASONS.find(([pattern]) =>
 const userText = (message: Message) => (typeof message.content === "string" ? message.content : textOf(message.content))
 
 // Every pi line gives at least one event.
-function stamp(events: Bare[], at: number): AgentEvent[] {
+function stamp(events: EventDraft[], at: number): AgentEvent[] {
   const stamped: AgentEvent[] = []
   for (const event of events.length > 0 ? events : [{ type: "seen" as const }]) stamped.push({ ...event, at })
   return stamped
@@ -91,16 +88,16 @@ export function createTranslator(cwd: string, exists: (path: string) => boolean 
     return index < 0 ? null : (own.splice(index, 1)[0] ?? null)
   }
 
-  function step(prompts: PromptId[]): Bare[] {
+  function step(prompts: PromptId[]): EventDraft[] {
     if (!stepping) return []
     stepping = false
     return [{ type: "turn.step", prompts }]
   }
 
-  function user(entry: Message): Bare[] {
+  function user(entry: Message): EventDraft[] {
     const text = userText(entry)
     const prompt = take(text)
-    const shown: Bare = {
+    const shown: EventDraft = {
       type: "user",
       prompt: prompt?.prompt.id ?? null,
       text,
@@ -109,7 +106,7 @@ export function createTranslator(cwd: string, exists: (path: string) => boolean 
       history: false,
       cutPoint: true,
     }
-    const taken: Bare[] =
+    const taken: EventDraft[] =
       prompt && (prompt.via !== "start" || prompt.late) ? [{ type: "user.taken", prompts: [prompt.prompt.id] }] : []
     if (!firstUser) {
       firstUser = true
@@ -126,7 +123,7 @@ export function createTranslator(cwd: string, exists: (path: string) => boolean 
     tool.created = !exists(absolute(path, cwd))
   }
 
-  function call(id: ToolId, name: string): Bare {
+  function call(id: ToolId, name: string): EventDraft {
     tools.set(id, { name, input: null, ended: false, args: "", created: null })
     return { type: "tool.start", id, parent: null, name, kind: kindOf(name), ...labelOf(name), quiet: false }
   }
@@ -139,9 +136,9 @@ export function createTranslator(cwd: string, exists: (path: string) => boolean 
   }
 
   // Parts of the message that did not stream come whole.
-  function unstreamed(done: Message): Bare[] {
+  function unstreamed(done: Message): EventDraft[] {
     if (typeof done.content === "string" || !done.content) return []
-    return done.content.flatMap((part, index): Bare[] => {
+    return done.content.flatMap((part, index): EventDraft[] => {
       if (streamed.has(index)) return []
       const id = partId(index)
       if (part.type === "text" && part.text)
@@ -166,7 +163,7 @@ export function createTranslator(cwd: string, exists: (path: string) => boolean 
     })
   }
 
-  function assistant(update: Extract<PiEvent, { type: "message_update" }>["assistantMessageEvent"]): Bare[] {
+  function assistant(update: Extract<PiEvent, { type: "message_update" }>["assistantMessageEvent"]): EventDraft[] {
     const index = update.contentIndex ?? 0
     const id = partId(index)
     switch (update.type) {
@@ -213,8 +210,8 @@ export function createTranslator(cwd: string, exists: (path: string) => boolean 
     }
   }
 
-  function stopTools(): Bare[] {
-    const events: Bare[] = []
+  function stopTools(): EventDraft[] {
+    const events: EventDraft[] = []
     for (const [id, tool] of tools) {
       if (tool.ended) continue
       tool.ended = true
@@ -224,13 +221,13 @@ export function createTranslator(cwd: string, exists: (path: string) => boolean 
     return events
   }
 
-  function settle(aborted: boolean, at: number): Bare[] {
+  function settle(aborted: boolean, at: number): EventDraft[] {
     const stop = last?.stopReason
     const interrupted = aborted || stop === "aborted"
     const error = !interrupted && stop === "error" ? (last?.errorMessage ?? "pi stopped with an error") : null
     const waiting = own.filter((prompt) => prompt.via !== "start")
     own.splice(0, own.length, ...own.filter((prompt) => prompt.via === "start"))
-    const events: Bare[] = [
+    const events: EventDraft[] = [
       ...stopTools(),
       {
         type: "turn.end",
@@ -244,7 +241,7 @@ export function createTranslator(cwd: string, exists: (path: string) => boolean 
         sessionCostUsd: null,
         prompts: [],
       },
-      ...waiting.map((prompt): Bare => ({ type: "user.dropped", prompt: prompt.prompt.id })),
+      ...waiting.map((prompt): EventDraft => ({ type: "user.dropped", prompt: prompt.prompt.id })),
     ]
     running = false
     tools.clear()
@@ -252,7 +249,7 @@ export function createTranslator(cwd: string, exists: (path: string) => boolean 
     return events
   }
 
-  function translate(event: PiEvent, at: number): Bare[] {
+  function translate(event: PiEvent, at: number): EventDraft[] {
     switch (event.type) {
       case "agent_start":
         running = true

@@ -1,28 +1,13 @@
-import type { CommandRow } from "../../agent/lists.ts"
+import { type CommandRow, commandRow } from "../../agent/lists.ts"
 import { agentCommands, withModCommands, OWN_COMMANDS } from "../../input/commands.ts"
 import type { InputProvider } from "../../input/provider.ts"
 import type { SessionStore } from "../../session/session.ts"
 
 // The agent's /clear is its own terminal's (opencode's, Codex's); here YellowCode starts a new session.
-export const CLEAR: CommandRow = {
-  name: "clear",
-  description: "Start a new session; this one stays in /resume",
-  argumentHint: "",
-  aliases: [],
-  builtin: false,
-  setting: null,
-  knob: null,
-}
+export const CLEAR = commandRow("clear", "Start a new session; this one stays in /resume")
 
-const row = (name: string, description: string, argumentHint = "", knob: CommandRow["knob"] = null): CommandRow => ({
-  name,
-  description,
-  argumentHint,
-  aliases: [],
-  builtin: true,
-  setting: null,
-  knob,
-})
+const row = (name: string, description: string, argumentHint = "", knob: CommandRow["knob"] = null): CommandRow =>
+  commandRow(name, description, { argumentHint, builtin: true, knob })
 
 // What YellowCode does itself for an agent that lists no such command: the knobs, the context report, a name for the
 // session and plan mode.

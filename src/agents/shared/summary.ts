@@ -1,6 +1,6 @@
 // One line for a call's row, from the first field that says what the call is about.
 import { z } from "zod"
-import { SUMMARY_LENGTH } from "../../session/tool-summary.ts"
+import { cutSummary } from "../../agent/tools.ts"
 
 const fields = z.looseObject({
   file_path: z.string().optional(),
@@ -36,6 +36,5 @@ export function summarizeToolInput(input: unknown): string {
     ""
   const line = Bun.stripANSI(value).split("\n")[0] ?? ""
   // A path stays whole: the row cuts it from the start, so the file name stays.
-  if (line.length <= SUMMARY_LENGTH || value === f.file_path || value === f.path) return line
-  return `${line.slice(0, SUMMARY_LENGTH - 1)}…`
+  return value === f.file_path || value === f.path ? line : cutSummary(line)
 }

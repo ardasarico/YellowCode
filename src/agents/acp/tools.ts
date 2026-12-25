@@ -5,13 +5,13 @@ import type { AgentEvent } from "../../agent/events.ts"
 import type { ToolId } from "../../agent/ids.ts"
 import type { FileChange, Hunk, Image, SubagentCall, ToolKind } from "../../agent/tools.ts"
 import { OWN_ASK_SERVER } from "../../own-tools/names.ts"
-import { SUMMARY_LENGTH } from "../../session/tool-summary.ts"
 import { oneLine } from "../../text.ts"
 import { diffText, hunksOf, wholeFile } from "../shared/hunks.ts"
 import type { Profile } from "./profile.ts"
 import { at, listAt, metaOf, numberAt, stringAt, type ToolContent, type ToolUpdate } from "./wire.ts"
 import { isRecord } from "../../json.ts"
 import { ownAskQuestions } from "../../own-tools/ask-input.ts"
+import { shortLine, lineCount } from "../shared/calls.ts"
 
 // The ask's name, on its row too.
 export const ASK = "ask"
@@ -115,11 +115,6 @@ export function pathsOf(call: Call): string[] {
 // Rows that show the call's own name in place of what it does.
 const OWN_NAME = new Set<ToolKind>(["other", "mcp", "agent", "question", "plan", "todo", "think"])
 
-const short = (text: string) => {
-  const line = oneLine(text.split("\n")[0])
-  return line.length <= SUMMARY_LENGTH ? line : `${line.slice(0, SUMMARY_LENGTH - 1)}…`
-}
-
 function summaryOf(call: Call, kind: ToolKind, command: string | null, cwd: string): string {
   if (command !== null) return command
   if (OWN_NAME.has(kind)) {
@@ -162,7 +157,7 @@ export function factsOf(call: Call, cwd: string, named: Named): Facts {
       mcp?.tool ?? (OWN_NAME.has(kind) ? (named.name ?? (isName ? title : kind === "other" ? "tool" : kind)) : kind),
     mcp,
     agent,
-    summary: short(
+    summary: shortLine(
       kind === "other" && named.name === undefined && !isName
         ? title
         : summaryOf(call, kind, kind === "shell" ? command : null, cwd),
@@ -312,7 +307,6 @@ export function diffsOf(call: Call, cwd: string): FileDiff[] {
 }
 
 const WRITES = new Set<ToolKind>(["edit", "write", "delete", "move"])
-const lines = (text: string) => (text === "" ? 0 : text.replace(/\n$/, "").split("\n").length)
 
 // `created`: an ask or an update before the end said the file is a new one, which the end itself may not.
 export function endOf(
@@ -344,7 +338,7 @@ export function endOf(
     content: null,
     unchanged: false,
     exitCode,
-    count: facts.kind === "read" && status === "done" ? { n: lines(result), noun: "line" } : null,
+    count: facts.kind === "read" && status === "done" ? { n: lineCount(result), noun: "line" } : null,
     outcome,
     background: false,
     task: null,

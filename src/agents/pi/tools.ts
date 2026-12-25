@@ -5,11 +5,10 @@ import { isAbsolute, join } from "node:path"
 import type { AgentEvent } from "../../agent/events.ts"
 import type { ToolId } from "../../agent/ids.ts"
 import type { FileChange, Image, ToolKind } from "../../agent/tools.ts"
-import { SUMMARY_LENGTH } from "../../session/tool-summary.ts"
-import { oneLine } from "../../text.ts"
 import { hunksOf } from "../shared/hunks.ts"
 import type { Part, ToolResult } from "./wire.ts"
 import { isRecord } from "../../json.ts"
+import { shortLine, plainEnd, lineCount } from "../shared/calls.ts"
 
 type Called = Extract<AgentEvent, { type: "tool.called" }>
 type Ended = Extract<AgentEvent, { type: "tool.end" }>
@@ -45,11 +44,6 @@ const field = (input: unknown, key: string): string | null => {
   return typeof value === "string" ? value : null
 }
 
-const short = (text: string) => {
-  const line = oneLine(text.split("\n")[0])
-  return line.length <= SUMMARY_LENGTH ? line : `${line.slice(0, SUMMARY_LENGTH - 1)}…`
-}
-
 // Pi's tools take `@file` and `~/file` too.
 const expanded = (path: string) => {
   const bare = path.startsWith("@") ? path.slice(1) : path
@@ -66,11 +60,11 @@ export const absolute = (path: string, cwd: string) => {
 
 function summaryOf(name: string, input: unknown): string {
   const command = field(input, "command")
-  if (name === "bash" && command !== null) return short(command)
+  if (name === "bash" && command !== null) return shortLine(command)
   const path = field(input, "path")
   const pattern = field(input, "pattern")
-  if (pattern !== null) return short(path === null ? pattern : `${pattern} in ${path}`)
-  if (path !== null) return short(path)
+  if (pattern !== null) return shortLine(path === null ? pattern : `${pattern} in ${path}`)
+  if (path !== null) return shortLine(path)
   return ""
 }
 
@@ -106,8 +100,6 @@ export const imagesOf = (content: Part[] | undefined): Image[] =>
       data: part.data ?? "",
       path: null,
     }))
-
-const lines = (text: string) => (text === "" ? 0 : text.replace(/\n$/, "").split("\n").length)
 
 function exitCodeOf(result: ToolResult | undefined): number | null {
   const code = isRecord(result?.structuredContent) ? result.structuredContent["exit_code"] : undefined
@@ -149,20 +141,13 @@ export function endOf(
           },
         ]
   return {
-    type: "tool.end",
-    id,
-    status: error ? "error" : "done",
-    result: output,
+    ...plainEnd(id, error ? "error" : "done", output),
     images: imagesOf(result?.content),
     patch: hunks,
     created: kind === "write" && created === true,
     content,
-    unchanged: false,
     exitCode: exitCodeOf(result),
-    count: kind === "read" && !error ? { n: lines(output), noun: "line" } : null,
-    outcome: null,
-    background: false,
-    task: null,
+    count: kind === "read" && !error ? { n: lineCount(output), noun: "line" } : null,
     files,
     at,
   }

@@ -1,6 +1,7 @@
 import type { ProtocolMessage } from "./wire/messages.ts"
 import { readAgentMessage } from "../../session/agent-message.ts"
-import { type Draft, imagesOf, textOf } from "./draft.ts"
+import { imagesOf, textOf } from "./draft.ts"
+import type { EventDraft } from "../../agent/events.ts"
 
 const numbered = (index: number) => `Image ${index + 1}`
 
@@ -24,7 +25,7 @@ export function stripShellContext(text: string): string {
 // A user line as the chat shows it. `!` commands that went out after the message are shown on their own rows.
 export function userOf(
   message: Extract<ProtocolMessage, { type: "user" }>,
-): Omit<Extract<Draft, { type: "user" }>, "type"> {
+): Omit<Extract<EventDraft, { type: "user" }>, "type"> {
   const content = message.message.content
   const raw = typeof content === "string" ? content : textOf(content)
   const images = typeof content === "string" ? [] : imagesOf(content, numbered)

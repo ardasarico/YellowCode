@@ -1,6 +1,6 @@
 // The lists Codex keeps for a session's folder: skills, MCP servers, commands and files.
 /* oxlint-disable no-await-in-loop -- each page names the next */
-import type { CommandRow, McpServerRow, McpState, SkillRow } from "../../agent/lists.ts"
+import { type CommandRow, type McpServerRow, type McpState, type SkillRow, commandRow } from "../../agent/lists.ts"
 import { log } from "../../log/log.ts"
 import type { Rpc } from "./transport.ts"
 import { fileMatches, mcpStatusPage, skillsList, type CodexMcpServer } from "./wire/lists.ts"
@@ -8,15 +8,7 @@ import { resultOf } from "./wire/thread.ts"
 
 // Codex has no command list of its own; these are the ones YellowCode runs through its requests. Skills join them.
 export const CODEX_COMMANDS: CommandRow[] = [
-  {
-    name: "compact",
-    description: "Summarize the conversation to free up context",
-    argumentHint: "",
-    aliases: [],
-    builtin: true,
-    setting: null,
-    knob: null,
-  },
+  commandRow("compact", "Summarize the conversation to free up context", { builtin: true }),
 ]
 
 const GROUPS: Record<string, SkillRow["group"]> = {
@@ -55,15 +47,7 @@ export const commandRows = (skills: SkillRow[]): CommandRow[] => [
   ...CODEX_COMMANDS,
   ...skills
     .filter((skill) => skill.enabled && !CODEX_COMMANDS.some((command) => command.name === skill.name))
-    .map((skill) => ({
-      name: skill.name,
-      description: skill.description,
-      argumentHint: "",
-      aliases: [],
-      builtin: false,
-      setting: null,
-      knob: null,
-    })),
+    .map((skill) => commandRow(skill.name, skill.description)),
 ]
 
 const RUNTIME: Record<string, McpState> = {

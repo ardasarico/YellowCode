@@ -52,7 +52,7 @@ import { answerOnce } from "./titles.ts"
 import { childTitle, deleteLeftovers, deleteSession, unused, works } from "./leftovers.ts"
 import { createTranslator, type Translator, type WireModel } from "./translate.ts"
 import { httpTransport, type Endpoint, type Query, type Reply, type Transport } from "./transport.ts"
-import { contextReport, defaultModel, defaultRef, readLimits, readWindows } from "./usage.ts"
+import { defaultModel, defaultRef, readLimits, readWindows } from "./usage.ts"
 import { answerOf, dataOf, rawPage, rowsOf } from "./wire/envelope.ts"
 import { createEventReader } from "./wire/events.ts"
 import { message } from "./wire/messages.ts"
@@ -60,6 +60,8 @@ import { matches, session as sessionSchema, type Rule, type Session } from "./wi
 import { errorText } from "../../errors.ts"
 import { createQueue } from "../shared/queue.ts"
 import { within } from "../../async.ts"
+import { notBuilt } from "../shared/not-built.ts"
+import { contextTotal } from "../shared/calls.ts"
 
 const START_MS = 15_000
 // How long a revert request waits for its event.
@@ -119,8 +121,7 @@ export type OpencodeAgent = Agent & {
   goBack(before: PromptId | null): Promise<{ ok: true } | { ok: false; problem: string }>
 }
 
-const notYet = (what: string): Outcome => ({ ok: false, problem: `opencode ${what} is not built yet` })
-const later = (what: string) => () => Promise.resolve(notYet(what))
+const later = notBuilt("opencode")
 
 const notInstalled = (): never => {
   throw new Error("opencode is not installed")
@@ -1273,10 +1274,10 @@ async function connect(options: StartOptions, deps: Deps, side = false): Promise
   // Before the first step, the session runs opencode's default model.
   async function context() {
     const known = translator.context()
-    if (known) return contextReport(known.model, known.used, known.window)
+    if (known) return contextTotal(known.model, known.used, known.window)
     const fallback = await defaultModel(transport)
     if (!fallback) throw new Error("opencode did not say which model the session runs")
-    return contextReport(fallback.model, 0, fallback.window)
+    return contextTotal(fallback.model, 0, fallback.window)
   }
 
   async function restart(saved: RestartOptions): Promise<Outcome> {

@@ -1,14 +1,15 @@
 // The lists opencode keeps for a session's project.
 import { z } from "zod"
-import type {
-  CommandRow,
-  EffortRow,
-  McpServerRow,
-  McpState,
-  ModelGroup,
-  ModelRow,
-  RuleRow,
-  SkillRow,
+import {
+  type CommandRow,
+  type EffortRow,
+  type McpServerRow,
+  type McpState,
+  type ModelGroup,
+  type ModelRow,
+  type RuleRow,
+  type SkillRow,
+  commandRow,
 } from "../../agent/lists.ts"
 import { log } from "../../log/log.ts"
 import { mcpServer, model, provider, readAllowed, skillInfo } from "./allow.ts"
@@ -170,15 +171,7 @@ export async function readSkills(transport: Transport, project: string): Promise
 const command = z.looseObject({ name: z.string(), description: z.string().optional() })
 
 // opencode lists no /compact; YellowCode runs it through the session's compact request.
-export const COMPACT: CommandRow = {
-  name: "compact",
-  description: "Summarize the conversation to free up context",
-  argumentHint: "",
-  aliases: [],
-  builtin: true,
-  setting: null,
-  knob: null,
-}
+export const COMPACT = commandRow("compact", "Summarize the conversation to free up context", { builtin: true })
 
 // opencode does not say which commands are its own. /compact is always the session's summary, as in opencode's TUI.
 export async function readCommands(transport: Transport): Promise<CommandRow[] | null> {
@@ -189,15 +182,7 @@ export async function readCommands(transport: Transport): Promise<CommandRow[] |
     log.warn(`opencode: could not read the commands (${answer?.kind === "error" ? answer.status : "no answer"})`)
     return null
   }
-  const rows = rowsOf(answer.value.data, command, "command").map((row) => ({
-    name: row.name,
-    description: row.description ?? "",
-    argumentHint: "",
-    aliases: [],
-    builtin: false,
-    setting: null,
-    knob: null,
-  }))
+  const rows = rowsOf(answer.value.data, command, "command").map((row) => commandRow(row.name, row.description ?? ""))
   return [...rows.filter((row) => row.name !== COMPACT.name), COMPACT]
 }
 

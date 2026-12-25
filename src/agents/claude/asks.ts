@@ -23,9 +23,9 @@ import { questionsOf } from "./questions.ts"
 import { answersInResult, denied } from "../../own-tools/ask-result.ts"
 import { wholeToolInput } from "./summary.ts"
 import { summarizeToolInput } from "../shared/summary.ts"
-import type { Draft } from "./draft.ts"
 import { field, inputFile, kindOf, mcpOf, shownMcp, text, type Tools } from "./tools.ts"
 import { ownAskKeys } from "../../own-tools/ask-answer.ts"
+import type { EventDraft } from "../../agent/events.ts"
 
 type Of<T extends ProtocolMessage["type"]> = Extract<ProtocolMessage, { type: T }>
 type CanUseTool = Extract<Of<"control_request">["request"], { subtype: "can_use_tool" }>
@@ -212,15 +212,15 @@ function notesOf(annotations: Record<string, { notes?: string }> | undefined): R
   return notes
 }
 
-const close = (id: AskId, outcome: AskOutcome): Draft => ({ type: "ask.close", id, outcome })
+const close = (id: AskId, outcome: AskOutcome): EventDraft => ({ type: "ask.close", id, outcome })
 
-function unreadable(error: z.ZodError): Draft[] {
+function unreadable(error: z.ZodError): EventDraft[] {
   log.warn(`invalid control_response message: ${error.message}`)
   return [{ type: "unreadable", what: "control_response" }]
 }
 
 // Our own ask settles from its MCP result: an error is a no, else the answers are read back from the text.
-function ownReply(ask: Ask, payload: unknown): Draft[] {
+function ownReply(ask: Ask, payload: unknown): EventDraft[] {
   const result = ownAskResult.safeParse(payload).data?.mcp_response.result
   if (!result) return []
   const said = result.content.map((block) => block.text ?? "").join("")
@@ -236,12 +236,12 @@ export function createAsks(tools: Tools, folder: () => string | null) {
   // Calls to our own ask not yet known to be the main agent's, by tool_use id.
   const held = new Map<ToolId, Ask>()
 
-  function open(ask: Ask): Draft[] {
+  function open(ask: Ask): EventDraft[] {
     opened.set(ask.id, ask)
     return [{ type: "ask.open", ask }]
   }
 
-  function cancelOwn(handle: string | number): Draft[] {
+  function cancelOwn(handle: string | number): EventDraft[] {
     for (const [call, ask] of held) if (ask.own?.handle === handle) held.delete(call)
     return [...opened.values()].flatMap((ask) =>
       ask.own?.handle === handle ? [close(ask.id, { status: "cancelled" })] : [],
@@ -249,7 +249,7 @@ export function createAsks(tools: Tools, folder: () => string | null) {
   }
 
   return {
-    request(message: Of<"control_request">): Draft[] {
+    request(message: Of<"control_request">): EventDraft[] {
       const request = message.request
       if (request.subtype === "elicitation") {
         const ask = elicitationAsk(message.request_id, request)
@@ -276,7 +276,7 @@ export function createAsks(tools: Tools, folder: () => string | null) {
       held.set(call.toolUseId, ask)
       return []
     },
-    cancel(message: Of<"control_cancel_request">): Draft[] {
+    cancel(message: Of<"control_cancel_request">): EventDraft[] {
       return opened.has(message.request_id) ? [close(message.request_id, { status: "cancelled" })] : []
     },
     openHeld(call: ToolId): Ask | null {
@@ -287,7 +287,7 @@ export function createAsks(tools: Tools, folder: () => string | null) {
       return ask
     },
     // An outgoing control_response: the user's answer, or the ask server's reply.
-    reply(message: Of<"control_response">): Draft[] {
+    reply(message: Of<"control_response">): EventDraft[] {
       const id = message.response.request_id
       const payload = message.response.response
       for (const [call, ask] of held) {

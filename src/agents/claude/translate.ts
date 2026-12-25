@@ -1,5 +1,5 @@
 import type { Ask } from "../../agent/ask.ts"
-import type { AgentEvent } from "../../agent/events.ts"
+import type { AgentEvent, EventDraft } from "../../agent/events.ts"
 import type { ProtocolMessage } from "./wire/messages.ts"
 import { parse, type ParseResult } from "./wire/parse.ts"
 import type { SessionEnd } from "../../session/types.ts"
@@ -7,7 +7,6 @@ import { agentCallOf, type SessionStore } from "../../session/session.ts"
 import type { SourceEvent } from "./connection/source.ts"
 import { createAsks } from "./asks.ts"
 import { showServers } from "./mcp-rows.ts"
-import type { Draft } from "./draft.ts"
 import { createRelay } from "./relay.ts"
 import { createStream } from "./stream.ts"
 import { createSystem, limitsOf, systemOf } from "./system.ts"
@@ -43,7 +42,7 @@ function createTranslator(session?: SessionStore): ClaudeTranslator {
   // The request id of our latest interrupt, until its reply comes.
   let interruptId: string | null = null
 
-  function incoming(message: ProtocolMessage): Draft[] {
+  function incoming(message: ProtocolMessage): EventDraft[] {
     switch (message.type) {
       case "stream_event":
         return stream.streamEvent(message)
@@ -87,7 +86,7 @@ function createTranslator(session?: SessionStore): ClaudeTranslator {
     return []
   }
 
-  function outgoing(message: ProtocolMessage): Draft[] {
+  function outgoing(message: ProtocolMessage): EventDraft[] {
     if (message.type === "control_response") return asks.reply(message)
     if (message.type === "control_request") {
       const drafts = tasks.request(message)

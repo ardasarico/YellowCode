@@ -14,6 +14,18 @@ export type CommandRow = {
   knob: Knob | null
 }
 
+// A command that sets nothing of YellowCode's.
+export const commandRow = (name: string, description: string, more: Partial<CommandRow> = {}): CommandRow => ({
+  name,
+  description,
+  argumentHint: "",
+  aliases: [],
+  builtin: false,
+  setting: null,
+  knob: null,
+  ...more,
+})
+
 export type Knob = "model" | "effort"
 
 // `message`: the agent sets this level only from a message of its own, which YellowCode sends as the user's. Such a

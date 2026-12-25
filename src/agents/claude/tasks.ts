@@ -1,7 +1,6 @@
 import type { TaskId, ToolId } from "../../agent/ids.ts"
-import type { TaskKind, WorkflowProgress } from "../../agent/events.ts"
+import type { TaskKind, WorkflowProgress, EventDraft } from "../../agent/events.ts"
 import { taskOutput, type ProtocolMessage } from "./wire/messages.ts"
-import type { Draft } from "./draft.ts"
 import type { Tools } from "./tools.ts"
 
 type Of<T extends ProtocolMessage["type"]> = Extract<ProtocolMessage, { type: T }>
@@ -57,8 +56,8 @@ function workflowOf(items: NonNullable<System<"task_progress">["workflow_progres
   return progress
 }
 
-function progressOf(message: System<"task_progress">): Draft[] {
-  const out: Draft[] = [
+function progressOf(message: System<"task_progress">): EventDraft[] {
+  const out: EventDraft[] = [
     {
       type: "task.progress",
       id: message.task_id,
@@ -99,7 +98,7 @@ export function createTasks(tools: Tools, readBack: (task: TaskId) => ToolId | n
     return task.call
   }
 
-  function started(message: System<"task_started">): Draft[] {
+  function started(message: System<"task_started">): EventDraft[] {
     if (message.ambient) return []
     const known = tasks.get(message.task_id)
     const call = message.tool_use_id ?? null
@@ -137,9 +136,9 @@ export function createTasks(tools: Tools, readBack: (task: TaskId) => ToolId | n
   }
 
   // A background shell's end comes as an update; other tasks end with their notification.
-  function updated(message: System<"task_updated">): Draft[] {
+  function updated(message: System<"task_updated">): EventDraft[] {
     const patch = message.patch
-    const out: Draft[] = [
+    const out: EventDraft[] = [
       {
         type: "task.update",
         id: message.task_id,
@@ -162,7 +161,7 @@ export function createTasks(tools: Tools, readBack: (task: TaskId) => ToolId | n
     return out
   }
 
-  function notified(message: System<"task_notification">): Draft[] {
+  function notified(message: System<"task_notification">): EventDraft[] {
     ended.push(message.task_id)
     const task = tasks.get(message.task_id)
     if (task) task.running = false
@@ -186,7 +185,7 @@ export function createTasks(tools: Tools, readBack: (task: TaskId) => ToolId | n
     ]
   }
 
-  function background(message: System<"background_tasks_changed">): Draft[] {
+  function background(message: System<"background_tasks_changed">): EventDraft[] {
     const next = new Set<TaskId>()
     const listed = message.tasks.filter((entry) => !entry.ambient)
     for (const entry of listed) {
@@ -221,7 +220,7 @@ export function createTasks(tools: Tools, readBack: (task: TaskId) => ToolId | n
     ]
   }
 
-  function system(message: Of<"system">): Draft[] | null {
+  function system(message: Of<"system">): EventDraft[] | null {
     switch (message.subtype) {
       case "task_started":
         return started(message)
@@ -248,20 +247,20 @@ export function createTasks(tools: Tools, readBack: (task: TaskId) => ToolId | n
     return null
   }
 
-  function opened(message: System<"init">): Draft {
-    const open: Draft = { type: "turn.open", prompts: message.user_message_uuids ?? [], endedTasks: ended }
+  function opened(message: System<"init">): EventDraft {
+    const open: EventDraft = { type: "turn.open", prompts: message.user_message_uuids ?? [], endedTasks: ended }
     ended = []
     return open
   }
 
   // A call read back from a transcript saw no task start; its result still names the task.
-  function results(drafts: Draft[]): Draft[] {
+  function results(drafts: EventDraft[]): EventDraft[] {
     for (const draft of drafts)
       if (draft.type === "tool.end" && draft.task && !taskOf.has(draft.id)) taskOf.set(draft.id, draft.task)
     return drafts
   }
 
-  function request(message: Of<"control_request">): Draft[] | null {
+  function request(message: Of<"control_request">): EventDraft[] | null {
     const asked = message.request
     if (asked.subtype === "stop_task") return [{ type: "task.stopping", id: asked.task_id }]
     if (asked.subtype === "get_task_output") {
@@ -271,7 +270,7 @@ export function createTasks(tools: Tools, readBack: (task: TaskId) => ToolId | n
     return null
   }
 
-  function response(message: Of<"control_response">): Draft[] | null {
+  function response(message: Of<"control_response">): EventDraft[] | null {
     const id = outputs.get(message.response.request_id)
     if (id === undefined) return null
     outputs.delete(message.response.request_id)

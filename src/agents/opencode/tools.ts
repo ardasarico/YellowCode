@@ -7,12 +7,12 @@ import type { Questions } from "../../agent/ask.ts"
 import type { AgentEvent } from "../../agent/events.ts"
 import type { ToolId } from "../../agent/ids.ts"
 import type { FileChange, SubagentCall, ToolKind } from "../../agent/tools.ts"
-import { SUMMARY_LENGTH } from "../../session/tool-summary.ts"
 import { oneLine } from "../../text.ts"
 import { summarizeToolInput } from "../shared/summary.ts"
 import { hunksOf } from "../shared/hunks.ts"
 import { OWN_SERVER } from "./own-mcp.ts"
 import { ownAskQuestions } from "../../own-tools/ask-input.ts"
+import { pathLine, shortLine, plainEnd } from "../shared/calls.ts"
 
 const KINDS: Record<string, ToolKind> = {
   shell: "shell",
@@ -61,16 +61,12 @@ export const absolute = (path: string, directory: string) =>
 
 const FILE_TOOLS = new Set<ToolKind>(["read", "edit", "write"])
 
-// A path stays whole: the row cuts it from the start, so the file name stays. It is still drawn on one row.
-const pathLine = (path: string) => (Bun.stripANSI(path).split("\n")[0] ?? "").replace(/\p{Cc}/gu, " ")
-
 function summaryOf(kind: ToolKind, input: Fields, directory: string): string {
   const path = input.path === undefined ? undefined : absolute(input.path, directory)
   if (path !== undefined && (FILE_TOOLS.has(kind) || (input.command ?? input.pattern) === undefined))
     return pathLine(path)
   const value = input.command ?? input.pattern ?? input.url ?? input.query ?? input.description ?? input.id ?? ""
-  const line = oneLine(value.split("\n")[0])
-  return line.length <= SUMMARY_LENGTH ? line : `${line.slice(0, SUMMARY_LENGTH - 1)}…`
+  return shortLine(value)
 }
 
 function subagentOf(input: Fields): SubagentCall {
@@ -259,27 +255,6 @@ function resultOf(kind: ToolKind, content: Content): string {
   return kind === "agent" ? (SUBAGENT.exec(text)?.[1] ?? text) : text
 }
 
-export function blankEnd(id: ToolId, status: Ended["status"], result: string): Ended {
-  return {
-    type: "tool.end",
-    id,
-    status,
-    result,
-    images: [],
-    patch: null,
-    created: false,
-    content: null,
-    unchanged: false,
-    exitCode: null,
-    count: null,
-    outcome: null,
-    background: false,
-    task: null,
-    files: [],
-    at: 0,
-  }
-}
-
 // A call that succeeded. A shell or subagent whose work goes on in the background names its task. A command that
 // exited with another code than 0 failed, as Claude's does, and so did an `execute` whose code made a call that failed.
 export function succeeded(
@@ -295,7 +270,7 @@ export function succeeded(
   const failed =
     (exit !== null && exit !== 0) || (call.name === "execute" && executeMeta.safeParse(metadata).data?.error === true)
   const end: Ended = {
-    ...blankEnd(call.id, failed ? "error" : "done", result),
+    ...plainEnd(call.id, failed ? "error" : "done", result),
     exitCode: exit,
     count: countOf(call.name, result, metadata),
   }

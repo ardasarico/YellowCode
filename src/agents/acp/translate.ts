@@ -3,7 +3,7 @@
 // next part or the turn's end closes them. The main agent and each of its subagents have a lane of their own: their
 // updates come mixed, and a subagent's go under the call that started it.
 import type { Prompt } from "../../agent/agent.ts"
-import type { AgentEvent, TaskReport } from "../../agent/events.ts"
+import type { AgentEvent, TaskReport, EventDraft } from "../../agent/events.ts"
 import type { TaskId, ToolId } from "../../agent/ids.ts"
 import type { Todo } from "../../agent/tools.ts"
 import type { Told, Profile } from "./profile.ts"
@@ -31,9 +31,7 @@ import {
   type Update,
 } from "./wire.ts"
 import { OWN_SERVERS } from "../../own-tools/names.ts"
-
-// Events without their time; the translator stamps them.
-type Bare = AgentEvent extends infer E ? (E extends AgentEvent ? Omit<E, "at"> : never) : never
+import { commandRow } from "../../agent/lists.ts"
 
 type Tool = {
   call: Call
@@ -59,7 +57,7 @@ const STOPS: Record<string, string> = {
 }
 
 // Every line of the agent gives at least one event.
-function stamp(events: Bare[], at: number): AgentEvent[] {
+function stamp(events: EventDraft[], at: number): AgentEvent[] {
   const stamped: AgentEvent[] = []
   for (const event of events.length > 0 ? events : [{ type: "seen" as const }]) stamped.push({ ...event, at })
   return stamped
@@ -73,7 +71,7 @@ export type Asked = { call: Call; facts: Facts; subagent: TaskId | null; events:
 
 export type Translator = ReturnType<typeof createTranslator>
 
-const shown = (prompt: Pick<Prompt, "id" | "text" | "images">, history = false): Bare => ({
+const shown = (prompt: Pick<Prompt, "id" | "text" | "images">, history = false): EventDraft => ({
   type: "user",
   prompt: prompt.id,
   text: prompt.text,
@@ -97,14 +95,14 @@ function createLane(profile: Profile, cwd: string, named: (call: Call) => Named,
   // Calls that ended with their turn; one can still be told of after it was stopped.
   const past = new Set<ToolId>()
 
-  function closePart(): Bare[] {
+  function closePart(): EventDraft[] {
     if (part === null) return []
     const { id, type } = part
     part = null
     return [{ type: type === "text" ? "text.end" : "thinking.end", part: id, text: null }]
   }
 
-  function chunk(type: "text" | "thinking", text: string, message: string | undefined): Bare[] {
+  function chunk(type: "text" | "thinking", text: string, message: string | undefined): EventDraft[] {
     if (text === "") return []
     const same =
       part?.type === type && (message === undefined || part.message === undefined || part.message === message)
@@ -121,7 +119,7 @@ function createLane(profile: Profile, cwd: string, named: (call: Call) => Named,
     ]
   }
 
-  function tell(tool: Tool): Bare[] {
+  function tell(tool: Tool): EventDraft[] {
     const event = called(tool.facts, tool.call)
     const told = JSON.stringify(event)
     if (told === tool.told) return []
@@ -133,10 +131,10 @@ function createLane(profile: Profile, cwd: string, named: (call: Call) => Named,
 
   // `tool_call` twice for one call is an update too, and an ask can name a call ahead of its own update. `launched`:
   // the call only started something that goes on by itself.
-  function toolUpdate(update: ToolUpdate, launched: (id: ToolId) => Bare[] | null): Bare[] {
+  function toolUpdate(update: ToolUpdate, launched: (id: ToolId) => EventDraft[] | null): EventDraft[] {
     const id = toolId(update.toolCallId)
     let tool = tools.get(id)
-    const events: Bare[] = []
+    const events: EventDraft[] = []
     if (tool?.ended || past.has(id)) return []
     if (tool) learn(tool, merged(tool.call, update))
     else {
@@ -159,7 +157,7 @@ function createLane(profile: Profile, cwd: string, named: (call: Call) => Named,
   }
 
   // What a command wrote so far. An update that also names the command comes before it runs, with what it is for.
-  function outputOf(tool: Tool, update: ToolUpdate): Bare[] {
+  function outputOf(tool: Tool, update: ToolUpdate): EventDraft[] {
     if (tool.facts.kind !== "shell" || update.rawInput !== undefined) return []
     const text = textOf({ content: update.content ?? [], output: update.rawOutput })
     if (text === "" || text === tool.output) return []
@@ -167,7 +165,7 @@ function createLane(profile: Profile, cwd: string, named: (call: Call) => Named,
     return [{ type: "tool.output", id: tool.call.id, text }]
   }
 
-  function endTool(tool: Tool, status: "done" | "error" | "stopped", background = false): Bare[] {
+  function endTool(tool: Tool, status: "done" | "error" | "stopped", background = false): EventDraft[] {
     tool.ended = true
     const end = endOf(tool.call, tool.facts, status, cwd, tool.created, tool.refused ? DECLINED : null)
     // What the agent tells its model of the start is not the outcome.
@@ -182,7 +180,7 @@ function createLane(profile: Profile, cwd: string, named: (call: Call) => Named,
     chunk,
     tool: toolUpdate,
     // The open call, with what an ask about it tells more.
-    asked(id: ToolId, more: Partial<Call>): { tool: Tool; events: Bare[] } | null {
+    asked(id: ToolId, more: Partial<Call>): { tool: Tool; events: EventDraft[] } | null {
       const tool = tools.get(id)
       if (!tool) return null
       learn(tool, { ...tool.call, ...more })
@@ -196,12 +194,12 @@ function createLane(profile: Profile, cwd: string, named: (call: Call) => Named,
     find: (id: ToolId) => tools.get(id),
     open: () => [...tools.values()].filter((tool) => !tool.ended),
     // The call is over as far as the turn goes: what it started runs on.
-    launch(id: ToolId): Bare[] {
+    launch(id: ToolId): EventDraft[] {
       const tool = tools.get(id)
       return tool && !tool.ended ? endTool(tool, "done", true) : []
     },
     // Closes what is open.
-    settle(): Bare[] {
+    settle(): EventDraft[] {
       const open = [...tools.values()].filter((tool) => !tool.ended)
       const events = [...closePart(), ...open.flatMap((tool) => endTool(tool, "stopped"))]
       for (const id of tools.keys()) past.add(id)
@@ -232,7 +230,7 @@ export function createTranslator(profile: Profile, cwd: string, servers: readonl
   let endedTasks: TaskId[] = []
 
   const context = { used: 0, window: 0 }
-  function size(event: Extract<Bare, { type: "context.used" | "context.window" }>): Bare {
+  function size(event: Extract<EventDraft, { type: "context.used" | "context.window" }>): EventDraft {
     if (event.type === "context.used") context.used = event.tokens
     else context.window = event.tokens
     return event
@@ -242,7 +240,7 @@ export function createTranslator(profile: Profile, cwd: string, servers: readonl
     [main, ...[...subagents.values()].map(({ lane }) => lane)].find((lane) => lane.find(id)) ?? null
 
   // A subagent's call that ends while the subagent runs only started it: it goes on in the background.
-  function launched(id: ToolId): Bare[] | null {
+  function launched(id: ToolId): EventDraft[] | null {
     const one = [...subagents.values()].find(({ call }) => call === id)
     if (!one) return null
     if (one.background) return []
@@ -257,7 +255,7 @@ export function createTranslator(profile: Profile, cwd: string, servers: readonl
     return calls.find(({ call, facts }) => facts.agent?.task === task && !taken.has(call.id))?.call.id ?? null
   }
 
-  function startSubagent(one: Extract<Told, { type: "subagent.started" }>, call: ToolId, at: number): Bare[] {
+  function startSubagent(one: Extract<Told, { type: "subagent.started" }>, call: ToolId, at: number): EventDraft[] {
     nameless.delete(one.agent)
     if (subagents.has(one.agent)) return []
     const from = laneOf(call)
@@ -289,7 +287,7 @@ export function createTranslator(profile: Profile, cwd: string, servers: readonl
     ]
   }
 
-  function endSubagent(agent: string, state: "completed" | "failed" | "stopped", at: number, said = ""): Bare[] {
+  function endSubagent(agent: string, state: "completed" | "failed" | "stopped", at: number, said = ""): EventDraft[] {
     nameless.delete(agent)
     const one = subagents.get(agent)
     if (!one) return []
@@ -304,12 +302,12 @@ export function createTranslator(profile: Profile, cwd: string, servers: readonl
   }
 
   // The subagents a turn waits for end with it.
-  function settle(at: number, all = false): Bare[] {
+  function settle(at: number, all = false): EventDraft[] {
     const bound = [...subagents].filter(([, { background }]) => all || !background)
     return [...bound.flatMap(([id]) => endSubagent(id, "stopped", at)), ...main.settle()]
   }
 
-  function progress(one: Subagent, id: ToolId, at: number): Bare[] {
+  function progress(one: Subagent, id: ToolId, at: number): EventDraft[] {
     const facts = one.lane.find(id)?.facts
     if (!facts) return []
     return [
@@ -325,7 +323,7 @@ export function createTranslator(profile: Profile, cwd: string, servers: readonl
     ]
   }
 
-  function write(update: Update, lane: Lane): Bare[] {
+  function write(update: Update, lane: Lane): EventDraft[] {
     if (update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update")
       return lane.tool(update, launched)
     if (update.sessionUpdate === "agent_thought_chunk")
@@ -336,7 +334,7 @@ export function createTranslator(profile: Profile, cwd: string, servers: readonl
   }
 
   // What is the session's, not one agent's. The mode and the options are the agent's to keep.
-  function session(update: Update): Bare[] {
+  function session(update: Update): EventDraft[] {
     if (update.sessionUpdate === "plan") {
       const items = (update.entries ?? []).map(({ content, status }, index) => ({
         id: String(index),
@@ -356,23 +354,17 @@ export function createTranslator(profile: Profile, cwd: string, servers: readonl
       ]
     }
     if (update.sessionUpdate === "available_commands_update") {
-      const commands = (update.availableCommands ?? []).map(({ name, description, input }) => ({
-        name,
-        description: description ?? "",
-        argumentHint: input?.hint ?? "",
-        aliases: [],
-        builtin: profile.commands.has(name),
-        setting: null,
-        knob: null,
-      }))
+      const commands = (update.availableCommands ?? []).map(({ name, description, input }) =>
+        commandRow(name, description ?? "", { argumentHint: input?.hint ?? "", builtin: profile.commands.has(name) }),
+      )
       return [{ type: "lists", lists: { commands } }]
     }
     return place(write(update, main))
   }
 
   // Messages taken into the turn wait for the text that streams, which they would cut in two.
-  let steers: Bare[] = []
-  function place(events: Bare[]): Bare[] {
+  let steers: EventDraft[] = []
+  function place(events: EventDraft[]): EventDraft[] {
     const at = events.findIndex((event) => event.type === "text.end" || event.type === "thinking.end")
     if (steers.length === 0 || (at < 0 && main.writes())) return events
     const held = steers
@@ -412,7 +404,7 @@ export function createTranslator(profile: Profile, cwd: string, servers: readonl
     )
   }
 
-  function open(own: boolean, prompts: string[], at: number): Bare[] {
+  function open(own: boolean, prompts: string[], at: number): EventDraft[] {
     const events = settle(at)
     turn = { startedAt: at, own }
     const ended = endedTasks
@@ -420,7 +412,7 @@ export function createTranslator(profile: Profile, cwd: string, servers: readonl
     return [...events, { type: "turn.open", prompts, endedTasks: ended }]
   }
 
-  function told(one: Told, at: number): Bare[] {
+  function told(one: Told, at: number): EventDraft[] {
     switch (one.type) {
       case "turn.started":
         return turn === null ? [...open(true, [], at), { type: "turn.step", prompts: [] }] : []
@@ -497,7 +489,7 @@ export function createTranslator(profile: Profile, cwd: string, servers: readonl
     ownTurn: () => turn?.own === true,
     // The prompt goes out. `late`: it waited behind a turn.
     open(prompt: Prompt, late: boolean, at: number): AgentEvent[] {
-      const taken: Bare[] = late ? [{ type: "user.taken", prompts: [prompt.id] }] : []
+      const taken: EventDraft[] = late ? [{ type: "user.taken", prompts: [prompt.id] }] : []
       return stamp([...open(false, [prompt.id], at), shown(prompt), ...taken], at)
     },
     // A turn read back: its prompt, null for one the agent started by itself. `timed`: the agent told when it was.

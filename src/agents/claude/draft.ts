@@ -1,11 +1,5 @@
-import type { AgentEvent } from "../../agent/events.ts"
 import type { Image } from "../../agent/tools.ts"
 import type { ContentBlock, UserBlock } from "./wire/messages.ts"
-
-type Untimed<E> = E extends unknown ? Omit<E, "at"> : never
-
-// An event before it gets its line's time.
-export type Draft = Untimed<AgentEvent>
 
 export const textOf = (content: readonly (ContentBlock | UserBlock)[]): string =>
   content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("\n")

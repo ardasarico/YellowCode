@@ -1,7 +1,6 @@
 // How full a session's context is, and what its retries are about. A model's window is its `limit.context`, read
 // through the allowlist.
 import { z } from "zod"
-import type { ContextReport } from "../../agent/agent.ts"
 import type { AgentEvent, LimitWindow } from "../../agent/events.ts"
 import { readAllowed, usageLimits } from "./allow.ts"
 import type { Query, Transport } from "./transport.ts"
@@ -76,15 +75,6 @@ export async function readLimits(transport: Transport): Promise<AgentEvent | nul
 }
 
 // opencode has no categories, only the total.
-export const contextReport = (model: string, used: number, window: number): ContextReport => ({
-  model,
-  used,
-  window,
-  categories: [],
-  files: [],
-  tools: [],
-})
-
 // opencode's error types as the retry row's categories; any other reads as unknown. opencode calls a provider's internal
 // error with status 503 or 529 overloaded.
 const REASONS: Record<string, string> = {
