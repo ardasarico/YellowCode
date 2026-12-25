@@ -102,6 +102,7 @@ export const rateLimits = z.looseObject({
   primary: nullish(limitWindow),
   secondary: nullish(limitWindow),
   rateLimitReachedType: nullish(z.string()),
+  planType: nullish(z.string()),
 })
 
 export const rateLimitsResult = z.looseObject({
@@ -111,6 +112,7 @@ export const rateLimitsResult = z.looseObject({
 
 export type TokenUsage = z.output<typeof tokenUsage>
 export type RateLimits = z.output<typeof rateLimits>
+export type RateLimitsReply = z.output<typeof rateLimitsResult>
 
 // thread/list and thread/turns/list: rows are read one at a time, so one Codex cannot read leaves the rest.
 export const page = z.looseObject({ data: z.array(z.unknown()), nextCursor: z.string().nullable() })

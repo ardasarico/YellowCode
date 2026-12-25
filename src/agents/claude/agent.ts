@@ -58,6 +58,7 @@ import { claudeFiles } from "./files.ts"
 import { heldElsewhere } from "./held.ts"
 import { BLOCKED_COMMANDS, isClaudeMode } from "./lists.ts"
 import { toolPrefix } from "./mcp-rows.ts"
+import { accountLimits, readLimits } from "./limits.ts"
 import { listModels } from "./models.ts"
 import { oneShot } from "./one-shot.ts"
 import { installedPlugins } from "./plugins.ts"
@@ -93,7 +94,16 @@ export type ClaudeAgent = Agent & ClaudeHooks
 // reads `events`.
 export type ClaudeKind = Pick<AgentKind, "id" | "name" | "shortName" | "caps" | "detect" | "sessions" | "history"> &
   Required<
-    Pick<AgentKind, "heldElsewhere" | "oneShot" | "listModels" | "fileHistory" | "settingChange" | "settingMessage">
+    Pick<
+      AgentKind,
+      | "heldElsewhere"
+      | "oneShot"
+      | "listModels"
+      | "limits"
+      | "fileHistory"
+      | "settingChange"
+      | "settingMessage"
+    >
   > & {
     start(options: StartOptions, store: SessionStore): Promise<ClaudeAgent>
     replay(recording: Recording, speed: Speed, store: SessionStore): ClaudeReplay
@@ -148,6 +158,7 @@ export function claudeKind(bridge: Bridge, folder: string | null = null): Claude
     heldElsewhere: (ref) => heldElsewhere(ref.id),
     oneShot,
     listModels,
+    limits: readLimits,
     settingChange,
     settingMessage,
     fileHistory: (ref, wanted) => Promise.try(() => fileHistory(ref, transcriptOf(ref), wanted)),
@@ -249,7 +260,7 @@ function contextReport(reply: unknown): ContextReport {
 function usageReport(reply: unknown): UsageReport {
   const parsed = usageReply.safeParse(reply)
   if (!parsed.success) throw new Error("unexpected reply")
-  const { session, subscription_type } = parsed.data
+  const { session } = parsed.data
   return {
     costUsd: session.total_cost_usd,
     apiMs: session.total_api_duration_ms,
@@ -263,7 +274,7 @@ function usageReport(reply: unknown): UsageReport {
       cacheRead: tokens.cacheReadInputTokens,
       cacheWrite: tokens.cacheCreationInputTokens,
     })),
-    plan: subscription_type ?? null,
+    account: accountLimits(parsed.data),
   }
 }
 

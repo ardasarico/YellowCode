@@ -1516,6 +1516,10 @@ export function opencodeKind(deps: Partial<Deps> = {}): Omit<AgentKind, "start">
       if (!groups) throw new Error("opencode listed no models")
       return groups
     },
+    async limits(cwd) {
+      const event = await readLimits(await service(cwd))
+      return { plan: event ? "OpenCode Go" : null, windows: event?.type === "limits" ? event.windows : [] }
+    },
     async listModes(cwd) {
       const transport = await service(cwd)
       let modes = await readModes(transport)

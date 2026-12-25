@@ -699,7 +699,8 @@
     "type": "control_request",
     "request_id": "req-20",
     "request": {
-      "subtype": "get_usage"
+      "subtype": "get_usage",
+      "skip_behaviors": true
     }
   },
   "reloadSkillsRequest": {

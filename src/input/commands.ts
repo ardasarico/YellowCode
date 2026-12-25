@@ -31,6 +31,7 @@ export const OWN_COMMANDS: Command[] = [
   { name: "trust", description: "Trust this folder, or stop trusting it", argumentHint: "", aliases: [] },
   { name: "rewind", description: "Go back to before a prompt", argumentHint: "", aliases: [] },
   { name: "redo", description: "Bring back what the last rewind hid", argumentHint: "", aliases: [] },
+  { name: "usage", description: "See what is left of your limits", argumentHint: "", aliases: [] },
   { name: "theme", description: "Choose the theme", argumentHint: "", aliases: [] },
   { name: "mcp", description: "See the MCP servers of this session", argumentHint: "", aliases: [] },
   { name: "skills", description: "See the skills of this session", argumentHint: "", aliases: [] },

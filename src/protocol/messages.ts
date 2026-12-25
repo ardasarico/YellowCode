@@ -529,6 +529,9 @@ export const contextUsage = z.looseObject({
 })
 
 // get_usage: the session's cost, times, changed lines and tokens per model, and the plan.
+// `utilization` in percent.
+const usageWindow = z.looseObject({ utilization: z.number().nullable(), resets_at: z.string().nullable() })
+
 export const usageReply = z.looseObject({
   session: z.looseObject({
     total_cost_usd: z.number(),
@@ -547,6 +550,18 @@ export const usageReply = z.looseObject({
     ),
   }),
   subscription_type: z.string().nullable().optional(),
+  // Null for an account without a plan, such as an API key.
+  rate_limits: z
+    .looseObject({
+      five_hour: usageWindow.nullish(),
+      seven_day: usageWindow.nullish(),
+      seven_day_opus: usageWindow.nullish(),
+      seven_day_sonnet: usageWindow.nullish(),
+      model_scoped: z.array(usageWindow.extend({ display_name: z.string() })).nullish(),
+    })
+    .nullish()
+    // Its shape is not settled, and the rest is worth showing without it.
+    .catch(null),
 })
 
 // get_settings' merged view of claude's settings files, read by the Claude Code rows of /settings.

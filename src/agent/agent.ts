@@ -161,8 +161,14 @@ export type UsageReport = {
   linesAdded: number | null
   linesRemoved: number | null
   models: { model: string; input: number; output: number; cacheRead: number; cacheWrite: number }[]
-  plan: string | null
+  account: AccountLimits
 }
+
+// A usage window of `minutes` that starts with the first use: `resetsAt` is null until then. `model`: the family it is
+// for, null for all.
+export type AccountWindow = { minutes: number; model: string | null; utilization: number; resetsAt: number | null }
+// What the signed-in account has: no windows for one without limits, such as an API key.
+export type AccountLimits = { plan: string | null; windows: AccountWindow[] }
 
 // One installed agent. Session-level entry points live here, not on a running agent.
 export type AgentKind = {
@@ -184,6 +190,8 @@ export type AgentKind = {
   oneShot?(prompt: string, cwd: string, options?: OneShotOptions): Promise<string | null>
   // The models list from a short-lived process that keeps no session, for the catalog.
   listModels?(cwd: string): Promise<ModelGroup[]>
+  // The account's limits now, from a short-lived process that keeps no session and asks no model.
+  limits?(cwd: string): Promise<AccountLimits>
   // The agent's own file backups of a session (feature fileHistory), for the prompts `wanted` says yes to.
   fileHistory?(ref: SessionRef, wanted: (prompt: PromptId) => boolean): Promise<FileBackup[]>
   // For an agent whose settings writes go out as messages: the change a message's text makes, or null for any other

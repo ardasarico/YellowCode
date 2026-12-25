@@ -1,16 +1,41 @@
-import { createSignal, onMount } from "solid-js"
-import type { UsageReport } from "../../agent/agent.ts"
-import type { Session } from "../../session/types.ts"
+import type { KeyEvent } from "@opentui/core"
+import { createEffect, createSignal, on, onMount, untrack } from "solid-js"
+import type { AccountLimits, AccountWindow, UsageReport } from "../../agent/agent.ts"
+import type { AgentKindId } from "../../agent/ids.ts"
 import { theme } from "../../theme/theme.ts"
 import { Dialog } from "../dialog/dialog.tsx"
 import type { DialogItem, DialogSection } from "../dialog/list.ts"
-import { formatDuration, formatTokens, formatUntil, modelName } from "../format.ts"
+import { formatClock, formatDuration, formatTokens, formatUntil, modelName } from "../format.ts"
 import { levelColor } from "../meters.tsx"
+import type { Span } from "../notice.ts"
 import { resetTime } from "../sidebar.tsx"
 
 const WIDTH = 72
 const BAR = 12
 const LABEL = 16
+const DAY = 24 * 60
+const NAMES = new Map([
+  [300, "5 hours"],
+  [7 * DAY, "Week"],
+  [30 * DAY, "Month"],
+])
+
+// The limits a provider last told, and when.
+export type SeenLimits = { limits: AccountLimits; at: number }
+
+// The account limits of every added provider. Nothing of them is kept past the run.
+export type LimitsSource = {
+  // The one in use first.
+  providers: () => { id: AgentKindId; name: string }[]
+  // `never`: it has none to tell. `session`: it tells them only in a session of its own.
+  reads: (id: AgentKindId) => "now" | "session" | "never"
+  seen: (id: AgentKindId) => SeenLimits | null
+  // Asks the provider now; rejects with why it did not say.
+  read: (id: AgentKindId) => Promise<SeenLimits>
+}
+
+// What the session on the screen used, for an agent that has no report of its own.
+export type SessionUse = { costUsd: number | null; context: { used: number; window: number | null } }
 
 const line = (id: string, label: string, value: string): DialogItem => ({
   id,
@@ -20,11 +45,47 @@ const line = (id: string, label: string, value: string): DialogItem => ({
   ],
 })
 
-const message = (text: string): DialogSection[] => [
-  { title: "", rows: [{ id: "message", spans: [{ text, fg: theme.panelMuted }] }] },
-]
+const note = (id: string, text: string): DialogItem => ({ id, spans: [{ text, fg: theme.panelMuted }] })
 
-function sectionsOf(usage: UsageReport, limits: Session["usage"]["limits"], now: number): DialogSection[] {
+function windowName({ minutes, model }: AccountWindow): string {
+  const plain = minutes % DAY === 0 ? `${minutes / DAY} days` : `${Math.round(minutes / 60)} hours`
+  const length = NAMES.get(minutes) ?? plain
+  return model === null ? length : `${model.charAt(0).toUpperCase()}${model.slice(1)} ${length.toLowerCase()}`
+}
+
+function windowRow(window: AccountWindow, now: number): DialogItem {
+  // One that has started over since it was read is full again.
+  const over = window.resetsAt !== null && window.resetsAt <= now
+  const used = over ? 0 : Math.min(1, Math.max(0, window.utilization))
+  const filled = Math.round(used * BAR)
+  const name = windowName(window)
+  const reset =
+    window.resetsAt === null || over
+      ? ""
+      : ` · ${formatUntil(window.resetsAt - now)} · ${resetTime(window.resetsAt, now)}`
+  return {
+    id: `limit:${name}`,
+    spans: [
+      { text: name.padEnd(LABEL), fg: theme.panelMuted },
+      { text: "▇".repeat(filled), fg: levelColor(used) },
+      { text: "▁".repeat(BAR - filled), fg: theme.panelFaint },
+      { text: `  ${100 - Math.round(used * 100)}% left`, fg: levelColor(used) },
+      { text: reset, fg: theme.panelMuted },
+    ],
+  }
+}
+
+function reportSections(usage: UsageReport): DialogSection[] {
+  const { costUsd, wallMs, apiMs, linesAdded, linesRemoved } = usage
+  const session = [
+    ...(costUsd === null ? [] : [line("cost", "Cost", `$${costUsd.toFixed(2)}`)]),
+    ...(wallMs === null
+      ? []
+      : [line("time", "Time", `${formatDuration(wallMs)}${apiMs === null ? "" : ` · API ${formatDuration(apiMs)}`}`)]),
+    ...(linesAdded === null || linesRemoved === null
+      ? []
+      : [line("lines", "Lines", `+${linesAdded} −${linesRemoved}`)]),
+  ]
   const models = usage.models.flatMap((model): DialogItem[] => [
     line(
       `model:${model.model}`,
@@ -37,78 +98,129 @@ function sectionsOf(usage: UsageReport, limits: Session["usage"]["limits"], now:
       `cache read ${formatTokens(model.cacheRead)} · write ${formatTokens(model.cacheWrite)}`,
     ),
   ])
-  const { costUsd, wallMs, apiMs, linesAdded, linesRemoved } = usage
-  const session: DialogItem[] = [
-    ...(costUsd === null ? [] : [line("cost", "Cost", `$${costUsd.toFixed(2)}`)]),
-    ...(wallMs === null
-      ? []
-      : [line("time", "Time", `${formatDuration(wallMs)}${apiMs === null ? "" : ` · API ${formatDuration(apiMs)}`}`)]),
-    ...(linesAdded === null || linesRemoved === null
-      ? []
-      : [line("lines", "Lines", `+${linesAdded} −${linesRemoved}`)]),
-  ]
-  const windows = [
-    ["5 hours", limits.fiveHour],
-    ["Week", limits.week],
-    ...Object.entries(limits.models).map(([family, window]) => [`${family} week`, window] as const),
-  ] as const
-  const plan = windows.flatMap(([label, window]): DialogItem[] => {
-    if (!window) return []
-    const used = Math.min(1, Math.max(0, window.utilization))
-    const filled = Math.round(used * BAR)
+  return [{ title: "This session", rows: session }, ...(models.length > 0 ? [{ title: "Models", rows: models }] : [])]
+}
+
+function sessionSection({ costUsd, context }: SessionUse): DialogSection {
+  const window = context.window ? ` of ${formatTokens(context.window)}` : ""
+  return {
+    title: "This session",
+    rows: [
+      ...(costUsd === null ? [] : [line("cost", "Cost", `$${costUsd.toFixed(2)}`)]),
+      line("context", "Context", `${formatTokens(context.used)}${window} tokens`),
+    ],
+  }
+}
+
+const problemOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
+// What is left of the limits of the provider in use, the others one key away; for the one in use what the session used
+// too.
+export function UsageDialog(props: {
+  source: LimitsSource
+  // The provider in use.
+  inUse: AgentKindId
+  // Its own report of the session, limits included; absent where it has none.
+  report?: () => Promise<UsageReport>
+  session: SessionUse
+  onClose: () => void
+}) {
+  const [shown, setShown] = createSignal(untrack(() => props.inUse))
+  const [usage, setUsage] = createSignal<UsageReport | null>(null)
+  // By provider: its limits, or why they could not be read; absent while it is asked.
+  const [read, setRead] = createSignal<ReadonlyMap<AgentKindId, SeenLimits | string>>(new Map())
+  const settle = (id: AgentKindId, result: SeenLimits | string) => setRead((all) => new Map(all).set(id, result))
+
+  createEffect(
+    on(shown, (id) => {
+      if (read().has(id) || (id === props.inUse && props.report) || props.source.reads(id) !== "now") return
+      props.source.read(id).then(
+        (seen) => settle(id, seen),
+        (error: unknown) => settle(id, problemOf(error)),
+      )
+    }),
+  )
+  onMount(() => {
+    const { inUse } = props
+    props.report?.().then(
+      (report) => {
+        setUsage(report)
+        settle(inUse, { limits: report.account, at: Date.now() })
+      },
+      (error: unknown) => settle(inUse, problemOf(error)),
+    )
+  })
+
+  const providers = () => props.source.providers()
+  const step = (by: 1 | -1) => {
+    const ids = providers().map(({ id }) => id)
+    const next = ids[(ids.indexOf(shown()) + by + ids.length) % ids.length]
+    if (next !== undefined) setShown(next)
+  }
+  const onKey = (key: KeyEvent) => {
+    if (key.ctrl || key.meta) return false
+    if (key.name === "right" || (key.name === "tab" && !key.shift)) step(1)
+    else if (key.name === "left" || key.name === "tab") step(-1)
+    else return false
+    return true
+  }
+
+  const names = (): DialogSection[] => {
+    if (providers().length < 2) return []
+    const spans = providers().flatMap(({ id, name }, index): Span[] => [
+      { text: index === 0 ? "" : "   ", fg: theme.panelMuted },
+      id === shown() ? { text: name, fg: theme.accent, bold: true } : { text: name, fg: theme.panelMuted },
+    ])
     return [
       {
-        id: `limit:${label}`,
-        spans: [
-          { text: label.padEnd(LABEL), fg: theme.panelMuted },
-          { text: "▇".repeat(filled), fg: levelColor(used) },
-          { text: "▁".repeat(BAR - filled), fg: theme.panelFaint },
-          { text: `  ${100 - Math.round(used * 100)}% left`, fg: levelColor(used) },
-          {
-            text: ` · ${formatUntil(window.resetsAt - now)} · ${resetTime(window.resetsAt, now)}`,
-            fg: theme.panelMuted,
-          },
+        title: "",
+        rows: [
+          { id: "providers", spans },
+          { id: "gap", spans: [] },
         ],
       },
     ]
-  })
-  return [
-    { title: "This session", rows: session },
-    ...(models.length > 0 ? [{ title: "Models", rows: models }] : []),
-    ...(plan.length > 0
-      ? [{ title: usage.plan ? `Plan · ${usage.plan}` : "Plan", rows: plan }]
-      : usage.plan
-        ? [{ title: "Plan", rows: [line("plan", "Plan", usage.plan)] }]
-        : []),
-  ]
-}
+  }
 
-// The session's cost and tokens from the agent, and the plan limits the sidebar shows in short.
-export function UsageDialog(props: {
-  load: () => Promise<UsageReport>
-  limits: Session["usage"]["limits"]
-  onClose: () => void
-}) {
-  const [usage, setUsage] = createSignal<UsageReport | null>(null)
-  const [problem, setProblem] = createSignal<string | null>(null)
-  onMount(() => {
-    props.load().then(setUsage, (error: unknown) => setProblem(error instanceof Error ? error.message : String(error)))
-  })
+  const limits = (now: number): DialogSection => {
+    const id = shown()
+    const name = providers().find((one) => one.id === id)?.name ?? id
+    const result = read().get(id)
+    const fresh = typeof result === "object"
+    const last = fresh ? result : props.source.seen(id)
+    const plan = last?.limits.plan
+    const title = plan ? `Limits · ${plan.charAt(0).toUpperCase()}${plan.slice(1)}` : "Limits"
+    const rows = (last?.limits.windows ?? []).map((window) => windowRow(window, now))
+    if (fresh) return { title, rows: rows.length > 0 ? rows : [note("none", `${name} has none for this account`)] }
+    const reads = props.source.reads(id)
+    const why =
+      typeof result === "string"
+        ? `Could not read them: ${result}`
+        : reads === "never"
+          ? `${name} does not tell any`
+          : reads === "session"
+            ? `${name} tells them only in a session of its own`
+            : "Reading them…"
+    const old = last && rows.length > 0 ? [note("as-of", `As of ${formatClock(last.at)}`)] : []
+    return { title, rows: [...rows, ...old, note("why", why)] }
+  }
+
+  const sections = (): DialogSection[] => {
+    const report = usage()
+    const session = report ? reportSections(report) : [sessionSection(props.session)]
+    return [...names(), limits(Date.now()), ...(shown() === props.inUse ? session : [])]
+  }
+
   return (
     <Dialog
       title="Usage"
       width={WIDTH}
-      sections={(() => {
-        const shown = usage()
-        if (shown) return sectionsOf(shown, props.limits, Date.now())
-        const failed = problem()
-        return message(failed ? `Could not read the usage: ${failed}` : "Reading the usage…")
-      })()}
-      footer={[{ key: "esc", action: "close" }]}
+      sections={sections()}
+      footer={[...(providers().length > 1 ? [{ key: "←→", action: "provider" }] : []), { key: "esc", action: "close" }]}
       search={false}
       view="usage"
       onEnter={() => {}}
-      onKey={() => false}
+      onKey={onKey}
       onEscape={props.onClose}
     />
   )

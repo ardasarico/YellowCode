@@ -13,7 +13,7 @@ export type Back = { ok: true } | { ok: false; problem: string | null }
 
 // How the app runs one kind of agent.
 export type Runner = {
-  kind: SessionKind & Pick<AgentKind, "detect" | "heldElsewhere" | "oneShot" | "fileHistory" | "listModels">
+  kind: SessionKind & Pick<AgentKind, "detect" | "heldElsewhere" | "oneShot" | "fileHistory" | "listModels" | "limits">
   provider: InputProvider
   // The store follows the agent's events. Claude's agent still feeds the store itself, and brings the hooks the app
   // still needs of it; an agent of another kind brings none. `goBack` takes the cut before a message after a rewind

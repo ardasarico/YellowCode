@@ -1,7 +1,7 @@
 // Codex's token counts and account limits as the chat's usage events. Codex reports no cost.
-import type { ContextReport } from "../../agent/agent.ts"
+import type { AccountLimits, ContextReport } from "../../agent/agent.ts"
 import type { AgentEvent, LimitWindow } from "../../agent/events.ts"
-import type { RateLimits, TokenUsage } from "./wire/thread.ts"
+import type { RateLimits, RateLimitsReply, TokenUsage } from "./wire/thread.ts"
 
 type Events = AgentEvent[]
 export type TurnTokens = { inputTokens: number; outputTokens: number; tokens: number }
@@ -87,4 +87,19 @@ export function limitsOf(limits: RateLimits): AgentEvent | null {
       }
     : null
   return { type: "limits", windows, warning, at: 0 }
+}
+
+// Every limit the account has.
+export const allLimits = ({ rateLimits, rateLimitsByLimitId }: RateLimitsReply): RateLimits[] =>
+  rateLimitsByLimitId ? Object.values(rateLimitsByLimitId) : [rateLimits]
+
+export function accountLimits(reply: RateLimitsReply): AccountLimits {
+  const all = allLimits(reply)
+  return {
+    plan: all.flatMap(({ planType }) => planType ?? [])[0] ?? null,
+    windows: all.flatMap((limits) => {
+      const event = limitsOf(limits)
+      return event?.type === "limits" ? event.windows : []
+    }),
+  }
 }

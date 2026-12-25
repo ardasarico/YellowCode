@@ -149,6 +149,7 @@ import { App, type KnobActions, type ModelSource } from "./ui/app.tsx"
 import { watchFocus } from "./ui/attention.ts"
 import type { Submission } from "./ui/completion.ts"
 import { modelName } from "./ui/format.ts"
+import type { LimitsSource, SeenLimits } from "./ui/usage/usage-dialog.tsx"
 import { shownText, withoutServerValues } from "./source/safe-text.ts"
 import { getParsers } from "./ui/markdown/parsers/parsers.ts"
 import { everywhereAsk, everywhereOf, heldOf, peerAsk } from "./peers/ask.ts"
@@ -587,6 +588,28 @@ const detect = (kind: Runner["kind"]): Promise<Detection> =>
     log.warn(`${kind.id} detection failed`, String(error))
     return { installed: false }
   })
+
+// The limits each provider last told in this run; nothing of them is kept for the next one.
+const seenLimits = new Map<AgentKindId, SeenLimits>()
+const limitsSource: LimitsSource = {
+  providers() {
+    const { id, name } = live.runner.kind
+    return [{ id, name }, ...addedProviders().filter((one) => one.id !== id)]
+  },
+  reads(id) {
+    const kind = runnerById(id)?.kind
+    if (kind?.limits) return "now"
+    return kind?.caps.limits ? "session" : "never"
+  },
+  seen: (id) => seenLimits.get(id) ?? null,
+  async read(id) {
+    const limits = await runnerById(id)?.kind.limits?.(cwd)
+    if (!limits) throw new Error("it has none to tell")
+    const seen = { limits, at: Date.now() }
+    seenLimits.set(id, seen)
+    return seen
+  },
+}
 
 const runnerById = (id: AgentKindId | undefined) => runners.find((runner) => runner.kind.id === id)
 
@@ -1494,6 +1517,22 @@ createRoot(() => {
       },
     ),
   )
+  // What a session tells of its limits stands in for a provider that is not asked, or does not answer.
+  createEffect(() => {
+    const { fiveHour, week, models } = chat().session.state.usage.limits
+    const windows = [
+      ...(fiveHour ? [{ minutes: 300, model: null, ...fiveHour }] : []),
+      ...(week ? [{ minutes: 10_080, model: null, ...week }] : []),
+      ...Object.entries(models).map(([model, { utilization, resetsAt }]) => ({
+        minutes: 10_080,
+        model,
+        utilization,
+        resetsAt,
+      })),
+    ]
+    if (mode.kind === "live" && windows.length > 0)
+      seenLimits.set(live.runner.kind.id, { limits: { plan: null, windows }, at: Date.now() })
+  })
   // A provider counts as used in the project from the first message to it.
   createEffect(() => {
     if (mode.kind !== "live" || flagged || !hasMessage(chat().session.state)) return
@@ -2131,6 +2170,7 @@ function Main() {
               knobs={mode.kind === "live" ? knobs : undefined}
               models={mode.kind === "live" ? modelSource : undefined}
               info={mode.kind === "live" ? infoReads : undefined}
+              limits={mode.kind === "live" ? limitsSource : undefined}
               permissions={
                 mode.kind === "live"
                   ? {

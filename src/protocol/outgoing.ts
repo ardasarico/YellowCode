@@ -150,7 +150,8 @@ function controlRequest(requestId: string, subtype: string, fields: object = {})
 }
 
 export const getContextUsageRequest = (requestId: string) => controlRequest(requestId, "get_context_usage")
-export const getUsageRequest = (requestId: string) => controlRequest(requestId, "get_usage")
+// Without the scan of the last week's transcripts, which can take half a minute.
+export const getUsageRequest = (requestId: string) => controlRequest(requestId, "get_usage", { skip_behaviors: true })
 export const reloadSkillsRequest = (requestId: string) => controlRequest(requestId, "reload_skills")
 
 export const mcpSetServersRequest = (requestId: string, servers: Record<string, unknown>) =>

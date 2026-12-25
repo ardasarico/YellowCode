@@ -210,6 +210,7 @@ It does not open while the agent waits for your answer or another dialog is open
 | `/rename`      | Name the session, or let the agent name it (`/rename [name]`)                   |
 | `/export`      | Copy the conversation, or save it as Markdown (`/export [file]`)                |
 | `/btw`         | Ask a side question (`/btw <question>`), even while the agent works             |
+| `/usage`       | What is left of your [limits](#usage-limits), on every provider                 |
 | `/settings`    | YellowCode's settings and your provider's own, and an overview of the session   |
 | `/theme`       | Pick a theme                                                                    |
 | `/mods`        | See and manage your mods                                                        |
@@ -257,6 +258,14 @@ Other commands go to your agent. YellowCode handles a few itself, such as `/effo
 own commands hides a command of the same name your agent may have. `/model [name]` and `/effort [level]` take an
 argument, and `/plan <message>` sends the message in plan mode. With Claude Code and Codex, `/reload-skills` reloads the
 skills.
+
+### Usage limits
+
+`/usage` opens on the provider in use: what is left of its limits, when they start over, and what this session used. ←
+and → show the other providers you added. Claude Code, Codex and opencode (OpenCode Go) are asked as you get there,
+which takes a moment and sends no prompt; when one does not answer you see what it last told since YellowCode started.
+Nothing is kept for later. GitHub Copilot and Grok Build tell their limits only in a session of their own, and Pi tells
+none.
 
 ## Providers
 

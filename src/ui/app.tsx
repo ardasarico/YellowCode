@@ -42,7 +42,7 @@ import { log } from "../log/log.ts"
 import { within } from "../rewind/common.ts"
 import { BtwBand, type SideTurn } from "./btw-band.tsx"
 import { ContextDialog } from "./context/context-dialog.tsx"
-import { UsageDialog } from "./usage/usage-dialog.tsx"
+import { type LimitsSource, UsageDialog } from "./usage/usage-dialog.tsx"
 import type { SessionEntry, SessionRef } from "../agent/sessions.ts"
 import { currentInfo } from "../session/lists.ts"
 import {
@@ -217,8 +217,6 @@ const PLAN_START = "Implement the plan."
 const OWN_KNOBS: Partial<Record<string, Knob>> = { model: "model", effort: "effort" }
 const MENTION_MODELS = 6
 
-const NO_LIMITS: Session["usage"]["limits"] = { fiveHour: null, week: null, models: {} }
-
 const SIDE_MS = 120_000
 // Each question goes to a fresh copy of the session, which knows nothing of the ones before it.
 const sidePrompt = (question: string, earlier: SideTurn[]) => {
@@ -324,6 +322,8 @@ export type AppProps = {
   onShownTitle?: (title: string) => void
   // The running agent's /context, /usage and settings; none in a replay or a saved conversation.
   info?: Pick<Agent, "context" | "usage" | "settings">
+  // Live only: what is left of the limits of every added provider.
+  limits?: LimitsSource
   // Live only: the rules the agent pushed (null until it does), for /permissions where caps.lists has "rules".
   permissions?: {
     rules: () => RuleRow[] | null
@@ -2279,15 +2279,14 @@ export function App(props: AppProps) {
       waitNotice("Claude Code's rules are in .claude/settings.local.json and ~/.claude/settings.json")
       return true
     }
-    const report =
-      command === "/context" ? props.caps.context !== "none" : command === "/usage" && props.caps.usageReport
+    const report = command === "/usage" || (command === "/context" && props.caps.context !== "none")
     if (report && props.info) {
       setDialog({ name: command === "/context" ? "context" : "usage" })
       return true
     }
-    // A replay has no session to report on, and the message would play the next recorded turn.
-    if (report && props.replay !== null) {
-      waitNotice(`Not available with ${props.agent.name}`)
+    // Nothing runs to report on, and in a replay the message would play the next recorded turn.
+    if (report && !live()) {
+      waitNotice(props.readOnly ? SAVED_NOTICE : `Not available with ${props.agent.name}`)
       return false
     }
     const rewinding = command === "/rewind" || command === "/timeline" || command === "/redo"
@@ -2941,11 +2940,16 @@ export function App(props: AppProps) {
           />
         )}
       </Show>
-      <Show when={dialog()?.name === "usage" && props.info}>
-        {(info) => (
+      <Show when={dialog()?.name === "usage" && props.limits}>
+        {(source) => (
           <UsageDialog
-            load={() => info().usage()}
-            limits={props.caps.limits ? props.session.usage.limits : NO_LIMITS}
+            source={source()}
+            inUse={props.agent.id}
+            report={props.caps.usageReport ? props.info?.usage : undefined}
+            session={{
+              costUsd: props.caps.cost ? props.session.usage.costUsd : null,
+              context: props.session.usage.context,
+            }}
             onClose={() => setDialog(null)}
           />
         )}

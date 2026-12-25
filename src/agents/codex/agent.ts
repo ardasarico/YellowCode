@@ -42,7 +42,7 @@ import { cachedWindows, withWindows } from "./models-cache.ts"
 import { listSessions } from "./sessions.ts"
 import { createSettings } from "./settings.ts"
 import { createDelivery } from "./steer.ts"
-import { contextReport, limitsOf } from "./usage.ts"
+import { accountLimits, allLimits, contextReport, limitsOf } from "./usage.ts"
 import { answerOnce } from "./titles.ts"
 import { createTranslator } from "./translate.ts"
 import { folderTrusted } from "../../trust/folder.ts"
@@ -589,10 +589,8 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
       "account/rateLimits/read",
     )
     if (reply.kind !== "ok" || ended || closed) return
-    const { rateLimits, rateLimitsByLimitId } = reply.value
-    const all = rateLimitsByLimitId ? Object.values(rateLimitsByLimitId) : [rateLimits]
-    for (const limits of all) {
-      const event = limits && limitsOf(limits)
+    for (const limits of allLimits(reply.value)) {
+      const event = limitsOf(limits)
       if (event) tell({ ...event, at: lastAt })
     }
   }
@@ -1077,6 +1075,21 @@ export function codexKind(deps: Partial<Deps> = {}): Omit<AgentKind, "start"> & 
         const { groups } = await readModels(rpc, cwd, await defaultProvider(rpc, cwd))
         return withWindows(groups, cachedWindows())
       }),
+    async limits(cwd) {
+      const { rpc, limited } = await connect(merged, cwd, true)
+      try {
+        if (!limited) return { plan: null, windows: [] }
+        const asked = await within(rpc.request("account/rateLimits/read", {}), "Codex").catch((error: unknown) => {
+          log.warn("codex: the limits were not read", problemOf(error))
+          throw new Error("Codex did not answer")
+        })
+        const reply = resultOf(asked, rateLimitsResult, "account/rateLimits/read")
+        if (reply.kind !== "ok") throw new Error("unexpected reply")
+        return accountLimits(reply.value)
+      } finally {
+        await rpc.close()
+      }
+    },
     async oneShot(prompt, cwd, options = {}) {
       try {
         checked ??= usable(merged)
