@@ -17,11 +17,22 @@
       "name": "Terminal",
       "description": "Your shells in a pane next to the chat.",
       "repo": "ardasarico/yellowcode-terminal",
-      "version": "0.1.1",
-      "sha": "b44ee8b4fbfd2a14102429e2b8f4883e0f0fd134",
-      "treeHash": "sha256-3AL/OpICxxjZoXBApUdJPEHyO0akNrsIz30bsDk6OEw=",
-      "api": "^0.2",
-      "agents": ["claude", "codex"]
+      "version": "0.2.0",
+      "sha": "fb62e03baaa811de366ba8e5bd77d66d0e633a6d",
+      "treeHash": "sha256-n+whcLKfU74nqAoAdOm/SPSKQZoHLIxejlzNsrX+ETw=",
+      "api": "^1",
+      "agents": "any"
+    },
+    {
+      "id": "notify",
+      "name": "Notify",
+      "description": "A notification on your phone, through ntfy, when the agent needs an answer or a long turn ends while you are away.",
+      "repo": "ardasarico/yellowcode-notify",
+      "version": "0.1.0",
+      "sha": "8b97a315b54ad971e7d4c63d5b5a73df546fc29a",
+      "treeHash": "sha256-knVIIKKS4HYon4fWDB70HhLi4QZ1M9/1flMDbYqngEE=",
+      "api": "^1",
+      "agents": "any"
     }
   ],
   "revoked": []
