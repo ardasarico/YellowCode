@@ -28,6 +28,8 @@ export type SwitchDeps = {
   settled(): Promise<unknown>
   // Deletes a copy the user left without a message.
   discard(kind: Runner["kind"], ref: SessionRef): Promise<unknown>
+  // The session began as a copy of another.
+  copied(ref: SessionRef): void
   // The session takes the screen, and `live` is it from here on; the old one's agent is closed here after.
   show(next: Live, following: (() => void) | undefined, resumed: View | null): void
 }
@@ -341,6 +343,9 @@ export function createSwitch(deps: SwitchDeps) {
     // The mode may be narrower than the one the new session runs, so nothing that waited runs in that one.
     if (refused.has("mode")) for (const entry of held) entry.send = false
     ready?.(next)
+    const from = options.resume?.fork ? options.resume.ref : null
+    const { session: made } = next.agent
+    if (from && made.id !== "" && !sameSession(from, made)) deps.copied(made)
     for (const entry of held) show(entry, next.store)
     deps.show(next, following, shown)
     // Told now, as the screen of the new session shows only what is told after it came.

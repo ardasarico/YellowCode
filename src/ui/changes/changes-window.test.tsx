@@ -118,7 +118,7 @@ test("a file with other changes goes back only by a choice that says so", async 
   })
   try {
     const question = await press("x")
-    expect(question).toContain("It holds changes Codex did not make.")
+    expect(question).toContain("It also has changes Codex did not make.")
     expect(question).toContain("● Cancel")
     setSystemTime(new Date(Date.now() + 2000))
     expect(await press("RETURN")).not.toContain("Cancel")

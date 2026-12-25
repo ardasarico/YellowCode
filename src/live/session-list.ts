@@ -9,6 +9,7 @@ import { listPeers } from "../peers/registry.ts"
 import type { Backups } from "../rewind/backups.ts"
 import type { Capture } from "../rewind/live-rewind.ts"
 import { promptsOf } from "../rewind/prune.ts"
+import { copies, setCopy } from "../session/copies.ts"
 import { pinned, setPinned } from "../session/pins.ts"
 import { setControlProblem } from "../session/problem.ts"
 import type { ProviderChoice } from "../ui/providers-dialog.tsx"
@@ -80,6 +81,7 @@ export function createSessionList(deps: {
         names:
           kinds.length > 1 ? Object.fromEntries(kinds.map((kind) => [kind.id, kind.shortName ?? kind.name])) : null,
         pinned: pinned(cwd),
+        copies: copies(),
       }
     },
     open: (entry: SessionEntry): void => {
@@ -115,7 +117,10 @@ export function manageSessions(deps: {
       const store = await storeOf()
       if (store !== undefined) await deps.backups?.forget(store, id, shared)
     },
-    unpin: (ref) => setPinned(cwd, ref, false),
+    unpin(ref) {
+      setPinned(cwd, ref, false)
+      setCopy(ref, false)
+    },
   })
   return {
     search,

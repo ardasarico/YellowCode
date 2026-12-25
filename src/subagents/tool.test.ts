@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test"
 import type { AgentEvent } from "../agent/events.ts"
-import type { ModelRow } from "../agent/lists.ts"
-import { createSubagents } from "./tool.ts"
+import { memoryCaps } from "../agent/memory-kind.ts"
+import type { ModeKind, ModelRow } from "../agent/lists.ts"
+import type { Definition } from "./definitions.ts"
+import { createSubagents, type SubagentDeps } from "./tool.ts"
 
 const row = (provider: string, id: string, label: string): ModelRow => ({
   ref: { provider, id },
@@ -18,7 +20,7 @@ const ROWS: Record<string, ModelRow[]> = {
   pi: [row("anthropic", "claude-sonnet-4", "Claude Sonnet 4")],
 }
 
-function setup(mentioned: string[] = []) {
+function setup(mentioned: string[] = [], more: Partial<SubagentDeps> = {}) {
   const events: AgentEvent[] = []
   const subagents = createSubagents({
     cwd: "/work",
@@ -37,6 +39,7 @@ function setup(mentioned: string[] = []) {
     limit: () => 6,
     tell: () => {},
     close: () => Promise.resolve(),
+    ...more,
   })
   return { events, subagents }
 }
@@ -67,4 +70,80 @@ test("a model the user mentioned alone runs without asking; a short name on seve
   const short = setup(["claude-sonnet-4"])
   await short.subagents.call("run", { model: "claude-sonnet-4", task: "review" })
   expect(short.events[0]?.type).toBe("ask.open")
+})
+
+const mode = (kind: ModeKind) => ({
+  id: kind,
+  label: kind,
+  description: "",
+  kind,
+  cycle: true,
+  available: true,
+  group: null,
+})
+
+test("a run says beforehand whether its question comes, and one held to a question starts nothing without it", async () => {
+  const definition: Definition = {
+    name: "helper",
+    description: "",
+    provider: "opencode",
+    model: "openai/gpt-5",
+    permissions: "inherit",
+    plugins: false,
+    instructions: "",
+    source: "project",
+    path: null,
+    active: true,
+  }
+  const started: string[] = []
+  const parent: { mode: ModeKind } = { mode: "default" }
+  const mentioned: string[] = []
+  const { events, subagents } = setup(mentioned, {
+    parentMode: () => parent.mode,
+    definitions: () => [
+      definition,
+      { ...definition, name: "free", provider: "pi", model: "anthropic/claude-sonnet-4" },
+    ],
+    // Pi has only a mode that asks for nothing.
+    modes: (provider) => Promise.resolve(provider === "pi" ? [mode("bypass")] : [mode("plan"), mode("default")]),
+    launcher: (id) => ({
+      id,
+      name: id,
+      caps: memoryCaps,
+      start: () => {
+        started.push(id)
+        return Promise.reject(new Error("a test"))
+      },
+    }),
+  })
+  const task = "review"
+  const asks = (input: object) => subagents.asksFirst({ task, ...input })
+  expect(await asks({ model: "gpt-5" })).toBe(true)
+  // Nothing starts for these at all.
+  expect([await asks({ model: "gpt-9" }), await asks({ agent: "nobody" }), await asks({})]).toEqual([true, true, true])
+  expect(await asks({ agent: "helper" })).toBe(false)
+  expect(await asks({ agent: "free" })).toBe(true)
+  parent.mode = "plan"
+  expect([await asks({ model: "gpt-5" }), await asks({ agent: "helper" })]).toEqual([true, false])
+  parent.mode = "bypass"
+  expect(await asks({ agent: "free" })).toBe(false)
+  parent.mode = "default"
+  mentioned.push("gpt-5", "pi/anthropic/claude-sonnet-4")
+  expect([await asks({ model: "gpt-5" }), await asks({ model: "pi/anthropic/claude-sonnet-4" })]).toEqual([false, true])
+
+  // Asked nothing beforehand, and what it was let through for is no longer so.
+  expect(events).toEqual([])
+  for (const input of [{ agent: "helper" }, { model: "gpt-5" }]) {
+    // oxlint-disable-next-line no-await-in-loop -- one after the other
+    expect((await subagents.call("run", { task, ...input }, true)).error).toBe(true)
+  }
+  expect(started).toEqual([])
+  await subagents.call("run", { task, agent: "free" }, true)
+  mentioned.length = 0
+  await subagents.call("run", { task, model: "gpt-5" }, true)
+  expect(events.map((event) => event.type)).toEqual(["ask.open", "ask.open"])
+  expect(started).toEqual([])
+  await subagents.call("run", { task, agent: "helper" })
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect(started).toEqual(["opencode"])
 })

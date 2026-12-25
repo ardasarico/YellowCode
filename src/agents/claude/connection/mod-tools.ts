@@ -23,12 +23,13 @@ export const isModServer = (name: string) => name.startsWith(PREFIX)
 
 const initializeParams = z.looseObject({ protocolVersion: z.string() })
 
-// `tools` are the agent's client tools; the server's own are those it groups.
+// `tools` are the agent's client tools; the server's own are those it groups. `mustAsk`: see ClientTool.
 export function serveModTools(
   send: (line: string) => void,
   requestId: string,
   request: McpMessage,
   tools: readonly ClientTool[],
+  mustAsk?: (params: unknown) => boolean,
 ): void {
   const served = tools.filter((tool) => tool.server === request.server_name)
   const { id, method, params } = request.message
@@ -50,7 +51,7 @@ export function serveModTools(
     case "tools/list":
       return send(mcpResponse(requestId, id, { tools: served.map(mcpToolEntry) }))
     case "tools/call":
-      void callClientTool(served, params).then((result) => send(mcpResponse(requestId, id, result)))
+      void callClientTool(served, params, mustAsk?.(params)).then((result) => send(mcpResponse(requestId, id, result)))
       return
     case undefined:
     default:

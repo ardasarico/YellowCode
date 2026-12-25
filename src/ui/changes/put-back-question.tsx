@@ -29,10 +29,7 @@ export function PutBackQuestion(props: {
               line("since", "It changed since it was put back."),
               line("too", "Bringing it back takes those changes too."),
             ]
-          : [
-              line("edits", `It holds changes ${props.agent} did not make.`),
-              line("too", "Putting it back takes them too."),
-            ]),
+          : [line("edits", `It also has changes ${props.agent} did not make.`), line("too", "They are undone too.")]),
       ...(later > 0 ? [line("later", `${plural(later, "later message")} changed it as well, which goes too.`)] : []),
       { id: "gap", spans: [] },
     ]

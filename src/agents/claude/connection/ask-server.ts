@@ -28,10 +28,12 @@ export type AskServer = {
 // session. A call the user may see gets no reply here: the session opens it, and the user's answer is the reply.
 // Only the main agent may ask; a subagent's call is turned down, known by its tool_use line's parent. `open` places a
 // main call the session held because its line came after it. The mods' servers are served from `clientTools`.
+// `mustAsk`: whether claude's ask for this call gave way to the tool's own question (own-questions.ts).
 export function createAskServer(
   send: (line: string) => void,
   open: (toolUseId: string) => void,
   clientTools: () => readonly ClientTool[],
+  mustAsk?: (params: unknown) => boolean,
 ): AskServer {
   // tool_use id of each own ask call → the Agent call it runs under, or null on the main thread.
   const parents = new Map<string, string | null>()
@@ -75,7 +77,8 @@ export function createAskServer(
     serve(requestId, request) {
       const served =
         request.server_name !== OWN_ASK_SERVER && clientTools().some((tool) => tool.server === request.server_name)
-      if (isModServer(request.server_name) || served) return serveModTools(send, requestId, request, clientTools())
+      if (isModServer(request.server_name) || served)
+        return serveModTools(send, requestId, request, clientTools(), mustAsk)
       if (request.server_name !== OWN_ASK_SERVER)
         return send(errorResponse(requestId, "YellowCode does not support mcp_message"))
       const { id, method, params } = request.message

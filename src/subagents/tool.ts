@@ -19,7 +19,7 @@ import {
 } from "./children.ts"
 import type { Definition } from "./definitions.ts"
 import { resolveName } from "./mentions.ts"
-import { FREE } from "./mode.ts"
+import { childMode, FREE } from "./mode.ts"
 import { invalidInput } from "../own-tools/invalid-input.ts"
 
 // The tools reach the user's own session as client tools of this server; children get none.
@@ -126,14 +126,19 @@ const AGENT_TOOLS = [
 ]
 
 // The tool set is fixed, so an agent that takes tools only at start (Codex) needs no new one for a new agent.
-export const agentClientTools = (call: (name: string, input: unknown) => Promise<ToolResult>): ClientTool[] =>
+// `asks`: whether a run with this input starts nothing before the user answered a question of ours (createSubagents).
+export const agentClientTools = (
+  call: (name: string, input: unknown, mustAsk?: boolean) => Promise<ToolResult>,
+  asks: (input: unknown) => Promise<boolean>,
+): ClientTool[] =>
   AGENT_TOOLS.map((tool) => ({
     server: AGENTS_SERVER,
     name: tool.name,
     description: tool.description,
     inputSchema: tool.inputSchema,
     annotations: { readOnly: tool.name === "agents", destructive: false },
-    run: (input) => call(tool.name, input),
+    asks: tool.name === "run" ? asks : undefined,
+    run: (input, mustAsk) => call(tool.name, input, mustAsk),
   }))
 
 const RUN = z.object({
@@ -183,7 +188,15 @@ type Target = {
   about: string | undefined
   // The id the model was already told.
   id?: string
+  mustAsk?: boolean
 }
+// What a run comes to: a child that starts, with a question first only when its mode is too wide; a question which of the
+// models runs; or neither.
+type Meant =
+  | { kind: "start"; definition: Definition | null; provider: Provider; row: ModelRow; task: string }
+  | { kind: "choose"; model: string; choices: ModelChoice[]; task: string }
+  | { kind: "none"; problem: string }
+const none = (problem: string): Meant => ({ kind: "none", problem })
 type Begun = { kind: "started"; child: Child } | { kind: "waiting"; id: string } | { kind: "failed"; problem: string }
 
 function begunText(begun: Begun, provider: Provider): ToolResult {
@@ -245,7 +258,7 @@ export function createSubagents(deps: SubagentDeps) {
     plugins: deps.plugins,
   })
 
-  async function begin({ definition, provider, row, task, about, id }: Target): Promise<Begun> {
+  async function begin({ definition, provider, row, task, about, id, mustAsk }: Target): Promise<Begun> {
     const launcher = deps.launcher(provider.id)
     if (!launcher) return { kind: "failed", problem: `${provider.name} cannot run a subagent` }
     const modes = await deps.modes(provider.id)
@@ -265,6 +278,7 @@ export function createSubagents(deps: SubagentDeps) {
           cwd: deps.cwd,
           modes,
           id,
+          mustAsk,
           asking: (reserved) => {
             deferred = true
             resolve({ kind: "waiting", id: reserved })
@@ -287,30 +301,28 @@ export function createSubagents(deps: SubagentDeps) {
     return providers.flatMap((provider, index) => (lists[index] ?? []).map((row) => ({ provider, row })))
   }
 
-  async function run(input: unknown): Promise<ToolResult> {
+  async function meantBy(input: unknown): Promise<Meant> {
     const parsed = RUN.safeParse(input)
-    if (!parsed.success) return error(invalidInput(parsed.error))
+    if (!parsed.success) return none(invalidInput(parsed.error))
     const { agent, model, task } = parsed.data
-    // Read now: the user may be asked first, and answer in a later turn.
-    const about = deps.turn?.()
     if (agent !== undefined) {
       const named = () => deps.definitions().find((one) => one.name === agent)
       const first = named()
-      if (!first) return error(`There is no agent named ${agent}; agents lists them.`)
+      if (!first) return none(`There is no agent named ${agent}; agents lists them.`)
       // An agent on a provider whose models are still listed is known once they are.
       if (!first.active && first.provider !== null && !deps.listed(first.provider)) await deps.models(first.provider)
       const definition = named() ?? first
       const provider = deps.providers().find((one) => one.id === definition.provider)
       if (!definition.active || !provider || definition.model === null)
-        return error(`${agent} has no model on an added provider yet; the user assigns one.`)
+        return none(`${agent} has no model on an added provider yet; the user assigns one.`)
       const row = rowOf(await deps.models(provider.id), definition.model)
-      if (!row) return error(`${provider.name} no longer lists ${definition.model}.`)
-      return begunText(await begin({ definition, provider, row, task, about }), provider)
+      if (!row) return none(`${provider.name} no longer lists ${definition.model}.`)
+      return { kind: "start", definition, provider, row, task }
     }
-    if (model === undefined) return error("Give agent or model.")
+    if (model === undefined) return none("Give agent or model.")
     const all = await allChoices()
     const choices = resolveName(model, all)
-    if (choices.length === 0) return error(`No added provider lists a model named ${model}.`)
+    if (choices.length === 0) return none(`No added provider lists a model named ${model}.`)
     // A model the user's own message named alone runs without asking.
     const mentioned = new Set(
       deps.mentioned().flatMap((name) => {
@@ -319,10 +331,30 @@ export function createSubagents(deps: SubagentDeps) {
       }),
     )
     const named = choices.filter((choice) => mentioned.has(choice))
-    if (named.length === 1 && named[0]) {
-      const { provider, row } = named[0]
-      return begunText(await begin({ definition: null, provider, row, task, about }), provider)
-    }
+    if (named.length === 1 && named[0]) return { kind: "start", definition: null, ...named[0], task }
+    return { kind: "choose", model, choices, task }
+  }
+
+  // Whether a run with this input starts nothing before a question of ours. A child that starts is asked about only when
+  // its mode is too wide.
+  async function asksFirst(input: unknown): Promise<boolean> {
+    const meant = await meantBy(input)
+    if (meant.kind !== "start") return true
+    const launcher = deps.launcher(meant.provider.id)
+    if (!launcher) return true
+    const modes = await deps.modes(meant.provider.id)
+    const permissions = meant.definition?.permissions ?? "inherit"
+    return childMode(deps.parentMode(), permissions, modes, launcher.asking).fit !== "ok"
+  }
+
+  // `mustAsk`: the agent left its own ask out for ours, so what no question of ours comes for does not start.
+  async function run(input: unknown, mustAsk: boolean): Promise<ToolResult> {
+    // Read now: the user may be asked first, and answer in a later turn.
+    const about = deps.turn?.()
+    const meant = await meantBy(input)
+    if (meant.kind === "none") return error(meant.problem)
+    if (meant.kind === "start") return begunText(await begin({ ...meant, about, mustAsk }), meant.provider)
+    const { model, choices, task } = meant
     // The user's pick both confirms the run and chooses among same-named models.
     const id = children.reserve()
     void ask((askId) => modelAsk(askId, model, task, choices)).then(async (reply) => {
@@ -372,10 +404,10 @@ export function createSubagents(deps: SubagentDeps) {
     ].join("\n")
   }
 
-  async function call(name: string, input: unknown): Promise<ToolResult> {
+  async function call(name: string, input: unknown, mustAsk = false): Promise<ToolResult> {
     if (closed) return error("This session is closing.")
     if (name === "agents") return done(agentsText())
-    if (name === "run") return run(input)
+    if (name === "run") return run(input, mustAsk)
     const parsed = SEND.partial({ message: true }).safeParse(input)
     if (!parsed.success)
       return error(`${name} takes id, the subagent's id from run, such as c1${name === "send" ? ", and message" : ""}.`)
@@ -442,6 +474,7 @@ export function createSubagents(deps: SubagentDeps) {
 
   return {
     call,
+    asksFirst,
     answer,
     closeAll,
     rewound,

@@ -1,7 +1,6 @@
 import { changed, type KeyAction, keyHint } from "../keys/keymap.ts"
 import { NativeImage, RGBA } from "@opentui/core"
 import { Index, Match, Show, Switch } from "solid-js"
-import type { SessionEntry } from "../agent/sessions.ts"
 import { yellow } from "../theme/brand.ts"
 import { tone } from "../theme/no-color.ts"
 import { theme } from "../theme/theme.ts"
@@ -204,14 +203,14 @@ export function Welcome(props: {
   workspace: Workspace
   notice: Span | null
   onNotice?: (() => void) | undefined
-  recent: { entries: SessionEntry[]; names: SessionList["names"]; selected: number | null }
+  recent: { list: SessionList; selected: number | null }
   // The model has effort levels to step through, or may have.
   efforts: boolean
   width: number
   height: number
 }) {
   const width = () => blockWidth(props.width)
-  const parts = () => welcomeLayout(props.width, props.height, props.recent.entries.length)
+  const parts = () => welcomeLayout(props.width, props.height, props.recent.list.entries.length)
   const bottom = () => bottomRow(props.workspace, props.notice?.text ?? "", props.width - 4)
   return (
     <box flexDirection="column" flexGrow={1}>
@@ -236,12 +235,7 @@ export function Welcome(props: {
         </box>
         <Show when={parts().recent}>
           <box height={1} />
-          <RecentList
-            entries={props.recent.entries}
-            names={props.recent.names}
-            selected={props.recent.selected}
-            width={width()}
-          />
+          <RecentList list={props.recent.list} selected={props.recent.selected} width={width()} />
         </Show>
       </box>
       <box height={1} flexShrink={0} />

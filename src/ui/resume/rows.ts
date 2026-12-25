@@ -6,11 +6,12 @@ import { cutStart, formatAgo, NO_PROMPT, pad } from "../format.ts"
 import type { Span } from "../notice.ts"
 
 // `names` are the agents' names for the rows; null while one agent is listed, whose rows show no name. `pinned` are the
-// sessions the user keeps at the top of /resume.
+// sessions the user keeps at the top of /resume, `copies` those that began as a copy of another.
 export type SessionList = {
   entries: SessionEntry[]
   names: Record<AgentKindId, string> | null
   pinned?: readonly SessionRef[]
+  copies?: readonly SessionRef[]
 }
 
 const widest = (texts: string[]) => Math.max(0, ...texts.map((text) => Bun.stringWidth(text)))
@@ -27,6 +28,10 @@ export function rowEnd(list: SessionList, now: number): (entry: SessionEntry) =>
 
 // Sessions of different agents may share an id.
 export const rowId = (ref: SessionRef) => `${ref.agent}:${ref.id}`
+
+// The word after a copy's title, which is the same as its original's.
+export const COPY = "copy"
+export const copyIds = ({ copies }: SessionList): ReadonlySet<string> => new Set((copies ?? []).map(rowId))
 
 const titled = (section: DialogSection) => section.rows.length > 0
 
@@ -59,10 +64,12 @@ export function resumeSections(
 ): DialogSection[] {
   const end = rowEnd(list, now)
   const pinned = new Set((list.pinned ?? []).map(rowId))
+  const copied = copyIds(list)
   const row = (entry: SessionEntry): DialogRow => ({
     id: rowId(entry.ref),
     label: entry.title || NO_PROMPT,
     labelColor: entry.title ? undefined : theme.panelMuted,
+    ...(copied.has(rowId(entry.ref)) ? { mark: COPY } : {}),
     value: end(entry),
     ...(pinned.has(rowId(entry.ref)) ? { marker: { text: "★", fg: theme.accent } } : {}),
   })

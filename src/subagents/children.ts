@@ -64,6 +64,8 @@ export type SpawnRequest = {
   modes: ModeRow[]
   // The id `reserve` gave, for one the model was already told about.
   id?: string
+  // It starts only on the user's yes to `confirm`, and not at all where none is needed.
+  mustAsk?: boolean
   // Called when the user is asked first, so the caller need not wait for the answer, with the id the child will have.
   asking?(id: string): void
 }
@@ -688,6 +690,8 @@ export function createChildren(options: ChildrenOptions) {
     const parent = options.parentMode()
     const fit = childMode(parent, permissions, request.modes, launcher.asking)
     if (fit.fit === "none") return { ok: false, problem: `${launcher.name} has no mode to run ${shown} in` }
+    if (fit.fit === "ok" && request.mustAsk)
+      return { ok: false, problem: "what it may do changed before the user was asked; run it again" }
     let reserved = request.id
     if (fit.fit === "confirm") request.asking?.((reserved ??= reserve()))
     if (fit.fit === "confirm" && !(await options.confirm(confirmText(launcher, shown, fit.mode), request.task)))

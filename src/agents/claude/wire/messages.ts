@@ -386,6 +386,13 @@ const controlRequest = z.looseObject({
       suppress_always_allow_rule: z.boolean().optional(),
       blocked_path: z.string().optional(),
       agent_id: z.string().optional(),
+      // Where the server of an MCP tool comes from. Only a server YellowCode runs itself has the source "sdk", whatever
+      // names the others have.
+      mcp_server: z.looseObject({ name: z.string(), source: z.string() }).optional().catch(undefined),
+      // The three are set when the user has to see this very ask.
+      matched_ask_rule: z.unknown().optional(),
+      auto_mode_unchecked: z.unknown().optional(),
+      requires_user_interaction: z.unknown().optional(),
     }),
     // An MCP server's question: a form of `requested_schema`, or a page to open at `url`.
     z.looseObject({

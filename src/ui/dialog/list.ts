@@ -14,6 +14,8 @@ export type DialogRow = {
   labelColor?: RGBA
   // A faint word in a column the rows share.
   tag?: string
+  // A faint word right after the label, which is cut to leave it room.
+  mark?: string
   // A text in a column after the label, drawn in valueColor.
   detail?: string
   // The detail's own colour.

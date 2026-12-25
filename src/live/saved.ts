@@ -16,6 +16,7 @@ export type SavedDeps = {
   prompts(ref: SessionRef): Promise<ReadonlySet<string>>
   // Its backups go, but for those of the prompts a copy still has.
   forget(ref: SessionRef, shared: ReadonlySet<string>): Promise<void>
+  // Its pin goes, and its mark as a copy.
   unpin(ref: SessionRef): void
 }
 

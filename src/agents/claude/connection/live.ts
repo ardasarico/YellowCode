@@ -25,6 +25,7 @@ import { createCompactWindow } from "./compact-window.ts"
 import { createMcpControls, type McpControls } from "./mcp.ts"
 import { mods } from "../../../mods/mods.ts"
 import { syncModServers } from "./mod-tools.ts"
+import { createOwnQuestions, type OwnQuestions } from "./own-questions.ts"
 import { OWN_ASK_INIT } from "../../../own-tools/ask-tool.ts"
 import { createRequests, refusal, type Requests, RequestTimeout } from "./requests.ts"
 import type { Source } from "./source.ts"
@@ -73,6 +74,7 @@ export async function pump(
     requests: Requests
     controls: Controls
     asks: AskServer
+    questions?: OwnQuestions
     // A Bash call claude asks about.
     asked?: (requestId: string, toolUseId: string) => void
   } | null,
@@ -93,7 +95,15 @@ export async function pump(
       const key = parsed.kind === "message" ? parsed.message.type : parsed.key
       try {
         try {
-          feed(session, event.dir, parsed, event.at)
+          const show = () => feed(session, event.dir, parsed, event.at)
+          const request = parsed.kind === "message" && parsed.message.type === "control_request" ? parsed.message : null
+          const waits =
+            event.dir === "in" &&
+            request?.request.subtype === "can_use_tool" &&
+            live?.questions?.take(request.request_id, request.request, show)
+          if (!waits) show()
+          if (event.dir === "in" && parsed.kind === "message" && parsed.message.type === "control_cancel_request")
+            live?.questions?.cancel(parsed.message.request_id)
         } catch (error) {
           log.error(`cannot apply ${key}`, error)
         }
@@ -241,10 +251,12 @@ export function connect(options: {
   const extensions = createExtensions({ requests, provider, session, cwd })
   controls.follow(extensions)
   const tasks = createTaskControls({ requests, session })
+  const questions = createOwnQuestions((line) => source.send(line), clientTools)
   const asks = createAskServer(
     (line) => source.send(line),
     (toolUseId) => openHeldAsk(session, toolUseId),
     clientTools,
+    (params) => questions.mustAsk(params),
   )
   log.info("claude flags", {
     permissionMode: launch.mode,
@@ -269,6 +281,7 @@ export function connect(options: {
     stopModServers?.()
     tasks.close()
     asks.close()
+    questions.close()
     mcp.dispose()
     extensions.dispose()
     compactWindow?.dispose()
@@ -326,7 +339,7 @@ export function connect(options: {
     })
     if (carry) controls.carry(carry)
     tasks.start()
-    await pump(source, session, { requests, controls, asks, asked: tellFolder })
+    await pump(source, session, { requests, controls, asks, questions, asked: tellFolder })
     stopWork()
     requests.close("Claude Code exited")
     // A process claude started can keep its stderr open after claude itself has gone.

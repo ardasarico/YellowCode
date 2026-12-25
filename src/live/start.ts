@@ -73,7 +73,10 @@ export function createStarter(deps: {
   }
 
   // Each call goes to the session that runs now.
-  const subagentTools = agentClientTools((name, input) => live().subagents.call(name, input))
+  const subagentTools = agentClientTools(
+    (name, input, mustAsk) => live().subagents.call(name, input, mustAsk),
+    (input) => live().subagents.asksFirst(input),
+  )
 
   // What the agent is given beside its own tools: the mods' tools of the moment, the tools for the other sessions,
   // those for subagents and those of the memory. A subagent gets none of them.

@@ -69,6 +69,7 @@ const startOptions = (_: Runner, resume: StartOptions["resume"]) => ({
 
 const subagents: Subagents = {
   call: () => Promise.reject(new Error("not used")),
+  asksFirst: () => Promise.reject(new Error("not used")),
   answer: () => false,
   closeAll: () => Promise.resolve(),
   rewound: () => Promise.resolve([]),
@@ -89,6 +90,7 @@ async function app() {
   const agents: Fake[] = []
   const starts: Start[] = []
   const discarded: string[] = []
+  const copied: string[] = []
 
   async function make(from: Runner, id: string, store: SessionStore): Promise<Live> {
     const fake: Fake = { name: from.kind.name, sent: [], closed: false, store }
@@ -149,6 +151,7 @@ async function app() {
       discarded.push(ref.id)
       return Promise.resolve()
     },
+    copied: (ref) => void copied.push(ref.id),
     show(next) {
       void sends.stopShells()
       void switcher.stop(live.agent)
@@ -250,7 +253,22 @@ async function app() {
     await settle()
   }
   const texts = () => agents.map((agent) => agent.sent.map((prompt) => prompt.text))
-  return { agents, starts, discarded, switcher, sends, one, two, type, enter, screen, texts, pickOther, answers }
+  return {
+    agents,
+    starts,
+    discarded,
+    copied,
+    switcher,
+    sends,
+    one,
+    two,
+    type,
+    enter,
+    screen,
+    texts,
+    pickOther,
+    answers,
+  }
 }
 
 const entry = {
@@ -455,7 +473,7 @@ const said = (prompt: string): AgentEvent[] => [
 ]
 
 test("a copy from an earlier prompt has only what came before it, and the original stays as it was", async () => {
-  const { agents, starts, discarded, switcher, one, enter } = await app()
+  const { agents, starts, discarded, copied, switcher, one, enter } = await app()
   // The prompt is on the page before the latest, which starts with the one after it.
   one.kind.history = (_, cursor) =>
     Promise.resolve(
@@ -490,4 +508,11 @@ test("a copy from an earlier prompt has only what came before it, and the origin
   await starts[2]?.ok()
   await settle()
   expect(discarded).toEqual(["s1"])
+  // The session opened again is no copy, but one another process holds opens as one.
+  one.kind.heldElsewhere = () => Promise.resolve(true)
+  void switcher.open({ ...entry, ref })
+  await settle()
+  await starts[3]?.ok()
+  await settle()
+  expect(copied).toEqual(["s1", "s2", "s4"])
 })

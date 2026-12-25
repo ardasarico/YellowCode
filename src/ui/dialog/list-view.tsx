@@ -36,7 +36,10 @@ function rowParts(row: DialogRow, value: string, room: number, tagColumn: number
   const left = Math.max(0, room - width(right) - (right ? 1 : 0))
   let label = row.typing && !value ? cutStart(row.label, left) : cut(row.label, left)
   let tag = ""
-  if (row.tag && tagColumn > 0 && left > tagColumn) {
+  if (row.mark && left > width(row.mark) + 2) {
+    tag = `  ${row.mark}`
+    label = cut(row.label, left - width(tag))
+  } else if (row.tag && tagColumn > 0 && left > tagColumn) {
     label = cut(row.label, Math.min(left, tagColumn - 2))
     tag = cut(`${" ".repeat(tagColumn - width(label))}${row.tag}`, left - width(label))
   }
