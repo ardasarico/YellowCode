@@ -1,8 +1,7 @@
 // An MCP elicitation's JSON schema as a form's fields, for the agents that pass one on.
 import type { FormField } from "../agent/ask.ts"
+import { isRecord } from "../json.ts"
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value)
 const text = (value: unknown) => (typeof value === "string" ? value : null)
 const count = (value: unknown) => (typeof value === "number" ? value : null)
 const strings = (value: unknown) => (Array.isArray(value) ? value.filter((one) => typeof one === "string") : [])

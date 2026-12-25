@@ -9,6 +9,7 @@ import { SUMMARY_LENGTH } from "../../session/tool-summary.ts"
 import { oneLine } from "../../text.ts"
 import { hunksOf } from "../hunks.ts"
 import type { Part, ToolResult } from "./wire.ts"
+import { isRecord } from "../../json.ts"
 
 type Called = Extract<AgentEvent, { type: "tool.called" }>
 type Ended = Extract<AgentEvent, { type: "tool.end" }>
@@ -38,9 +39,6 @@ export function labelOf(name: string): { title: string; mcp: { server: string; t
   const mcp = mcpOf(name)
   return { title: mcp?.tool ?? name, mcp }
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value)
 
 const field = (input: unknown, key: string): string | null => {
   const value = isRecord(input) ? input[key] : undefined

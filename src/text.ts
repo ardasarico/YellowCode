@@ -35,3 +35,9 @@ export const oneLine = (text: string | undefined) =>
     .replace(/\p{Cc}/gu, " ")
     .replace(/\s+/g, " ")
     .trim()
+
+// A Markdown file's YAML block and the text after it; null when it starts with none.
+export function splitFrontmatter(text: string): { front: string; body: string } | null {
+  const match = /^---\r?\n(?:([\s\S]*?)\r?\n)?---[ \t]*(?:\r?\n|$)([\s\S]*)$/.exec(text)
+  return match ? { front: match[1] ?? "", body: match[2] ?? "" } : null
+}

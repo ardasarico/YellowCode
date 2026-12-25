@@ -9,6 +9,7 @@ import { PAD_X } from "../dialog/list-view.tsx"
 import type { DialogItem, DialogRow, DialogSection } from "../dialog/list.ts"
 import { mix } from "../color.ts"
 import { formatTokens, modelName } from "../format.ts"
+import { errorText } from "../../errors.ts"
 
 const WIDTH = 80
 const message = (text: string): DialogSection[] => [
@@ -174,7 +175,7 @@ export function ContextDialog(props: { load: () => Promise<ContextReport>; total
   const dimensions = useTerminalDimensions()
   const bar = () => Math.max(8, panelWidth(dimensions().width, WIDTH) - 2 * PAD_X)
   onMount(() => {
-    props.load().then(setUsage, (error: unknown) => setProblem(error instanceof Error ? error.message : String(error)))
+    props.load().then(setUsage, (error: unknown) => setProblem(errorText(error)))
   })
   const opens = (row: DialogRow | undefined) => {
     const shown = usage()

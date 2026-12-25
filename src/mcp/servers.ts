@@ -7,6 +7,7 @@ import { projectOf } from "../peers/project.ts"
 import { OWN_AGENTS_SERVER, OWN_ASK_SERVER, OWN_MEMORY_SERVER, OWN_SESSIONS_SERVER } from "../protocol/messages.ts"
 import { MOD_SERVER_PREFIX } from "../mods/host.ts"
 import { saveFile } from "../files.ts"
+import { errorText } from "../errors.ts"
 
 // YellowCode's one list of MCP servers, which it hands to whichever provider runs: mcp.json in its config folder and
 // the project's .mcp.json, both in the mcpServers shape of Claude Code's .mcp.json.
@@ -266,6 +267,6 @@ export function writeServer(path: string, name: string, entry: Record<string, un
     saveFile(target, `${JSON.stringify(json, null, 2)}\n`, mode === undefined ? undefined : mode & 0o777)
     return { ok: true, replaced, fingerprint: fingerprintOf(servers) }
   } catch (error) {
-    return { ok: false, problem: `cannot write ${path}: ${error instanceof Error ? error.message : String(error)}` }
+    return { ok: false, problem: `cannot write ${path}: ${errorText(error)}` }
   }
 }

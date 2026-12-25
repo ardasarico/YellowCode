@@ -19,6 +19,7 @@ import { scenarios } from "./scenarios/index.ts"
 import { createScrubber } from "./scrub.ts"
 import { startBlocker, startServer, type Running } from "./server.ts"
 import { TMP } from "../tmp.ts"
+import { isRecord } from "../../src/json.ts"
 
 const OUT = join(import.meta.dir, "..", "..", "fixtures", "codex")
 const QUIET_MS = 750
@@ -33,9 +34,6 @@ const REFUSED = [
   /^account\/chatgptAuthTokens\//,
   /^feedback\//,
 ]
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value)
 
 // account/read keeps only whether someone is signed in, and how.
 function accountOnly(result: unknown): unknown {

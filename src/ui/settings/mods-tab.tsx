@@ -24,6 +24,7 @@ import { crowded } from "../mod-pane.tsx"
 import { cut } from "../../text.ts"
 import type { Span } from "../notice.ts"
 import type { AgentOption } from "./options.ts"
+import { errorText } from "../../errors.ts"
 
 const STACK_LINES = 8
 const SETTING = "setting:"
@@ -392,7 +393,7 @@ export function ModsTab(props: { api: TabApi; host: ModHost; agent: AgentOption;
       await installListed(mod)
       props.api.notify(`Installed ${mod.name} · ${RESTART}`)
     } catch (error) {
-      props.api.notify(`${mod.name}: ${error instanceof Error ? error.message : String(error)}`)
+      props.api.notify(`${mod.name}: ${errorText(error)}`)
     } finally {
       setInstalling(null)
     }
@@ -430,7 +431,7 @@ export function ModsTab(props: { api: TabApi; host: ModHost; agent: AgentOption;
                 if (!opened) props.api.notify("Could not open the folder")
               })
             : null
-    done?.catch((error: unknown) => props.api.notify(error instanceof Error ? error.message : String(error)))
+    done?.catch((error: unknown) => props.api.notify(errorText(error)))
   }
 
   return (

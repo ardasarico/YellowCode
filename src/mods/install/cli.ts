@@ -9,6 +9,7 @@ import { installAt, type InstallResult } from "./install.ts"
 import { type ModList, readCachedList, refreshList, REPO, SHA } from "./list.ts"
 import { type InstallRecord, readRecord, recordPath } from "./record.ts"
 import { bold, dim, done, problem, say, usage, warn } from "../../cli-style.ts"
+import { errorText } from "../../errors.ts"
 
 export const MOD_USAGE = [
   "yellowcode mod add <id>",
@@ -255,7 +256,7 @@ async function resolveRef(repo: string, ref: string | undefined): Promise<Found>
     if (!SHA.test(sha)) return { ok: false, problem: `github:${name}: GitHub did not answer with a commit SHA` }
     return { ok: true, value: sha }
   } catch (error) {
-    return { ok: false, problem: `github:${name}: ${error instanceof Error ? error.message : String(error)}` }
+    return { ok: false, problem: `github:${name}: ${errorText(error)}` }
   }
 }
 
@@ -271,7 +272,7 @@ async function manifestId(repo: string, sha: string): Promise<Found> {
       json.ok && typeof json.value === "object" && json.value !== null && "id" in json.value ? json.value.id : null
     return typeof id === "string" && MOD_ID.test(id) ? { ok: true, value: id } : missing
   } catch (error) {
-    return { ok: false, problem: `${repo}: ${error instanceof Error ? error.message : String(error)}` }
+    return { ok: false, problem: `${repo}: ${errorText(error)}` }
   }
 }
 

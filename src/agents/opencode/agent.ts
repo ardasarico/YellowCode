@@ -36,6 +36,7 @@ import {
   readSettledModels,
   readSkills,
   savedRules,
+  COMPACT,
 } from "./lists.ts"
 import { awaitLoaded, POLL_MS, POLLS, pollModes, readModes, unlisted } from "./modes.ts"
 import { NO_OWN_MCP, startOwnMcp } from "./own-mcp.ts"
@@ -49,7 +50,6 @@ import { listSessions } from "./sessions.ts"
 import { eventStream, realClock, type Clock } from "./sse.ts"
 import { answerOnce } from "./titles.ts"
 import { childTitle, deleteLeftovers, deleteSession, unused, works } from "./leftovers.ts"
-import { COMPACT } from "./lists.ts"
 import { createTranslator, type Translator, type WireModel } from "./translate.ts"
 import { channel, httpTransport, type Endpoint, type Query, type Reply, type Transport } from "./transport.ts"
 import { contextReport, defaultModel, defaultRef, readLimits, readWindows } from "./usage.ts"
@@ -57,6 +57,7 @@ import { answerOf, dataOf, rawPage, rowsOf } from "./wire/envelope.ts"
 import { createEventReader } from "./wire/events.ts"
 import { message } from "./wire/messages.ts"
 import { matches, session as sessionSchema, type Rule, type Session } from "./wire/session.ts"
+import { errorText } from "../../errors.ts"
 
 const START_MS = 15_000
 // How long a revert request waits for its event.
@@ -1522,9 +1523,7 @@ export function opencodeKind(deps: Partial<Deps> = {}): Omit<AgentKind, "start">
       failed = null
       leftovers ??= service(options.cwd)
         .then(deleteLeftovers)
-        .catch((error: unknown) =>
-          log.warn("opencode: leftover sessions not read", error instanceof Error ? error.message : String(error)),
-        )
+        .catch((error: unknown) => log.warn("opencode: leftover sessions not read", errorText(error)))
       return connect(options, merged).then((agent) => {
         latest = agent
         return agent
@@ -1567,7 +1566,7 @@ export function opencodeKind(deps: Partial<Deps> = {}): Omit<AgentKind, "start">
         return service(cwd)
           .then((transport) => sideAnswer(prompt, cwd, { ...options, from }, merged, transport))
           .catch((error: unknown) => {
-            log.warn("opencode: side question failed", error instanceof Error ? error.message : String(error))
+            log.warn("opencode: side question failed", errorText(error))
             return null
           })
       return service(cwd).then(
@@ -1576,7 +1575,7 @@ export function opencodeKind(deps: Partial<Deps> = {}): Omit<AgentKind, "start">
           return answerOnce(transport, prompt, asked ?? latest?.model() ?? null, options.timeoutMs)
         },
         (error: unknown) => {
-          log.warn("opencode: session title failed", error instanceof Error ? error.message : String(error))
+          log.warn("opencode: session title failed", errorText(error))
           return null
         },
       )

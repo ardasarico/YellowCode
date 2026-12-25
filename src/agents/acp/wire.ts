@@ -1,6 +1,7 @@
 // What YellowCode reads of ACP (JSON-RPC 2.0, protocol version 1) and of the two agents' own additions to it. Loose:
 // a field that is missing or of another type reads as absent, so an agent that changes one loses that part only.
 import { z } from "zod"
+import { isRecord } from "../../json.ts"
 
 const text = z.string().optional().catch(undefined)
 const count = z.number().optional().catch(undefined)
@@ -155,9 +156,6 @@ export const promptEnd = z.looseObject({
 export type PromptEnd = z.output<typeof promptEnd>
 // Grok counts there; ACP has a place for it by now, which Copilot uses.
 export const replyUsage = (end: PromptEnd) => usage.safeParse(at(end, "_meta", "usage")).data
-
-export const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value)
 
 // The value under the keys, or undefined.
 export const at = (value: unknown, ...keys: string[]): unknown =>

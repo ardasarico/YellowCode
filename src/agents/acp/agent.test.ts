@@ -12,7 +12,8 @@ import { acpKind } from "./agent.ts"
 import { BARE, type Launch, type Profile } from "./profile.ts"
 import { COPILOT } from "./profiles/copilot.ts"
 import { GROK } from "./profiles/grok.ts"
-import { isRecord, listAt, stringAt } from "./wire.ts"
+import { listAt, stringAt } from "./wire.ts"
+import { isRecord } from "../../json.ts"
 
 type Message = Record<string, unknown>
 

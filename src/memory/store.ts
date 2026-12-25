@@ -4,6 +4,8 @@ import { log } from "../log/log.ts"
 import { memoryRoot, projectFolder } from "../paths.ts"
 import { trustRoot } from "../trust/folder.ts"
 import { replaceFile } from "../files.ts"
+import { errorText } from "../errors.ts"
+import { splitFrontmatter } from "../text.ts"
 
 export const MEMORY_TYPES = ["user", "feedback", "project", "reference"] as const
 export type MemoryType = (typeof MEMORY_TYPES)[number]
@@ -97,10 +99,10 @@ export const memoryFolder = (cwd: string, root = memoryRoot()): string => join(r
 const fileOf = (folder: string, name: string) => join(folder, `${name}.md`)
 
 function parse(name: string, text: string, modified: number): Memory {
-  const match = /^---\r?\n(?:([\s\S]*?)\r?\n)?---[ \t]*(?:\r?\n|$)([\s\S]*)$/.exec(text)
+  const parts = splitFrontmatter(text)
   let front: unknown = {}
   try {
-    front = match?.[1]?.trim() ? Bun.YAML.parse(match[1]) : {}
+    front = parts?.front.trim() ? Bun.YAML.parse(parts.front) : {}
   } catch {
     // A file with broken frontmatter still shows, by its name.
   }
@@ -113,7 +115,7 @@ function parse(name: string, text: string, modified: number): Memory {
     name,
     description: typeof description === "string" ? description.replace(/\s+/g, " ").trim() : "",
     type: MEMORY_TYPES.find((type) => type === kind) ?? "project",
-    body: (match ? (match[2] ?? "") : text).trim(),
+    body: (parts?.body ?? text).trim(),
     modified,
   }
 }
@@ -189,7 +191,7 @@ export function saveMemory(folder: string, input: Omit<Memory, "modified">): Sav
     mkdirSync(folder, { recursive: true, mode: 0o700 })
     replaceFile(fileOf(folder, input.name), fileText({ ...input, description, body }), 0o600)
   } catch (error) {
-    return { ok: false, problem: error instanceof Error ? error.message : String(error) }
+    return { ok: false, problem: errorText(error) }
   }
   writeIndex(folder)
   return { ok: true, replaced, count: names.length + (replaced ? 0 : 1) }

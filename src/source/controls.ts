@@ -31,6 +31,7 @@ import {
 } from "../session/settings.ts"
 import type { Launch } from "./claude-args.ts"
 import type { Requests } from "./requests.ts"
+import { errorText } from "../errors.ts"
 
 // What the user chose for the conversation, or what claude said it uses. `model` is the id a model row stands for.
 export type Knobs = { model: string | null; effort: EffortLevel | null; ultracode: boolean }
@@ -85,7 +86,7 @@ const FAILURES: Record<Knob, string> = {
 
 // claude's own text may already say what failed ("Cannot set permission mode to auto: …").
 const failure = (knob: Knob, error: unknown): string => {
-  const text = error instanceof Error ? error.message : String(error)
+  const text = errorText(error)
   return text.startsWith("Cannot") ? text : `${FAILURES[knob]}: ${text}`
 }
 

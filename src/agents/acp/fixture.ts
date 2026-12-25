@@ -5,14 +5,13 @@ import { join } from "node:path"
 import type { Prompt } from "../../agent/agent.ts"
 import type { Ask, AskReply } from "../../agent/ask.ts"
 import type { AgentEvent } from "../../agent/events.ts"
-import { parseJson } from "../../json.ts"
+import { parseJson, isRecord } from "../../json.ts"
 import { createSession } from "../../session/session.ts"
 import { createAsks } from "./asks.ts"
 import type { Profile } from "./profile.ts"
 import { createTranslator } from "./translate.ts"
 import {
   at,
-  isRecord,
   listAt,
   metaOf,
   permissionRequest,

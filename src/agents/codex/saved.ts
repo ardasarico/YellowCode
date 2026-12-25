@@ -7,6 +7,7 @@ import type { SessionRef } from "../../agent/sessions.ts"
 import { finder } from "../find-text.ts"
 import { RpcError, type Rpc } from "./transport.ts"
 import { page, resultOf, thread, turn } from "./wire/thread.ts"
+import { errorText } from "../../errors.ts"
 
 const LEGACY = -32601
 const occurrences = z.looseObject({ data: z.array(z.looseObject({ snippet: z.string() })) })
@@ -93,7 +94,7 @@ export async function removeThread(rpc: Rpc, threadId: string): Promise<Outcome>
     await rpc.request("thread/delete", { threadId })
     return { ok: true, note: null }
   } catch (error) {
-    const said = error instanceof Error ? error.message : String(error)
+    const said = errorText(error)
     if (said.includes("already has an active writer"))
       return { ok: false, problem: "This session is open in another Codex" }
     if (said.includes("still references it"))

@@ -14,6 +14,7 @@ import {
 } from "./method.ts"
 import { channelFor } from "./updater.ts"
 import { accent, bold, dim, done, live, problem, say, title, usage } from "../cli-style.ts"
+import { errorText } from "../errors.ts"
 
 export const UPDATE_USAGE = ["yellowcode update [<version>]"]
 const DOWNLOADS = "https://github.com/ardasarico/YellowCode/releases/download"
@@ -103,7 +104,7 @@ async function switchTo(version: string): Promise<number> {
       await installPackage(method, version).finally(line.clear)
     }
   } catch (error) {
-    return fail(`Couldn't install ${version}: ${error instanceof Error ? error.message : String(error)}`)
+    return fail(`Couldn't install ${version}: ${errorText(error)}`)
   } finally {
     unlock()
   }

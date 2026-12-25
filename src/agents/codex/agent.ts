@@ -72,6 +72,7 @@ import {
   terminateResult,
   threadStartResult,
 } from "./wire/thread.ts"
+import { errorText } from "../../errors.ts"
 
 const START_MS = 15_000
 const GONE = { text: "Codex stopped responding", detail: [] }
@@ -142,7 +143,6 @@ const realDeps: Deps = {
 
 const notYet = (what: string): Outcome => ({ ok: false, problem: `Codex ${what} is not built yet` })
 const later = (what: string) => () => Promise.resolve(notYet(what))
-const problemOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 function within<T>(promise: Promise<T>, what: string, ms = START_MS): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -616,7 +616,7 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
     try {
       await sent
     } catch (error) {
-      return { ok: false, problem: problemOf(error) }
+      return { ok: false, problem: errorText(error) }
     }
     const took = await inTurn?.then(
       () => true,
@@ -732,7 +732,7 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
     try {
       await within(rpc.request("config/mcpServer/reload", {}), "Codex")
     } catch (error) {
-      return { ok: false, problem: problemOf(error) }
+      return { ok: false, problem: errorText(error) }
     }
     await tellServers()
     return { ok: true, note: null }
@@ -749,7 +749,7 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
         "mcpServer/oauth/login",
       )
     } catch (error) {
-      return { ok: false, problem: problemOf(error) }
+      return { ok: false, problem: errorText(error) }
     }
     if (reply.kind !== "ok") return { ok: false, problem: `Codex did not start a login for ${name}` }
     if (!webPage(reply.value.authorizationUrl))
@@ -839,7 +839,7 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
       await delivery.send(prompt, [...inputOf(prompt), ...skillOf(prompt)], thinking ? "auto" : "none")
       return { ok: true, note: null }
     } catch (error) {
-      return { ok: false, problem: problemOf(error) }
+      return { ok: false, problem: errorText(error) }
     }
   }
 
@@ -860,7 +860,7 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
       return { ok: true, note: null }
     } catch (error) {
       translator.compacting(null)
-      return { ok: false, problem: problemOf(error) }
+      return { ok: false, problem: errorText(error) }
     }
   }
 
@@ -873,8 +873,8 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
       named = title
       return { ok: true, note: null }
     } catch (error) {
-      log.warn("codex: rename failed", problemOf(error))
-      return { ok: false, problem: problemOf(error) }
+      log.warn("codex: rename failed", errorText(error))
+      return { ok: false, problem: errorText(error) }
     }
   }
 
@@ -909,7 +909,7 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
     } catch (error) {
       if (interrupting === turn) interrupting = null
       tell({ type: "interrupt", state: "refused", at: lastAt })
-      return { ok: false, problem: problemOf(error) }
+      return { ok: false, problem: errorText(error) }
     }
   }
 
@@ -938,7 +938,7 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
       return { ok: false, problem: "Codex did not stop the task" }
     } catch (error) {
       translator.refused(id)
-      return { ok: false, problem: problemOf(error) }
+      return { ok: false, problem: errorText(error) }
     }
   }
 
@@ -982,7 +982,7 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
       if (wanted !== mode()) await setMode(wanted)
       return { ok: true, note: null }
     } catch (error) {
-      const problem = problemOf(error)
+      const problem = errorText(error)
       const end = error instanceof Crashed ? error.end : { text: problem, detail: [] }
       tell({ type: "ended", problem: end, at: lastAt })
       return { ok: false, problem }
@@ -1104,7 +1104,7 @@ export function codexKind(deps: Partial<Deps> = {}): Omit<AgentKind, "start"> & 
       try {
         if (!limited) return { plan: null, windows: [] }
         const asked = await within(rpc.request("account/rateLimits/read", {}), "Codex").catch((error: unknown) => {
-          log.warn("codex: the limits were not read", problemOf(error))
+          log.warn("codex: the limits were not read", errorText(error))
           throw new Error("Codex did not answer")
         })
         const reply = resultOf(asked, rateLimitsResult, "account/rateLimits/read")
@@ -1132,7 +1132,7 @@ export function codexKind(deps: Partial<Deps> = {}): Omit<AgentKind, "start"> & 
           await rpc.close()
         }
       } catch (error) {
-        log.warn("codex: one-shot failed", problemOf(error))
+        log.warn("codex: one-shot failed", errorText(error))
         return null
       }
     },

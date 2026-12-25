@@ -30,6 +30,7 @@ import {
   type PermissionProfile,
   type ServerRequest,
 } from "./wire/requests.ts"
+import { isRecord } from "../../json.ts"
 
 type Events = AgentEvent[]
 type Request<M extends ServerRequest["method"]> = Extract<ServerRequest, { method: M }>["params"]
@@ -376,8 +377,6 @@ function questionAsk(params: Request<"item/tool/requestUserInput">, context: Con
   }
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value)
 const text = (value: unknown) => (typeof value === "string" ? value : null)
 const strings = (value: unknown) => (Array.isArray(value) ? value.filter((one) => typeof one === "string") : [])
 

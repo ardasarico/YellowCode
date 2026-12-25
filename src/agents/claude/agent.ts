@@ -71,6 +71,7 @@ import { settingChange, settingMessage, settingRows } from "./settings.ts"
 import { historyPage, promptParent } from "./transcript.ts"
 import { type ClaudeReplay, claudeReplay } from "./replay.ts"
 import { endSession, interruptFailed, restartSession, showEarly } from "./translate.ts"
+import { errorText } from "../../errors.ts"
 
 // What index.tsx still reaches beyond the neutral Agent, as hooks an agent of another kind does not have.
 export type ClaudeHooks = {
@@ -197,8 +198,7 @@ export function claudeKind(bridge: Bridge, folder: string | null = null): Claude
 type Back = { ok: true } | { ok: false; problem: string | null }
 
 const ok: Outcome = { ok: true, note: null }
-const problemOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
-const failed = (error: unknown): Outcome => ({ ok: false, problem: problemOf(error) })
+const failed = (error: unknown): Outcome => ({ ok: false, problem: errorText(error) })
 const outcome = (work: Promise<unknown>): Promise<Outcome> =>
   work.then((note) => ({ ok: true, note: typeof note === "string" ? note : null }), failed)
 
@@ -234,7 +234,7 @@ async function idle(live: Connection): Promise<void> {
 async function stepOnce(live: Connection, uuid: string, tries = 10) {
   const reply = await live.requests
     .send((requestId) => rewindConversationRequest(requestId, uuid))
-    .catch((error: unknown) => ({ rewound: false, error: problemOf(error) }))
+    .catch((error: unknown) => ({ rewound: false, error: errorText(error) }))
   const answer = rewindConversationReply.safeParse(reply).data
   if (!BUSY_REASONS.has(answer?.reason ?? "") || tries <= 1) return answer
   await Bun.sleep(200)
@@ -443,7 +443,7 @@ function startClaude(options: StartOptions, store: SessionStore, bridge: Bridge)
       })
     } catch (error) {
       log.error("cannot start claude", error)
-      endSession(store, { text: "Cannot start Claude Code", detail: [problemOf(error)] })
+      endSession(store, { text: "Cannot start Claude Code", detail: [errorText(error)] })
       return failed(error)
     }
     restartSession(store)
@@ -543,7 +543,7 @@ function startClaude(options: StartOptions, store: SessionStore, bridge: Bridge)
           return ok
         },
         (error: unknown) => {
-          log.warn("interrupt failed", problemOf(error))
+          log.warn("interrupt failed", errorText(error))
           interruptFailed(store)
           return failed(error)
         },
@@ -554,7 +554,7 @@ function startClaude(options: StartOptions, store: SessionStore, bridge: Bridge)
         .send((requestId) => cancelQueuedRequest(requestId, prompt))
         .then((reply) => cancelQueuedReply.safeParse(reply).data?.cancelled === true)
         .catch((error: unknown) => {
-          log.warn("queued message not withdrawn", problemOf(error))
+          log.warn("queued message not withdrawn", errorText(error))
           return false
         })
     },
@@ -621,7 +621,7 @@ function startClaude(options: StartOptions, store: SessionStore, bridge: Bridge)
             return ok
           },
           (error: unknown) => {
-            log.warn("rename failed", problemOf(error))
+            log.warn("rename failed", errorText(error))
             return failed(error)
           },
         )
@@ -656,7 +656,7 @@ function startClaude(options: StartOptions, store: SessionStore, bridge: Bridge)
             return ok
           },
           (error: unknown) => {
-            log.warn("background failed", problemOf(error))
+            log.warn("background failed", errorText(error))
             return { ok: false, problem: "Claude Code did not send it to the background" }
           },
         ),

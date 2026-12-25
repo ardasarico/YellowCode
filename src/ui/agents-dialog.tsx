@@ -7,10 +7,9 @@ import { Dialog } from "./dialog/dialog.tsx"
 import { openFile } from "./dialog/open-file.ts"
 import type { DialogRow } from "./dialog/list.ts"
 import { ModelPicker } from "./model-picker.tsx"
+import { errorText } from "../errors.ts"
 
 const named = (model: PickerModel, text: string) => modelText(model.ref) === text || model.ref.id === text
-
-const problem = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 // /agents: the subagent definitions and the model each runs on. Enter picks a model into the agent's file.
 export function AgentsDialog(props: {
@@ -58,7 +57,7 @@ export function AgentsDialog(props: {
       writeModel(agent.name, model.provider, modelText(model.ref), props.cwd)
       setNotice("")
     } catch (error) {
-      setNotice(`Could not save the model: ${problem(error)}`)
+      setNotice(`Could not save the model: ${errorText(error)}`)
     }
     setDefinitions(read())
   }
@@ -68,7 +67,7 @@ export function AgentsDialog(props: {
     try {
       path = fileOf(agent.name, props.cwd)
     } catch (error) {
-      setNotice(`Could not make the file: ${problem(error)}`)
+      setNotice(`Could not make the file: ${errorText(error)}`)
       return
     }
     setDefinitions(read())

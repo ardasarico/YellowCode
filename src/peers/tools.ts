@@ -10,6 +10,7 @@ import type { PeerFrom } from "./envelope.ts"
 import type { PeerAnswer, PeerMessage } from "./inbox.ts"
 import { sameProject } from "./project.ts"
 import type { PeerRecord } from "./registry.ts"
+import { errorText } from "../errors.ts"
 
 const MAX_DIFF_CHARS = 256 * 1024
 
@@ -140,7 +141,7 @@ async function bodyOf(input: z.infer<typeof BROADCAST>, cwd: string, context: Pe
     try {
       diff = await context.diff(cwd)
     } catch (reason) {
-      return reason instanceof Error ? reason.message : String(reason)
+      return errorText(reason)
     }
     parts.push(`Diff of ${cwd}:\n\`\`\`diff\n${diff}\n\`\`\``)
   }
@@ -152,7 +153,7 @@ async function bodyOf(input: z.infer<typeof BROADCAST>, cwd: string, context: Pe
       // oxlint-disable-next-line no-await-in-loop
       image = await context.loadImage(full)
     } catch (reason) {
-      return `${full}: ${reason instanceof Error ? reason.message : String(reason)}`
+      return `${full}: ${errorText(reason)}`
     }
     if (!image) return `${full} could not be read as an image.`
     images.push(image)

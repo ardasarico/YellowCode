@@ -7,6 +7,7 @@ import { editedLocally } from "./checks.ts"
 import { REPO, SHA } from "./list.ts"
 import { type InstallRecord, readRecord, writeRecord } from "./record.ts"
 import { dirEntries, hashEntries } from "./tree-hash.ts"
+import { errorText } from "../../errors.ts"
 
 // A mod is source files; what it depends on comes from bun install.
 const MAX_DOWNLOAD = 50 * 1024 * 1024
@@ -70,7 +71,7 @@ export async function installAt(target: InstallTarget, modsFolder: string): Prom
     return { ok: true, record }
   } catch (error) {
     failed = true
-    return { ok: false, problem: error instanceof Error ? error.message : String(error) }
+    return { ok: false, problem: errorText(error) }
   } finally {
     rmSync(temp, { recursive: true, force: true })
     if (failed && created) removeEmpty(modsFolder, created)

@@ -4,6 +4,7 @@ import { homedir, hostname, tmpdir, userInfo } from "node:os"
 import { join } from "node:path"
 import { pick } from "../opencode/driver.ts"
 import type { AgentName } from "./env.ts"
+import { isRecord } from "../../src/json.ts"
 
 export type ScrubContext = {
   agent: AgentName
@@ -28,9 +29,6 @@ const TIME = /\b20\d\d-\d\d-\d\dT[\d:.]+(?:Z|\+00:00)/g
 const IMAGE = /(?:ac)?p-resource-[0-9a-f]{32}|sha256:[0-9a-f]{64}/g
 // Tool call ids, in the forms the two agents' models give them.
 const CALL_ID = /(?:call|toolu)_[A-Za-z0-9]{16,}/g
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value)
 
 const numbered = (seen: Map<string, string>, found: string, name: (n: number) => string): string => {
   const known = seen.get(found) ?? name(seen.size + 1)

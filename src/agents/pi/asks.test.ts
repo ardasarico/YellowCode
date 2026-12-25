@@ -5,11 +5,9 @@ import type { AskReply } from "../../agent/ask.ts"
 import type { AgentEvent } from "../../agent/events.ts"
 import { createAsks } from "./asks.ts"
 import { readFixture } from "./fixture.ts"
+import { isRecord } from "../../json.ts"
 
 const ROOT = join(import.meta.dir, "..", "..", "..")
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value)
-
 const answers = (value: string): AskReply => ({
   type: "answers",
   answers: { values: { answer: [value] }, fields: {}, notes: {}, note: "" },

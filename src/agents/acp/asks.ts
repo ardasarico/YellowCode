@@ -9,7 +9,8 @@ import type { Always, Profile } from "./profile.ts"
 import { absolute, type Call, diffsOf, type Facts, givenTo, pathsOf } from "./tools.ts"
 import type { Question, TurnedDown } from "./questions.ts"
 import { toolId, type Translator } from "./translate.ts"
-import { isRecord, type PermissionRequest, stringAt } from "./wire.ts"
+import { type PermissionRequest, stringAt } from "./wire.ts"
+import { isRecord } from "../../json.ts"
 
 const ALLOWED: AskOutcome = { status: "allowed" }
 const DECLINED: AskOutcome = { status: "denied", said: "", why: "declined", note: "" }

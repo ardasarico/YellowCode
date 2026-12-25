@@ -7,6 +7,7 @@ import { createSession, type SessionStore } from "../session/session.ts"
 import { oneLine } from "../text.ts"
 import type { Definition } from "./definitions.ts"
 import { childMode, narrower, type Permissions } from "./mode.ts"
+import { errorText } from "../errors.ts"
 
 export type ChildState = "queued" | "running" | "idle" | "failed" | "stopped" | "closed"
 
@@ -276,7 +277,6 @@ const reasonFor = ({ actual }: Run, parent: ModeKind) =>
   actual.own ? `it went past the session's ${MOVED_TO[parent]}` : `the session moved to ${MOVED_TO[parent]}`
 
 const notSent = (problem: string) => `${problem}, so the message was not sent`
-const problemOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 const OK: Outcome = { ok: true, note: null }
 
 const late = ({ waiting }: Run, what: Wait, beats: number) => waiting?.what === what && waiting.beats >= beats
@@ -325,7 +325,7 @@ export function createChildren(options: ChildrenOptions) {
       try {
         waitFor(entry, pass(entry))
       } catch (error) {
-        fail(entry, `${run.launcher.name} failed: ${problemOf(error)}`)
+        fail(entry, `${run.launcher.name} failed: ${errorText(error)}`)
       }
     })
   }
@@ -350,7 +350,7 @@ export function createChildren(options: ChildrenOptions) {
     const { calls } = entry.run
     calls.add(key)
     void Promise.try(work)
-      .catch((error: unknown): Outcome => ({ ok: false, problem: problemOf(error) }))
+      .catch((error: unknown): Outcome => ({ ok: false, problem: errorText(error) }))
       .then((outcome) => {
         calls.delete(key)
         if (gone(entry.child)) return

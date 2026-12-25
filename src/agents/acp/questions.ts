@@ -3,7 +3,8 @@
 import { type Ask, type AskOutcome, type AskReply, onceOption, type QuestionPage } from "../../agent/ask.ts"
 import { formAnswers } from "../../protocol/form-answers.ts"
 import { schemaFields } from "../elicitation.ts"
-import { at, isRecord, listAt, stringAt } from "./wire.ts"
+import { at, listAt, stringAt } from "./wire.ts"
+import { isRecord } from "../../json.ts"
 
 const DECLINED: AskOutcome = { status: "denied", said: "", why: "declined", note: "" }
 const CHAT: AskOutcome = { ...DECLINED, why: "chat" }

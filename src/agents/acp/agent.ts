@@ -40,9 +40,9 @@ import { listModels, listSessions, readHistory, readLimits, removeSession, searc
 import { OWN_SERVERS } from "./tools.ts"
 import { createTranslator } from "./translate.ts"
 import { metaOf, opened, permissionRequest, promptEnd, sessionUpdate, type SessionUpdate } from "./wire.ts"
+import { errorText } from "../../errors.ts"
 
 const now = () => Date.now()
-const problemOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 const textOf = (prompt: Prompt) =>
   [...(prompt.context === null ? [] : [prompt.context]), prompt.text].filter(Boolean).join("\n\n")
@@ -152,7 +152,7 @@ async function start(profile: Profile, options: AcpStart, deps: Deps): Promise<A
 
   // What the agent says about a server can quote what it was given.
   const problemText = (error: unknown) =>
-    withoutServerValues(error instanceof Error ? said(profile, error) : problemOf(error), options.mcpServers)
+    withoutServerValues(error instanceof Error ? said(profile, error) : errorText(error), options.mcpServers)
   // No names to go by: a call says itself, or an event does, whose server's it is, as ours are let through unasked.
   const translator = createTranslator(profile, cwd, [])
   // YellowCode's own tools, from the first process on.
@@ -240,7 +240,7 @@ async function start(profile: Profile, options: AcpStart, deps: Deps): Promise<A
     tell([...asks.cancel(now()), ...events])
     tellPlan(at)
     if (ownTitle !== null)
-      nameIt(ownTitle).catch((error: unknown) => log.warn(`${profile.binary} took no name`, problemOf(error)))
+      nameIt(ownTitle).catch((error: unknown) => log.warn(`${profile.binary} took no name`, errorText(error)))
     void readFacts(at)
     void goOn()
   }

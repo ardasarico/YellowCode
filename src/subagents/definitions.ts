@@ -3,6 +3,8 @@ import { basename, join } from "node:path"
 import { homePath } from "../paths.ts"
 import { log } from "../log/log.ts"
 import { foldersUp, folderTrusted } from "../trust/folder.ts"
+import { errorText } from "../errors.ts"
+import { splitFrontmatter } from "../text.ts"
 
 export type Permissions = "read-only" | "edits" | "inherit"
 
@@ -63,11 +65,6 @@ export function projectFolder(cwd: string): string {
   return found.find((folder) => folder !== globalFolder() && existsSync(folder)) ?? own
 }
 
-function splitFrontmatter(text: string): { front: string; body: string } | null {
-  const match = /^---\r?\n(?:([\s\S]*?)\r?\n)?---[ \t]*(?:\r?\n|$)([\s\S]*)$/.exec(text)
-  return match ? { front: match[1] ?? "", body: match[2] ?? "" } : null
-}
-
 function optionalString(value: unknown, key: string): string | null {
   if (value === undefined || value === null) return null
   if (typeof value !== "string") throw new Error(`${key} is not text`)
@@ -112,7 +109,7 @@ function readFolder(folder: string, source: "global" | "project"): Omit<Definiti
         path,
       })
     } catch (error) {
-      log.warn(`agent file skipped: ${path}`, error instanceof Error ? error.message : String(error))
+      log.warn(`agent file skipped: ${path}`, errorText(error))
     }
   }
   return found

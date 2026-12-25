@@ -6,6 +6,7 @@
 import type { ExitLine, Fixture, InLine, OutLine } from "./fixture.ts"
 import { queue, type Exit, type RpcId, type Transport } from "./transport.ts"
 import { withPlaceholder } from "../../agent/yellowcode-prompt.ts"
+import { isRecord } from "../../json.ts"
 
 export type ReplayTransport = Transport & {
   unused(): OutLine[]
@@ -23,9 +24,6 @@ export function canonical(value: unknown): string {
   }
   return JSON.stringify(value) ?? "undefined"
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value)
 
 // Where two values differ, as paths with both sides, e.g. `params.cwd: asked "a", recorded "b"`.
 function diffOf(asked: unknown, recorded: unknown, path: string, out: string[] = []): string[] {

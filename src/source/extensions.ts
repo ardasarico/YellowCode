@@ -8,6 +8,7 @@ import type { SessionStore } from "../session/session.ts"
 import { printable } from "../text.ts"
 import { type CliResult, runClaude } from "./claude-cli.ts"
 import { type Requests, RequestTimeout } from "./requests.ts"
+import { errorText } from "../errors.ts"
 
 // Live only: the skills and setting sources claude reports (the dialogs' lists), and skill on/off through claude's
 // own settings editor.
@@ -46,9 +47,7 @@ function cliFailure(result: CliResult, message: string | undefined): string {
 }
 
 const failureText = (error: unknown) =>
-  error instanceof RequestTimeout
-    ? "Claude Code did not answer"
-    : printable(error instanceof Error ? error.message : String(error))
+  error instanceof RequestTimeout ? "Claude Code did not answer" : printable(errorText(error))
 
 export function createExtensions(options: {
   requests: Requests

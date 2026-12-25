@@ -8,6 +8,7 @@ import { allowedConfig, type AllowedConfig, type LayerName, type SettingKey } fr
 import { RpcError, type Rpc } from "./transport.ts"
 import { resultOf } from "./wire/thread.ts"
 import { configWriteResult } from "./wire/settings.ts"
+import { errorText } from "../../errors.ts"
 
 type Setting = {
   id: string
@@ -137,8 +138,6 @@ const conflict = (error: unknown) =>
   "config_write_error_code" in error.data &&
   error.data.config_write_error_code === "configVersionConflict"
 
-const problemOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
-
 export function createSettings(rpc: () => Pick<Rpc, "request">, cwd: string) {
   // The version of the user's config.toml as last read or written, which a write expects.
   let version: string | null = null
@@ -184,14 +183,14 @@ export function createSettings(rpc: () => Pick<Rpc, "request">, cwd: string) {
         if (version === null) await read()
         return await send(setting, wire)
       } catch (error) {
-        if (!conflict(error)) return { ok: false, problem: problemOf(error) }
+        if (!conflict(error)) return { ok: false, problem: errorText(error) }
         log.info("codex: config.toml changed since it was read; reading it again")
       }
       try {
         await read()
         return await send(setting, wire)
       } catch (error) {
-        return { ok: false, problem: problemOf(error) }
+        return { ok: false, problem: errorText(error) }
       }
     },
   }

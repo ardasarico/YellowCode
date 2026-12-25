@@ -1,4 +1,3 @@
-import { modFolders } from "./install/checks.ts"
 import { join } from "node:path"
 import { catchError, createRoot } from "solid-js"
 import { createStore } from "solid-js/store"
@@ -33,10 +32,12 @@ import {
   setLoadOrder,
   within,
 } from "./registry.ts"
+import { modFolders } from "./install/checks.ts"
 import type { ModList } from "./install/list.ts"
 import { type InstallRecord, readRecord } from "./install/record.ts"
 import { createSettings, type SettingsHandle } from "./settings.ts"
 import { modFacingStorage, modStorage } from "./storage.ts"
+import { errorText } from "../errors.ts"
 
 // "elsewhere": the mod cannot run on the agent YellowCode runs: the manifest does not list it, or the mod adds tools or
 // MCP servers the agent does not take.
@@ -131,7 +132,7 @@ function clientTool(tool: ModTool & { mod: string }): ClientTool {
         return textOf(await asMod(mod, () => tool.run(input)))
       } catch (error) {
         log.warn(`mod ${mod}: tool ${name} failed`, error)
-        return { text: error instanceof Error ? error.message : String(error), error: true }
+        return { text: errorText(error), error: true }
       }
     },
   }

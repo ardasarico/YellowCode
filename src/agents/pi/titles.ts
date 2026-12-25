@@ -9,6 +9,7 @@ import type { OneShotOptions } from "../../agent/agent.ts"
 import { log } from "../../log/log.ts"
 import { spawnLimited } from "../../spawn.ts"
 import { findSession } from "./sessions.ts"
+import { errorText } from "../../errors.ts"
 
 const TITLE_MS = 30_000
 const INSTRUCTIONS = "Answer the user's message exactly as it asks, in plain text."
@@ -44,7 +45,7 @@ export async function answerOnce(prompt: string, cwd: string, options: OneShotOp
   }
   const run = { cwd, stdin: prompt, timeoutMs: options.timeoutMs ?? TITLE_MS, onQuit }
   const done = await spawnLimited([...PRINT, ...session, ...named], run).catch((error: unknown) => {
-    log.warn("pi: one-shot failed", error instanceof Error ? error.message : String(error))
+    log.warn("pi: one-shot failed", errorText(error))
     return null
   })
   if (copies) await rm(copies, { recursive: true, force: true })

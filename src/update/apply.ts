@@ -25,6 +25,7 @@ import type { Channel, Platform, Release } from "./channels.ts"
 import { homePath, yellowcodeHome } from "../paths.ts"
 import { FORMULA, manualCommand, type Method, runsOnce } from "./method.ts"
 import { saveFile } from "../files.ts"
+import { errorText } from "../errors.ts"
 
 // "available" is for a run that installs nothing; it is never saved, and neither is why one failed.
 export type UpdateState = {
@@ -320,7 +321,7 @@ export async function applyUpdate(
     state = { version: release.version, status: "ready", command }
     log.info(`update: ${release.version} installed with ${method}`)
   } catch (error) {
-    const problem = error instanceof Error ? error.message : String(error)
+    const problem = errorText(error)
     state = { version: release.version, status: "failed", command, problem }
     log.warn(`update to ${release.version} failed`, error)
   } finally {

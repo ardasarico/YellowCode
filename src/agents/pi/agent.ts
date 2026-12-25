@@ -37,6 +37,8 @@ import {
   stats,
   type State,
 } from "./wire.ts"
+import { errorText } from "../../errors.ts"
+import { isRecord } from "../../json.ts"
 
 const REQUEST_MS = 60_000
 const GONE = { text: "Pi stopped responding", detail: [] }
@@ -87,10 +89,6 @@ const realDeps: Deps = {
 const now = () => Date.now()
 const notYet = (what: string): Outcome => ({ ok: false, problem: `Pi ${what} is not built yet` })
 const later = (what: string) => () => Promise.resolve(notYet(what))
-const problemOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value)
 
 // Pi runs /compact over its own RPC command; get_commands does not list it.
 const COMPACT: CommandRow = {
@@ -396,7 +394,7 @@ async function start(options: StartOptions, deps: Deps): Promise<PiAgent> {
     const end = events.findIndex((one) => one.type === "turn.end")
     if (end < 0) return events
     const cost = await readStats().catch(() => null)
-    await learnEntries().catch((error: unknown) => log.warn("pi: could not read the entry ids", problemOf(error)))
+    await learnEntries().catch((error: unknown) => log.warn("pi: could not read the entry ids", errorText(error)))
     return events.map((one) => (one.type === "turn.end" ? { ...one, sessionCostUsd: cost } : one))
   }
 
@@ -548,7 +546,7 @@ async function start(options: StartOptions, deps: Deps): Promise<PiAgent> {
       info.commands = commandList.map((row) => row.name)
       tell({ type: "lists", lists: { commands: commandList }, at: now() })
     } catch (error) {
-      log.warn("pi: could not read the commands", problemOf(error))
+      log.warn("pi: could not read the commands", errorText(error))
     }
   }
 
@@ -565,7 +563,7 @@ async function start(options: StartOptions, deps: Deps): Promise<PiAgent> {
         )
       tell({ type: "lists", lists: { models: modelGroups(catalog) }, at: now() })
     } catch (error) {
-      log.warn("pi: could not read the models", problemOf(error))
+      log.warn("pi: could not read the models", errorText(error))
     }
   }
 
@@ -663,7 +661,7 @@ async function start(options: StartOptions, deps: Deps): Promise<PiAgent> {
       await takeCut(pendingCut)
       return { ok: true, note: null }
     } catch (error) {
-      return { ok: false, problem: problemOf(error) }
+      return { ok: false, problem: errorText(error) }
     }
   }
 
@@ -719,7 +717,7 @@ async function start(options: StartOptions, deps: Deps): Promise<PiAgent> {
         return await go(prompt, "start")
       }
     } catch (error) {
-      return { ok: false, problem: problemOf(error) }
+      return { ok: false, problem: errorText(error) }
     }
   }
 
@@ -758,7 +756,7 @@ async function start(options: StartOptions, deps: Deps): Promise<PiAgent> {
       return { ok: true, note: null }
     } catch (error) {
       tell({ type: "interrupt", state: "refused", at: now() })
-      return { ok: false, problem: problemOf(error) }
+      return { ok: false, problem: errorText(error) }
     } finally {
       await sendAgain(held, stopped)
     }
@@ -846,7 +844,7 @@ async function start(options: StartOptions, deps: Deps): Promise<PiAgent> {
       follow(pi)
       return { ok: true, note: null }
     } catch (error) {
-      const problem = problemOf(error)
+      const problem = errorText(error)
       const end = error instanceof Crashed ? error.end : { text: problem, detail: [] }
       tell({ type: "ended", problem: end, at: now() })
       return { ok: false, problem }
@@ -859,8 +857,8 @@ async function start(options: StartOptions, deps: Deps): Promise<PiAgent> {
       await run()
       return { ok: true, note: null }
     } catch (error) {
-      log.warn(`pi: ${what} failed`, problemOf(error))
-      return { ok: false, problem: problemOf(error) }
+      log.warn(`pi: ${what} failed`, errorText(error))
+      return { ok: false, problem: errorText(error) }
     }
   }
 
@@ -1012,7 +1010,7 @@ export function piKind(deps: Partial<Deps> = {}): Omit<AgentKind, "start"> & {
         try {
           await removeSession(path)
         } catch (error) {
-          return { ok: false, problem: problemOf(error) }
+          return { ok: false, problem: errorText(error) }
         }
         merged.prompts.remove(ref.id)
         return { ok: true, note: null }

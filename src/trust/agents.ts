@@ -3,7 +3,7 @@
 import { readdirSync, readFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
-import { parseJson } from "../json.ts"
+import { parseJson, isRecord } from "../json.ts"
 import { type FolderTrust, folderTrust, real, trustFolders } from "./folder.ts"
 
 type Env = Record<string, string | undefined>
@@ -22,9 +22,6 @@ export function copilotHooks(cwd: string, home = homedir()): boolean {
 
 const missing = (error: unknown) =>
   error instanceof Error && "code" in error && (error.code === "ENOENT" || error.code === "ENOTDIR")
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value)
 
 const under = (path: string, folder: string) => path === folder || path.startsWith(folder === "/" ? "/" : `${folder}/`)
 

@@ -18,6 +18,7 @@ import type { Scenario } from "./scenario.ts"
 import { scenarios } from "./scenarios/index.ts"
 import { startPi } from "./server.ts"
 import { TMP } from "../tmp.ts"
+import { isRecord } from "../../src/json.ts"
 
 const OUT = join(import.meta.dir, "..", "..", "fixtures", "pi")
 const QUIET_MS = 750
@@ -111,9 +112,6 @@ async function record(scenario: Scenario, file: string, keep: boolean): Promise<
 // run.
 const MASKED_KEY = /^(t|timestamp|sessionFile|durationMs)$|At$|Ms$/
 const ENTRY_ID = /^[0-9a-f]{8}$/
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value)
-
 const mask = (value: unknown): unknown => {
   if (Array.isArray(value)) return value.map(mask)
   if (typeof value === "string") return ENTRY_ID.test(value) ? "<entry>" : value

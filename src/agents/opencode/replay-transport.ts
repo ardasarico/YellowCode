@@ -9,6 +9,7 @@
 import type { Fixture, HttpLine, SseLine, WsLine } from "./fixture.ts"
 import type { Request, Reply, Socket, Transport } from "./transport.ts"
 import { withPlaceholder } from "../../agent/yellowcode-prompt.ts"
+import { isRecord } from "../../json.ts"
 
 export type ReplayTransport = Transport & {
   // Events from..to-1 (counted among the fixture's events, every stream's in order) never arrive.
@@ -28,9 +29,6 @@ function canonical(value: unknown): string {
   }
   return JSON.stringify(value) ?? "undefined"
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value)
 
 // Where two values differ, as paths with both sides, e.g. `body.title: asked "a", recorded "b"`.
 function diffOf(asked: unknown, recorded: unknown, path: string, out: string[] = []): string[] {

@@ -4,6 +4,7 @@ import type { SessionKind } from "../agent/registry.ts"
 import type { SessionEntry, SessionRef } from "../agent/sessions.ts"
 import { log } from "../log/log.ts"
 import { sameSession } from "./live.ts"
+import { errorText } from "../errors.ts"
 
 export type SavedDeps = {
   kindOf(ref: SessionRef): SessionKind | undefined
@@ -19,8 +20,6 @@ export type SavedDeps = {
 }
 
 export type Removal = { ok: true; loses: string } | { ok: false; problem: string }
-
-const problemOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 export function createSaved(deps: SavedDeps) {
   // Whether the session can be deleted now, and what goes with it.
@@ -61,7 +60,7 @@ export function createSaved(deps: SavedDeps) {
           .catch((error: unknown) => log.warn("the backups of a deleted session stay", String(error)))
       return null
     } catch (error) {
-      return problemOf(error)
+      return errorText(error)
     }
   }
 

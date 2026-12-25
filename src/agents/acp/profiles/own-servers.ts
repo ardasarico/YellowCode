@@ -4,10 +4,10 @@
 import { readFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
-import { parseJson } from "../../../json.ts"
+import { parseJson, isRecord } from "../../../json.ts"
 import { identityOf, type ServerIdentity } from "../../../source/safe-text.ts"
 import { programServers } from "../../claude/own-mcp.ts"
-import { at, isRecord } from "../wire.ts"
+import { at } from "../wire.ts"
 
 type Env = Record<string, string | undefined>
 export type OwnServer = { name: string; program: boolean; identity: ServerIdentity | null }

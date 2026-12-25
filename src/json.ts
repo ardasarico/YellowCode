@@ -1,4 +1,5 @@
 import type { z } from "zod"
+import { errorText } from "./errors.ts"
 
 export type JsonResult = { ok: true; value: unknown } | { ok: false; error: string }
 
@@ -7,9 +8,12 @@ export function parseJson(text: string): JsonResult {
     const value: unknown = JSON.parse(text)
     return { ok: true, value }
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error) }
+    return { ok: false, error: errorText(error) }
   }
 }
+
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
 
 // Row by row, so one odd row does not empty the list.
 export function rowsOf<T extends z.ZodType>(

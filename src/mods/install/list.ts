@@ -5,6 +5,7 @@ import { cachePath } from "../../paths.ts"
 import { log } from "../../log/log.ts"
 import { Agents, MOD_ID, Version } from "../manifest.ts"
 import { saveFile } from "../../files.ts"
+import { errorText } from "../../errors.ts"
 
 const LIST_URL = "https://raw.githubusercontent.com/ardasarico/YellowCode/main/mods.json"
 
@@ -81,7 +82,7 @@ export async function fetchList(): Promise<ListResult> {
     if (!response.ok) return { ok: false, problem: `mod list: HTTP ${response.status}` }
     text = await response.text()
   } catch (error) {
-    return { ok: false, problem: `mod list: ${error instanceof Error ? error.message : String(error)}` }
+    return { ok: false, problem: `mod list: ${errorText(error)}` }
   }
   const json = parseJson(text)
   if (!json.ok) return { ok: false, problem: "mods.json is not valid JSON" }

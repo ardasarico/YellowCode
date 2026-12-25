@@ -169,6 +169,7 @@ import { watchImages } from "./ui/images.ts"
 import { TerminalCheck, terminalProblem } from "./ui/terminal-check.tsx"
 import { justUpdated, rememberTerminal, terminalKnown } from "./ui/ui-state.ts"
 import { builtInSkills } from "./skills/skills.ts"
+import { errorText } from "./errors.ts"
 
 function fail(message: string): never {
   process.stderr.write(`${message}\n`)
@@ -1220,15 +1221,13 @@ function closeSource(): void {
 // The App that comes with another session starts with what the prompt of the last one held.
 const draft: { current: Draft | undefined } = { current: cli.draft }
 
-const problemOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
-
 // A provider's start error can quote what it was given, such as a shared server's expanded env value. Claude takes
 // the mods' servers on its own path, so they are in the list for every provider. `text` may be logged; `detail`, the
 // last lines of a process that died, is for the screen only.
 function startProblem(_runner: Runner, error: unknown): SessionEnd {
   const servers = [...mods.launches(), ...handover(loadShared(cwd), true).launches]
   const shown = (text: string) => withoutServerValues(text, servers)
-  return { text: shown(problemOf(error)), detail: error instanceof Crashed ? error.end.detail.map(shown) : [] }
+  return { text: shown(errorText(error)), detail: error instanceof Crashed ? error.end.detail.map(shown) : [] }
 }
 
 // A provider that fails to start gives way to the next added one that runs here, with a notice saying why.
@@ -1401,7 +1400,7 @@ const reported = new Set<string>()
 
 function reportProblem(error: unknown): void {
   try {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorText(error)
     if (reported.has(message)) return
     reported.add(message)
     const notice = { text: NOTICE }
@@ -1816,7 +1815,7 @@ const forkLive: NonNullable<AppProps["onFork"]> = ({ title, typed, at }) => {
     })
     .catch((error: unknown) => {
       log.error("cannot open a copy", error)
-      setControlProblem({ text: `Cannot open a copy: ${problemOf(error)}` })
+      setControlProblem({ text: `Cannot open a copy: ${errorText(error)}` })
     })
   return true
 }
@@ -2120,7 +2119,7 @@ function rename(session: SessionStore, title: string): void {
 
 function notEarlier(error: unknown): void {
   log.error("cannot load earlier conversation", error)
-  setControlProblem({ text: `Cannot read the earlier messages: ${problemOf(error)}` })
+  setControlProblem({ text: `Cannot read the earlier messages: ${errorText(error)}` })
 }
 
 // One read at a time: the top of the chat and the search in it both ask for what comes before. The search asks for many
@@ -2190,7 +2189,7 @@ const sessions = {
     const opened = mode.kind === "live" && values.sessions === undefined ? switcher.open(entry) : open(entry)
     opened.catch((error: unknown) => {
       log.error("cannot open session", error)
-      setControlProblem({ text: `Cannot open the session: ${problemOf(error)}` })
+      setControlProblem({ text: `Cannot open the session: ${errorText(error)}` })
     })
   },
   ...(mode.kind === "live" &&
@@ -2204,7 +2203,7 @@ const sessions = {
             setPinned(cwd, ref, pin)
             return null
           } catch (error) {
-            return problemOf(error)
+            return errorText(error)
           }
         },
       },

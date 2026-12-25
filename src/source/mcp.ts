@@ -9,6 +9,7 @@ import { printable } from "../text.ts"
 import { shortName, showServers } from "../agents/claude/mcp-rows.ts"
 import { type Requests, RequestTimeout } from "./requests.ts"
 import { configOf, errorAbout } from "./safe-text.ts"
+import { errorText } from "../errors.ts"
 
 // Live only: the server list from mcp_status, which init does not have before the first message, nor errors, tools
 // or configs at all, and the actions of the MCP tab.
@@ -55,9 +56,7 @@ export function mcpServers(rows: unknown[]): McpServer[] {
 }
 
 const failureText = (error: unknown, config?: unknown) =>
-  error instanceof RequestTimeout
-    ? "Claude Code did not answer"
-    : errorAbout(error instanceof Error ? error.message : String(error), config)
+  error instanceof RequestTimeout ? "Claude Code did not answer" : errorAbout(errorText(error), config)
 
 const configRow = z.looseObject({ name: z.string(), config: z.unknown() })
 

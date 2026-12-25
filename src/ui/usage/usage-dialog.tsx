@@ -9,6 +9,7 @@ import { formatClock, formatDuration, formatTokens, formatUntil, modelName } fro
 import { levelColor } from "../meters.tsx"
 import type { Span } from "../notice.ts"
 import { resetTime } from "../sidebar.tsx"
+import { errorText } from "../../errors.ts"
 
 const WIDTH = 72
 const BAR = 12
@@ -112,8 +113,6 @@ function sessionSection({ costUsd, context }: SessionUse): DialogSection {
   }
 }
 
-const problemOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
-
 // What is left of the limits of the provider in use, the others one key away; for the one in use what the session used
 // too.
 export function UsageDialog(props: {
@@ -136,7 +135,7 @@ export function UsageDialog(props: {
       if (read().has(id) || (id === props.inUse && props.report) || props.source.reads(id) !== "now") return
       props.source.read(id).then(
         (seen) => settle(id, seen),
-        (error: unknown) => settle(id, problemOf(error)),
+        (error: unknown) => settle(id, errorText(error)),
       )
     }),
   )
@@ -147,7 +146,7 @@ export function UsageDialog(props: {
         setUsage(report)
         settle(inUse, { limits: report.account, at: Date.now() })
       },
-      (error: unknown) => settle(inUse, problemOf(error)),
+      (error: unknown) => settle(inUse, errorText(error)),
     )
   })
 

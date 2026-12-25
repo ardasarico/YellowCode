@@ -7,6 +7,7 @@ import { parseJson } from "../json.ts"
 import { homePath } from "../paths.ts"
 import { BUILT_IN_THEMES } from "./built-in.ts"
 import { themeEntry } from "./theme-file.ts"
+import { errorText } from "../errors.ts"
 
 const REPO = "ardasarico/YellowCode/main"
 
@@ -31,7 +32,7 @@ async function fetchJson(url: string, what: string): Promise<Fetched<{ text: str
       ? { ok: true, value: { text, value: json.value } }
       : { ok: false, problem: `${what} is not valid JSON` }
   } catch (error) {
-    return { ok: false, problem: `${what}: ${error instanceof Error ? error.message : String(error)}` }
+    return { ok: false, problem: `${what}: ${errorText(error)}` }
   }
 }
 
@@ -60,7 +61,7 @@ export async function addTheme(theme: ListedTheme, folder = homePath("themes")):
     mkdirSync(folder, { recursive: true, mode: 0o700 })
     writeFileSync(path, fetched.value.text)
   } catch (error) {
-    return { ok: false, problem: `${theme.id}: ${error instanceof Error ? error.message : String(error)}` }
+    return { ok: false, problem: `${theme.id}: ${errorText(error)}` }
   }
   return { ok: true, value: had ? "updated" : "added" }
 }

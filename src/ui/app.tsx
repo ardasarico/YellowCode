@@ -201,6 +201,7 @@ import { folderOf } from "../trust/ask.ts"
 import { listMemories, MAX_MEMORIES, NEAR_FULL } from "../memory/store.ts"
 import { RECENT_ROWS, Welcome, welcomeLayout, type Workspace } from "./welcome.tsx"
 import { releasePage, updatedText, updateNotice, updateText } from "../update/updater.ts"
+import { errorText } from "../errors.ts"
 
 const QUIT_WINDOW = 2000
 // Past this the rewind dialog opens without what the snapshots know.
@@ -1658,7 +1659,7 @@ export function App(props: AppProps) {
       await Bun.write(path, exportText())
       waitNotice(`Exported to ${relative(path, process.cwd())}`)
     } catch (error) {
-      waitNotice(`Could not save ${name}: ${error instanceof Error ? error.message : String(error)}`)
+      waitNotice(`Could not save ${name}: ${errorText(error)}`)
     }
   }
   const exportToClipboard = async () => {
