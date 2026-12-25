@@ -1,5 +1,5 @@
 import type { Agent } from "../agent/agent.ts"
-import { type Ask, type AskOption, type AskReply, onceOption } from "../agent/ask.ts"
+import { type Ask, type AskOption, type AskReply, onceOption, appAsk } from "../agent/ask.ts"
 import type { AgentEvent } from "../agent/events.ts"
 import type { AskId } from "../agent/ids.ts"
 import type { ModelRow } from "../agent/lists.ts"
@@ -96,33 +96,15 @@ export function childAsks(parent: Sink, free: () => boolean = () => false) {
   }
 }
 
-// YellowCode's own asks on a child's behalf, built like peerAsk.
+// YellowCode's own asks on a child's behalf.
 const OWN = "subagent-"
 const DONT = "dont"
 const ROW = "row-"
 
 export const ownAskId = (id: string): AskId => `${OWN}${id}`
 
-const ownAsk = (id: string, title: string, target: string, options: AskOption[]): Ask => ({
-  id: ownAskId(id),
-  kind: "permission",
-  call: null,
-  tool: { name: "subagent", kind: "agent", mcp: null },
-  title,
-  input: null,
-  target,
-  preview: null,
-  writes: [],
-  detail: "",
-  reason: "",
-  options,
-  questions: null,
-  plan: null,
-  defaultNo: false,
-  safety: false,
-  by: null,
-  own: null,
-})
+const ownAsk = (id: string, title: string, target: string, options: AskOption[]): Ask =>
+  appAsk("subagent", { id: ownAskId(id), title, target, options }, "agent")
 
 // `text` names the provider and the mode the child would run in.
 export const confirmAsk = (id: string, text: string, task: string): Ask =>

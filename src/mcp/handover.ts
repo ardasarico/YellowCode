@@ -1,6 +1,6 @@
 import { type Accessor, createSignal } from "solid-js"
 import type { McpLaunch, OwnMcp } from "../agent/agent.ts"
-import { type Ask, type AskLine, onceOption } from "../agent/ask.ts"
+import { type Ask, type AskLine, onceOption, appAsk } from "../agent/ask.ts"
 import { shownText } from "../text.ts"
 import { placeOf, RUNS_HERE } from "../trust/outside.ts"
 import { EMPTY_CWD, type McpEntry, type McpFile, type McpScope, nameRule, type SharedServer } from "./servers.ts"
@@ -320,30 +320,17 @@ export function trustAsk(id: string, file: McpFile): Ask {
     { text: "", warn: false },
     ...trustLines(file),
   ]
-  return {
+  return appAsk("mcp", {
     id: `${PREFIX}${id}`,
-    kind: "permission",
-    call: null,
-    tool: { name: "mcp", kind: "other", mcp: null },
     title: "MCP servers from this project",
-    input: null,
     target: lines
       .filter((row) => !row.whenCut)
       .map((row) => row.text)
       .join("\n"),
     preview: { type: "lines", lines },
-    writes: [],
-    detail: "",
-    reason: "",
     options: [onceOption("yes", "allow", "Yes, use them"), { ...onceOption("no", "deny", "No"), lasts: "project" }],
-    questions: null,
-    plan: null,
-    defaultNo: false,
-    safety: false,
-    by: null,
-    own: null,
     escCloses: true,
-  }
+  })
 }
 
 export const trustOf = (askId: string): string | null => (askId.startsWith(PREFIX) ? askId.slice(PREFIX.length) : null)

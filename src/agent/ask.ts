@@ -135,6 +135,32 @@ export type Ask = {
   escCloses?: boolean
 }
 
+// What an ask says nothing more about.
+export const blankAsk = () => ({
+  preview: null,
+  writes: [],
+  detail: "",
+  reason: "",
+  questions: null,
+  plan: null,
+  defaultNo: false,
+  safety: false,
+  by: null,
+  own: null,
+})
+
+type AppAsk = Pick<Ask, "id" | "title" | "target" | "options"> & Partial<Pick<Ask, "preview" | "escCloses">>
+
+// An ask of YellowCode's own, asked the way a permission is. Its row names it by `tool`.
+export const appAsk = (tool: string, ask: AppAsk, kind: ToolKind = "other"): Ask => ({
+  kind: "permission",
+  call: null,
+  tool: { name: tool, kind, mcp: null },
+  input: null,
+  ...blankAsk(),
+  ...ask,
+})
+
 // Keys are the pages' keys, a matrix's row labels, or a form's field keys. `note` goes with the whole ask.
 export type Answers = {
   values: Record<string, string[]>

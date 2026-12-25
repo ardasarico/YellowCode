@@ -2,7 +2,7 @@
 // writes its own, so what it had learned would be out of sight.
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { basename, join } from "node:path"
-import { type Ask, onceOption } from "../agent/ask.ts"
+import { type Ask, onceOption, appAsk } from "../agent/ask.ts"
 import { CLAUDE_PROJECTS } from "../agents/claude/projects.ts"
 import { projectKey } from "../project-key.ts"
 import { copyMemory, memoryProject, writeIndex } from "./store.ts"
@@ -50,30 +50,17 @@ export function importAsk(id: string, count: number): Ask {
     "YellowCode's memory is shared by every provider, and Claude Code's own stays off here.",
     "Its files are copied; Claude Code's folder stays as it is.",
   ]
-  return {
+  return appAsk("memory", {
     id: `${PREFIX}${id}`,
-    kind: "permission",
-    call: null,
-    tool: { name: "memory", kind: "other", mcp: null },
     title: "Bring in Claude Code's memory",
-    input: null,
     target: text.join("\n"),
     preview: { type: "lines", lines: text.map((line) => ({ text: line, warn: false })) },
-    writes: [],
-    detail: "",
-    reason: "",
     options: [
       onceOption("yes", "allow", "Yes, bring them in"),
       { ...onceOption("no", "deny", "No"), lasts: "project" },
     ],
-    questions: null,
-    plan: null,
-    defaultNo: false,
-    safety: false,
-    by: null,
-    own: null,
     escCloses: true,
-  }
+  })
 }
 
 export const importOf = (askId: string): string | null => (askId.startsWith(PREFIX) ? askId.slice(PREFIX.length) : null)

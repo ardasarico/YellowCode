@@ -1,6 +1,6 @@
 // The agent's requests for permission as asks, and the answers that go back. The band's options are the agent's own:
 // yes once, a lasting yes said as what it really covers, and one no.
-import { type Ask, type AskOption, type AskOutcome, type AskReply, onceOption } from "../../agent/ask.ts"
+import { type Ask, type AskOption, type AskOutcome, type AskReply, onceOption, blankAsk } from "../../agent/ask.ts"
 import type { AgentEvent } from "../../agent/events.ts"
 import type { AskId } from "../../agent/ids.ts"
 import type { RpcId } from "../shared/json-rpc.ts"
@@ -16,19 +16,6 @@ const ALLOWED: AskOutcome = { status: "allowed" }
 const DECLINED: AskOutcome = { status: "denied", said: "", why: "declined", note: "" }
 const CANCELLED = { outcome: { outcome: "cancelled" } }
 const selected = (optionId: string) => ({ outcome: { outcome: "selected", optionId } })
-
-const blank = {
-  preview: null,
-  writes: [],
-  detail: "",
-  reason: "",
-  questions: null,
-  plan: null,
-  defaultNo: false,
-  safety: false,
-  by: null,
-  own: null,
-}
 
 const YES = "yes"
 const ALWAYS = "always"
@@ -112,7 +99,7 @@ export function createAsks(deps: {
       const folder = facts.kind === "shell" ? otherFolder(stringAt(call.input, "cwd"), cwd) : null
       const shown = translator.shows(call.id)
       const ask: Ask = {
-        ...blank,
+        ...blankAsk(),
         id: nextId(),
         kind: "permission",
         call: shown ? call.id : null,
@@ -152,7 +139,7 @@ export function createAsks(deps: {
       }
       const call = question.call === null ? null : toolId(question.call)
       const ask: Ask = {
-        ...blank,
+        ...blankAsk(),
         ...question.ask,
         id: nextId(),
         call: call !== null && translator.shows(call) ? call : null,

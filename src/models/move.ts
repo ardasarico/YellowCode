@@ -1,4 +1,4 @@
-import { type Ask, onceOption } from "../agent/ask.ts"
+import { type Ask, onceOption, appAsk } from "../agent/ask.ts"
 import type { Handoff } from "../session/handoff.ts"
 
 const PREFIX = "move-"
@@ -24,28 +24,14 @@ export function movedNote(handoff: Handoff, from: string): string {
 export function moveAsk(id: string, handoff: Handoff, from: string, to: string, model: string): Ask {
   const left = handoff.leftOut > 0 ? `, ${handoff.leftOut} left out` : ""
   const { what, stay } = moving(handoff)
-  return {
+  return appAsk("switch", {
     id: `${PREFIX}${id}`,
-    kind: "permission",
-    call: null,
-    tool: { name: "switch", kind: "other", mcp: null },
     title: `Switch to ${model} · ${to}`,
-    input: null,
     target:
       `A new ${to} session takes over. This conversation goes along as text ahead of your message: ` +
       `${what}${left}. ${stay ? "Images do not move; tools" : "Tools"} go as summaries. The ${from} session stays in /resume.`,
-    preview: null,
-    writes: [],
-    detail: "",
-    reason: "",
     options: [onceOption("switch", "allow", "Switch and send"), onceOption("cancel", "deny", "Cancel")],
-    questions: null,
-    plan: null,
-    defaultNo: false,
-    safety: false,
-    by: null,
-    own: null,
-  }
+  })
 }
 
 export const moveOf = (askId: string): string | null => (askId.startsWith(PREFIX) ? askId.slice(PREFIX.length) : null)

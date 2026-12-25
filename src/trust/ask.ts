@@ -2,7 +2,7 @@
 // .mcp.json as they are listed here.
 import { existsSync, readdirSync } from "node:fs"
 import { join } from "node:path"
-import { type Ask, type AskLine, onceOption } from "../agent/ask.ts"
+import { type Ask, type AskLine, onceOption, appAsk } from "../agent/ask.ts"
 import { trustLines } from "../mcp/handover.ts"
 import type { McpFile } from "../mcp/servers.ts"
 import { tildePath } from "../files.ts"
@@ -69,30 +69,17 @@ export function folderAsk(id: string, root: string, found: string[], project: Mc
         ]
       : []),
   ]
-  return {
+  return appAsk("folder", {
     id: `${PREFIX}${id}`,
-    kind: "permission",
-    call: null,
-    tool: { name: "folder", kind: "other", mcp: null },
     title: "Do you trust this folder?",
-    input: null,
     target: lines.map((row) => row.text).join("\n"),
     preview: { type: "lines", lines },
-    writes: [],
-    detail: "",
-    reason: "",
     options: [
       onceOption("yes", "allow", "Yes, use this project's files"),
       { ...onceOption("no", "deny", "No, keep them off"), lasts: "project" },
     ],
-    questions: null,
-    plan: null,
-    defaultNo: false,
-    safety: false,
-    by: null,
-    own: null,
     escCloses: true,
-  }
+  })
 }
 
 export const folderOf = (askId: string): string | null => (askId.startsWith(PREFIX) ? askId.slice(PREFIX.length) : null)

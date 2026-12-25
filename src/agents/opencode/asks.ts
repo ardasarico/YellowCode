@@ -1,31 +1,19 @@
 // opencode's permission requests and forms as neutral asks, and the replies YellowCode sends for them.
-import type {
-  Ask,
-  AskOption,
-  AskOutcome,
-  AskPreview,
-  AskReply,
-  FieldValue,
-  FormField as NeutralField,
-  QuestionPage,
+import {
+  type Ask,
+  type AskOption,
+  type AskOutcome,
+  type AskPreview,
+  type AskReply,
+  type FieldValue,
+  type FormField as NeutralField,
+  type QuestionPage,
+  blankAsk,
 } from "../../agent/ask.ts"
 import type { TaskId, ToolId } from "../../agent/ids.ts"
 import { otherFolder } from "../shared/folder.ts"
 import { absolute, editFiles, kindOf } from "./tools.ts"
 import type { Form, FormField, PermissionRequest } from "./wire/asks.ts"
-
-const blankAsk = () => ({
-  preview: null,
-  writes: [],
-  detail: "",
-  reason: "",
-  questions: null,
-  plan: null,
-  defaultNo: false,
-  safety: false,
-  by: null,
-  own: null,
-})
 
 const DECISIONS = ["once", "always", "reject"] as const
 type Decision = (typeof DECISIONS)[number]

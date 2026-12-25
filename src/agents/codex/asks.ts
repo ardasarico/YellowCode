@@ -1,7 +1,15 @@
 // Codex's requests to the user as neutral asks, and the answers YellowCode sends back: approvals of commands, file
 // changes and extra permissions, our own ask tool, Codex's own questions, and MCP elicitations.
 import type { ClientTool } from "../../agent/agent.ts"
-import type { Ask, AskLine, AskOption, AskOutcome, AskReply, QuestionPage } from "../../agent/ask.ts"
+import {
+  type Ask,
+  type AskLine,
+  type AskOption,
+  type AskOutcome,
+  type AskReply,
+  type QuestionPage,
+  blankAsk,
+} from "../../agent/ask.ts"
 import type { AgentEvent } from "../../agent/events.ts"
 import type { AskId, TaskId } from "../../agent/ids.ts"
 import type { FileChange, Hunk, ToolKind } from "../../agent/tools.ts"
@@ -54,16 +62,10 @@ const option = (id: string, effect: AskOption["effect"], lasts: AskOption["lasts
 
 const NO = option("decline", "deny", "once")
 
-const blank = {
-  preview: null,
-  writes: [],
-  detail: "",
-  reason: "",
-  questions: null,
-  plan: null,
-  defaultNo: false,
-  safety: false,
-  own: null,
+// Each ask names the thread it is of, so `by` is left to it.
+function blank() {
+  const { by: _by, ...rest } = blankAsk()
+  return rest
 }
 
 // The ask a request opens, and how each reply to it is answered; a request it settles at once has no ask.
@@ -189,7 +191,7 @@ function commandAsk(params: Request<"item/commandExecution/requestApproval">, co
   const kind: ToolKind = call?.kind ?? "shell"
   return {
     ask: {
-      ...blank,
+      ...blank(),
       id: context.id,
       kind: "permission",
       call: params.itemId,
@@ -229,7 +231,7 @@ function fileAsk(params: Request<"item/fileChange/requestApproval">, context: Co
   const options = [option("accept", "allow", "once"), session, NO]
   return {
     ask: {
-      ...blank,
+      ...blank(),
       id: context.id,
       kind: "permission",
       call: params.itemId,
@@ -261,7 +263,7 @@ function permissionsAsk(params: Request<"item/permissions/requestApproval">, con
   const options = [option("turn", "allow", "turn", { subject }), option("session", "allow", "session", { subject }), NO]
   return {
     ask: {
-      ...blank,
+      ...blank(),
       id: context.id,
       kind: "permission",
       // The request is a call of the model's, but no item tells it.
@@ -293,7 +295,7 @@ function ownAsk(params: Request<"item/tool/call">, rpcId: RpcId, context: Contex
   if (problem !== null) return { now: said(`${NOT_SHOWN}${problem}.`, false), events: [] }
   return {
     ask: {
-      ...blank,
+      ...blank(),
       id: context.id,
       kind: "question",
       call: params.callId,
@@ -340,7 +342,7 @@ function questionAsk(params: Request<"item/tool/requestUserInput">, context: Con
   }))
   return {
     ask: {
-      ...blank,
+      ...blank(),
       id: context.id,
       kind: "question",
       call: null,
@@ -411,7 +413,7 @@ function toolApproval(params: Elicitation, meta: Record<string, unknown>, contex
   ]
   return {
     ask: {
-      ...blank,
+      ...blank(),
       id: context.id,
       kind: "permission",
       call,
@@ -445,7 +447,7 @@ function formAsk(params: Elicitation, context: Context): Opened {
     }
   return {
     ask: {
-      ...blank,
+      ...blank(),
       id: context.id,
       kind: "question",
       call: context.lookup.mcpCall(params.threadId, params.serverName),
@@ -472,7 +474,7 @@ function urlAsk(params: Elicitation, context: Context): Opened {
   const title = params.message ?? params.serverName
   return {
     ask: {
-      ...blank,
+      ...blank(),
       id: context.id,
       kind: "question",
       call: null,
