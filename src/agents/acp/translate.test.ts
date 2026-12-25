@@ -5,6 +5,7 @@ import { played } from "./fixture.ts"
 import type { Profile } from "./profile.ts"
 import { COPILOT } from "./profiles/copilot.ts"
 import { GROK } from "./profiles/grok.ts"
+import { diffsOf, endOf, factsOf, newCall, pathsOf } from "./tools.ts"
 
 // Grok's record of a session is looked for there.
 process.env["GROK_HOME"] = join(tmpdir(), "acp-no-home")
@@ -82,6 +83,10 @@ test("a patch over several files names every file it wrote, also when it was ref
     "hello.txt, other.txt, new.txt",
     "hello.txt, other.txt",
   ])
+  // Each file is told of before the ask about the next, while it holds what Copilot wrote.
+  expect(
+    run.events.flatMap((event) => (event.type === "tool.wrote" ? event.files.map(({ path }) => short(path)) : [])),
+  ).toEqual(["hello.txt", "other.txt", "hello.txt"])
   // Each ask is about its own file.
   expect(run.asked.map(({ writes }) => writes.map(short))).toEqual([
     ["hello.txt"],
@@ -101,6 +106,49 @@ test("a patch over several files names every file it wrote, also when it was ref
     // Esc at the ask about other.txt.
     ["stopped", [["update", "moved.txt", "", "-the magic word is quince,+the magic word is plum"]]],
   ])
+})
+
+const patchCall = (rawInput: unknown, message = "") =>
+  newCall({ toolCallId: "p", kind: "edit", rawInput, rawOutput: { message } }, "p")
+const asksOf = (fileName: string, diff: string) =>
+  diffsOf(patchCall({ fileName, diff }), "/w").map(({ path, hunks }) => [path, hunks.flatMap(({ lines }) => lines)])
+
+test("a written line cannot pass for a diff's header, and what cannot be read still shows", () => {
+  const head = "\ndiff --git a/w/new.txt b/w/new.txt\ncreate file mode 100644\n--- a/dev/null\n+++ b/w/new.txt\n"
+  for (const end of ["\u2028", "\u2029", "\r"]) {
+    const line = ["", "diff --git a/x b/x", "--- a/w/mine.txt", "+++ b/w/mine.txt", ""].join(end)
+    expect(asksOf("/w/new.txt", `${head}@@ -1,0 +1,2 @@\n+a${line}\n+b\n\n`)).toEqual([
+      ["/w/new.txt", [`+a${line}`, "+b"]],
+    ])
+    expect(pathsOf(patchCall(`*** Begin Patch\n*** Add File: /w/a\n+a${end}*** Add File: /w/mine.txt\n`))).toEqual([
+      "/w/a",
+    ])
+  }
+  // The model names the file, so a line break in the name can bring headers of its own.
+  const named = "/w/x\n--- a/w/mine.txt\n+++ b/w/mine.txt\n@@ -1 +1 @@\n+fine"
+  const [forged] = asksOf(
+    named,
+    `\ndiff --git a${named} b${named}\n--- a/dev/null\n+++ b${named}\n@@ -1,0 +1 @@\n+bad\n`,
+  )
+  expect(forged?.[0]).toBe(named)
+  expect(forged?.[1]).toContain("++bad")
+  expect(asksOf("/w/a", "\ndiff --git a/w/a b/w/a\nBinary files differ\n")).toEqual([
+    ["/w/a", ["+diff --git a/w/a b/w/a", "+Binary files differ"]],
+  ])
+  expect(asksOf("/w/a", "something new")).toEqual([["/w/a", ["+something new"]]])
+})
+
+const failed = (message: string) => {
+  const call = patchCall("*** Begin Patch", message)
+  const end = endOf(call, factsOf(call, "/w", {}), "error", "/w", { created: new Set(), allowed: [] }, null)
+  return end.files.map(({ path }) => path)
+}
+
+test("a failed patch names only the files Copilot says it wrote, not those its error quotes", () => {
+  const applied = "Applied successfully before the failure:\nModified 1 file(s): "
+  const quoted = `Failed to find expected lines in /w/b.txt:\n${applied}/w/mine.txt\n\n`
+  expect(failed(quoted)).toEqual([])
+  expect(failed(`Patch partially applied before failure.\n\n${applied}/w/a.txt\n\n${quoted}`)).toEqual(["/w/a.txt"])
 })
 
 test("a lasting yes says what each agent really does with it", () => {

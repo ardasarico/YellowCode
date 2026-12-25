@@ -204,6 +204,8 @@ type Events =
     }
   // The output so far of a call that streams it; it replaces the last one.
   | { type: "tool.output"; id: ToolId; text: string }
+  // The call wrote these files and goes on, such as to ask about the next one. Its end names them again.
+  | { type: "tool.wrote"; id: ToolId; files: FileChange[] }
   // The model a subagent call runs on, once the subagent says.
   | { type: "subagent.model"; call: ToolId; model: string }
   | {

@@ -79,7 +79,7 @@ export type SessionStore = {
   onTool(listener: (event: ToolEvent) => void): void
 }
 
-export type ToolEvent = Extract<AgentEvent, { type: "tool.start" | "tool.called" | "tool.end" | "hook" }>
+export type ToolEvent = Extract<AgentEvent, { type: "tool.start" | "tool.called" | "tool.wrote" | "tool.end" | "hook" }>
 
 // The plan band's two answers. With no ask to answer, its no takes no note.
 const planOption = (id: string, effect: "allow" | "deny"): AskOption => ({
@@ -99,6 +99,7 @@ const STREAMED = new Set<AgentEvent["type"]>([
   "thinking.delta",
   "tool.input.delta",
   "tool.output",
+  "tool.wrote",
   "task.progress",
   "task.output",
   "workflow",
@@ -704,6 +705,7 @@ export function createSession(options?: { idPrefix?: string; starting?: boolean;
         return end(event.problem)
       case "seen":
       case "hook":
+      case "tool.wrote":
         return
       case "lists": {
         const { modes, models, ...rest } = event.lists
@@ -1558,6 +1560,7 @@ export function createSession(options?: { idPrefix?: string; starting?: boolean;
           if (
             event.type === "tool.start" ||
             event.type === "tool.called" ||
+            event.type === "tool.wrote" ||
             event.type === "tool.end" ||
             event.type === "hook"
           )

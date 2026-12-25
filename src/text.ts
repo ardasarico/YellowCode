@@ -22,6 +22,17 @@ export function printable(text: string): string {
   return Bun.stripANSI(text).replace(/(?![\n\t])\p{Cc}|(?!\u200c|\u200d|[\u{e0020}-\u{e007f}])\p{Cf}/gu, "")
 }
 
+const unseen = (char: string) => {
+  const code = char.charCodeAt(0)
+  if (code < 0x20) return String.fromCharCode(0x2400 + code)
+  return /[\x85\u2028\u2029]/.test(char) ? "␤" : "\uFFFD"
+}
+
+// A command or a line of a file as the user has to see it before a yes. What would start another row, turn the text
+// around or not show at all has a sign in its place, so nothing written goes unseen.
+export const drawn = (text: string) =>
+  text.replace(/^\uFEFF|\r(?=\n|$)/g, "").replace(/(?![\n\t\u200c\u200d])[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, unseen)
+
 // One row of text from a file, which cannot start another row nor turn on screen: no escape sequence, no control or
 // format character, no line break.
 export const shownText = (text: string) =>

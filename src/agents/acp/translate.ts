@@ -11,6 +11,7 @@ import {
   absolute,
   called,
   type Call,
+  changesOf,
   endOf,
   type Facts,
   factsOf,
@@ -42,6 +43,8 @@ type Tool = {
   ended: boolean
   created: Set<string>
   allowed: FileDiff[]
+  // How many of those it was told to have written.
+  wrote: number
   // What the row was last told, so an update that adds nothing to it is left out.
   told: string
   output: string
@@ -160,7 +163,17 @@ function createLane(
     else {
       const call = newCall(update, id)
       const facts = factsOf(call, cwd, named(call))
-      tool = { call, facts, ended: false, created: new Set(), allowed: [], told: "", output: "", refused: false }
+      tool = {
+        call,
+        facts,
+        ended: false,
+        created: new Set(),
+        allowed: [],
+        wrote: 0,
+        told: "",
+        output: "",
+        refused: false,
+      }
       tools.set(id, tool)
       used += 1
       events.push(...closePart(), started(facts, id, parent))
@@ -216,6 +229,14 @@ function createLane(
     },
     allowed(id: ToolId, files: readonly FileDiff[]): void {
       tools.get(id)?.allowed.push(...files)
+    },
+    // What the call was allowed so far, once it goes on after it.
+    wrote(id: ToolId): EventDraft[] {
+      const tool = tools.get(id)
+      const files = tool?.allowed.slice(tool.wrote) ?? []
+      if (!tool || files.length === 0) return []
+      tool.wrote = tool.allowed.length
+      return [{ type: "tool.wrote", id, files: changesOf(files, tool.created) }]
     },
     find: (id: ToolId) => tools.get(id),
     shell,
@@ -592,9 +613,10 @@ export function createTranslator(profile: Profile, cwd: string, servers: readonl
       }
       // An ask's title can say how it is asked; the row keeps its own.
       const known = lane.find(id)
-      // A patch over several files is asked about file by file, so its row takes nothing from an ask.
+      // A patch over several files is asked about file by file, each written before the next ask. Its row takes nothing
+      // from an ask.
       const part = typeof known?.call.input === "string"
-      const events = part ? [] : lane.tool(known ? more : { ...more, title }, () => null)
+      const events = part ? lane.wrote(id) : lane.tool(known ? more : { ...more, title }, () => null)
       const row = lane.asked(id, { asked: title })
       const whole = row?.tool.call ?? { ...newCall(update, id), asked: title }
       const call = part ? merged(whole, more) : whole

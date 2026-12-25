@@ -1,15 +1,12 @@
 import type { MouseEvent } from "@opentui/core"
 import { createEffect, createMemo, createSignal, For, on, Show } from "solid-js"
 import { syntaxStyle, theme } from "../../theme/theme.ts"
-import type { DiffRow } from "../diff.ts"
+import { type DiffRow, rowText } from "../diff.ts"
 import { cutStart } from "../format.ts"
-import { shownText } from "../../text.ts"
 import { chunks, type Line } from "./notes.ts"
 
 const SIGN = { add: "+", del: "-", ctx: " " } as const
 const WHEEL = 3
-
-const text = (row: Line) => shownText(row.text.replaceAll("\t", "  "))
 
 export const lineAt = (rows: readonly DiffRow[], at: number): Line | undefined => {
   const row = rows[at]
@@ -50,7 +47,9 @@ export function DiffLines(props: {
     const note = props.noteOf(row)
     return note ? chunks(note, Math.max(1, room() - 2)) : []
   }
-  const wrapped = createMemo(() => props.rows.map((row) => (row.kind === "gap" ? 1 : chunks(text(row), room()).length)))
+  const wrapped = createMemo(() =>
+    props.rows.map((row) => (row.kind === "gap" ? 1 : chunks(rowText(row), room()).length)),
+  )
   // The screen rows a diff row takes, with its note or the one typed under it.
   const heightOf = (at: number) => {
     const row = lineAt(props.rows, at)
@@ -114,12 +113,12 @@ export function DiffLines(props: {
             when={props.filetype}
             fallback={
               <text fg={own.line.kind === "ctx" ? theme.text : ink()} flexGrow={1} wrapMode="char">
-                {text(own.line)}
+                {rowText(own.line)}
               </text>
             }
           >
             <code
-              content={text(own.line)}
+              content={rowText(own.line)}
               filetype={props.filetype}
               conceal={false}
               syntaxStyle={syntaxStyle()}

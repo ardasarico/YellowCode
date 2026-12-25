@@ -8,10 +8,10 @@ import type { Ask } from "../../session/types.ts"
 import { type WorkflowPlan, workflowPlan } from "../../session/workflow-script.ts"
 import { theme } from "../../theme/theme.ts"
 import { folderOf } from "../../trust/ask.ts"
-import { type DiffRow, diffRows } from "../diff.ts"
+import { type DiffRow, diffRows, rowText } from "../diff.ts"
 import { DiffView } from "../diff-view.tsx"
 import { cutPath, plural } from "../format.ts"
-import { cut, plain } from "../../text.ts"
+import { cut, drawn, plain } from "../../text.ts"
 import { covered } from "../images.ts"
 import { barChars } from "../user-message.tsx"
 import { AskScroll } from "./ask-scroll.tsx"
@@ -75,7 +75,7 @@ function foldRow(hidden: string[], width: number, see = "v see all"): string {
 // row are kept, so a command reads as typed.
 function targetRows(text: string, width: number): string[] {
   const rows: string[] = []
-  for (const line of text.split("\n")) {
+  for (const line of drawn(text).split("\n")) {
     let row = ""
     for (const word of line.split(/(?<= )/)) {
       if (row.trim() !== "" && Bun.stringWidth((row + word).trimEnd()) > width) {
@@ -147,7 +147,6 @@ type FileRows = { path: string; rows: DiffRow[] }
 // The rows a diff row takes when it wraps beside its number and sign.
 const diffRoom = (width: number, rows: DiffRow[]) =>
   Math.max(1, width - 5 - String(Math.max(0, ...rows.map((row) => (row.kind === "gap" ? 0 : row.number)))).length)
-const rowText = (row: DiffRow) => (row.kind === "gap" ? "" : row.text.replaceAll("\t", "  "))
 
 // The files' rows that fit, the first files taking the room; `lines` counts the rows left out of the last file shown and
 // `files` those with nothing shown. The first row of all always shows, cut when it is longer than the room.
@@ -263,7 +262,7 @@ function patchText(files: NonNullable<Ask["diff"]>): string {
       `--- ${file.path}`,
       ...file.hunks.flatMap((hunk) => [
         `@@ -${hunk.oldStart},${hunk.oldLines} +${hunk.newStart},${hunk.newLines} @@`,
-        ...hunk.lines,
+        ...hunk.lines.map(drawn),
       ]),
       "",
     ])
@@ -287,7 +286,7 @@ export function choiceOf(option: AskOption): Choice {
   if (option.label !== null) return { id, before: option.label, subject: "", after: "" }
   const yes = option.effect === "allow"
   if (option.lasts === "once") return { id, before: yes ? "Yes" : "No", subject: "", after: "" }
-  const subject = oneLine(option.subject ?? "")
+  const subject = oneLine(drawn(option.subject ?? ""))
   const verb = yes ? "allow " : "deny "
   const lead = yes ? "Yes, and " : "No, and "
   if (option.lasts === "session") return { id, before: `${lead}${verb}`, subject, after: " for this session" }
@@ -340,7 +339,7 @@ export function PermissionBand(props: AskViewProps & { note: boolean }) {
   const serverRows = () => (server().startsWith("\n") ? 1 : 0)
   // Where the command runs, when that is not the session's folder; it wraps and is never cut.
   const folder = createMemo(() =>
-    props.ask.folder ? targetRows(`in ${plain(props.ask.folder)}`, Math.max(1, inner() - 4)) : [],
+    props.ask.folder ? targetRows(`in ${plain(drawn(props.ask.folder))}`, Math.max(1, inner() - 4)) : [],
   )
   // The description starts beside the title, or the server's name, when there is room.
   const lead = () => Bun.stringWidth(`${title()}${from()}${server()}`.split("\n").at(-1) ?? "") + 2
@@ -539,7 +538,7 @@ export function PermissionBand(props: AskViewProps & { note: boolean }) {
               <box flexDirection="column" marginTop={index > 0 || main().target.length > 0 ? gap() : 0}>
                 <Show when={(props.ask.diff?.length ?? 0) > 1}>
                   <text fg={theme.muted} wrapMode="none">
-                    {cutPath(file().path, inner() - 2)}
+                    {cutPath(drawn(file().path), inner() - 2)}
                   </text>
                 </Show>
                 <Show when={file().rows.length > 0}>

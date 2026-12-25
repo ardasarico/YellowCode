@@ -168,10 +168,12 @@ async function turn(name: string, files: Record<string, string>) {
   send({ type: "user", prompt: "A", text: "do it", images: [], to: null, history: false, cutPoint: true })
   send({ type: "turn.open", prompts: ["A"], endedTasks: [] })
   let calls = 0
-  const call = (kind: ToolKind, work: () => FileChange[]) => {
+  const start = (kind: ToolKind) => {
     const id = `c${calls++}`
     send({ type: "tool.start", id, parent: null, name: kind, kind, title: kind, mcp: null, quiet: false })
-    const written = work()
+    return id
+  }
+  const finish = (id: string, written: FileChange[]) =>
     send({
       type: "tool.end",
       id,
@@ -189,6 +191,9 @@ async function turn(name: string, files: Record<string, string>) {
       task: null,
       files: written,
     })
+  const call = (kind: ToolKind, work: () => FileChange[]) => {
+    const id = start(kind)
+    finish(id, work())
   }
   const end = async () => {
     const counts = { durationMs: 0, inputTokens: 0, outputTokens: 0, tokens: 0, sessionCostUsd: null }
@@ -197,7 +202,7 @@ async function turn(name: string, files: Record<string, string>) {
     const userId = session.state.items[0] ?? ""
     return { segment: readManifest(snapshots.store, "A")?.segments[0], userId }
   }
-  return { dir, session, capture, call, end }
+  return { dir, session, capture, send, start, finish, call, end }
 }
 
 const update = (path: string, after: string | null, before?: string): FileChange => ({
@@ -267,6 +272,28 @@ test("files changed by hand during a turn stop the rewind; the agent's own do no
     "patched.txt",
   ])
   expect(readFileSync(join(dir, "hand.txt"), "utf8")).toBe("mine\n")
+}, 15_000)
+
+test("an edit by hand in a file a call already wrote, while it asks about the next, stops the rewind", async () => {
+  const names = ["mine.txt", "agent.txt", "last.txt"]
+  const { dir, session, capture, send, start, finish, end } = await turn(
+    "asks",
+    Object.fromEntries(names.map((name) => [name, "0\n"])),
+  )
+  const files = names.map((name) => update(join(dir, name), null))
+  const id = start("edit")
+  for (const { path } of files.slice(0, 2)) writeFileSync(path, "agent\n")
+  send({ type: "tool.wrote", id, files: files.slice(0, 2) })
+  await Bun.sleep(1100)
+  writeFileSync(join(dir, "mine.txt"), "agent and mine\n")
+  await Bun.sleep(1100)
+  writeFileSync(join(dir, "last.txt"), "agent\n")
+  finish(id, files)
+  const { segment, userId } = await end()
+  expect(segment?.yours).toEqual(["mine.txt"])
+  expect(segment?.unsure).toEqual([])
+  const answer = await createFileRewind(capture, dir).rewind(session.state, userId, new Set())
+  expect(answer).toMatchObject({ kind: "changed", edited: ["mine.txt"] })
 }, 15_000)
 
 test("what the user changes while only a server runs in the background is theirs", async () => {

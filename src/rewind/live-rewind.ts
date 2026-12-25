@@ -174,7 +174,15 @@ type OutsideTurn = Pick<Turn, "since" | "spans" | "calls">
 
 // A call as its events came: `to` is null while it runs. `seen` holds the files earlier calls wrote that something else
 // had written since, as they were when this one started.
-type Ran = { from: number; to: number | null; kind: ToolKind; called: boolean; seen: Map<string, Disk> }
+// `wrote`: how often it was told to have written each file before its end.
+type Ran = {
+  from: number
+  to: number | null
+  kind: ToolKind
+  called: boolean
+  seen: Map<string, Disk>
+  wrote: Map<string, number>
+}
 type Disk = { key: Held; at: number }
 
 // The calls that wrote a file, as authors.ts takes them. `told` holds when the agent itself said what was found.
@@ -563,7 +571,7 @@ export function createCapture(cwd: string): Capture {
     }
     if (event.type === "tool.start") {
       const seen = WRITING.has(event.kind) ? changedSince() : new Map<string, Disk>()
-      ran.set(event.id, { from: now, to: null, kind: event.kind, called: false, seen })
+      ran.set(event.id, { from: now, to: null, kind: event.kind, called: false, seen, wrote: new Map() })
       return
     }
     const call = ran.get(event.id)
@@ -575,10 +583,16 @@ export function createCapture(cwd: string): Capture {
       call.called = true
       return
     }
-    call.to = now
+    const ended = event.type === "tool.end"
+    if (ended) call.to = now
     for (const file of event.files)
-      for (const path of file.movedTo === null ? [file.path] : [file.path, file.movedTo])
-        if (isAbsolute(path)) wrote(event.id, call, path, now, file)
+      for (const path of file.movedTo === null ? [file.path] : [file.path, file.movedTo]) {
+        if (!isAbsolute(path)) continue
+        const times = call.wrote.get(path) ?? 0
+        call.wrote.set(path, ended ? times - 1 : times + 1)
+        // Read as it was written: what it holds by the end may be the user's.
+        if (!ended || times <= 0) wrote(event.id, call, path, now, file)
+      }
   }
 
   // What the prune must leave alone for this window: the prompts of its session, the sessions they were sent in, and

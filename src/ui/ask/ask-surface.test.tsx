@@ -103,6 +103,23 @@ test("an ask sends only its first response", async () => {
   expect(sent).toHaveLength(1)
 })
 
+const HIDING = `safe${"\r".repeat(30)}\u2028\u001B]0;evil\u0007 end`
+const hunk = { oldStart: 0, oldLines: 0, newStart: 1, newLines: 2, lines: [`+${HIDING}`, "+next"] }
+
+test.each([
+  ["command", { target: `${HIDING}\nnext` }],
+  ["change", { target: "/a", toolKind: "edit" as const, diff: [{ path: "/a", hunks: [hunk] }] }],
+])("no character in a %s hides what comes after it", async (_, more) => {
+  const setup = await testRender(
+    () => <AskSurface caps={CAPS} agent="Claude" ask={{ ...ask, ...more }} width={80} rows={14} onAnswer={() => {}} />,
+    { width: 80, height: 14 },
+  )
+  await setup.renderOnce()
+  expect(setup.captureCharFrame()).toContain("␍␤␛]0;evil␇ end")
+  expect(setup.captureCharFrame()).toContain("next")
+  setup.renderer.destroy()
+})
+
 test("a severe ask starts on the no that lasts once, wherever it sits", async () => {
   const sent: AskReply[] = []
   const always: AskOption = { ...NO, id: "never", lasts: "everywhere", note: false }

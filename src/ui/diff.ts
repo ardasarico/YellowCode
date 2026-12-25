@@ -1,6 +1,10 @@
 import type { Hunk } from "../session/types.ts"
+import { drawn } from "../text.ts"
 
 export type DiffRow = { kind: "add" | "del" | "ctx"; number: number; text: string } | { kind: "gap" }
+
+// A row's text as it is drawn; a gap has none.
+export const rowText = (row: DiffRow) => (row.kind === "gap" ? "" : drawn(row.text).replaceAll("\t", "  "))
 
 // Keeps `context` unchanged lines around each change; dropped lines become a single gap row.
 export function diffRows(hunks: readonly Hunk[], context = 1): DiffRow[] {

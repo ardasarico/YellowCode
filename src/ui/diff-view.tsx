@@ -1,7 +1,7 @@
 import { type LineColorConfig, type LineNumberRenderable, type LineSign, RGBA } from "@opentui/core"
 import { createEffect, Index, Match, Show, Switch } from "solid-js"
 import { syntaxStyle, theme } from "../theme/theme.ts"
-import type { DiffRow } from "./diff.ts"
+import { type DiffRow, rowText } from "./diff.ts"
 
 const CLEAR = RGBA.fromValues(0, 0, 0, 0)
 export const HEAD_LIMIT = 20
@@ -24,7 +24,7 @@ function DiffLine(props: { row: DiffRow; digits: number }) {
               <text fg={theme.frame} flexShrink={0}>{`${String(row().number).padStart(props.digits)} `}</text>
               <text fg={fg()} flexShrink={0}>{`${SIGN[row().kind]} `}</text>
               <text fg={fg()} flexGrow={1} wrapMode="char">
-                {row().text.replaceAll("\t", "  ")}
+                {rowText(row())}
               </text>
             </box>
           )
@@ -40,7 +40,7 @@ function DiffLine(props: { row: DiffRow; digits: number }) {
 // One highlighted block keeps the colors right across lines; the gutter adds numbers, signs and row tints.
 function SyntaxRows(props: { rows: DiffRow[]; filetype: string }) {
   let gutter: LineNumberRenderable | undefined
-  const content = () => props.rows.map((row) => (row.kind === "gap" ? "" : row.text.replaceAll("\t", "  "))).join("\n")
+  const content = () => props.rows.map(rowText).join("\n")
   createEffect(() => {
     const colors = new Map<number, LineColorConfig>()
     const signs = new Map<number, LineSign>()

@@ -96,7 +96,14 @@ export const absolute = (path: string, cwd: string) =>
 const relative = (path: string, cwd: string) => (path.startsWith(`${cwd}/`) ? path.slice(cwd.length + 1) : path)
 
 const PATHS = ["target_file", "file_path", "fileName", "path", "paths", "target_directory"]
-const PATCHED = /^\*\*\* (Add|Update|Delete) File: (.+)$/gm
+
+// The files a patch names, as Copilot's model writes it. Here as in a diff only `\n` ends a line: a written line can
+// hold any other line break, and after it what looks like a header.
+const patched = (patch: string) =>
+  patch.split("\n").flatMap((line) => {
+    const [, change, path] = /^\*\*\* (Add|Update|Delete) File: (.+?)\r?$/s.exec(line) ?? []
+    return change !== undefined && path !== undefined ? [{ change, path }] : []
+  })
 
 const firstOf = (input: unknown, keys: string[]): string | null => {
   for (const key of keys) {
@@ -110,8 +117,8 @@ const firstOf = (input: unknown, keys: string[]): string | null => {
 export function pathsOf(call: Call): string[] {
   const diffs = call.content.flatMap((part) => (part.type === "diff" ? [part.path] : []))
   if (diffs.length > 0) return diffs
-  if (typeof call.input === "string") return [...call.input.matchAll(PATCHED)].flatMap((match) => match[2] ?? [])
-  const asked = patchFiles(stringAt(call.input, "diff") ?? "")
+  if (typeof call.input === "string") return patched(call.input).map(({ path }) => path)
+  const asked = askedFiles(call)
   if (asked.length > 0) return asked.flatMap(({ path, movedTo }) => (movedTo === null ? [path] : [path, movedTo]))
   const named = firstOf(call.input, PATHS)
   return named ? [named] : call.paths
@@ -134,14 +141,11 @@ function summaryOf(call: Call, kind: ToolKind, command: string | null, cwd: stri
 }
 
 // An edit that only makes new files writes them.
-function onlyAdds({ input }: Call): boolean {
-  const patch = stringAt(input, "diff")
+function onlyAdds(call: Call): boolean {
   const changes =
-    typeof input === "string"
-      ? [...input.matchAll(PATCHED)].map((match) => match[1] === "Add")
-      : patch === null
-        ? []
-        : patchFiles(patch).map((file) => file.change === "create")
+    typeof call.input === "string"
+      ? patched(call.input).map(({ change }) => change === "Add")
+      : askedFiles(call).map(({ change }) => change === "create")
   return changes.length > 0 && changes.every(Boolean)
 }
 
@@ -272,18 +276,47 @@ export type FileDiff = Pick<FileChange, "path" | "change" | "movedTo"> & { hunks
 
 const NOTHING = "/dev/null"
 
+const FILE = "diff --git "
+
+// What cannot be read shows as it came.
+const unread = (text: string, path: string): FileDiff => ({
+  path,
+  change: "update",
+  movedTo: null,
+  hunks: wholeFile(text.trim(), "+"),
+})
+
 // A unified diff over one or more files, with the paths as Copilot writes them: `a` or `b` and the absolute path.
-function patchFiles(patch: string): FileDiff[] {
-  return patch.split(/^diff --git /m).flatMap((part): FileDiff[] => {
-    const from = /^--- a?(.+)$/m.exec(part)?.[1]?.trimEnd()
-    const to = /^\+\+\+ b?(.+)$/m.exec(part)?.[1]?.trimEnd()
-    if (from === undefined || to === undefined) return []
+// `named`: the file the call itself names. The model can put a line break in it, and then the diff's headers say what
+// it likes.
+function patchFiles(patch: string, named: string | null): FileDiff[] {
+  if (patch.trim() === "") return []
+  if (named?.includes("\n")) return [unread(patch, named)]
+  const [, ...parts] = `\n${patch}`.split(`\n${FILE}`)
+  return parts.map((part): FileDiff => {
+    const lines = part.split("\n")
+    const start = lines.findIndex((line) => line.startsWith("@@ "))
+    const head = start === -1 ? lines : lines.slice(0, start)
+    const side = (sign: string) => head.find((line) => line.startsWith(sign))?.slice(sign.length)
+    const from = side("--- ")?.replace(/^a/, "")
+    const to = side("+++ ")?.replace(/^b/, "")
+    if (!from || !to) return unread(FILE + part, named ?? lines[0] ?? "")
     const hunks = hunksOf(part)
-    if (from === NOTHING) return [{ path: to, change: "create", movedTo: null, hunks }]
-    if (to === NOTHING) return [{ path: from, change: "delete", movedTo: null, hunks }]
-    if (from !== to) return [{ path: from, change: "move", movedTo: to, hunks }]
-    return [{ path: to, change: "update", movedTo: null, hunks }]
+    if (from === NOTHING) return { path: to, change: "create", movedTo: null, hunks }
+    if (to === NOTHING) return { path: from, change: "delete", movedTo: null, hunks }
+    if (from !== to) return { path: from, change: "move", movedTo: to, hunks }
+    return { path: to, change: "update", movedTo: null, hunks }
   })
+}
+
+const namedIn = ({ input }: Call) => stringAt(input, "fileName") ?? stringAt(input, "path")
+
+// What an ask's own diff changes.
+function askedFiles(call: Call): FileDiff[] {
+  const patch = stringAt(call.input, "diff") ?? ""
+  const named = namedIn(call)
+  const files = patchFiles(patch, named)
+  return files.length === 0 && named !== null && patch.trim() !== "" ? [unread(patch, named)] : files
 }
 
 // Grok gives the replaced piece, its line and what stands before it on that line, not the whole file.
@@ -298,8 +331,8 @@ function pieceHunks(part: Extract<ToolContent, { type: "diff" }>): Hunk[] {
 
 // What the call changes, as far as it says: from the unified diff of its end or its ask, else from the old and new text.
 export function diffsOf(call: Call, cwd: string): FileDiff[] {
-  const patch = stringAt(call.output, "detailedContent") ?? stringAt(call.input, "diff")
-  const files = patch === null ? [] : patchFiles(patch)
+  const patch = stringAt(call.output, "detailedContent")
+  const files = patch === null ? askedFiles(call) : patchFiles(patch, namedIn(call))
   if (files.length > 0) return files
   return call.content.flatMap((part) => {
     if (part.type !== "diff") return []
@@ -318,13 +351,17 @@ export function diffsOf(call: Call, cwd: string): FileDiff[] {
 const WRITES = new Set<ToolKind>(["edit", "write", "delete", "move"])
 
 // Copilot writes each file of a patch as soon as it may, so one it could not finish has changed the files before that.
-const APPLIED = /Applied successfully before the failure:\n((?:.+\n)+)/
+// The error text after that quotes the model's own lines.
+const APPLIED =
+  /^Patch partially applied before failure\.\n\nApplied successfully before the failure:\n(.+?)(?:\n\n|$)/s
 const VERBS: Record<string, FileDiff["change"]> = { Added: "create", Modified: "update", Deleted: "delete" }
 
 function appliedOf(output: unknown, allowed: readonly FileDiff[]): FileDiff[] {
   const lines = APPLIED.exec(stringAt(output, "message") ?? "")?.[1] ?? ""
-  return [...lines.matchAll(/^(\w+) \d+ file\(s\): (.+)$/gm)].flatMap(([, verb = "", paths = ""]) =>
-    paths.split(/, (?=\/)/).map(
+  return lines.split("\n").flatMap((line) => {
+    const [, verb = "", count, paths] = /^(\w+) (\d+) file\(s\): (.+)$/s.exec(line) ?? []
+    if (paths === undefined) return []
+    return (count === "1" ? [paths] : paths.split(/, (?=\/)/)).map(
       (path) =>
         allowed.find((file) => (file.movedTo ?? file.path) === path) ?? {
           path,
@@ -332,13 +369,23 @@ function appliedOf(output: unknown, allowed: readonly FileDiff[]): FileDiff[] {
           movedTo: null,
           hunks: [],
         },
-    ),
-  )
+    )
+  })
 }
 
 // The files a call has written. One that was stopped does not say, so what it was allowed to write counts.
 const writtenOf = (call: Call, status: "done" | "error" | "stopped", allowed: readonly FileDiff[], cwd: string) =>
   status === "done" ? diffsOf(call, cwd) : status === "error" ? appliedOf(call.output, allowed) : allowed
+
+// `created`: the new ones among them.
+export const changesOf = (diffs: readonly FileDiff[], created: ReadonlySet<string>): FileChange[] =>
+  diffs.map(({ path, hunks, change, movedTo }) => ({
+    path,
+    change: change === "update" && created.has(path) ? "create" : change,
+    movedTo,
+    patch: hunks,
+    after: null,
+  }))
 
 // `created`: the files an ask or an update before the end said are new, which the end itself may not say. `allowed`:
 // what the user said yes to, one ask after the other.
@@ -352,13 +399,7 @@ export function endOf(
 ): Omit<Ended, "at"> {
   const exitCode = facts.kind === "shell" && status !== "stopped" ? exitCodeOf(call.output) : null
   const diffs = WRITES.has(facts.kind) ? writtenOf(call, status, allowed, cwd) : []
-  const files: FileChange[] = diffs.map(({ path, hunks, change, movedTo }) => ({
-    path,
-    change: change === "update" && created.has(path) ? "create" : change,
-    movedTo,
-    patch: hunks,
-    after: null,
-  }))
+  const files = changesOf(diffs, created)
   const result = textOf(call)
   return {
     type: "tool.end",
