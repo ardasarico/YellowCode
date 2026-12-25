@@ -431,3 +431,71 @@ test("Ctrl+C closes a dialog and arms no quit, and Shift+Tab leaves an open sugg
   expect(after).toContain("See the main keys and commands")
   setup.renderer.destroy()
 })
+
+test("/btw on the welcome screen keeps the question, and Ctrl+T opens a subagent of a session with no agents", async () => {
+  const store = createSession()
+  const child = createSession()
+  const [themed, setThemed] = createSignal(false)
+  const setup = await testRender(
+    () => (
+      <Show when={themed()}>
+        <App
+          session={store.state}
+          lists={store.lists}
+          agent={memoryKind().kind}
+          caps={memoryCaps}
+          model={() => null}
+          workspace={{ cwd: "~/work", branch: null, version: "0.0.0" }}
+          replay={null}
+          settingsProblem={null}
+          provider={provider}
+          sessions={{ list: () => Promise.resolve({ entries: [], names: null }), open: () => {} }}
+          oneShot={() => Promise.resolve("answer")}
+          sessionRef={() => ({ agent: memoryKind().kind.id, id: "s1" })}
+          children={{
+            list: () => [
+              {
+                id: "c1",
+                name: "reader",
+                provider: "Claude Code",
+                providerId: "claude",
+                model: "haiku",
+                state: "idle",
+                startedAt: 0,
+                endedAt: 1,
+                problem: null,
+                store: child,
+              },
+            ],
+            send: () => ({ ok: true, note: null }),
+            stop: () => Promise.resolve({ ok: true, note: null }),
+            close: () => Promise.resolve(),
+          }}
+          onSubmit={() => true}
+          onAnswer={() => {}}
+          onQuit={() => {}}
+        />
+      </Show>
+    ),
+    { width: 100, height: 30 },
+  )
+  startTheme(setup.renderer.nativeScene, "terminal")
+  setThemed(true)
+  const screen = async () => {
+    await settle()
+    await setup.renderOnce()
+    return setup.captureCharFrame()
+  }
+  await screen()
+  await setup.mockInput.typeText("/btw what now")
+  await screen()
+  setup.mockInput.pressEnter()
+  const welcome = await screen()
+  expect(welcome).toContain("Nothing to ask about yet")
+  expect(welcome).toContain("/btw what now")
+  store.event({ type: "notice", level: "info", text: "a turning point", at: 0 })
+  await screen()
+  setup.mockInput.pressKey("t", { ctrl: true })
+  expect(await screen()).toContain("subagent")
+  setup.renderer.destroy()
+})

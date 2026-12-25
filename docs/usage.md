@@ -217,6 +217,9 @@ A permission, a question or a plan shows at the bottom of the chat. ↑ and ↓ 
 
 What is asked about depends on the permission mode, which Shift+Tab changes. Pi asks for no permissions.
 
+On Codex, plan mode reads only: a change asks first or fails, also a test or a build that writes files. Starting the plan
+or leaving plan mode gives back the access you had.
+
 ## Commands
 
 | Command        | What it does                                                        |
@@ -421,7 +424,8 @@ lists the installed ones in the terminal: space selects, Enter goes on. `yellowc
 
 Inside the app, `/providers` lists the installed providers, and space adds or removes one. The provider in use and the
 last one left cannot be removed. A newly installed provider is not added until you add it. Sessions of a removed
-provider stay in `/resume` and still open.
+provider stay in `/resume` and still open. opencode's are listed then only while its service runs, as YellowCode does not
+start it for a provider you have not added.
 
 When the provider meant to open cannot start, for example because you are not signed in to it, the next added one
 that is installed opens instead and says why. With none left, YellowCode exits. When you are not signed in, it says
@@ -470,8 +474,8 @@ a saved session is only read, so until then its sessions are listed, but not ope
 ## Models
 
 `/model` lists your favorite models first, then one group for each provider you added, the one in use first. A group
-shows 20 models and then `… N more`, which Enter opens. Type to search. opencode and Pi models carry their own
-provider as a prefix, as in `anthropic/claude-opus-5-5`.
+shows 20 models, and the current one when it is further down, then `… N more`, which Enter opens. Type to search.
+opencode and Pi models carry their own provider as a prefix, as in `anthropic/claude-opus-5-5`.
 
 - `f` adds or removes a favorite, and Ctrl+F does while you search.
 - `h` hides a model, and `.` shows or leaves out the hidden ones.

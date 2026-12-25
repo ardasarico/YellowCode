@@ -41,6 +41,7 @@ const Block = z.looseObject({ type: z.string(), text: z.string().optional() })
 
 const Line = z.looseObject({
   type: z.string(),
+  subtype: z.string().optional(),
   cwd: z.string().optional(),
   gitBranch: z.string().optional(),
   isSidechain: z.boolean().optional(),
@@ -76,6 +77,20 @@ export function commandPrompt(text: string): string {
   const args = /<command-args>([\s\S]*?)<\/command-args>/.exec(text)?.[1]?.trim() ?? ""
   const command = name.startsWith("/") ? name : `/${name}`
   return args === "" ? command : `${command} ${args}`
+}
+
+type Said = { type: string; subtype?: string; message?: { content?: string | { type: string; text?: string }[] } }
+
+export function entryText({ message }: Said): string {
+  const content = message?.content
+  if (typeof content === "string") return content
+  return content?.find((block) => block.type === "text")?.text ?? ""
+}
+
+// What a command claude ran itself printed (/model, /context, a set_model after a turn); its parent is the command.
+export function isCommandOutput(entry: Said): boolean {
+  if (entry.type === "system") return entry.subtype === "local_command"
+  return entry.type === "user" && entryText(entry).startsWith("<local-command-stdout>")
 }
 
 const listPrompt = (prompt: string) => {
@@ -141,9 +156,19 @@ export function sessionEntry(path: string, lines: HeadTail, modified: number): T
   let cwd: string | null = null
   let firstChain: Line | null = null
   let firstPrompt: string | null = null
+  // The entry before this one gave the first prompt, and it is a command.
+  let command = false
   for (const line of head) {
     cwd ??= line.cwd ?? null
-    if (CHAIN_TYPES.has(line.type)) firstChain ??= line
+    if (!CHAIN_TYPES.has(line.type)) continue
+    firstChain ??= line
+    // One claude ran itself, such as the /clear a session begins with, is no prompt.
+    if (isCommandOutput(line)) {
+      if (command) firstPrompt = null
+      command = false
+      continue
+    }
+    command = firstPrompt === null && entryText(line).includes("<command-name>")
     firstPrompt ??= promptOf(line)
   }
   if (firstChain?.isSidechain) return "sidechain"

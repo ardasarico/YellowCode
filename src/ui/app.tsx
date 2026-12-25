@@ -1085,7 +1085,7 @@ export function App(props: AppProps) {
       setAgentView(null)
       return
     }
-    const top = topNodes(props.session)
+    const top = [...topNodes(props.session), ...children()]
     const target = top.findLast((node) => node.state === "running") ?? top.at(-1)
     if (target) openAgentView(target.id)
     else openShells()
@@ -1268,6 +1268,7 @@ export function App(props: AppProps) {
   const busy = () =>
     props.rewind !== undefined && props.replay === null && !props.readOnly && props.session.status === "running"
   const side = useSideQuestion(props, {
+    fresh: () => welcome(),
     say: (text) => waitNotice(text),
     shown: (open) => {
       if (open) setDialog({ name: "btw" })
@@ -2502,6 +2503,7 @@ export function App(props: AppProps) {
               onListOpen={setListOpen}
               onFilled={setPromptFilled}
               onLeaveDown={() => (shellCount() > 0 ? setFocus("shells") : enterPanel())}
+              onPress={() => setFocus("input")}
               agents={panel().length > 0}
               shells={{ count: shellCount(), selected: focus() === "shells", onOpen: openShells }}
             />

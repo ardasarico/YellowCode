@@ -54,7 +54,7 @@ function windowName({ minutes, model }: AccountWindow): string {
   return model === null ? length : `${model.charAt(0).toUpperCase()}${model.slice(1)} ${length.toLowerCase()}`
 }
 
-function windowRow(window: AccountWindow, now: number): DialogItem {
+function windowRow(window: AccountWindow, now: number, column: number): DialogItem {
   // One that has started over since it was read is full again.
   const over = window.resetsAt !== null && window.resetsAt <= now
   const used = over ? 0 : Math.min(1, Math.max(0, window.utilization))
@@ -67,7 +67,7 @@ function windowRow(window: AccountWindow, now: number): DialogItem {
   return {
     id: `limit:${name}`,
     spans: [
-      { text: name.padEnd(LABEL), fg: theme.panelMuted },
+      { text: name.padEnd(column), fg: theme.panelMuted },
       { text: "▇".repeat(filled), fg: levelColor(used) },
       { text: "▁".repeat(BAR - filled), fg: theme.panelFaint },
       { text: `  ${100 - Math.round(used * 100)}% left`, fg: levelColor(used) },
@@ -189,7 +189,10 @@ export function UsageDialog(props: {
     const last = fresh ? result : props.source.seen(id)
     const plan = last?.limits.plan
     const title = plan ? `Limits · ${plan.charAt(0).toUpperCase()}${plan.slice(1)}` : "Limits"
-    const rows = (last?.limits.windows ?? []).map((window) => windowRow(window, now))
+    const windows = last?.limits.windows ?? []
+    // A long name, such as Copilot's, moves every bar over.
+    const column = Math.max(LABEL, ...windows.map((window) => windowName(window).length + 2))
+    const rows = windows.map((window) => windowRow(window, now, column))
     if (fresh) return { title, rows: rows.length > 0 ? rows : [note("none", `${name} has none for this account`)] }
     const reads = props.source.reads(id)
     const why =

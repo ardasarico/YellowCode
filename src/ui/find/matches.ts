@@ -22,7 +22,10 @@ const shownMarkdown = (markdown: string, pattern: RegExp) =>
 // What the call's row shows once it is open.
 function toolTexts(tool: ToolCall, session: Session, asks: Map<string, Ask>): string[] {
   if (isPeerSend(tool)) return [mcpArguments(tool.input), tool.result]
-  const target = relative(tool.summary || (tool.server ? mcpArguments(tool.input) : ""), session.info?.cwd ?? "")
+  const target = relative(
+    tool.summary || (tool.server ? mcpArguments(tool.input) : ""),
+    session.info?.cwd || process.cwd(),
+  )
   const head = `${tool.title} ${target}`
   if (tool.toolKind === "agent" || tool.toolKind === "workflow" || tool.toolKind === "todo") return [head]
   if (tool.toolKind === "question") return [head, ...answerLines(tool, asks.get(tool.id) ?? null)]

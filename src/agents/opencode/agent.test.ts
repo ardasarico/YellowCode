@@ -112,6 +112,7 @@ const deps = (
         services.push(binary)
         return Promise.resolve({ url: "http://127.0.0.1:1" })
       },
+      running: () => Promise.resolve(null),
       transport: () => {
         const next = transports.shift()
         if (!next) throw new Error("no transport left")
@@ -161,6 +162,20 @@ test("lists share one look for a service that cannot start, and do not look agai
   await kind.detect()
   await kind.sessions("/work").catch(String)
   expect(looks).toBe(2)
+})
+
+test("a list that may start nothing reads the running service, and is empty without one", async () => {
+  const session = { ...SESSION, title: "Reading" }
+  const running = service({
+    "GET /api/session": { data: [session], cursor: {} },
+    "GET /api/session/ses_1/message": { data: [], cursor: {} },
+  })
+  const { deps: base, services } = deps([running])
+  expect(await opencodeKind(base).sessions("/work", { start: false })).toEqual([])
+  const found = { ...base, running: () => Promise.resolve({ url: "http://127.0.0.1:1" }) }
+  await opencodeKind(found).sessions("/work", { start: false })
+  expect(running.asked).toContain("GET /api/session")
+  expect(services).toEqual([])
 })
 
 test("a service that goes away ends the session with a problem, and a restart connects again", async () => {

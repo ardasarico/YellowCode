@@ -21,11 +21,12 @@ async function page(transport: Transport, path: string, query: Query) {
   return answer?.kind === "ok" ? answer.value : null
 }
 
-// The session's first prompt, false when it has none, or null when it cannot be read.
+// The session's first prompt, false when it has none or is gone since the list, or null when it cannot be read.
 async function firstPrompt(transport: Transport, id: string): Promise<string | false | null> {
-  const found = await page(transport, `/api/session/${id}/message`, { type: "user", order: "asc", limit: "1" })
-  if (!found) return null
-  const [first] = rowsOf(found.data, message, "message")
+  const query = { type: "user", order: "asc", limit: "1" }
+  const answer = await get(transport, `/api/session/${id}/message`, rawPage, query)
+  if (answer?.kind !== "ok") return answer?.kind === "error" && answer.status === 404 ? false : null
+  const [first] = rowsOf(answer.value.data, message, "message")
   return first?.type === "user" ? withoutHandoff(first.text) : false
 }
 

@@ -61,6 +61,8 @@ export type PromptBarProps = InputBlockProps & {
   agents?: boolean
   shells?: Shells
   newLines?: NewLines
+  // A mouse press anywhere on the bar.
+  onPress?: () => void
   // What the input starts from, such as a draft the welcome screen's input held.
   draft?: Draft
 }
@@ -425,7 +427,13 @@ function PromptBarBase(props: PromptBarProps) {
   const askMaxHeight = () => askRows(dimensions().height, props.spaced ?? false, hasNotice())
 
   return (
-    <box flexDirection="column" flexShrink={0} width={props.width} paddingX={EDGE_GAP}>
+    <box
+      flexDirection="column"
+      flexShrink={0}
+      width={props.width}
+      paddingX={EDGE_GAP}
+      onMouseDown={() => props.onPress?.()}
+    >
       <Show when={props.spaced}>
         <box height={1} flexShrink={0} />
       </Show>

@@ -8,7 +8,7 @@ import { parseJson } from "../../json.ts"
 import { log } from "../../log/log.ts"
 import { folderTrusted } from "../../trust/folder.ts"
 import { UNKNOWN_VERSION } from "../shared/version.ts"
-import { findService } from "./service.ts"
+import { findService, runningService } from "./service.ts"
 import { type Endpoint, httpTransport } from "./transport.ts"
 import { answerOf, dataOf } from "./wire/envelope.ts"
 
@@ -62,6 +62,10 @@ export async function serviceFor(binary: string, cwd: string, version: string, s
   if (!keepsProjectOff(version)) throw new Error(tooOld(version))
   return services.own(binary)
 }
+
+// The one that may see `cwd` and runs already; null without one.
+export const runningFor = (cwd: string): Promise<Endpoint | null> =>
+  folderTrusted(cwd) ? runningService() : Promise.resolve(null)
 
 let running: Promise<Endpoint> | null = null
 

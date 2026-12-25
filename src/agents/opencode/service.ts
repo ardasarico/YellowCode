@@ -89,6 +89,10 @@ const refuseReplace = (reason: "missing" | "version-mismatch") => {
   if (reason === "version-mismatch") throw new Error("opencode's service runs a version this client would replace")
 }
 
+// The registered service, null when none answers. Starts nothing.
+export const runningService = (client: Pick<ServiceClient, "discover"> = { discover }): Promise<Endpoint | null> =>
+  withoutLoopbackProxy(async () => (await client.discover({ version: anyVersion })) ?? null)
+
 // The service's endpoint. While a registered service may be the user's, `ensure` is not called (see `held`); one that
 // is starting gets time to answer instead. This narrows, not closes, the case: a service that registers while our
 // `ensure` runs and then misses three health checks is still stopped by it, as opencode's own clients would.

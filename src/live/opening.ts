@@ -18,6 +18,7 @@ import { NO_PROVIDER } from "../setup/providers.ts"
 import { pickerModel } from "../ui/model-picker.tsx"
 import { modelNamed, sessionNamed } from "./first.ts"
 import type { Live, Runner } from "./live.ts"
+import { listedKind } from "./session-list.ts"
 import type { Starter } from "./start.ts"
 import { tellOnce } from "./told-once.ts"
 
@@ -61,7 +62,7 @@ export function createOpening(deps: {
     const usable = await Promise.all(
       runners.map(async ({ kind }) => {
         const found = await detectSafely(kind)
-        return found.installed && found.blocked === null ? [kind] : []
+        return found.installed && found.blocked === null ? [listedKind(kind, deps.added())] : []
       }),
     )
     // Longer than /resume waits, as a list left out here would open another session.

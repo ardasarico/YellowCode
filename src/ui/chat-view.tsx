@@ -194,7 +194,7 @@ function RowView(props: RowProps) {
                 item={tool()}
                 ask={props.ask}
                 task={props.session.tasks[tool().taskId ?? ""]}
-                cwd={props.session.info?.cwd ?? ""}
+                cwd={props.session.info?.cwd || process.cwd()}
                 selected={props.selected === tool().id}
                 expanded={props.expanded[tool().id] === true}
                 selection={props.selected}
@@ -211,7 +211,7 @@ function RowView(props: RowProps) {
                 session={props.session}
                 id={group().id}
                 members={group().members}
-                cwd={props.session.info?.cwd ?? ""}
+                cwd={props.session.info?.cwd || process.cwd()}
                 selection={props.selected}
                 expanded={props.expanded}
                 askOf={props.askOf}

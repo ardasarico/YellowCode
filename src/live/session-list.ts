@@ -52,10 +52,16 @@ export function createInstalled(kinds: Runner["kind"][], live: () => Live) {
   }
 }
 
+// As the lists read `kind`: only a provider the user added is started for its sessions.
+export const listedKind = (kind: SessionKind, added: readonly { id: AgentKindId }[]): SessionKind =>
+  added.some(({ id }) => id === kind.id) ? kind : { ...kind, sessions: (cwd) => kind.sessions(cwd, { start: false }) }
+
 export function createSessionList(deps: {
   cwd: string
   // The agents whose sessions are listed.
   kinds: () => Promise<SessionKind[]>
+  // Of the providers in use, those the user added.
+  added: () => { id: AgentKindId }[]
   open: (entry: SessionEntry) => Promise<void>
 }) {
   const { cwd } = deps
@@ -64,7 +70,9 @@ export function createSessionList(deps: {
     // started with; after that the App leaves out the id the session reports, which a /clear changes.
     list: async (running: Live | null) => {
       const kinds = await deps.kinds()
-      const entries = await createRegistry(kinds).sessions(cwd, running?.runner.kind.id ?? null)
+      const id = running?.runner.kind.id ?? null
+      const added = [...deps.added(), ...(id === null ? [] : [{ id }])]
+      const entries = await createRegistry(kinds.map((kind) => listedKind(kind, added))).sessions(cwd, id)
       const starting = running && running.store.state.info === null ? running.agent.session : null
       return {
         entries: entries.filter((entry) => !starting || !sameSession(entry.ref, starting)),

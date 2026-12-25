@@ -69,6 +69,27 @@ test("the list leaves out archived, unprompted and other folders' sessions and s
   ])
 })
 
+test("a session deleted while the list is read is left out; one that cannot be read stays", async () => {
+  const [gone, odd] = ["ses_gone", "ses_odd"].map((id) => ({
+    id,
+    projectID: "p",
+    cost: 0,
+    tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+    time: { created: 1, updated: 1 },
+    location: { directory: "/work" },
+  }))
+  const transport = {
+    ...serving(() => null),
+    request: ({ path }: Request): Promise<Reply> =>
+      Promise.resolve(
+        path === "/api/session"
+          ? { status: 200, body: { data: [gone, odd], cursor: {} } }
+          : { status: path.includes("ses_gone") ? 404 : 500, body: null },
+      ),
+  }
+  expect((await listSessions(transport, "/work")).map((entry) => entry.ref.id)).toEqual(["ses_odd"])
+})
+
 test("a history page reads the stored turns back, and the chat hides what a staged revert drops", async () => {
   const { outputs } = await replayAgent((driver) => sessions.run(driver), fixture("sessions"))
   const [before, after] = pages(outputs)

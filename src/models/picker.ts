@@ -22,6 +22,8 @@ export type PickerView = {
   expanded: ReadonlySet<AgentKindId>
   favorite: (model: PickerModel) => boolean
   hidden: (model: PickerModel) => boolean
+  // Listed also when the cut would leave it out.
+  current?: (model: PickerModel) => boolean
 }
 
 // A dated or suffixed id such as claude-opus-5-5-20261001[1m] is its plain model's.
@@ -56,10 +58,13 @@ export function pickerSections(groups: PickerGroup[], view: PickerView): PickerS
       continue
     }
     const models = shown(group.models)
-    const next = models[CUT]
-    const cut = !view.query.trim() && !view.expanded.has(group.provider) && next !== undefined
-    const lines = (cut ? models.slice(0, CUT) : models).map(line)
-    if (cut) lines.push({ kind: "more", provider: group.provider, count: models.length - CUT, next })
+    const cut = !view.query.trim() && !view.expanded.has(group.provider) && models.length > CUT
+    const past = cut ? models.slice(CUT) : []
+    const kept = past.filter((model) => view.current?.(model))
+    const lines = (cut ? [...models.slice(0, CUT), ...kept] : models).map(line)
+    const rest = past.filter((model) => !kept.includes(model))
+    const [next] = rest
+    if (next) lines.push({ kind: "more", provider: group.provider, count: rest.length, next })
     if (lines.length > 0) sections.push({ title: group.name, favorites: false, lines })
   }
   return sections

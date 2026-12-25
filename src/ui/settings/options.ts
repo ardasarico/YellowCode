@@ -61,7 +61,9 @@ function stored<K extends ChoiceKey>(definition: Stored<K>): SettingDefinition {
 
 // "auto" as "Auto", "acceptEdits" as "Accept edits".
 const capital = (text: string) =>
-  text.charAt(0).toUpperCase() + text.slice(1).replace(/[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`)
+  text === "dontAsk"
+    ? "Don't ask"
+    : text.charAt(0).toUpperCase() + text.slice(1).replace(/[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`)
 
 const same = <V extends string>(values: readonly V[]): SettingOption<V>[] =>
   values.map((value) => ({ value, label: capital(value) }))

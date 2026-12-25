@@ -33,8 +33,9 @@ besides.
 
 opencode keeps one local service that its own screens share. YellowCode connects to it the way opencode's TUI does: to
 the service that is already running, or else it starts `opencode serve --service`, which keeps running after YellowCode
-quits. YellowCode never stops it, and does not start another service while a live one is registered. It needs
-opencode 2 or newer and is developed against opencode 2.2.x.
+quits. While opencode is not one of your [providers](usage.md#providers), YellowCode starts nothing of it. YellowCode never
+stops the service, and does not start another one while a live one is registered. It needs opencode 2 or newer and is
+developed against opencode 2.2.x.
 
 opencode can keep a project's files off only for a whole service. In a [folder you have not
 trusted](usage.md#trusting-a-folder) YellowCode therefore runs an opencode server of its own with project config off,

@@ -194,8 +194,9 @@ export type AgentKind = {
   caps: Capabilities
   detect(): Promise<Detection>
   start(options: StartOptions): Promise<Agent>
-  // Every session of this agent for the folder, newest first.
-  sessions(cwd: string): Promise<SessionEntry[]>
+  // Every session of this agent for the folder, newest first. `start: false`: a service that would go on running after
+  // YellowCode is not started for them, and without it there are none.
+  sessions(cwd: string, options?: { start: boolean }): Promise<SessionEntry[]>
   // An earlier session's events, the latest page first; null starts from the end. Refs here and in `heldElsewhere`
   // and `fileHistory` come from `sessions()`.
   history(ref: SessionRef, cursor: HistoryCursor | null): Promise<HistoryPage>

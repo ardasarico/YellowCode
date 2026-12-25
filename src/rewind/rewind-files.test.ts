@@ -194,7 +194,11 @@ test("redo brings back the undone files but keeps one edited after the rewind", 
   expect(readFileSync(join(dir, "p.txt"), "utf8")).toBe("p0\n")
   writeFileSync(join(dir, "q.txt"), "mine\n")
 
-  expect(await files.redo(session)).toMatchObject({ kind: "done", paths: ["p.txt"], kept: ["q.txt"] })
+  expect(await files.redo(session)).toMatchObject({
+    kind: "done",
+    paths: ["p.txt"],
+    kept: ["q.txt (changed after the rewind)"],
+  })
   expect(readFileSync(join(dir, "p.txt"), "utf8")).toBe("p1\n")
   expect(readFileSync(join(dir, "q.txt"), "utf8")).toBe("mine\n")
 })
@@ -211,7 +215,11 @@ test("/redo works when the snapshot after the rewind failed", async () => {
   const files = createFileRewind(capture, dir)
   expect((await files.rewind(session, "item-u1", new Set())).kind).toBe("done")
   writeFileSync(join(dir, "b.txt"), "mine\n")
-  expect(await files.redo(session)).toEqual({ kind: "done", paths: ["a.txt"], kept: ["b.txt"] })
+  expect(await files.redo(session)).toEqual({
+    kind: "done",
+    paths: ["a.txt"],
+    kept: ["b.txt (changed after the rewind)"],
+  })
   expect(readFileSync(join(dir, "a.txt"), "utf8")).toBe("a1\n")
 })
 

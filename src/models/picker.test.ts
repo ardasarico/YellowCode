@@ -41,3 +41,8 @@ test("expanding, searching and showing hidden models", () => {
   const shown = pickerSections(groups, { ...view, showHidden: true })
   expect(ids(shown[1]?.lines ?? [])).toEqual(["opus", "haiku"])
 })
+
+test("the current model stays listed past the cut", () => {
+  const cut = pickerSections(groups, { ...view, current: (one) => one.id === "m23" })
+  expect(ids(cut[2]?.lines ?? [])).toEqual([...many.slice(0, CUT).map((one) => one.id), "m23", "+4"])
+})

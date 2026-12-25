@@ -591,7 +591,7 @@ const forkLive: NonNullable<AppProps["onFork"]> = ({ title, typed, at }) => {
   const rewound = state.rewound ? state.byId[state.rewound.userId] : undefined
   const before = at?.prompt ?? (rewound?.kind === "user" ? rewound.uuid : undefined) ?? null
   const first = state.items.map((id) => state.byId[id]).find((item) => item?.kind === "user")?.text
-  const named = `“${cut(oneLine(title || first), 28)}”`
+  const named = `“${cut(oneLine(title || first), 20)}”`
   const entry = { ref: liveRef(), title, firstPrompt: "", cwd, branch: null, model: null, modified: Date.now() }
   switcher
     .copy(entry, before, {
@@ -701,6 +701,7 @@ const sessionList = createSessionList({
   cwd,
   // A replay lists Claude's.
   kinds: () => (mode.kind === "live" ? agents.usable() : Promise.resolve([claude])),
+  added: addedProviders,
   open: (entry) => (inPlace ? switcher.open(entry) : open(entry)),
 })
 const sessions = {

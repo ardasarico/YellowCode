@@ -239,7 +239,7 @@ export function createFileRewind(capture: Capture | null, cwd: string): FileRewi
         const state = rewinds
         if (!capture || !state || state.session !== session) return { kind: "untracked" }
         try {
-          const outcome = await redoFiles(state)
+          const outcome = await redoFiles(state, " (changed after the rewind)")
           // One that failed can be tried again.
           if (outcome.kind === "done") release()
           return outcome
@@ -416,7 +416,8 @@ export function createFileRewind(capture: Capture | null, cwd: string): FileRewi
     }
   }
 
-  async function redoFiles(state: Rewinds): Promise<FilesOutcome> {
+  // `why` follows the name of a kept file that something changed.
+  async function redoFiles(state: Rewinds, why = ""): Promise<FilesOutcome> {
     const snapshots = await capture?.snapshots
     if (!snapshots) return { kind: "failed", reason: "the snapshots are gone" }
     const after = lastAfter(state)
@@ -443,6 +444,8 @@ export function createFileRewind(capture: Capture | null, cwd: string): FileRewi
       const halves = new Map((state.doing?.files ?? state.left).map((file) => [file.path, file]))
       // What is not as the rewinds left it changed since and is kept.
       const changed: string[] = []
+      // Those of them a snapshot could read, so it is known that something changed them.
+      const edited = new Set<string>()
       const paths: string[] = []
       const created: string[] = []
       const steps: Doing["files"] = []
@@ -458,6 +461,7 @@ export function createFileRewind(capture: Capture | null, cwd: string): FileRewi
         const own = half ? is === half.from || is === half.to : is === blobOf(left?.get(path))
         if (!own || (!half && after && covers(after.taken.unknown, path))) {
           changed.push(path)
+          if (!own && !covers(safety.taken.unknown, path)) edited.add(path)
           continue
         }
         paths.push(path)
@@ -485,7 +489,11 @@ export function createFileRewind(capture: Capture | null, cwd: string): FileRewi
       return {
         kind: "done",
         paths: [...[...result.restored, ...result.deleted].map(shown), ...moved.restored, ...moved.deleted],
-        kept: [...[...changed, ...result.kept.map((file) => file.path)].map(shown), ...moved.kept.map(tildePath)],
+        kept: [
+          ...changed.map((path) => shown(path) + (edited.has(path) ? why : "")),
+          ...result.kept.map((file) => shown(file.path)),
+          ...moved.kept.map(tildePath),
+        ],
       }
     } finally {
       letGo(safety)

@@ -77,6 +77,25 @@ test("a session that starts with only an image is listed by its image label", ()
   expect(sessionEntry("image.jsonl", { head, tail: [] }, 0)).toMatchObject({ title: "[Image 1]" })
 })
 
+const titled = (head: string[]) => sessionEntry("clear.jsonl", { head, tail: [] }, 0)
+
+test("a session begun with /clear is listed by the prompt after it", () => {
+  const user = (content: string) => line({ type: "user", cwd: CWD, message: { role: "user", content } })
+  const clear = [
+    user("<command-name>/clear</command-name>\n<command-args></command-args>"),
+    line({
+      type: "system",
+      cwd: CWD,
+      subtype: "local_command",
+      content: "<local-command-stdout></local-command-stdout>",
+    }),
+  ]
+  const own = user("<command-name>/review</command-name>\n<command-args>12</command-args>")
+  expect(titled([...clear, user("Fix the build")])).toMatchObject({ title: "Fix the build" })
+  expect(titled([...clear, own])).toMatchObject({ title: "/review 12" })
+  expect(titled(clear)).toBeNull()
+})
+
 test("listSessions keeps this project's main sessions, newest first", async () => {
   const copy = join(mkdtempSync(join(tmpdir(), "yellowcode-sessions-")), "-Users-user-project")
   cpSync(join(import.meta.dir, "..", "..", "..", "fixtures", "transcripts", "-Users-user-project"), copy, {

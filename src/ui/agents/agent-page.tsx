@@ -132,7 +132,7 @@ function Step(props: { session: Session; item: Item; color: RGBA; width: number 
           <ToolCallRow
             item={call()}
             task={props.session.tasks[call().taskId ?? ""]}
-            cwd={props.session.info?.cwd ?? ""}
+            cwd={props.session.info?.cwd || process.cwd()}
             selected={false}
             expanded={false}
           />

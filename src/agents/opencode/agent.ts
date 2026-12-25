@@ -44,7 +44,7 @@ import { startSharedMcp, type SharedMcp } from "./shared-mcp.ts"
 import { commandBody, messageOf, promptBody } from "./prompts.ts"
 import { resync, shellOutput } from "./resync.ts"
 import { configRules, projectFolder, settingRows, writeSetting } from "./settings.ts"
-import { serviceFor } from "./private-service.ts"
+import { runningFor, serviceFor } from "./private-service.ts"
 import { searchSessions } from "./search.ts"
 import { listSessions } from "./sessions.ts"
 import { eventStream, realClock, type Clock } from "./sse.ts"
@@ -84,6 +84,8 @@ export type Deps = {
   binary(): string | null
   // The service that may see the folder `cwd`, for an opencode of `version`.
   service(binary: string, cwd: string, version: string): Promise<Endpoint>
+  // The same, but only one that runs already.
+  running(cwd: string): Promise<Endpoint | null>
   transport(endpoint: Endpoint, directory: string): Transport
   clock: Clock
   // What our own MCP server tells opencode it is.
@@ -100,6 +102,7 @@ const realDeps: Deps = {
   detect: () => detect(),
   binary: () => findBinary(),
   service: (binary, cwd, version) => serviceFor(binary, cwd, version),
+  running: runningFor,
   transport: (endpoint, directory) => httpTransport(endpoint, directory),
   clock: realClock,
   appVersion: appVersion,
@@ -1474,7 +1477,11 @@ export function opencodeKind(deps: Partial<Deps> = {}): Omit<AgentKind, "start">
         return agent
       })
     },
-    sessions: async (cwd) => listSessions(await service(cwd), cwd),
+    async sessions(cwd, { start } = { start: true }) {
+      if (start) return listSessions(await service(cwd), cwd)
+      const found = await merged.running(cwd)
+      return found ? listSessions(merged.transport(found, cwd), cwd) : []
+    },
     remove: {
       loses: "opencode deletes the conversation for good, with its subagents.",
       async run(ref) {

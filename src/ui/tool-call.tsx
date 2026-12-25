@@ -123,6 +123,13 @@ export function mcpArguments(input: unknown): string {
   return pairs.map(([key, value]) => `${key}: ${value}`).join(", ")
 }
 
+// A read file comes as `number<tab>line`. Padded numbers start every line in one column.
+function alignNumbers(text: string): string {
+  const numbers = /^\d+(?=\t)/gm
+  const digits = (text.match(numbers) ?? []).reduce((most, number) => Math.max(most, number.length), 0)
+  return text.replace(numbers, (number) => number.padStart(digits))
+}
+
 export function relative(target: string, cwd: string): string {
   return cwd && target.startsWith(`${cwd}/`) ? target.slice(cwd.length + 1) : target
 }
@@ -407,7 +414,9 @@ export function ToolCallRow(props: {
         fallback={
           <Show when={props.expanded && output() && !created()}>
             <box paddingLeft={RESULT_INDENT.length}>
-              <text fg={theme.text}>{output().trimEnd()}</text>
+              <text fg={theme.text}>
+                {(props.item.toolKind === "read" ? alignNumbers(output()) : output()).trimEnd()}
+              </text>
             </box>
           </Show>
         }

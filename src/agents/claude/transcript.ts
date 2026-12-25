@@ -6,7 +6,7 @@ import { parseJson } from "../../json.ts"
 import { interruptRequest } from "./wire/outgoing.ts"
 import type { SourceEvent } from "./connection/source.ts"
 import { readLinesBackward } from "./reverse-lines.ts"
-import { CHAIN_TYPES, commandPrompt } from "./session-list.ts"
+import { CHAIN_TYPES, commandPrompt, entryText, isCommandOutput } from "./session-list.ts"
 import { translateLines } from "./translate.ts"
 
 const PART_TURNS = 20
@@ -27,7 +27,9 @@ const Entry = z.looseObject({
   isCompactSummary: z.boolean().optional(),
   isVisibleInTranscriptOnly: z.boolean().optional(),
   timestamp: z.string().optional(),
-  message: z.looseObject({ content: z.union([z.string(), z.array(Block)]).optional() }).optional(),
+  message: z
+    .looseObject({ id: z.string().optional(), content: z.union([z.string(), z.array(Block)]).optional() })
+    .optional(),
   toolUseResult: z.unknown().optional(),
   compactMetadata: z.looseObject({ trigger: z.string().optional() }).optional(),
 })
@@ -206,28 +208,21 @@ function isCompactCommand(event: SourceEvent | undefined): boolean {
   return event?.dir === "out" && event.line.includes('"content":"/compact')
 }
 
-function entryText(entry: Entry): string {
-  const content = entry.message?.content
-  if (typeof content === "string") return content
-  return content?.find((block) => block.type === "text")?.text ?? ""
-}
-
-// What a command claude ran itself printed (/model, /context, a set_model after a turn); its parent is the command.
-function isCommandOutput(entry: Entry): boolean {
-  if (entry.type === "system") return entry.subtype === "local_command"
-  return entry.type === "user" && entryText(entry).startsWith("<local-command-stdout>")
-}
-
 const isToolResult = (entry: Entry) =>
   entry.type === "user" &&
   typeof entry.message?.content === "object" &&
   entry.message.content.some((block) => block.type === "tool_result")
 
+const keep = (entries: Map<string, Entry[]>, key: string, entry: Entry) =>
+  entries.set(key, [...(entries.get(key) ?? []), entry])
+
 export async function readTranscript(path: string, cursor?: TranscriptCursor): Promise<TranscriptPart> {
   const events: SourceEvent[] = []
-  // Calls made in parallel each get their result as a child of their own entry, so the chain passes through the
-  // last result only. The others wait here, by parent, until the walk reaches their call.
+  // Each part of an answer is an entry of its own, and a call's result is a child of the call. With calls made in
+  // parallel the next step hangs from the result that came last, so the chain misses the other results, and the calls
+  // after the one it leads to. They wait here until the walk reaches their call or their message, newest first.
   const sideResults = new Map<string, Entry[]>()
+  const sideParts = new Map<string, Entry[]>()
   // Where they go in `events`: next to the result the chain did pass.
   let resultsAt: number | null = null
   let wanted = cursor?.wanted ?? null
@@ -237,15 +232,20 @@ export async function readTranscript(path: string, cursor?: TranscriptCursor): P
   for await (const { line, offset } of readLinesBackward(path, cursor?.offset ?? Bun.file(path).size)) {
     const entry = wanted === null ? leafEntry(line) : wantedEntry(line, wanted)
     if (entry === null) {
-      const side = wanted !== null && line.includes('"tool_result"') ? parseEntry(line) : null
-      if (side?.parentUuid && !side.isSidechain && isToolResult(side)) {
-        sideResults.set(side.parentUuid, [...(sideResults.get(side.parentUuid) ?? []), side])
-      }
+      if (wanted === null || !(line.includes('"tool_result"') || line.includes('"type":"assistant"'))) continue
+      const side = parseEntry(line)
+      if (!side || side.isSidechain) continue
+      if (side.parentUuid && isToolResult(side)) keep(sideResults, side.parentUuid, side)
+      else if (side.type === "assistant" && side.message?.id) keep(sideParts, side.message.id, side)
       continue
     }
-    const results = (sideResults.get(entry.uuid ?? "") ?? []).flatMap(toEvents)
+    const message = entry.type === "assistant" ? (entry.message?.id ?? "") : ""
+    const parts = sideParts.get(message) ?? []
+    sideParts.delete(message)
+    const results = [...parts, entry].flatMap(({ uuid }) => sideResults.get(uuid ?? "") ?? []).flatMap(toEvents)
     events.splice(resultsAt ?? events.length, 0, ...results)
     if (resultsAt !== null) resultsAt += results.length
+    events.push(...parts.flatMap(toEvents))
     const mapped = toEvents(entry)
     // Such a command is no message of the user's (a set_model after a turn writes one too), and its output is
     // dropped already, so the history drops both; /compact keeps its row before the divider.

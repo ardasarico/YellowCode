@@ -33,8 +33,8 @@ Every provider's session gets the tools to run subagents but Pi's, and Pi can ru
 - Where its provider cannot switch an open subagent that far, as with Pi, a message is not sent: close it and start a
   new one. An opencode subagent that has been asking you goes on asking before shell commands in plan mode. A Codex
   subagent in plan mode also reads only.
-- Its permission asks and questions show in your chat, marked with its name. They offer no "always" option, so no
-  grant outlives the subagent.
+- Its permission asks and questions show in your chat, marked with its name. They offer no "always" option or other
+  answer that would outlive the subagent; a yes for this session covers the subagent's own session.
 - When it finishes, its last message, the files it edited and how long it took come back to your agent as a message.
   It stays open, so your agent can send it more work, until your agent closes it or your session ends.
 - At most 6 run at once by default; more wait for a free slot. Subagents at once in `/settings` changes the number,

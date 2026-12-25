@@ -129,6 +129,10 @@ test("a subagent's session goes under its call, and a stop interrupts it", async
     ["subagent", null],
     ["read", "toolu_mock0004"],
   ])
+  expect(told(history, "task.end").map((end) => [end.call, end.state])).toEqual([
+    ["toolu_mock0004", "stopped"],
+    ["toolu_mock0001", "completed"],
+  ])
   // A subagent runs in the background, so its call ended well before it was stopped.
   expect(told(history, "tool.end").find((end) => end.id === "toolu_mock0004")?.status).toBe("done")
 })

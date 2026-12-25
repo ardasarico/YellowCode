@@ -74,18 +74,18 @@ function listedRow(mod: ListedMod, installing: boolean, agent: AgentOption): Dia
     ? RESTART
     : installing
       ? "installing…"
-      : !fits
-        ? (incompatibleText(mod.api).split(" · ")[0] ?? "")
-        : forAgent(mod, agent.id)
-          ? mod.version
-          : "not for this agent"
+      : fits && !forAgent(mod, agent.id)
+        ? "not for this agent"
+        : mod.version
+  const unfit = !installed && !fits ? look("incompatible") : undefined
   return {
     id: `${LISTED}${mod.id}`,
     label: mod.name,
     search: `${mod.id} ${mod.name} ${mod.description}`,
-    marker: installed ? { text: "●", fg: theme.accent } : undefined,
+    marker: installed ? { text: "●", fg: theme.accent } : unfit && { text: unfit.mark, fg: unfit.color },
+    labelColor: unfit?.color,
     value,
-    valueColor: installed || installing ? theme.accent : fits ? theme.panelFaint : theme.warning,
+    valueColor: installed || installing ? theme.accent : theme.panelFaint,
   }
 }
 

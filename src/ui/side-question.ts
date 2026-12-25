@@ -26,8 +26,9 @@ type SideProps = Pick<AppProps, "session" | "agent" | "oneShot" | "sessionRef" |
 
 export function useSideQuestion(
   props: SideProps,
-  // `shown`: the band with the answers opens, or goes.
-  deps: { say: (text: string) => void; shown: (open: boolean) => void },
+  // `fresh`: the welcome screen, which has no band to show an answer in. `shown`: the band with the answers opens,
+  // or goes.
+  deps: { fresh: () => boolean; say: (text: string) => void; shown: (open: boolean) => void },
 ) {
   const [side, setSide] = createSignal<SideTurn[] | null>(null)
   const askNext = (question: string, earlier: SideTurn[]) => {
@@ -43,6 +44,10 @@ export function useSideQuestion(
   const sideQuestion = (question: string): boolean => {
     if (!question) {
       deps.say("Type the question after /btw")
+      return false
+    }
+    if (deps.fresh() && !props.readOnly && props.oneShot) {
+      deps.say("Nothing to ask about yet")
       return false
     }
     if (!props.oneShot || props.replay !== null || props.readOnly || !sideRef()) {

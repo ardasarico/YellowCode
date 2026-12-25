@@ -166,14 +166,16 @@ export function createSystem() {
     const window = model === null ? undefined : message.modelUsage?.[model]?.contextWindow
     if (window !== undefined) out.push({ type: "context.window", tokens: window })
     const errors = message.errors ?? []
-    // claude's own diagnostic for a turn that stopped mid-way says nothing the user can act on.
+    // claude's own diagnostic for a turn that stopped mid-way says nothing the user can act on, nor does the code it
+    // puts after a text.
+    const told = errors
+      .filter((line) => !line.startsWith("[ede_diagnostic]"))
+      .map((line) => line.replace(/ \[[a-z_]+\]$/, ""))
     const stopped =
-      message.subtype === "error_during_execution" &&
-      !message.result &&
-      errors.length > 0 &&
-      errors.every((line) => line.startsWith("[ede_diagnostic]"))
+      message.subtype === "error_during_execution" && !message.result && errors.length > 0 && told.length === 0
     if (stopped) log.info("turn stopped during execution", errors.join("\n"))
-    const reason = stopped ? "stopped during execution" : message.result || errors.join("\n") || message.subtype
+    // With errors named, the result is only what claude answered.
+    const reason = stopped ? "stopped during execution" : told.join("\n") || message.result || message.subtype
     const usage = message.usage
     const input = usage.input_tokens + (usage.cache_creation_input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0)
     out.push({

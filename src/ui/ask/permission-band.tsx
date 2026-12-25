@@ -400,7 +400,7 @@ export function PermissionBand(props: AskViewProps & { note: boolean }) {
     const rest = about()
     return [
       ...(script ? [{ path: `${script.name || "workflow"}.js`, text: script.script }] : []),
-      ...(ask.lines
+      ...(ask.lines && main.fold
         ? [{ path: "ask.txt", title: ask.displayName, text: ask.lines.map((line) => line.text).join("\n") }]
         : []),
       ...(main.cutTarget ? [wholeTarget(ask)] : []),

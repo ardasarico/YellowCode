@@ -63,7 +63,14 @@ export function ModelPicker(props: {
   const names = () => new Map(props.groups.map((group) => [group.provider, group.name]))
 
   const sections = (query: string) =>
-    pickerSections(props.groups, { query, showHidden: showHidden(), expanded: expanded(), favorite, hidden })
+    pickerSections(props.groups, {
+      query,
+      showHidden: showHidden(),
+      expanded: expanded(),
+      favorite,
+      hidden,
+      current: isCurrent,
+    })
 
   const item = (line: PickerLine, section: PickerSection): DialogItem => {
     const id = lineId(line, section)

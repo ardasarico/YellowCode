@@ -162,6 +162,37 @@ test("parallel calls keep their results: each hangs from its own call, off the c
   expect(tools.map((tool) => tool.status)).toEqual(["done", "done", "done"])
 })
 
+test("a parallel call the chain passes by stays, and one on a branch left by a rewind does not", async () => {
+  const later = (id: string, message: string) => ({ ...call(id), message: { ...call(id).message, id: message } })
+  // As claude 2.1.354 writes them: t1 ends last, so the next step hangs from its result.
+  const entries = [
+    { ...user("read three files"), uuid: "p", parentUuid: null },
+    { ...call("t1"), uuid: "c1", parentUuid: "p" },
+    { ...call("t2"), uuid: "c2", parentUuid: "c1" },
+    { ...result("t2"), uuid: "r2", parentUuid: "c2" },
+    { ...call("t3"), uuid: "c3", parentUuid: "r2" },
+    { ...result("t3"), uuid: "r3", parentUuid: "c3" },
+    { ...result("t1"), uuid: "r1", parentUuid: "c1" },
+    { ...user("rewound"), uuid: "gone", parentUuid: "r1" },
+    { ...later("g1", "m2"), uuid: "g1", parentUuid: "gone" },
+    { ...later("g2", "m2"), uuid: "g2", parentUuid: "g1" },
+    { ...result("g2"), uuid: "gr2", parentUuid: "g2" },
+    { ...result("g1"), uuid: "gr1", parentUuid: "g1" },
+    { ...user("go on"), uuid: "q", parentUuid: "r1" },
+    { ...later("t4", "m3"), uuid: "c4", parentUuid: "q" },
+    { ...result("t4"), uuid: "r4", parentUuid: "c4" },
+  ]
+  const path = join(mkdtempSync(join(tmpdir(), "yellowcode-transcript-")), "side-calls.jsonl")
+  writeFileSync(path, entries.map((entry) => JSON.stringify(entry)).join("\n") + "\n")
+  const { events } = await readTranscript(path)
+  expect(events.flatMap((event) => (event.type === "user" ? [event.prompt] : []))).toEqual(["p", "q"])
+  expect(events.flatMap((event) => (event.type === "tool.start" ? [event.id] : []))).toEqual(["t1", "t2", "t3", "t4"])
+  const session = createSession()
+  loadHistory(session, events)
+  const tools = Object.values(session.state.byId).filter((item) => item.kind === "tool")
+  expect(tools.map((tool) => [tool.id, tool.status])).toEqual(["t1", "t2", "t3", "t4"].map((id) => [id, "done"]))
+})
+
 test("commands claude ran itself drop out with their output, /compact stays", async () => {
   const entries = [
     user("first"),
