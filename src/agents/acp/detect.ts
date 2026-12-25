@@ -1,9 +1,7 @@
 import type { Detection } from "../../agent/agent.ts"
 import { log } from "../../log/log.ts"
-import { spawnLimited } from "../../spawn.ts"
 import type { Profile } from "./profile.ts"
-
-const VERSION_TIMEOUT_MS = 5000
+import { printedVersion } from "../shared/version.ts"
 
 export const findBinary = ({ binary }: Pick<Profile, "binary">, path = process.env["PATH"] ?? ""): string | null =>
   Bun.which(binary, { PATH: path })
@@ -16,8 +14,8 @@ export const blockedBy = ({ minimum }: Pick<Profile, "minimum">, version: string
 export async function detect(profile: Profile, path?: string): Promise<Detection> {
   const binary = findBinary(profile, path)
   if (!binary) return { installed: false }
-  const result = await spawnLimited([binary, "--version"], { timeoutMs: VERSION_TIMEOUT_MS }).catch(() => null)
-  const version = result?.code === 0 ? profile.version(result.stdout) : null
+  const output = await printedVersion(binary)
+  const version = output === null ? null : profile.version(output)
   if (version === null) {
     log.warn(`${profile.binary} --version gave no version`, binary)
     return { installed: false }
