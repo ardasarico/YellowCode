@@ -103,7 +103,7 @@ type RowProps = ChatProps & {
   nested: boolean
   waiting: number
   shells: string[]
-  viewport: () => Renderable | undefined
+  viewport: () => ScrollBoxRenderable["viewport"] | undefined
   // The height a row far off screen keeps while it draws nothing.
   frozen: number | undefined
   onBox: (box: Renderable) => void
@@ -353,41 +353,49 @@ export function ChatView(props: ChatViewProps) {
   // The scroll height when the user left the bottom, so growth since then counts as new lines.
   let leftAtHeight: number | null = null
   let reachedTop = false
-  let shifted = false
   const rowIds = createMemo(() => props.rows().map((row) => row.id))
+  // Rows that come or fold away above the lines the user reads leave those lines where they are: the first row in view
+  // keeps its place through the next layout.
+  let holding = false
+  function holdPlace(): void {
+    const box = scroll
+    if (!box || holding || box.scrollTop >= box.scrollHeight - box.viewport.height) return
+    const edge = box.viewport.y
+    // A row made just now sits at the top with no height, so it is never the one in view.
+    const row = rowIds()
+      .map((id) => boxes.get(id))
+      .find((candidate) => candidate && candidate.y + candidate.height > edge)
+    if (!row) return
+    holding = true
+    const top = box.scrollTop
+    const release = box.anchor(row)
+    box.afterLayout(() => {
+      holding = false
+      release()
+      // Only what came above the view was there when the user left the bottom.
+      if (leftAtHeight !== null) leftAtHeight = Math.min(leftAtHeight + box.scrollTop - top, box.scrollHeight)
+    })
+  }
   createEffect(
     on(rowIds, (ids, previous) => {
       const first = previous?.[0]
-      if (first !== undefined && ids[0] !== first && ids.includes(first)) shifted = true
+      if (first === undefined || ids[0] === first || !ids.includes(first)) return
+      reachedTop = false
+      holdPlace()
     }),
   )
   createEffect(
     on(
       () => props.earlier,
-      () => (shifted = true),
-      { defer: true },
-    ),
-  )
-  // Runs that fold above the lines the user reads leave those lines where they are: the first row in view is
-  // measured before the change and put back in the same layout pass.
-  let refolded: { box: Renderable | undefined; top: number } | null = null
-  const runIds = createMemo(() => rowIds().filter((id) => id.endsWith(RUN_SUFFIX)), [], { equals: sameIds })
-  createEffect(
-    on(
-      runIds,
       () => {
-        refolded = null
-        if (!scroll || shifted || scroll.scrollTop >= scroll.scrollHeight - scroll.viewport.height) return
-        const edge = scroll.viewport.y
-        // A row made just now sits at the top with no height, so it is never the one in view.
-        const box = rowIds()
-          .map((id) => boxes.get(id))
-          .find((row) => row && row.y + row.height > edge)
-        refolded = { box, top: (box?.y ?? 0) - scroll.content.y }
+        reachedTop = false
+        holdPlace()
       },
       { defer: true },
     ),
   )
+  const runIds = createMemo(() => rowIds().filter((id) => id.endsWith(RUN_SUFFIX)), [], { equals: sameIds })
+  createEffect(on(runIds, holdPlace, { defer: true }))
   const rowById = createMemo(() => new Map(props.rows().map((row) => [row.id, row])))
   const nested = createMemo(
     () => new Set(props.rows().flatMap((row) => (row.kind === "run" ? row.rows.map((inner) => inner.id) : []))),
@@ -454,24 +462,15 @@ export function ChatView(props: ChatViewProps) {
     ),
   )
   const turnStart = createMemo(() => props.rows().findLastIndex((row) => row.kind === "user"))
-  // A selection in a frozen row, or in a row made just now, can only scroll into view once the row is laid out.
-  let scrollToSelected: string | null = null
-  let placingFrames = 0
   createEffect(
     on(
       () => props.selected,
       (id) => {
-        scrollToSelected = null
-        if (scroll) scroll.content.viewportCulling = true
         if (!id) return
         const row = props.rows().find((candidate) => holdsSelection(candidate, id))
-        const placed = (scroll?.content.findDescendantById(id)?.height ?? 0) > 0
-        if (row && scroll && (frozen().has(row.id) || !placed)) {
-          scrollToSelected = id
-          placingFrames = 0
-          scroll.content.viewportCulling = false
-          if (frozen().has(row.id)) setFrozen(new Set([...frozen()].filter((frozenId) => frozenId !== row.id)))
-        } else scroll?.scrollChildIntoView(id)
+        if (row && frozen().has(row.id)) setFrozen(new Set([...frozen()].filter((other) => other !== row.id)))
+        // A selection in a frozen row, or in a row made just now, has its place only after the next layout.
+        scroll?.afterLayout(() => scroll?.scrollChildIntoView(id))
       },
     ),
   )
@@ -600,25 +599,6 @@ export function ChatView(props: ChatViewProps) {
         ref={(element) => {
           scroll = element
           props.scrollRef(element)
-          // Rows added or removed at the front keep the visible rows in place, in the same layout pass.
-          const resized = element.content.onSizeChange
-          element.content.onSizeChange = () => {
-            const before = element.scrollHeight
-            resized?.()
-            if (refolded) {
-              const moved = refolded.box ? refolded.box.getComputedLayout().top - refolded.top : 0
-              refolded = null
-              element.scrollTo(element.scrollTop + moved)
-              // Only what folded above the view was there when the user left the bottom.
-              if (leftAtHeight !== null) leftAtHeight = Math.min(leftAtHeight + moved, element.scrollHeight)
-              return
-            }
-            if (!shifted) return
-            reachedTop = false
-            const delta = element.scrollHeight - before
-            element.scrollTo(element.scrollTop + delta)
-            if (leftAtHeight !== null) leftAtHeight += delta
-          }
         }}
         renderAfter={function () {
           if (props.earlier && this.scrollTop === 0 && !reachedTop) {
@@ -628,18 +608,6 @@ export function ChatView(props: ChatViewProps) {
           const atBottom = this.scrollTop >= this.scrollHeight - this.viewport.height
           leftAtHeight = atBottom ? null : (leftAtHeight ?? this.scrollHeight)
           props.onScrollState({ atBottom, newLines: this.scrollHeight - (leftAtHeight ?? this.scrollHeight) })
-          shifted = false
-          refolded = null
-          // Rows off screen get no layout while the viewport culls them, so the one with the selection is placed in a
-          // frame without culling.
-          if (scrollToSelected) {
-            placingFrames += 1
-            if ((this.content.findDescendantById(scrollToSelected)?.height ?? 0) > 0 || placingFrames > 3) {
-              this.scrollChildIntoView(scrollToSelected)
-              scrollToSelected = null
-              this.content.viewportCulling = true
-            } else this.requestRender()
-          }
           showMatch(this)
           freezeFar(this)
           lookAbove(this)

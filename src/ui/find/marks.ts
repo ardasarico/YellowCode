@@ -1,4 +1,10 @@
-import { type OptimizedBuffer, type Renderable, RGBA, TextBufferRenderable } from "@opentui/core"
+import {
+  type OptimizedBuffer,
+  type Renderable,
+  RGBA,
+  type ScrollBoxRenderable,
+  TextBufferRenderable,
+} from "@opentui/core"
 import { theme } from "../../theme/theme.ts"
 
 // A run of cells on one line, from the top left cell of the text it is in.
@@ -63,7 +69,13 @@ export function drawnMatches(element: Renderable, pattern: RegExp): Match[] {
   return element.getChildren().flatMap((child) => drawnMatches(child, pattern))
 }
 
-function paint(buffer: OptimizedBuffer, { text, cells }: Match, clip: Renderable, fg: RGBA, bg: RGBA): void {
+function paint(
+  buffer: OptimizedBuffer,
+  { text, cells }: Match,
+  clip: ScrollBoxRenderable["viewport"],
+  fg: RGBA,
+  bg: RGBA,
+): void {
   const { buffers, width } = buffer
   const bottom = Math.min(clip.y + clip.height, buffer.height)
   const end = Math.min(clip.x + clip.width, width)
@@ -82,7 +94,7 @@ function paint(buffer: OptimizedBuffer, { text, cells }: Match, clip: Renderable
 export function markMatches(
   buffer: OptimizedBuffer,
   rows: Iterable<Renderable>,
-  clip: Renderable,
+  clip: ScrollBoxRenderable["viewport"],
   pattern: RegExp,
   current: Match | undefined,
 ): void {

@@ -1,11 +1,11 @@
-import { type OptimizedBuffer, type Renderable, TextAttributes } from "@opentui/core"
+import { type OptimizedBuffer, type Renderable, type ScrollBoxRenderable, TextAttributes } from "@opentui/core"
 
 type Area = { top: number; bottom: number; left: number; right: number }
 
 const queued: Area[] = []
 
 // Paint hooks cannot read cells, so a hook queues the area and invertQueued flips it once the frame is drawn.
-export function invertCells(target: Renderable, clip: Renderable | undefined): void {
+export function invertCells(target: Renderable, clip: ScrollBoxRenderable["viewport"] | undefined): void {
   queued.push({
     top: Math.max(target.y, clip?.y ?? 0),
     bottom: Math.min(target.y + target.height, clip ? clip.y + clip.height : Infinity),

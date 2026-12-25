@@ -93,9 +93,7 @@ export function PageScroll(props: { scrollRef: (scroll: ScrollBoxRenderable) => 
     <scrollbox
       ref={(element) => {
         props.scrollRef(element)
-        const resized = element.content.onSizeChange
         element.content.onSizeChange = () => {
-          resized?.()
           if (following) element.scrollTo(element.scrollHeight)
         }
       }}

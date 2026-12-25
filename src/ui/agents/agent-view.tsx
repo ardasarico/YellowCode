@@ -105,11 +105,7 @@ function Tree(props: {
       <scrollbox
         ref={(element) => {
           scroll = element
-          const resized = element.content.onSizeChange
-          element.content.onSizeChange = () => {
-            resized?.()
-            setLayout((count) => count + 1)
-          }
+          element.content.onSizeChange = () => setLayout((count) => count + 1)
         }}
         flexGrow={1}
         marginTop={1}

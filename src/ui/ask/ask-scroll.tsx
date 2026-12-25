@@ -1,6 +1,5 @@
 import { type ScrollBoxRenderable, TextAttributes } from "@opentui/core"
-import { useRenderer } from "@opentui/solid"
-import { createEffect, createSignal, type JSX, Show } from "solid-js"
+import { createEffect, createSignal, type JSX, on, Show } from "solid-js"
 import { theme } from "../../theme/theme.ts"
 
 // The part of an ask that gives way when the terminal is short. `focus` is the id of the child to keep in view;
@@ -18,27 +17,25 @@ export function AskScroll(props: {
   onOverflow?: (overflows: boolean) => void
   children: JSX.Element
 }) {
-  const renderer = useRenderer()
+  let scroll: ScrollBoxRenderable | undefined
   const [top, setTop] = createSignal(0)
-  let target: string | null = null
-  let fromTop = false
-  let pending = false
 
-  createEffect(() => {
-    void props.scope
-    target = props.focus
-    fromTop = props.fromTop ?? false
-    pending = true
-    renderer.requestRender()
-  })
-
-  const reveal = (box: ScrollBoxRenderable) => {
-    if (target === null || fromTop) box.scrollTo(0)
+  const reveal = () => {
+    const box = scroll
+    const target = props.focus
+    if (!box) return
+    if (target === null || props.fromTop) box.scrollTo(0)
     if (target === null) return
-    const child = box.content.findDescendantById(target)
-    if (child && child.height >= box.viewport.height) box.scrollBy({ x: 0, y: child.y - box.viewport.y })
-    else box.scrollChildIntoView(target)
+    const child = box.findDescendantById(target)
+    const tall = child && child.height >= box.viewport.height
+    box.scrollChildIntoView(target, { align: tall ? "start" : "nearest" })
   }
+
+  createEffect(
+    on([() => props.scope, () => props.focus, () => props.fromTop], () => {
+      scroll?.afterLayout(reveal)
+    }),
+  )
 
   return (
     <>
@@ -50,21 +47,17 @@ export function AskScroll(props: {
         )}
       </Show>
       <scrollbox
-        ref={(element: ScrollBoxRenderable) => props.scrollRef?.(element)}
+        ref={(element: ScrollBoxRenderable) => {
+          scroll = element
+          props.scrollRef?.(element)
+        }}
         renderBefore={function () {
           props.onOverflow?.(this.scrollHeight > this.viewport.height)
-          if (pending) reveal(this)
-          pending = false
           setTop(this.scrollTop)
-        }}
-        onSizeChange={() => {
-          pending = true
-          renderer.requestRender()
         }}
         flexShrink={1}
         flexGrow={0}
-        wrapperOptions={{ flexGrow: 0, flexShrink: 1 }}
-        viewportOptions={{ flexGrow: 0, flexShrink: 1 }}
+        viewportOptions={{ onSizeChange: reveal }}
         contentOptions={{ minHeight: 0 }}
         verticalScrollbarOptions={{ visible: false }}
       >
