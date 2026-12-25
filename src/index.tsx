@@ -164,7 +164,7 @@ import { invertQueued } from "./ui/invert.ts"
 import { deletedText } from "./ui/rewind/start-ask-dialog.tsx"
 import { editorOpen, setEditorHost } from "./input/editor.ts"
 import { watchImages } from "./ui/images.ts"
-import { firstCapabilities, TerminalCheck, terminalProblem } from "./ui/terminal-check.tsx"
+import { TerminalCheck, terminalProblem } from "./ui/terminal-check.tsx"
 import { rememberTerminal, terminalKnown } from "./ui/ui-state.ts"
 import { builtInSkills } from "./skills/skills.ts"
 
@@ -1355,7 +1355,7 @@ console.warn = (...parts: unknown[]) => log.warn("console", parts.map(String).jo
 watchFocus(renderer)
 watchImages(renderer)
 setEditorHost(renderer)
-const capabilities = firstCapabilities(renderer)
+const terminalChecked = values["skip-terminal-check"] ? null : terminalProblem(renderer)
 renderer.addPostProcessFn(invertQueued)
 renderer.keyInput.on("keypress", noteKey)
 
@@ -2050,7 +2050,7 @@ const sessions = {
   },
 }
 
-const found = values["skip-terminal-check"] ? null : terminalProblem(await capabilities)
+const found = await terminalChecked
 const terminal = found && !terminalKnown(found.name) ? found : null
 if (terminal) log.info("terminal without images", terminal.name)
 const [checking, setChecking] = createSignal(terminal !== null)

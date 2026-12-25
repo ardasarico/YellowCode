@@ -5,14 +5,14 @@ import { theme } from "../../theme/theme.ts"
 import { editText, usePastedLine } from "../dialog/typing.ts"
 import { SearchMark } from "../figures.tsx"
 import { cutStart } from "../format.ts"
-import { drawsImages } from "../images.ts"
+import { drawsMarks } from "../images.ts"
 import { InputEdge } from "../ultracode.tsx"
 import type { FindState } from "./use-find.ts"
 
 const PLACEHOLDER = "Search in the chat"
 
 // The mark and the space after it.
-const lead = () => (drawsImages() ? 3 : 2)
+const lead = () => (drawsMarks() ? 3 : 2)
 
 // The search field, in the prompt's place and of its height, so the chat above does not move.
 export function FindBar(props: {
@@ -50,7 +50,7 @@ export function FindBar(props: {
       <InputEdge width={props.width} ultracode={false} frame={0} glyph="─" hint={hints()} color={theme.accent} />
       <box flexDirection="row" height={1}>
         <Show
-          when={drawsImages()}
+          when={drawsMarks()}
           fallback={
             <text fg={theme.accent} wrapMode="none" flexShrink={0}>
               /

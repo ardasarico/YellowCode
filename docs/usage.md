@@ -191,8 +191,8 @@ It does not open while the agent waits for your answer or another dialog is open
   as its label does. A terminal editor takes over the screen meanwhile. For one with a window, such as VS Code or Zed,
   YellowCode adds the option that makes it wait for you, and Ctrl+G again stops the wait. Ctrl+Z brings the old text back.
 - Text you copy in YellowCode goes to the clipboard through `pbcopy` on macOS and `wl-copy`, `xclip` or `xsel` on Linux.
-  Without them, and over SSH, YellowCode hands it to your terminal (OSC 52). Some terminals ignore that until you allow
-  it, and tmux needs `set -g set-clipboard on`.
+  Without them, and over SSH, YellowCode hands it to tmux when it runs there, else to your terminal (OSC 52). Some
+  terminals ignore that until you allow it; tmux on your side of an SSH connection needs `set -g allow-passthrough on`.
 
 ## Commands
 

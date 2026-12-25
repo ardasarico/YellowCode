@@ -153,16 +153,19 @@ async function readLinuxClipboard(): Promise<Awaited<ReturnType<ReadClipboard>>>
 }
 
 // The programs that put text in the clipboard here, the best first. Over SSH a Mac's own clipboard is not the user's.
+// tmux by default ignores OSC 52 from what runs in it, but passes on to the terminal what it is given itself.
 function writers(): string[][] {
-  if (process.platform === "darwin") return process.env["SSH_CONNECTION"] ? [] : [["pbcopy"]]
+  const mac = process.platform === "darwin"
   return [
-    ...(WAYLAND() ? [["wl-copy"]] : []),
-    ...(X11()
+    ...(mac && !process.env["SSH_CONNECTION"] ? [["pbcopy"]] : []),
+    ...(!mac && WAYLAND() ? [["wl-copy"]] : []),
+    ...(!mac && X11()
       ? [
           ["xclip", "-selection", "clipboard"],
           ["xsel", "--clipboard", "--input"],
         ]
       : []),
+    ...(process.env["TMUX"] ? [["tmux", "load-buffer", "-w", "-"]] : []),
   ].filter(([program = ""]) => inPath(program))
 }
 

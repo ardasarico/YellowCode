@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { writeClipboard } from "./clipboard.ts"
 
-const KEYS = ["PATH", "WAYLAND_DISPLAY", "DISPLAY"]
+const KEYS = ["PATH", "WAYLAND_DISPLAY", "DISPLAY", "TMUX"]
 const platform = process.platform
 const saved = KEYS.map((key) => [key, process.env[key]] as const)
 let bin = ""
@@ -23,6 +23,7 @@ beforeEach(() => {
   process.env["PATH"] = `${bin}:/usr/bin:/bin`
   process.env["WAYLAND_DISPLAY"] = "wayland-0"
   process.env["DISPLAY"] = ":0"
+  delete process.env["TMUX"]
 })
 afterEach(() => {
   Object.defineProperty(process, "platform", { value: platform })

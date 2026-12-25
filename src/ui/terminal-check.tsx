@@ -29,30 +29,29 @@ const HINTS: [string, string][] = [
   ["esc", "quit"],
 ]
 
-// What the renderer knows before the terminal answers is a guess from the environment, so an answer is waited for. After
-// a busy start it can be there already, and then only the terminal's name tells.
-export async function firstCapabilities(renderer: CliRenderer): Promise<TerminalCapabilities | null> {
-  let waiting = !renderer.capabilities?.terminal.from_xtversion
-  const answered = () => (waiting = false)
-  renderer.once(CliRenderEvents.CAPABILITIES, answered)
+// What the renderer knows before the terminal answers is a guess from the environment, so an answer is waited for, and
+// for Sixel images also the size of a cell. After a busy start it can be there already, and then only the terminal's name
+// tells.
+export async function terminalProblem(renderer: CliRenderer): Promise<TerminalProblem | null> {
+  let answered = renderer.capabilities?.terminal.from_xtversion ?? false
+  const answer = () => (answered = true)
+  renderer.once(CliRenderEvents.CAPABILITIES, answer)
+  const waiting = () => !answered || (renderer.capabilities?.sixel === true && !canDraw(renderer))
   // In steps: one long timer can end before the answer is read when something kept the process busy.
-  // oxlint-disable-next-line no-await-in-loop, no-unmodified-loop-condition
-  for (let waited = 0; waited < ANSWER_MS && waiting; waited += STEP_MS) await Bun.sleep(STEP_MS)
-  renderer.off(CliRenderEvents.CAPABILITIES, answered)
-  return renderer.capabilities
-}
-
-export function terminalProblem(capabilities: TerminalCapabilities | null): TerminalProblem | null {
-  if (!capabilities || canDraw(capabilities)) return null
+  // oxlint-disable-next-line no-await-in-loop
+  for (let waited = 0; waited < ANSWER_MS && waiting(); waited += STEP_MS) await Bun.sleep(STEP_MS)
+  renderer.off(CliRenderEvents.CAPABILITIES, answer)
+  const { capabilities } = renderer
+  if (!capabilities || canDraw(renderer)) return null
   const { multiplexer, terminal } = capabilities
   if (multiplexer !== "none" && multiplexer !== "unknown") return { name: multiplexer, multiplexer: true, capabilities }
   return { name: NAMES[terminal.name] ?? (terminal.name || "this terminal"), multiplexer: false, capabilities }
 }
 
 // What works differently in it, as "what" and "how".
-function differences({ kitty_keyboard, notifications, rgb }: TerminalCapabilities): [string, string][] {
+function differences({ kitty_keyboard, notifications, remote, rgb }: TerminalCapabilities): [string, string][] {
   const rows: [string, string][] = [
-    ["Images", "Drawn as coarse blocks. Open one in the chat to see it in your image app."],
+    ["Images", `Drawn as coarse blocks.${remote ? "" : " Open one in the chat to see it in your image app."}`],
   ]
   if (!kitty_keyboard) rows.push(["New line", "Ctrl+J. Shift+Enter may send the message instead."])
   if (!notifications) rows.push(["Notifications", "The terminal's bell rings instead."])
@@ -114,7 +113,13 @@ export function TerminalCheck(props: { problem: TerminalProblem; onContinue: () 
   })
 
   return (
-    <box flexDirection="column" flexGrow={1} alignItems="center" justifyContent="center">
+    <box
+      flexDirection="column"
+      flexGrow={1}
+      alignItems="center"
+      justifyContent="center"
+      backgroundColor={theme.background ?? undefined}
+    >
       <Show when={showWordmark()}>
         <PixelArt art={WORDMARK} palette={wordmarkPalette()} />
         <box height={1} />

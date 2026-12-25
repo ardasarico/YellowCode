@@ -10,7 +10,7 @@ import type { TurnEnd } from "../session/types.ts"
 import { theme } from "../theme/theme.ts"
 import { PawMark } from "./figures.tsx"
 import { cut, formatClock, formatDuration } from "./format.ts"
-import { blank, drawsImages, onBackground, trackImage } from "./images.ts"
+import { blank, drawsMarks, onBackground, trackImage } from "./images.ts"
 
 // Each mark belongs to the agent's maker and is shown only to say which agent answered. YellowCode is not a product of
 // Anthropic, OpenAI or opencode.
@@ -68,7 +68,7 @@ function TurnEndRowBase(props: TurnEndRowProps) {
       <Switch
         fallback={
           <box flexDirection="row" gap={1}>
-            <Show when={drawsImages()} fallback={<text fg={theme.success}>✓</text>}>
+            <Show when={drawsMarks()} fallback={<text fg={theme.success}>✓</text>}>
               <Show when={mark()}>
                 {(image) => (
                   <Show when={!blank()} fallback={<box width={2} height={1} flexShrink={0} />}>

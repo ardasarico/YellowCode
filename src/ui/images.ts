@@ -6,20 +6,22 @@ import {
   type Renderable,
   resolveImageRenderProtocol,
   RGBA,
-  type TerminalCapabilities,
 } from "@opentui/core"
 import { createMemo, createSignal, onCleanup } from "solid-js"
 import { theme } from "../theme/theme.ts"
 
-// Where the terminal has no way to draw an image, OpenTUI fills its cells with blocks. A picture can still be made out
-// then; a mark of a cell or two cannot, so it is drawn as text.
-export const canDraw = (capabilities: TerminalCapabilities | null) =>
-  resolveImageRenderProtocol("auto", capabilities, true) !== "blocks"
+const protocol = ({ capabilities, resolution }: CliRenderer) =>
+  resolveImageRenderProtocol("auto", capabilities, resolution !== null)
 
-const [drawsImages, setDrawsImages] = createSignal(false)
-export { drawsImages }
+// Where the terminal has no way to draw an image, OpenTUI fills its cells with blocks.
+export const canDraw = (renderer: CliRenderer) => protocol(renderer) !== "blocks"
+
+// A picture can still be made out in blocks; a mark of a cell or two cannot, so it is drawn as text then. The same goes
+// for Sixel, where an image on the last row, such as the context ring, scrolls the screen.
+const [drawsMarks, setDrawsMarks] = createSignal(false)
+export { drawsMarks }
 export function watchImages(renderer: CliRenderer): void {
-  const read = () => setDrawsImages(canDraw(renderer.capabilities))
+  const read = () => setDrawsMarks(protocol(renderer) === "kitty")
   read()
   renderer.on(CliRenderEvents.CAPABILITIES, read)
 }
