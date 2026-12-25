@@ -31,8 +31,10 @@ With one agent:
 
 - **Paste images.** Paste a screenshot or an image file into the prompt and see it before you send.
 - **Images and diagrams in the chat.** Mermaid diagrams, charts and images are drawn, not printed as text.
-- **Rewind with your files.** Go back to an earlier message and the project goes back too, whoever changed the files.
-  `/redo` undoes it.
+- **Rewind with your files.** Go back to an earlier message and the project goes back too, on Codex as on Claude Code,
+  whether an edit or a command changed it. `/redo` undoes the rewind.
+- **See what changed.** Read the diffs of a turn or of the whole session, put one file back, or note a line for the agent.
+- **Search and branch.** Search your earlier sessions and the chat, or go on in a copy from an earlier message.
 - **A calmer chat.** When a turn is done, its tool calls fold into one line.
 - **A command palette.** Ctrl+P finds every command, model, session and setting.
 - **Mods.** Add your own commands, panes, sidebar sections and tools in TypeScript.
@@ -67,7 +69,7 @@ Then run `yellowcode` in your project.
 
 > [!TIP]
 > We recommend [Ghostty](https://ghostty.org). Images in the chat need a terminal that can draw them, such as Ghostty or
-> [kitty](https://sw.kovidgoyal.net/kitty/). Other terminals work too, just without images.
+> [kitty](https://sw.kovidgoyal.net/kitty/). Other terminals and tmux work too, with images drawn as coarse blocks.
 
 ## Supported providers
 
@@ -79,6 +81,9 @@ Then run `yellowcode` in your project.
 | Pi                 | ✅ Works |
 | GitHub Copilot CLI | ✅ Works |
 | Grok Build         | ✅ Works |
+
+Not every provider can do everything. [Usage](docs/usage.md) says where one differs, such as
+[GitHub Copilot and Grok Build](docs/usage.md#github-copilot-and-grok-build).
 
 ## How it works
 
@@ -97,8 +102,9 @@ No. It has no model and no login of its own. It runs the provider you already ha
 <details>
 <summary>Do my settings, MCP servers and skills still work?</summary>
 
-Yes. They belong to your provider and load as usual. Plugins stay off until you turn on Providers' plugins in
-`/settings`. To use the same MCP servers with every provider, add them once with `yellowcode mcp add`.
+Yes. They belong to your provider and load as usual, once you trust a project's folder. Plugins stay off until you turn
+on Providers' plugins in `/settings`, except on opencode and Grok Build, which cannot leave them off. To use the same MCP
+servers with every provider, add them once with `yellowcode mcp add`.
 
 </details>
 

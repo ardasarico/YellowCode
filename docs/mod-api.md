@@ -121,27 +121,6 @@ Then put this `tsconfig.json` next to it and run `bunx tsc`:
 }
 ```
 
-### Changes in OpenTUI 0.9
-
-YellowCode up to 0.8 ran OpenTUI 0.6, now it runs 0.9. A mod written before needs a change when it:
-
-- uses `content`, `viewport` or the scrollbars of a `<scrollbox>` as renderables. They still have a place, a size and
-  colors, but no children: the rows are children of the scrollbox itself, so compare a row's `parent` with that.
-- shows a one-row header above a `<scrollbox>` that grows. A box the layout squeezes to zero rows is no longer drawn;
-  `flexShrink={0}` on the header keeps it.
-- gives a child of a `<scrollbox>` a height in percent. It counts from the content now, not from what is in view.
-- lays siblings with the same `zIndex` over each other. The later child is on top, whichever was added last; a higher
-  `zIndex` keeps one on top.
-- checks in a setter of its own renderable whether a removed prop is `null`. It is `undefined` now.
-- draws `<markdown>` with `renderNode` or `internalBlockMode`. `renderBlock` takes their place and gets a block, with a
-  `kind`, instead of a token.
-- builds views with `Box()`, `Text()`, `h()` or `vstyles`. They are gone; use JSX or `new BoxRenderable()`.
-- sets a hook such as `renderSelf` or `onUpdate` on one renderable after it was made. That works only after
-  `refreshHooks()`; a method of the class works as before.
-
-A `<text>` without selection colors of its own takes the theme's. The
-[OpenTUI releases](https://github.com/anomalyco/opentui/releases) list everything else.
-
 ## What a mod can add
 
 | API                                                    | What it adds                                                          |
@@ -387,8 +366,8 @@ mod.keys.add({ key: "ctrl+l", when: "pane", run: () => save("") })
 `shift`, `alt` (`meta` and `option` mean the same) and `cmd` (or `super`). An unknown modifier or a missing key throws.
 
 A key of one character with no `ctrl` or `alt`, like `"g"`, is allowed but takes that character everywhere, the prompt
-included; `/mods` warns about it. The key that leaves a focused pane, Ctrl+G unless the user
-changed it, cannot be a mod's key there.
+included; `/mods` warns about it. The keys that leave a focused pane, Ctrl+G and Ctrl+] unless the user changed them,
+cannot be a mod's key there.
 
 A key with `when: "always"`, the default, works anywhere but in a dialog, also while a pane has the focus. While the
 agent asks something, shortcuts wait for the answer; only those of the mod whose pane has the focus work then, in that
@@ -444,7 +423,7 @@ click in the pane also gives it the focus. `title` is optional and names the pan
 
 `view` gets the room inside the pane (`width`, `height`), whether it has the focus, and `onKey`, which returns a
 function that removes the handler. While the pane has the focus every key goes to the `onKey` handler, Esc and Ctrl+C
-included, except the mods' shortcuts and Ctrl+G, which leaves the pane for the chat. Text the user pastes goes to the
+included, except the mods' shortcuts and Ctrl+G or Ctrl+], which leave the pane for the chat. Text the user pastes goes to the
 `onPaste` handler instead of the prompt. While the pane has the focus, keys never answer a question the agent asks; the
 user leaves the pane first. The view is built again each time the pane is shown: keep state that must survive outside
 the view, as the scratch text is here.
@@ -841,8 +820,7 @@ them in the next one. Tools only work in a live session; a replay has no agent t
 
 ## MCP servers in the manifest
 
-A mod can also bring ordinary MCP servers. List them in the manifest under `mcpServers`, with only the fields every
-agent takes: `command`, `args` and `env` for a process, or `type` `"http"` or `"sse"` with `url` and `headers` for a
+A mod can also bring ordinary MCP servers. List them in the manifest under `mcpServers`, with these fields only: `command`, `args` and `env` for a process, or `type` `"http"` or `"sse"` with `url` and `headers` for a
 remote server. Any other field fails the manifest.
 
 ```json
@@ -972,6 +950,27 @@ A mod for 0.2 does not load; `/mods` says it needs a newer version. Set `"api": 
 
 New: the events `ask-opened` and `session-changed`, `mod.session.agent()` and `asking()`, `mod.window.away()`, and `note`
 on a number setting.
+
+### From OpenTUI 0.6 to 0.9
+
+YellowCode now runs OpenTUI 0.9. A mod written for OpenTUI 0.6 needs a change when it:
+
+- uses `content`, `viewport` or the scrollbars of a `<scrollbox>` as renderables. They still have a place, a size and
+  colors, but no children: the rows are children of the scrollbox itself, so compare a row's `parent` with that.
+- shows a one-row header above a `<scrollbox>` that grows. A box the layout squeezes to zero rows is no longer drawn;
+  `flexShrink={0}` on the header keeps it.
+- gives a child of a `<scrollbox>` a height in percent. It counts from the content now, not from what is in view.
+- lays siblings with the same `zIndex` over each other. The later child is on top, whichever was added last; a higher
+  `zIndex` keeps one on top.
+- checks in a setter of its own renderable whether a removed prop is `null`. It is `undefined` now.
+- draws `<markdown>` with `renderNode` or `internalBlockMode`. `renderBlock` takes their place and gets a block, with a
+  `kind`, instead of a token.
+- builds views with `Box()`, `Text()`, `h()` or `vstyles`. They are gone; use JSX or `new BoxRenderable()`.
+- sets a hook such as `renderSelf` or `onUpdate` on one renderable after it was made. That works only after
+  `refreshHooks()`; a method of the class works as before.
+
+A `<text>` without selection colors of its own takes the theme's. The
+[OpenTUI releases](https://github.com/anomalyco/opentui/releases) list everything else.
 
 ## Getting a mod listed
 

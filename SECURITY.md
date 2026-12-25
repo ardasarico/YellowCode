@@ -16,6 +16,8 @@ Only the latest release gets security fixes.
 
 - A way to install or run mod code that the mod list has not reviewed without asking the user, or to get past the
   list's hash check.
+- A project's hooks, plugins, MCP servers or agent files running before you trust its folder.
+- A tool running without the permission it needs.
 - Rewind, or any other part of YellowCode, writing or deleting files it should not.
 - YellowCode reading your credentials, or sending your prompts, files or sessions anywhere but to your agent.
 - The install script or a release download doing anything other than installing YellowCode.

@@ -20,7 +20,8 @@ agent can call, or a new way to draw part of the screen. Mods are written in Typ
 
 You can also install a listed mod from `/mods`, under Available. A new mod loads on the next start.
 
-Mods live in `~/.yellowcode/mods/` (under `$YELLOWCODE_HOME` when that is set), one folder each. There are no mods per project, so cloning a repo never runs its code.
+Mods live in `~/.yellowcode/mods/` (under `$YELLOWCODE_HOME` when that is set), one folder each. There are no mods per
+project, so cloning a repo never runs its code.
 
 ## Updates
 
@@ -33,7 +34,7 @@ on disk.
 
 ## Managing mods
 
-`/mods` lists your mods with a mark:
+`/mods`, the Mods tab of `/settings`, lists your mods with a mark:
 
 | Mark | Meaning                                                 |
 | ---- | ------------------------------------------------------- |
@@ -57,7 +58,7 @@ version loads on the start after.
 - `Ctrl+R` reloads it.
 - `Ctrl+O` opens its folder.
 
-In the chat, `Ctrl+G` leaves a mod pane that has focus.
+In the chat, `Ctrl+G` or `Ctrl+]` leaves a mod pane that has focus.
 
 When a mod fails, YellowCode turns it off, keeps going and says so under the prompt. `/mods` shows why. It
 loads again on the next start, or when you reload it with `Ctrl+R`.

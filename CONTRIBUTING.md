@@ -60,14 +60,17 @@ recorded session that shows them.
 | opencode    | `tools/opencode/scenarios/` | `bun tools/opencode/record.ts <name>` | `fixtures/opencode/` |
 | Pi          | `tools/pi/scenarios/`       | `bun tools/pi/record.ts <name>`       | `fixtures/pi/`       |
 
-Add a scenario in its folder and record it. Claude Code runs a live `claude` on your account. The others run your
-installed `codex`, `opencode` from `~/.opencode/bin`, or `pi`, in a throwaway home against a local stand-in for the
-model API, so they need no login and cost nothing. With Codex, opencode and Pi, `--check` records again and compares the
-result with the committed one.
+GitHub Copilot and Grok Build share `tools/acp/scenarios.ts`: record with `bun tools/acp/record.ts <copilot|grok> <name>`
+into `fixtures/acp/`.
 
-Tests replay these recordings; for Claude Code, Codex and opencode they compare the result with the expected results in
-`fixtures/goldens/`. When a change alters them on purpose, run the tests with `UPDATE_GOLDENS=1` (Claude Code),
-`UPDATE_CODEX_GOLDENS=1` or `UPDATE_OPENCODE_GOLDENS=1` to write them again, and read the diff before you commit.
+Add a scenario and record it. Claude Code runs a live `claude` on your account, and Copilot your own `copilot` login,
+where every prompt counts against its quota. Codex, opencode, Pi and Grok run your installed binary (`opencode` from
+`~/.opencode/bin`) in a throwaway home against a local stand-in for the model API, so they need no login and cost
+nothing. With Codex, opencode and Pi, `--check` records again and compares the result with the committed one.
+
+Tests replay these recordings, and many compare the result with the expected results in `fixtures/goldens/`. When a
+change alters them on purpose, run the tests with `UPDATE_GOLDENS=1` (Claude Code), `UPDATE_CODEX_GOLDENS=1`,
+`UPDATE_OPENCODE_GOLDENS=1` or `UPDATE_PI_GOLDENS=1` to write them again, and read the diff before you commit.
 
 ## Builds and releases
 

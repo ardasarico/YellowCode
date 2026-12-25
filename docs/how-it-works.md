@@ -2,11 +2,11 @@
 
 YellowCode is a screen for your coding agent. It has no model and no login of its own. When you start it in a
 project, it starts your agent in the same folder, sends it what you type and draws what comes back. The agent runs on
-your own account, with your own settings, MCP servers and skills. Its plugins load when you turn
-[Providers' plugins](usage.md#plugins) on.
+your own account, with your own settings, MCP servers and skills. [Its plugins](usage.md#plugins) stay off until you turn
+them on, where the agent can leave them off.
 
-On screen, Claude Code, Codex, opencode, Pi, GitHub Copilot and Grok Build are called providers. A session runs one of them. Subagents can run
-others beside it, each through its own binary or service in the same way.
+On screen, Claude Code, Codex, opencode, Pi, GitHub Copilot and Grok Build are called providers. A session runs one of
+them. Subagents can run others beside it, each through its own binary or service in the same way.
 
 ## Claude Code
 
@@ -91,20 +91,20 @@ agent was given; it ends with the session.
 gave last in `~/.yellowcode/models.json`: each model's id, name, effort levels, context window and image support, and
 the provider's name, version and when it listed them. Nothing else. The running session fills it. When a provider has
 no list there yet, or a new version, YellowCode starts that provider briefly in the background, the same way it starts
-a session, and asks for its models. That sends no request to a
-model. It happens the first time `/model`, `/agents` or a subagent needs the list, never at start.
+a session, and asks for its models. That sends no request to a model. It happens when `/model`, `/agents`, a subagent or
+`--model` first needs the list.
 
 A conversation moves to another provider as plain text: a new session starts there, and the text goes ahead of your
 next message, marked as earlier context and not a request. Your own newest four images whose bytes YellowCode still
 has go with that message. It is cut to fit the new model's context window, which comes from the provider's model list
-(opencode and Pi), from Claude Code for each model as the list is made, from Codex's own `~/.codex/models_cache.json`,
-or from a turn on that model that YellowCode has seen. A model with none of these cannot take a conversation.
+(opencode, Pi and Grok Build), from Claude Code for each model as the list is made, from Codex's own
+`~/.codex/models_cache.json`, or from a turn on that model that YellowCode has seen. A model with none of these cannot
+take a conversation.
 
 ## Subagents
 
-Your session gets tools to run subagents on the providers you added, which Claude Code, Codex and opencode sessions
-get and Pi does not. How they start, which providers keep your plugins and how permissions work are in
-[Subagents and sessions](subagents.md#subagents).
+Your session gets tools to run subagents on the providers you added, unless it is a Pi session. How they start, which
+providers keep your plugins and how permissions work are in [Subagents and sessions](subagents.md#subagents).
 
 ## What YellowCode adds to your session
 
@@ -119,33 +119,34 @@ get and Pi does not. How they start, which providers keep your plugins and how p
   - opencode takes skills folders only in its service's settings, which would reach your own opencode screen too, so
     it gets the skills' names and paths in the session's instructions and reads the files itself.
   - Pi gets it with `--skill`.
+  - Copilot gets it in `COPILOT_SKILLS_DIRS`.
+  - Grok Build gets the skills' names and paths as a rule of the session, and reads the files itself.
 - Its own question tool in place of the agent's, such as Claude Code's `AskUserQuestion`, so questions show in
   YellowCode's own dialog. Pi has no question tool, so it gets none.
 - Permission asks come to YellowCode, and you answer them there. Pi asks none.
 - Session titles. After each message you send, YellowCode asks the agent for a title in a separate request, with your
   last 12 messages, each cut to 300 characters. That is one small extra request each time. Set Session title to your
-  agent's name in `/settings` to turn it off. The request for each provider:
+  agent's name in `/settings` to turn it off. Copilot and Grok Build title their sessions themselves, so there is no
+  such request. The request for each provider:
 
   | Provider    | Title request                                                                                             |
   | ----------- | --------------------------------------------------------------------------------------------------------- |
   | Claude Code | `claude -p --model=haiku` with no tools and no saved session                                              |
   | Codex       | A short thread that is not saved, can change nothing and has no tools, on your model at its lowest effort |
-  | opencode    | opencode's own text generation on its default model, outside any session                                  |
+  | opencode    | opencode's own text generation on the session's model, or its default one if that fails, in no session    |
   | Pi          | `pi --print` on its default model with no tools, extensions, thinking or saved session                    |
 
-- With Claude Code, the `auto` permission mode the first time in a project. Codex and opencode start in their own default
-  mode, and Pi has only one. Later sessions start in the mode you last used there. Pick a start mode for every project in
-  `/settings`.
-- Thinking shown as a summary, or hidden if you set Thinking to hidden in `/settings`. The setting does not apply to
-  opencode or Pi, where `/settings` leaves it out.
+- With Claude Code, the `auto` permission mode the first time in a project. The others start in their own default mode.
+  Later sessions start in the mode you last used there, and `/settings` can pick one for every project.
+- With Claude Code and Codex, thinking shown as a summary, or hidden if you set Thinking to hidden in `/settings`.
 - The tool rows of a finished turn folded into one line, three or more in a row, which opens again with Enter or a
   click. Set Finished turns to Show tools in `/settings` to keep every row.
 - Three tools for your other open sessions, `list`, `send` and `broadcast`, given to the agent the same way as the mods'
   tools. See [Sessions working together](subagents.md#sessions-working-together). Pi does not get them.
 - Five tools to run [subagents](subagents.md#subagents) on the providers you added. Pi does not get them.
-- The tools of the [mods](mods.md) you have turned on, and their MCP servers. Codex takes the tools when a session
-  starts, so a change reaches it in the next session. Pi takes no tools from YellowCode. Codex, opencode and Pi take
-  the mods' MCP servers when a session starts.
+- The tools of the [mods](mods.md) you have turned on, and their MCP servers. Claude Code takes a change to either at
+  once, and opencode a change to the tools. Otherwise a change reaches a provider in its next session. Pi takes no tools
+  from YellowCode.
 - The [shared MCP servers](usage.md#shared-mcp-servers), with each provider's own:
   - Claude Code gets them as servers set for the session over its stream, the same way as the mods'. Claude Code
     reads every `.mcp.json` from the folder up to `/` by itself, so whenever there is one, trusted or not, it is told
@@ -161,10 +162,11 @@ get and Pi does not. How they start, which providers keep your plugins and how p
   - Pi gets them through a small extension of YellowCode's, loaded with `-e`, which reads them from an environment
     variable of Pi's process. With Off, on Pi 1.4 and later, Pi starts with `--no-mcp`, and the extension stands in
     for Pi's own MCP extension, with none of Pi's own servers.
+  - Copilot and Grok Build get them with the session, over the Agent Client Protocol.
 - The project's [memory](usage.md#memory), unless Memory in `/settings` says otherwise: its rules and the list of
   memories, added to the agent's instructions, and three tools, `remember`, `forget` and `recall`.
-  - Claude Code, Codex and opencode get the tools the same way as the mods' tools. On Claude Code they run without a
-    permission ask.
+  - Every provider but Pi gets the tools the same way as the mods' tools. On Claude Code they run without a permission
+    ask.
   - Pi takes no tools from YellowCode, so it gets them from a small MCP server: YellowCode started again as
     `yellowcode memory-server`, which reads and writes only the project's memory folder.
   - Claude Code starts with `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`, so that process neither reads nor writes its auto
@@ -172,6 +174,7 @@ get and Pi does not. How they start, which providers keep your plugins and how p
     for the list as it is now.
   - Codex gets `features.memories` and `memories.generate_memories` off as config overrides of the thread. A thread
     opened again is marked the same way, so Codex draws no memories from it later.
+  - Copilot starts without its two tools that write to the memory GitHub keeps, and Grok with `GROK_MEMORY=0`.
   - opencode and Pi have no memory of their own. A memory plugin or extension you installed yourself keeps running.
 - The output of your `!` shell commands, with your next message. Claude Code also reads it at once when it is idle.
 
@@ -179,7 +182,7 @@ get and Pi does not. How they start, which providers keep your plugins and how p
 
 - Read your credentials or API keys. The values in a shared MCP server's `${VAR}` come from YellowCode's own
   environment and go only to the provider that runs the server.
-- Write your providers' files itself. A provider setting you change in the Config tab of `/settings` is saved by the
+- Write your providers' settings itself. A provider setting you change in the Config tab of `/settings` is saved by the
   provider in its own config. With opencode, it does switch servers on and off inside opencode's running service for
   the folder, which your other opencode screens there see, until the service restarts or reloads the folder.
 - Talk to a model provider itself.
@@ -192,8 +195,8 @@ on GitHub when it starts, if the last check was an hour ago or more, and every h
 version from GitHub, or runs your package manager, which downloads it from npm. `YELLOWCODE_DISABLE_AUTOUPDATE=1` turns
 off this update check only. YellowCode also fetches the [mod list](mods.md) from GitHub at most once a day and updates
 listed mods in the background. When a mod is installed or updated, its code comes from GitHub and its dependencies, if
-it has any, from npm. `yellowcode theme` and `/theme` read the theme list from GitHub, and the theme you add, only when you run them.
-Mods are code you chose to run, so they can do more. See [Mods](mods.md).
+it has any, from npm. `yellowcode theme` and `/theme` read the theme list from GitHub, and the theme you add, only when
+you run them. Mods are code you chose to run, so they can do more. See [Mods](mods.md).
 
 ## What it keeps on your machine
 
@@ -202,4 +205,4 @@ and rewind snapshots, which are copies of files from your projects. To bring in 
 reads them from `~/.claude/projects` once, when you say yes.
 [Usage](usage.md#files-it-writes) lists where each one lives. For `/resume`, YellowCode reads the session lists your
 providers keep: Claude Code's `~/.claude/projects`, what Codex's app-server and opencode's service list for the project,
-and Pi's session files in `~/.pi/agent/sessions`.
+Pi's session files in `~/.pi/agent/sessions`, and what Copilot and Grok Build list.

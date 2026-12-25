@@ -10,7 +10,7 @@
   opens, with a line in the chat saying how to update it. opencode 1 does not open.
 - For images, a terminal that can draw them, such as [Ghostty](https://ghostty.org) or
   [kitty](https://sw.kovidgoyal.net/kitty/). Other terminals and tmux work with images drawn as coarse blocks.
-  YellowCode says what else differs the first time it starts in one, and `--skip-terminal-check` skips that screen.
+  The first time it starts in one of these, YellowCode says what else differs. `--skip-terminal-check` skips that screen.
 
 ## Starting
 
@@ -90,6 +90,7 @@ While a folder is not trusted:
 - Codex also leaves out the project's `AGENTS.md`. The project's skills stay.
 - opencode also leaves out the project's skills, commands and agents. It needs opencode 2.4.3 or newer there.
 - Pi leaves out the project's `.pi` files and skills, and still reads its `AGENTS.md`.
+- Copilot and Grok Build have rules of their own, [below](#github-copilot-and-grok-build).
 
 #### Your own things in such a folder
 
@@ -135,9 +136,9 @@ A program found by name can be the project's too: in the project's folder, `npx 
 | Ctrl+P                       | Open the [command palette](#command-palette)                                                           |
 | Ctrl+T                       | Show the agents, subagents and shells running in the background                                        |
 | Ctrl+B                       | Send the command or agent that is running to the background (Claude Code and opencode)                 |
-| Ctrl+Enter / Alt+Enter       | Send now: the agent reads it, or the message that waits, at once; its commands go on in the background |
+| Ctrl+Enter / Alt+Enter       | Send now: what runs goes to the background, so the agent reads it at once (Claude Code and opencode)   |
 | Ctrl+O                       | After `/report`, open the report it copied                                                             |
-| Ctrl+G                       | Write the prompt in your editor; in a [mod pane](mods.md), leave the pane                              |
+| Ctrl+G                       | Write the prompt in your editor. In a [mod pane](mods.md), Ctrl+G or Ctrl+] leaves the pane            |
 | Ctrl+S / F3                  | Show or hide the sidebar                                                                               |
 | F2                           | See [what changed](#what-changed) in your files                                                        |
 | F4                           | Turn ultracode on or off (Claude Code only)                                                            |
@@ -147,6 +148,7 @@ On the welcome screen, ↓ moves into your recent sessions and Enter opens one.
 `/help` shows the keys and commands you need most, with your own keys in place of the defaults.
 
 In a dialog the wheel scrolls the list. A click on a row selects it, and a click on the selected row is Enter.
+PageUp, PageDown, Home and End jump through a long list. Esc clears a search first, then closes.
 
 While a dialog is open every key is the dialog's: your own shortcuts, the app's and the mods', wait until it closes.
 While the agent asks something, the keys are the question's, and the mods' shortcuts and Ctrl+O wait for the answer.
@@ -161,9 +163,11 @@ instead. Drag its edge with the mouse to resize it. Sidebar in `/settings` set t
 
 The Keys tab of `/settings` lists the keys you can change: the ones above except Enter, Esc, Ctrl+C and the arrows,
 and the prompt's paste, unfold, undo and redo. Enter on a row and then a key gives the action that key, Del leaves it
-without one, and Ctrl+R brings its defaults back. A key needs Ctrl, Alt or Cmd, unless it is a function key, Tab,
-PageUp, PageDown, Home or End. A row turns yellow when its key also does something else. The hints and the command
-palette show the keys you set.
+without one, and Ctrl+R brings its defaults back. A row turns yellow when its key also does something else. The hints
+and the command palette show the keys you set.
+
+A key needs Ctrl, Alt or Cmd. A function key, Tab, PageUp, PageDown, Home, End and Insert work alone, and Shift works
+with Enter or an arrow.
 
 Some keys depend on the terminal. Ctrl+Enter, Shift+Enter and Cmd reach YellowCode only in a terminal with the kitty
 keyboard protocol, such as kitty, Ghostty or WezTerm, so each has a second key that every terminal sends. With that
@@ -190,8 +194,8 @@ It does not open while the agent waits for your answer or another dialog is open
 - `/` lists commands: YellowCode's own, your agent's, and those your mods add.
 - `@` picks a file to mention.
 - `!` on an empty prompt enters shell mode, and Esc leaves it. A line that starts with `!` runs as a shell command in
-  your project. Its output goes to the agent with your next message. Claude Code also reads it at once when it is
-  idle; Codex, opencode and Pi wait for your message. A command that still runs stops when another session starts.
+  your project. Its output goes to the agent with your next message, and Claude Code also reads it at once when it is
+  idle. A command that still runs stops when another session starts.
 - Ctrl+V pastes an image, a file or text. A long paste folds into one line: Ctrl+X unfolds it and Ctrl+Z folds it
   back. On Linux this needs `wl-clipboard` on Wayland or `xclip` on X11; your terminal's own paste works without them,
   for text. Over SSH it is the only way, as YellowCode cannot read the clipboard of your computer.
@@ -203,80 +207,66 @@ It does not open while the agent waits for your answer or another dialog is open
   Without them, and over SSH, YellowCode hands it to tmux when it runs there, else to your terminal (OSC 52). Some
   terminals ignore that until you allow it; tmux on your side of an SSH connection needs `set -g allow-passthrough on`.
 
+## When the agent asks
+
+A permission, a question or a plan shows at the bottom of the chat. ↑ and ↓ choose and Enter confirms.
+
+- In a permission, `v` shows the whole command or change when it was cut. `n` says no and tells the agent what to do
+  instead, where the agent takes that. Esc is no.
+- In a question, Esc goes back to the chat.
+
+What is asked about depends on the permission mode, which Shift+Tab changes. Pi asks for no permissions.
+
 ## Commands
 
-| Command        | What it does                                                                    |
-| -------------- | ------------------------------------------------------------------------------- |
-| `/help`        | The main keys and commands, on one screen                                       |
-| `/rewind`      | Open the timeline of the session to go back to before a prompt, with your files |
-| `/redo`        | Bring back what the last rewind undid, until your next message                  |
-| `/diff`        | See [what changed](#what-changed) in your files                                 |
-| `/resume`      | Open, search, pin or delete [earlier sessions](#earlier-sessions)               |
-| `/fork`        | Go on in a [copy of this session](#copies-of-a-session)                         |
-| `/providers`   | Add or remove providers                                                         |
-| `/model`       | Pick a model of any provider you added                                          |
-| `/agents`      | Assign models to [subagents](subagents.md#agent-files)                          |
-| `/memory`      | See and manage this project's [memory](#memory)                                 |
-| `/trust`       | [Trust this folder](#trusting-a-folder), or stop trusting it                    |
-| `/rename`      | Name the session, or let the agent name it (`/rename [name]`)                   |
-| `/export`      | Copy the conversation, or save it as Markdown (`/export [file]`)                |
-| `/btw`         | Ask a side question (`/btw <question>`), even while the agent works             |
-| `/usage`       | What is left of your [limits](#usage-limits), on every provider                 |
-| `/settings`    | YellowCode's settings and your provider's own, and an overview of the session   |
-| `/theme`       | Pick a theme                                                                    |
-| `/mods`        | See and manage your mods                                                        |
-| `/mcp`         | The MCP servers of this session                                                 |
-| `/skills`      | The skills of this session                                                      |
-| `/permissions` | The rules you allowed for good, where the agent lists them                      |
-| `/report`      | Copy a summary of your setup for a bug report                                   |
-
-A rewind is final only once you send something. Until then, what would reach the agent by itself waits: a subagent's
-result, a late answer to a question, a message from another session, and the output of a `!` command. It goes after your
-next message, or at `/redo`. What came out of a rewound turn goes only with `/redo`. A subagent whose work a rewound
-turn asked for is stopped, with its background commands; `/redo` does not start it again.
+| Command        | What it does                                                        |
+| -------------- | ------------------------------------------------------------------- |
+| `/help`        | The main keys and commands, on one screen                           |
+| `/clear`       | Start a new session. This one stays in `/resume`                    |
+| `/rewind`      | [Go back](#rewind-and-undo) to before a prompt, with your files     |
+| `/redo`        | Bring back what the last rewind undid, until your next message      |
+| `/diff`        | See [what changed](#what-changed) in your files                     |
+| `/resume`      | Open, search, pin or delete [earlier sessions](#earlier-sessions)   |
+| `/fork`        | Go on in a [copy of this session](#copies-of-a-session)             |
+| `/providers`   | Add or remove providers                                             |
+| `/model`       | Pick a model of any provider you added                              |
+| `/agents`      | Assign models to [subagents](subagents.md#agent-files)              |
+| `/memory`      | See and manage this project's [memory](#memory)                     |
+| `/trust`       | [Trust this folder](#trusting-a-folder), or stop trusting it        |
+| `/rename`      | Name the session (`/rename [name]`)                                 |
+| `/export`      | Copy the conversation, or save it as Markdown (`/export [file]`)    |
+| `/btw`         | Ask a side question (`/btw <question>`), even while the agent works |
+| `/context`     | How full the context is                                             |
+| `/usage`       | What is left of your [limits](#usage-limits), on every provider     |
+| `/settings`    | [Settings](#settings), keys, mods and an overview of the session    |
+| `/theme`       | Pick a theme                                                        |
+| `/mods`        | See and manage your mods                                            |
+| `/mcp`         | The [MCP servers](#shared-mcp-servers) of this session              |
+| `/skills`      | The skills of this session (Claude Code, Codex and opencode)        |
+| `/permissions` | The rules you allowed for good (opencode)                           |
+| `/report`      | Copy a summary of your setup for a bug report                       |
 
 `/btw` asks a copy of the session that the agent does not keep, so the answer never enters the conversation. The copy
-cannot change files: Claude Code, opencode and Pi get no tools, and Codex reads only.
-The band under the answer takes your next question, which knows the ones before it. Ctrl+Y copies the last answer and
-Esc closes them all.
+cannot change files: Claude Code, opencode and Pi get no tools, and Codex reads only. The band under the answer takes
+your next question, which knows the ones before it. Ctrl+Y copies the last answer and Esc closes them all. Copilot and
+Grok Build have no `/btw` yet.
 
-`/export [file]` saves straight to that file, relative to the folder you started in, and never replaces an existing
-one.
+Without a name, `/rename` makes one from your messages; with Copilot and Grok Build, type it. `/export [file]` saves
+straight to that file, relative to the folder you started in, and never replaces an existing one.
 
-`/settings` has four tabs: Status, Config, Keys and Mods. Config lists your provider's own settings under YellowCode's.
-A YellowCode setting that does nothing with your provider is left out; its saved value stays for the others.
-A change there is saved by the provider in its own config, so it also applies outside YellowCode: Codex writes
-`~/.codex/config.toml` and takes the change in a new session, opencode writes its global `opencode.json` (only Shell
-can be changed), and Claude Code gets the change as `/config key=value`. `e` on a row opens the file its value comes
-from. With Claude Code, `/config`, `/output-style` and `/autocompact` without a value open their row.
+In `/permissions`, Del removes a rule. Claude Code keeps its rules in `.claude/settings.local.json` and
+`~/.claude/settings.json`, and `/permissions` says so there.
 
-Files open in the app chosen by Open files in, under Session in `/settings`. When `$VISUAL` or `$EDITOR` names a terminal
-editor, such as `vim`, text files open there, in place of YellowCode until you close it; the setting also lists System
-default then. Without one, System default is what it starts with, which hands the file to `open` on macOS and `xdg-open`
-elsewhere. Zed, VS Code and Cursor are listed when found: on macOS in `/Applications` or `~/Applications`, elsewhere by
-their commands `zed` (or `zeditor`), `code` and `cursor`.
-
-Motion, under Appearance, set to Reduced keeps the marks of running agents, the cat, the window title and GIFs still.
-With `NO_COLOR` set in the environment, YellowCode draws every theme in greys; pictures keep their colors.
-
-`/mcp`, `/skills` and `/permissions` also act, where the provider can: in `/mcp`, `→` opens a server's actions (log in,
-restart or reconnect, turn on or off), `Space` turns one of the provider's own servers on or off and `Ctrl+R`
-reconnects; a shared server cannot be turned off there. In `/skills`, `Enter` puts the skill's command in the prompt
-and `Space` turns the skill on or off. In `/permissions`, `Del` removes a rule. The footer of each shows the keys that
-work for the selected row.
-
-Other commands go to your agent. YellowCode handles a few itself, such as `/effort`, `/context` and `/plan`, and
-`/usage` with Claude Code. It leaves out the few of Claude Code's that only work in its own screen. Each of YellowCode's
-own commands hides a command of the same name your agent may have. `/model [name]` and `/effort [level]` take an
-argument, and `/plan <message>` sends the message in plan mode. With Claude Code and Codex, `/reload-skills` reloads the
-skills.
+Other commands go to your agent. Each of YellowCode's own hides a command of the same name your agent may have.
+YellowCode also handles `/model [name]`, `/effort [level]` and `/plan <message>`, which sends the message in plan mode.
+With Claude Code and Codex, `/reload-skills` reloads the skills.
 
 ### Earlier sessions
 
 `/resume` lists the sessions of this project folder, from every provider you have. Type to search: first come the
 sessions with your words in their title or first prompt, then those where you or the agent said them, with the line that
-has them. What tools printed is not searched. YellowCode reads the providers' own files for this, or asks Codex and
-opencode, and keeps no index of your conversations.
+has them. What tools printed is not searched. YellowCode reads the providers' own files for this, or asks the provider,
+and keeps no index of your conversations.
 
 Ctrl+F pins a session to the top of the list, or takes it off.
 
@@ -285,7 +275,9 @@ except those of prompts a copy still has. Your project's files are not touched.
 
 - Claude Code has no command for this, so YellowCode removes what its Agent SDK removes: the session's file and folder in
   `~/.claude/projects`. Claude Code's own file backups stay until it cleans up.
-- Codex and opencode delete it themselves. Codex keeps a session while a copy of it is there: delete the copy first.
+- Codex, opencode and Grok Build delete it themselves. Codex keeps a session while a copy of it is there: delete the
+  copy first.
+- Copilot has no way to delete a session.
 - Pi has no command either. As its own list does, YellowCode hands the file to the `trash` command, or deletes it where
   there is none.
 
@@ -320,6 +312,78 @@ A reset that moved is waited for too, and a computer that slept goes on once it 
 wait: nothing is sent after that. Pi has no such setting, as it tells no reset time, and Copilot none, as its limits last
 a month.
 
+## Settings
+
+`/settings` has four tabs: Status, Config, Keys and Mods. Config lists YellowCode's settings and, under them, your
+provider's own.
+
+| Setting                    | What it decides                                                                                 |
+| -------------------------- | ----------------------------------------------------------------------------------------------- |
+| Theme                      | The colors. See [Themes](themes.md)                                                             |
+| Sidebar                    | Whether a session starts with it: auto, shown or hidden                                         |
+| Thinking                   | Show the agent's thinking as a summary, or hide it                                              |
+| Finished turns             | Fold a finished turn's tool rows into one line, or show them all                                |
+| Motion                     | Reduced keeps running marks, the cat, the window title and GIFs still                           |
+| Session title              | Who names the session. See [How it works](how-it-works.md#what-yellowcode-adds-to-your-session) |
+| Permission mode            | The mode new sessions start in. See [Starting](#starting)                                       |
+| Open files in              | The editor or app that files open in                                                            |
+| Notifications              | See [Notifications](#notifications)                                                             |
+| When a limit runs out      | Stop, or [wait and go on](#usage-limits)                                                        |
+| Subagents at once          | See [Subagents](subagents.md#subagents)                                                         |
+| Providers' own MCP servers | See [Shared MCP servers](#shared-mcp-servers)                                                   |
+| Providers' plugins         | See [Plugins](#plugins)                                                                         |
+| Memory                     | See [Memory](#memory)                                                                           |
+| Keep rewind backups        | See [Rewind and undo](#rewind-and-undo)                                                         |
+| Incoming messages          | See [Sessions working together](subagents.md#sessions-working-together)                         |
+| Visible to them            | See [Sessions working together](subagents.md#sessions-working-together)                         |
+| Channel                    | See [Updating](#updating-and-uninstalling)                                                      |
+
+A setting that does nothing with your provider is left out, and its saved value stays for the others.
+
+A change to one of your provider's own settings is saved by the provider in its own config, so it also applies outside
+YellowCode. `e` on a row opens the file its value comes from.
+
+- Claude Code gets the change as `/config key=value`. `/config`, `/output-style` and `/autocompact` without a value open
+  their row.
+- Codex writes `~/.codex/config.toml` and takes the change in a new session.
+- opencode writes its global `opencode.json`. Only Shell can be changed.
+- Pi, Copilot and Grok Build have no settings here yet.
+
+**Open files in** lists Zed, VS Code and Cursor when it finds them: on macOS in `/Applications` or `~/Applications`,
+elsewhere by the commands `zed` (or `zeditor`), `code` and `cursor`. When `$VISUAL` or `$EDITOR` names a terminal editor,
+such as `vim`, text files open there, in place of YellowCode until you close it, and the list also has System default.
+Without one, System default hands the file to `open` on macOS and `xdg-open` elsewhere.
+
+With `NO_COLOR` set in the environment, YellowCode draws every theme in greys. Pictures keep their colors.
+
+## Rewind and undo
+
+Rewind takes the conversation back to before one of your prompts, and the project's files with it. Press Esc twice on an
+empty prompt, or type `/rewind`. While the agent works, the list of prompts opens, but rewinding waits.
+
+The timeline lists your prompts, newest first, and says what going back to the selected one undoes.
+
+- `r` rewinds the conversation and the files.
+- `c` rewinds the conversation and keeps the files.
+- Enter offers both, and Open a copy from here, Go here and Copy.
+
+The prompt you went back to returns to the input. When files hold changes the agent did not make, YellowCode lists them
+and asks before it takes them.
+
+`/redo` brings back what the rewind undid, until your next message. A rewind is final only once you send something.
+Until then, what would reach the agent by itself waits: a subagent's result, a late answer, a message from another
+session and the output of a `!` command. It goes after your next message, or at `/redo`. What came out of a rewound turn
+goes only with `/redo`. A subagent working for a rewound turn is stopped, and `/redo` does not start it again.
+
+To bring files back, `git` must be installed; your project does not have to be a repository. A file YellowCode has no
+copy of stays as it is: one git ignores, a large one git does not track (over 10 MB), or one a command changed outside
+the project. In your home folder, in `/`, and in a project with over 1 GB of files git does not track, files are not
+tracked at all. The timeline says so.
+
+The copies are deleted after 7 days; **Keep rewind backups** in `/settings` changes that.
+
+To undo one file and keep the conversation, use `x` in [What changed](#what-changed).
+
 ## What changed
 
 The row that ends a turn says how many files the turn changed, as in `3 files +48 −12 ›`. Click it, press F2 or type
@@ -350,8 +414,8 @@ listed without its lines.
 
 ## Providers
 
-Claude Code, Codex, opencode, Pi, GitHub Copilot and Grok Build are providers. The first time you run `yellowcode`, it lists the installed ones in
-the terminal: space selects, Enter goes on. `yellowcode providers` opens the same list later.
+Claude Code, Codex, opencode, Pi, GitHub Copilot and Grok Build are providers. The first time you run `yellowcode`, it
+lists the installed ones in the terminal: space selects, Enter goes on. `yellowcode providers` opens the same list later.
 
 Inside the app, `/providers` lists the installed providers, and space adds or removes one. The provider in use and the
 last one left cannot be removed. A newly installed provider is not added until you add it. Sessions of a removed
@@ -364,34 +428,38 @@ what to run; otherwise it prints `Cannot start` with the provider's name and its
 ### GitHub Copilot and Grok Build
 
 Both run through their own CLI and its login: `copilot login` and `grok login` sign in, in a terminal. They ask before
-they edit a file or run a command.
+they edit a file or run a command. They run as [subagents](subagents.md#subagents) of any provider and start them, and
+they get the shared MCP servers and the project's memory.
 
-- Copilot runs the hooks in a project's `.github/hooks` in every folder, trusted or not. So in a project that has some,
-  your first message waits until you answer the question about the folder, and after a No Copilot takes no message there.
-- Copilot and Grok each keep a list of folders you trusted in them. Where that list has the folder and YellowCode has no
-  yes, YellowCode does not start them, as they would run the project's hooks and servers at once.
-- "Always" for a command counts in Copilot for every command of that name, for the session. In Grok it counts for that
-  exact line, in this project for good.
-- Grok follows the permissions in your Claude Code settings. The `allow` rules there let what they name through without
-  an ask, in Grok too; those of a project count only once you trust its folder. The modes `auto`, `acceptEdits` and
-  `bypassPermissions` do not: Grok asks here all the same. With `dontAsk` it refuses what it would ask about.
-- Grok starts the servers of a trusted project's `.mcp.json` itself, and those of every such file up to the git root.
-  While one has no yes, or has a server YellowCode cannot ask you about, Grok leaves all of the project's files off.
-- Copilot cannot go back in a session or copy one. After a rewind there, and in a copy, it goes on in a new session that
-  has the conversation as text: it knows what was said, and reads files again. The session before stays in `/resume`.
-  Grok does both itself.
-- Grok loads what makes it ask only into sessions YellowCode starts. In one that was made in Grok itself, or copied, your
+A few things work differently in **GitHub Copilot**:
+
+- It runs the hooks in a project's `.github/hooks` in every folder, trusted or not. So in a project that has some, your
+  first message waits for the question about the folder, and after a No Copilot takes no message there.
+- It cannot go back in a session or copy one. After a rewind, and in a copy, it goes on in a new session that has the
+  conversation as text: it knows what was said, and reads files again. The session before stays in `/resume`.
+- "Always" for a command counts for every command of that name, for the session.
+- It tells its limits, requests in a month, only with an answer, so `/usage` is empty until the first one.
+- While a command it left in the background runs, its turn goes on. Your messages go into it, and Esc stops both.
+- It does not give the images of old messages back when a session opens again, and its own list shows the sessions of
+  its subagents.
+
+And in **Grok Build**:
+
+- "Always" for a command counts for that exact line, in this project for good.
+- It follows the permissions in your Claude Code settings. The `allow` rules there let what they name through without an
+  ask, those of a project only once you trust its folder. The modes `auto`, `acceptEdits` and `bypassPermissions` do
+  not: Grok asks here all the same. With `dontAsk` it refuses what it would ask about.
+- What makes it ask is loaded only into sessions YellowCode starts. In one that was made or copied in Grok itself, your
   Claude Code modes `acceptEdits` and `bypassPermissions` hold, and the prompt and a line in the chat say so.
-- Grok can go on by itself, such as when a command it left in the background ended. That shows as a turn of its own,
-  which Esc stops.
-- A turn of Copilot goes on while a command it left in the background runs. Your messages go into it, and Esc stops both.
-- Copilot tells its limits, requests in a month, only with an answer, so they are empty until the first one. Grok's weekly
-  limit is there from the start.
+- It starts the servers of a trusted project's `.mcp.json` itself, and those of every such file up to the git root.
+  While one has no yes, or has a server YellowCode cannot ask you about, Grok leaves all of the project's files off.
+- It can go on by itself, such as when a command it left in the background ended. That shows as a turn of its own, which
+  Esc stops.
 
-They run as [subagents](subagents.md#subagents) of any provider and start them, and they get the shared MCP servers and the
-project's memory. Side questions with `/btw` are not there yet, and the memory is not tidied while one of them runs.
-Copilot does not give the images of old messages back when a session opens again, and shows the sessions of its subagents
-in its own list.
+With either of them, `/btw` is not there yet, and the memory is not tidied while one of them runs.
+
+Copilot and Grok each keep a list of folders you trusted in them. Where that list has the folder and YellowCode has no
+yes, YellowCode does not start them, as they would run the project's hooks and servers at once.
 
 ## Models
 
@@ -452,8 +520,7 @@ server with its program or URL and the names of its variables, never their value
 
 Secrets stay out of the files: write them as `${VAR}` or `${VAR:-default}`, and YellowCode fills them in from its own
 environment when a session starts. `-e GITHUB_TOKEN` writes `${GITHUB_TOKEN}`. `add` refuses a literal value, such as
-`-e GITHUB_TOKEN=ghp_…`, and says how to write it. A server whose variable is not set is left out, and `/mcp` shows
-`needs $GITHUB_TOKEN`.
+`-e GITHUB_TOKEN=ghp_…`, and says how to write it. A server whose variable is not set is left out.
 
 A project's `.mcp.json` comes with the code, so YellowCode asks before it uses its servers. The question about [the
 folder](#trusting-a-folder) lists them the first time, and one yes covers both. A file that is new or has changed
@@ -461,17 +528,14 @@ since gets a question of its own in the chat when a session starts. For each ser
 as the file has it, the folder it runs in, the names of the variables it sets and of yours it reads, and which of
 yours a URL server sends to which host. A server that sets a variable that changes what a program loads, such as
 `PATH`, `NODE_OPTIONS` or `LD_PRELOAD`, gets a warning line. `v` shows the whole list. Yes uses them, and No leaves
-them out. Esc leaves the question for the next start. Until you answer, `/mcp` shows them as `waiting for your yes`,
-or as `off · you have not trusted this folder`. A yes to a changed file reaches Claude Code at once. Another provider
-gets them in a new session, which starts at once if you have not sent a message yet; otherwise `/mcp` shows them as
-`starts with the next session`.
+them out. Esc leaves the question for the next start. A yes to a changed file reaches Claude Code at once. Another
+provider gets them in a new session, which starts at once if you have not sent a message yet.
 
 A name has 1 to 32 letters, digits, `-` or `_`. `yellowcode`, `yellowcode-sessions`, `yellowcode-agents`,
 `yellowcode-memory` and names that start with `mod-` are YellowCode's own, in any letter case. A project server with
-another name, or an entry YellowCode cannot read, is left out, for Claude Code too, and `/mcp` shows why. Servers with
+another name, or an entry YellowCode cannot read, is left out, for Claude Code too. Servers with
 different names are never merged or dropped. When a shared server has the name of one of your provider's own, the
-shared one wins and the provider's own is off for the session. Where the provider shows it had one, `/mcp` lists it as
-`off · replaced by the shared <name>`. When Claude Code's or Codex's own runs another program or URL, a notice says so,
+shared one wins and the provider's own is off for the session. When Claude Code's or Codex's own runs another program or URL, a notice says so,
 once for each name.
 
 Providers' own MCP servers in `/settings` decides what else runs. On, the default, each provider also runs the servers
@@ -479,7 +543,9 @@ of its own config. Off, it runs only the shared servers, the mods' and YellowCod
 session.
 
 `/mcp` lists the shared servers first, under Shared, with the state the provider reports. A server that could not be
-given shows why in place of its state.
+given shows why in place of its state. `→` opens a server's actions, where the provider has them: log in, restart or
+reconnect, turn on or off. `Space` turns one of the provider's own servers on or off and `Ctrl+R` reconnects. A shared
+server cannot be turned off there. The footer shows the keys that work for the selected row.
 
 What each provider does with them:
 
@@ -494,6 +560,20 @@ What each provider does with them:
 
 [Subagents](subagents.md#subagents) get the shared servers when they keep the provider's own: on Codex, Pi and Copilot,
 only with `plugins: true`.
+
+### Why a server is off
+
+| `/mcp` says                        | Why, and what to do                                                              |
+| ---------------------------------- | -------------------------------------------------------------------------------- |
+| `needs $NAME`                      | The variable is not set in the shell you started YellowCode from.                |
+| `waiting for your yes`             | The project's `.mcp.json` is new or has changed. Answer its question.            |
+| `off · you said no`                | You said no to the project's `.mcp.json`. `/trust` asks again.                   |
+| `off · you have not trusted …`     | The [folder has no yes](#your-own-things-in-such-a-folder). `/trust` asks again. |
+| `off · it runs from this folder …` | The same, for a server whose program or `cwd` is in the project.                 |
+| `off · replaced by the shared …`   | A shared server has the same name as this one of your provider's.                |
+| `starts with the next session`     | You said yes after the session started. `/clear` starts a new one.               |
+
+Other reasons say what is wrong themselves, such as an SSE server on a provider that cannot connect to one.
 
 ## Plugins
 
@@ -521,8 +601,8 @@ A [subagent](subagents.md#subagents) on Claude Code follows the setting unless i
 
 Each provider loads skills from its own folders, and YellowCode adds nothing to that. Codex, opencode and Pi read
 `.agents/skills` in your project and `~/.agents/skills`. Claude Code reads only `.claude/skills` and
-`~/.claude/skills`, which opencode reads too. To keep one copy of a skill for all four, put it in `.agents/skills` and
-link it for Claude Code:
+`~/.claude/skills`, which opencode reads too. To keep one copy of a skill for these four, put it in `.agents/skills`
+and link it for Claude Code:
 
 ```sh
 mkdir -p .claude/skills
@@ -532,6 +612,9 @@ ln -s ../../.agents/skills/my-skill .claude/skills/my-skill
 For skills you use in every project, link from `~/.agents/skills` to `~/.claude/skills` the same way.
 
 Claude Code, opencode and Pi read a project's skills only in a [folder you trust](#trusting-a-folder).
+
+In `/skills`, `Enter` puts the skill's command in the prompt, and `Space` turns the skill on or off (Claude Code and
+Codex).
 
 ## Memory
 
@@ -543,7 +626,7 @@ Each save, change and removal shows as a line in the chat.
 - Every session starts with the list of memories, one line each, and reads a whole memory when it needs it.
 - A project is its git repository, so its worktrees and subfolders share one memory. Outside git it is the folder.
 - The memories are Markdown files in `~/.yellowcode/memory/`, one folder for each project. `/memory` lists
-  them: Enter shows one, `e` opens its file in the app set by [Open files in](#commands) and `d` twice deletes it.
+  them: Enter shows one, `e` opens its file in the app set by [Open files in](#settings) and `d` twice deletes it.
 - A memory that looks like it holds a key, token or password is not saved.
 - A project's memory holds up to 200 entries. A save that brings it to 160 starts a tidy-up: the model of your session
   gets all of them in one request, without tools, and answers which to merge and which to drop. YellowCode applies
@@ -582,8 +665,10 @@ Notifications in `/settings`, under Session, says which ones you get:
 | Off               | None.                                                                            |
 
 The window title shows a spinner while the agent works, whatever the setting, and `(!)` in front after a notification
-or a bell went out, until you focus the terminal again. In a terminal that does not report focus, `(!)` stays until the agent
-works again.
+or a bell went out, until you focus the terminal again. In a terminal that does not report focus, `(!)` stays until the
+agent works again.
+
+For a notification on your phone, add the [Notify mod](mods.md#examples) and type `/notify`.
 
 ## Files it writes
 
@@ -613,19 +698,22 @@ somewhere else.
 | `acp/`                                     | An empty folder in which GitHub Copilot and Grok Build list their models.                                                                                                                                                                                                                                                    |
 | `skills/`                                  | YellowCode's own skills: these docs and the Mod API. Each start brings them up to date and deletes any other file here, so keep your own skills [elsewhere](#skills-on-every-provider).                                                                                                                                      |
 | `cache/`                                   | The mod list and the release list. Safe to delete; they are fetched again.                                                                                                                                                                                                                                                   |
-| `update-state.json`, `update-hold.json`    | The state of the last update.                                                                                                                                                                                                                                                                                                |
+| `update-state.json`, `update-hold.json`    | The state of the last update. `update.lock/` is there while one installs.                                                                                                                                                                                                                                                    |
 | `versions/`, `install.json`                | The versions the install script put there, and its channel.                                                                                                                                                                                                                                                                  |
+
+`YELLOWCODE_SNAPSHOT_DIR` moves the rewind backups elsewhere, and `YELLOWCODE_SESSIONS_DIR` the `sessions/` folder.
 
 A setting that is not in `settings.json` has its default. Another open window takes over a change when it starts a new
 session or opens `/settings`, `/model` or `/providers`; the session it runs keeps its permission mode.
 
 A few things go to the system's temporary folder instead, in folders whose names start with `yellowcode-`: pictures you
 paste into an answer or open from the chat, the empty folder a title request runs in, and the copy of a Pi session a
-`/btw` question reads. YellowCode removes the opened pictures and the copy itself, but not the pasted ones. When the
+`/btw` question reads. YellowCode removes the pictures when it quits, and the copy after the question. When the
 path of `~/.yellowcode` is too long for a socket, the `sessions/` folder is `/tmp/yellowcode-<uid>-<hash>` instead.
 
 Your agent keeps its own sessions and settings where it always does: `~/.claude` for Claude Code, `~/.codex` for Codex,
-opencode's own service for opencode and `~/.pi/agent` for Pi. `/resume` lists the sessions of every installed provider.
+opencode's own service for opencode, `~/.pi/agent` for Pi, `~/.copilot` for Copilot and `~/.grok` for Grok Build.
+`/resume` lists the sessions of every installed provider.
 
 ## Updating and uninstalling
 

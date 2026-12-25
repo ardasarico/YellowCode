@@ -5,8 +5,9 @@ A theme is a JSON file of colors. It runs no code, so any theme file is safe to 
 
 ## Where themes live
 
-Put the file in `~/.yellowcode/themes/` (under `$YELLOWCODE_HOME` when that is set). The file name is the theme's id: `moss.json` is the theme `moss`. `/theme` and `/settings` read the folder each
-time they open, so a new file shows up without a restart.
+Put the file in `~/.yellowcode/themes/` (under `$YELLOWCODE_HOME` when that is set). The file name is the theme's id:
+`moss.json` is the theme `moss`. `/theme` and `/settings` read the folder each time they open, so a new file shows up
+without a restart.
 
 The built-in themes are files in the same format, in this repo's [`themes/`](../themes) folder. Copying one is the
 quickest way to start. Give your copy a new file name: a file named like a built-in theme, such as `dusk.json` or
