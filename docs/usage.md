@@ -447,7 +447,10 @@ A few things work differently in **GitHub Copilot**:
 
 And in **Grok Build**:
 
-- "Always" for a command counts for that exact line, in this project for good.
+- An ask names the folder a command runs in when it is not the session's, as Grok's shell stays where the last command
+  left it. After a `cd`, and in a copy of a session, the ask can say that Grok does not tell the folder.
+- "Always" for a command counts for that exact line in that folder, for the session. It is not offered outside the project
+  or where the folder is not known. A lasting yes you gave in Grok itself holds for the line in every folder.
 - It follows the permissions in your Claude Code settings. The `allow` rules there let what they name through without an
   ask, those of a project only once you trust its folder. The modes `auto`, `acceptEdits` and `bypassPermissions` do
   not: Grok asks here all the same. With `dontAsk` it refuses what it would ask about.
@@ -461,7 +464,8 @@ And in **Grok Build**:
 With either of them, `/btw` is not there yet, and the memory is not tidied while one of them runs.
 
 Copilot and Grok each keep a list of folders you trusted in them. Where that list has the folder and YellowCode has no
-yes, YellowCode does not start them, as they would run the project's hooks and servers at once.
+yes, YellowCode does not start them, as they would run the project's hooks and servers at once. Grok does that also when
+a saved session is only read, so until then its sessions are listed, but not opened or searched.
 
 ## Models
 

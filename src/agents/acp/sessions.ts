@@ -4,11 +4,10 @@ import type { AccountLimits, Found } from "../../agent/agent.ts"
 import type { Outcome } from "../../agent/ids.ts"
 import type { ModelGroup } from "../../agent/lists.ts"
 import type { HistoryPage, SessionEntry, SessionRef } from "../../agent/sessions.ts"
-import { homePath } from "../../paths.ts"
 import { withoutHandoff } from "../../session/handoff.ts"
 import { oneLine } from "../../text.ts"
 import { finder } from "../shared/find-text.ts"
-import { asker, connect, type Deps, NOTHING, signedOut } from "./connect.ts"
+import { asker, connect, type Deps, heldIn, NOTHING, ownFolder, signedOut } from "./connect.ts"
 import { historyEvents } from "./history.ts"
 import { readKept, removeKept } from "./kept.ts"
 import { modelGroups, optionsOf } from "./options.ts"
@@ -16,15 +15,14 @@ import { BARE, type Profile } from "./profile.ts"
 import type { AcpClient, Handlers } from "./rpc.ts"
 import { modelState, opened, sessionList, sessionUpdate, type SessionUpdate } from "./wire.ts"
 
-// A process in an empty folder of ours, so nothing of the project is there to run, for what needs no session of the
-// user's to be open.
+// A process in our own folder, for what needs no session of the user's to be open.
 async function aside<T>(
   profile: Profile,
   deps: Deps,
   run: (client: AcpClient, meta: Record<string, unknown>, cwd: string) => Promise<T>,
   heard: Handlers["notification"] = () => {},
 ): Promise<T> {
-  const cwd = homePath("acp")
+  const cwd = ownFolder()
   mkdirSync(cwd, { recursive: true, mode: 0o700 })
   const { client, meta, fail } = await connect(profile, deps, cwd, profile.launch(cwd, BARE), {
     ...NOTHING,
@@ -105,6 +103,13 @@ function textsIn(profile: Profile, updates: readonly SessionUpdate[], session: s
   return texts.map(withoutHandoff)
 }
 
+// Why the project's sessions cannot be read now, in the words of a single line; null when they can.
+function heldShort(profile: Profile): string | null {
+  const gate = profile.opensWhereMade ? heldIn(profile, process.cwd()) : null
+  if (!gate) return null
+  return gate.trust === "refused" ? "stays off here · /trust changes it" : "waits for your answer · /trust asks it"
+}
+
 // Neither agent keeps its sessions in a form of theirs to read, so each one is opened in turn. One that another process
 // has open is passed over.
 export async function searchSessions(
@@ -115,6 +120,12 @@ export async function searchSessions(
   signal: AbortSignal,
   found: Found,
 ): Promise<void> {
+  const why = heldShort(profile)
+  if (why !== null) {
+    found.skipped?.(`${profile.shortName}'s sessions were not searched, as it ${why}`)
+    for (const ref of refs) found.done(ref)
+    return
+  }
   const find = finder(query)
   let updates: SessionUpdate[] = []
   await aside(
@@ -162,6 +173,8 @@ export async function readHistory(profile: Profile, deps: Deps, id: string, held
   let updates: SessionUpdate[] = []
   let session = id
   const { branches } = profile
+  const why = heldShort(profile)
+  if (why !== null) throw new Error(`${profile.shortName} ${why}`)
   await aside(
     profile,
     deps,

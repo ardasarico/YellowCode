@@ -30,6 +30,7 @@ import {
   type ToolUpdate,
   type Update,
 } from "./wire.ts"
+import { shellFolder } from "./shell-folder.ts"
 import { OWN_SERVERS } from "../../own-tools/names.ts"
 import { commandRow } from "../../agent/lists.ts"
 
@@ -67,7 +68,14 @@ const isNew = (part: ToolContent) => part.type === "diff" && part.oldText === nu
 const DECLINED = { status: "denied" as const, said: "", why: "declined" as const, note: "" }
 
 // `subagent`: the id of the one that asks, null for the main agent.
-export type Asked = { call: Call; facts: Facts; subagent: TaskId | null; events: AgentEvent[] }
+// `stands`: the folder the shell stands in; null when that is not sure.
+export type Asked = {
+  call: Call
+  facts: Facts
+  subagent: TaskId | null
+  stands: string | null
+  events: AgentEvent[]
+}
 
 export type Translator = ReturnType<typeof createTranslator>
 
@@ -86,14 +94,22 @@ const shown = (prompt: Pick<Prompt, "id" | "text" | "images">, history = false):
   cutPoint: true,
 })
 
-// What one agent writes and does, in order.
-function createLane(profile: Profile, cwd: string, named: (call: Call) => Named, parent: ToolId | null, name: string) {
+// What one agent writes and does, in order. `fresh`: its shell is a new one.
+function createLane(
+  profile: Profile,
+  cwd: string,
+  named: (call: Call) => Named,
+  parent: ToolId | null,
+  name: string,
+  fresh = true,
+) {
   let part: { id: string; type: "text" | "thinking"; message: string | undefined } | null = null
   let parts = 0
   let used = 0
   const tools = new Map<ToolId, Tool>()
   // Calls that ended with their turn; one can still be told of after it was stopped.
   const past = new Set<ToolId>()
+  const shell = shellFolder(fresh ? cwd : null)
 
   function closePart(): EventDraft[] {
     if (part === null) return []
@@ -145,6 +161,8 @@ function createLane(profile: Profile, cwd: string, named: (call: Call) => Named,
       used += 1
       events.push(...closePart(), started(facts, id, parent))
     }
+    if (tool.facts.command !== null)
+      shell.saw(id, tool.facts.command, stringAt(update.rawOutput, "current_dir") || null)
     tool.created ||= tool.call.content.some(isNew)
     const status = ENDS[update.status ?? ""]
     // Told again, a subagent's row would start over.
@@ -167,6 +185,7 @@ function createLane(profile: Profile, cwd: string, named: (call: Call) => Named,
 
   function endTool(tool: Tool, status: "done" | "error" | "stopped", background = false): EventDraft[] {
     tool.ended = true
+    shell.ended(tool.call.id, status === "done")
     const end = endOf(tool.call, tool.facts, status, cwd, tool.created, tool.refused ? DECLINED : null)
     // What the agent tells its model of the start is not the outcome.
     return [background ? { ...end, background, result: "", exitCode: null } : end]
@@ -192,6 +211,7 @@ function createLane(profile: Profile, cwd: string, named: (call: Call) => Named,
       return tool !== undefined
     },
     find: (id: ToolId) => tools.get(id),
+    shell,
     open: () => [...tools.values()].filter((tool) => !tool.ended),
     // The call is over as far as the turn goes: what it started runs on.
     launch(id: ToolId): EventDraft[] {
@@ -226,6 +246,8 @@ export function createTranslator(profile: Profile, cwd: string, servers: readonl
   // Ones the agent told of before it named the call that started them.
   const nameless = new Map<string, Extract<Told, { type: "subagent.started" }>>()
   const shells = new Map<string, ToolId>()
+  // Every subagent there was, by the agent's id for it.
+  const seen = new Set<string>()
   // The background tasks that ended since the last turn opened.
   let endedTasks: TaskId[] = []
 
@@ -262,7 +284,9 @@ export function createTranslator(profile: Profile, cwd: string, servers: readonl
     const facts = from?.find(call)?.facts
     if (!facts?.agent) return []
     const id = toolId(one.agent)
-    const lane = createLane(profile, cwd, named, call, id)
+    // One that goes on has the shell it had.
+    const lane = createLane(profile, cwd, named, call, id, !seen.has(one.agent))
+    seen.add(one.agent)
     const background = one.background ?? false
     subagents.set(one.agent, { id, lane, call, startedAt: at, background })
     const above = [...subagents.values()].find((other) => other.lane === from)
@@ -542,6 +566,7 @@ export function createTranslator(profile: Profile, cwd: string, servers: readonl
     // The prompt failed, or (`gone`) the agent went away under it.
     fail(error: string, at: number, gone = false): AgentEvent[] {
       const left = gone ? settle(at, true) : []
+      if (gone) main.shell.restart(cwd)
       if (turn === null) return stamp([...left, ...settle(at)], at)
       return [...(left.length > 0 ? stamp(left, at) : []), ...endTurn(at, {}, false, error)]
     },
@@ -556,14 +581,15 @@ export function createTranslator(profile: Profile, cwd: string, servers: readonl
       const subagent = owner?.id ?? (agent === null ? null : toolId(agent))
       if (!lane) {
         const call = { ...newCall(update, id), asked: title }
-        return { call, facts: factsOf(call, cwd, named(call)), subagent, events: [] }
+        return { call, facts: factsOf(call, cwd, named(call)), subagent, stands: null, events: [] }
       }
       // An ask's title can say how it is asked; the row keeps its own.
       const events = lane.tool(lane.find(id) ? more : { ...more, title }, () => null)
       const row = lane.asked(id, { asked: title })
       const call = row?.tool.call ?? { ...newCall(update, id), asked: title }
       const facts = row?.tool.facts ?? factsOf(call, cwd, named(call))
-      return { call, facts, subagent, events: stamp([...events, ...(row?.events ?? [])], at) }
+      const stands = lane.shell.before(id)
+      return { call, facts, subagent, stands, events: stamp([...events, ...(row?.events ?? [])], at) }
     },
     // The agent's own id for a task that runs.
     taskOf(id: TaskId): { type: "shell" | "subagent"; id: string } | null {

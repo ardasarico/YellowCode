@@ -95,10 +95,15 @@ function tool(call: Call, servers: readonly string[]): Named {
     .filter((server) => call.title.startsWith(`${server}-`))
     .toSorted((one, other) => other.length - one.length)[0]
   if (call.kind === "other" && known !== undefined)
-    return { name: call.title, kind: "mcp", mcp: { server: known, tool: call.title.slice(known.length + 1) } }
+    return {
+      name: call.title,
+      kind: "mcp",
+      mcp: { server: known, tool: call.title.slice(known.length + 1) },
+      guessed: true,
+    }
   if (call.kind === "other" && call.asked && call.title.endsWith(`-${call.asked}`)) {
     const server = call.title.slice(0, -call.asked.length - 1)
-    if (server !== "") return { name: call.title, kind: "mcp", mcp: { server, tool: call.asked } }
+    if (server !== "") return { name: call.title, kind: "mcp", mcp: { server, tool: call.asked }, guessed: true }
   }
   if (call.title === "ask_user") return { kind: "question" }
   return {}

@@ -2,12 +2,13 @@
 import { type Detection, SignInNeeded } from "../../agent/agent.ts"
 import { appVersion } from "../../build-info.ts"
 import { log } from "../../log/log.ts"
+import { homePath } from "../../paths.ts"
 import { RpcError } from "../shared/json-rpc.ts"
 import { startFailure, stdioTransport, type Transport } from "../shared/stdio.ts"
 import { blockedBy, detect, findBinary } from "./detect.ts"
 import type { Ask, Launch, Profile } from "./profile.ts"
 import { type AcpClient, acpClient, type Handlers } from "./rpc.ts"
-import { initialized, metaOf, stringAt } from "./wire.ts"
+import { at, initialized, metaOf, stringAt } from "./wire.ts"
 
 const PROTOCOL = 1
 const SIGNED_OUT = -32000
@@ -56,7 +57,52 @@ export const NOTHING: Handlers = {
   ended() {},
 }
 
-// A new process after the handshake.
+// The empty folder of ours for a process that runs no session of the user's: nothing of a project is there to run.
+export const ownFolder = () => homePath("acp")
+
+type Gate = NonNullable<ReturnType<Profile["gate"]>>
+
+export const waitsFor = (profile: Profile, gate: Gate) =>
+  gate.trust === "refused"
+    ? gate.refusal
+    : `${profile.shortName} waits for your answer about this folder · /trust asks it`
+
+// What keeps the agent from starting in the folder now; null when nothing does.
+export function heldIn(profile: Profile, folder: string): Gate | null {
+  const gate = folder === ownFolder() ? null : profile.gate(folder)
+  return gate?.holds === "start" ? gate : null
+}
+
+const LISTS = "session/list"
+const LOADS = new Set(["session/load", "session/resume"])
+
+// The same for a request: each one that names a folder opens a session there, but for the list. `opensWhereMade`: a
+// saved session opens in the project it is from, whatever folder the request names.
+function heldBack(profile: Profile, method: string, params: unknown): string | null {
+  if (method === LISTS) return null
+  const folders = [at(params, "cwd"), at(params, "newCwd")].filter((folder) => typeof folder === "string")
+  if (profile.opensWhereMade && LOADS.has(method)) folders.push(process.cwd())
+  const gate = folders.map((folder) => heldIn(profile, folder)).find((one) => one !== null)
+  return gate ? waitsFor(profile, gate) : null
+}
+
+// Every request passes here, so none can open a session in a folder that still waits, or has a no.
+function guarded(profile: Profile, client: AcpClient): AcpClient {
+  return {
+    ...client,
+    request(method, params, timeoutMs) {
+      const why = heldBack(profile, method, params)
+      return why === null ? client.request(method, params, timeoutMs) : Promise.reject(new Error(why))
+    },
+    call(method, params, done) {
+      const why = heldBack(profile, method, params)
+      if (why === null) client.call(method, params, done)
+      else done({ ok: false, error: new Error(why) })
+    },
+  }
+}
+
+// A new process after the handshake. Refuses a folder that holds the agent's start.
 export async function connect(
   profile: Profile,
   deps: Deps,
@@ -66,12 +112,14 @@ export async function connect(
 ): Promise<{ client: AcpClient; meta: Record<string, unknown>; fail: (error: unknown) => Promise<unknown> }> {
   let transport: Transport
   try {
+    const gate = heldIn(profile, cwd)
+    if (gate) throw new Error(waitsFor(profile, gate))
     transport = deps.spawn(cwd, launch)
   } catch (error) {
     launch.done?.()
     throw error
   }
-  const client = acpClient(transport, profile.binary, handlers)
+  const client = guarded(profile, acpClient(transport, profile.binary, handlers))
   void client.exited.then(() => launch.done?.())
   // What a start that went wrong throws, once the process is gone.
   const fail = async (error: unknown) => {

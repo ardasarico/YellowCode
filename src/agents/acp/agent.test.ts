@@ -607,14 +607,20 @@ test("the user's own servers that start a program do not run in a folder without
   })
 })
 
+const nothing = () => Promise.resolve({ text: "", error: false })
+
 test("a call is let through unasked only when the agent says it is of a server of ours", async () => {
   const { kind, push, sent } = fake(COPILOT)
-  const agent = await kind.start(optionsIn(project()))
+  const remember = { server: "yellowcode-memory", name: "remember", description: "", inputSchema: {} }
+  const agent = await kind.start(
+    optionsIn(project(), { clientTools: [{ ...remember, annotations: null, run: nothing }] }),
+  )
   const events = eventsOf(agent)
   await agent.send(promptOf("one"))
-  const asks = (id: number, toolCallId: string, title: string) => {
-    const call = { toolCallId, title, kind: "other", rawInput: { description: title } }
-    push({ method: "session/update", params: { sessionId: "s1", update: { sessionUpdate: "tool_call", ...call } } })
+  const asks = (id: number, toolCallId: string, title: string, asked = title) => {
+    const call = { toolCallId, title: asked, kind: "other", rawInput: { description: title } }
+    const update = { ...call, title, sessionUpdate: "tool_call" }
+    push({ method: "session/update", params: { sessionId: "s1", update } })
     const options = [
       { optionId: "a", kind: "allow_once" },
       { optionId: "n", kind: "reject_once" },
@@ -629,9 +635,103 @@ test("a call is let through unasked only when the agent says it is of a server o
   asks(9, "c1", "What the user likes")
   // Copilot shows a call's own description as its title, and the model writes that.
   asks(10, "c2", "yellowcode-memory-remember")
+  asks(11, "c3", "yellowcode-memory-remember", "remember")
+  asks(12, "c4", "yellowcode-ask", "ask")
   await settle()
   expect(sent.find((one) => one["id"] === 9)).toMatchObject({ result: { outcome: { optionId: "a" } } })
-  expect(sent.find((one) => one["id"] === 10)).toBeUndefined()
-  expect(events.filter((one) => one.type === "ask.open")).toHaveLength(1)
+  for (const id of [10, 11, 12]) expect(sent.find((one) => one["id"] === id)).toBeUndefined()
+  expect(events.filter((one) => one.type === "ask.open")).toHaveLength(3)
+  await agent.close()
+})
+
+test("while Grok may not start in the project, nothing opens one of its sessions", async () => {
+  let held = false
+  const gate: Profile["gate"] = () => (held ? { holds: "start", trust: "refused", refusal: "off here" } : null)
+  const run = fake({ ...GROK, gate }, { "session/load": { result: {} } })
+  const { kind } = run
+  const agent = await kind.start(optionsIn(project()))
+  await agent.send(promptOf("one"))
+  held = true
+  run.die()
+  await settle()
+  run.sent.length = 0
+  const ref = { agent: "grok", id: "s1" }
+  expect(await kind.history(ref, null).then(() => "read", String)).toContain("Grok stays off here · /trust changes it")
+  const told: string[] = []
+  const found = {
+    hit: () => told.push("hit"),
+    done: () => told.push("done"),
+    skipped: (why: string) => told.push(why),
+  }
+  await kind.search?.("word", [ref], new AbortController().signal, found)
+  expect(told).toEqual(["Grok's sessions were not searched, as it stays off here · /trust changes it", "done"])
+  // As after a crash, with a no since.
+  expect(await agent.restart({ mode: null, defaultMode: null, thinking: false })).toMatchObject({
+    ok: false,
+    problem: "off here",
+  })
+  const opens = new Set(["session/new", "session/load", "session/resume", "_x.ai/session/fork"])
+  expect(methods(run.sent).filter((method) => opens.has(method))).toEqual([])
+  held = false
+  await kind.history(ref, null)
+  expect(methods(run.sent)).toContain("session/load")
+})
+
+test("a Grok ask says where its command runs, and a lasting yes holds for that folder alone", async () => {
+  const cwd = project()
+  const other = project()
+  const home = realpathSync(mkdtempSync(join(tmpdir(), "acp-grok-")))
+  const record = join(home, "agent-host/projects/p/agent-transcripts/s1")
+  mkdirSync(record, { recursive: true })
+  const { kind, push, sent } = fake(GROK)
+  const agent = await kind.start(optionsIn(cwd))
+  const events = eventsOf(agent)
+  await agent.send(promptOf("one"))
+  const update = (more: object) =>
+    push({
+      method: "session/update",
+      params: { sessionId: "s1", update: { sessionUpdate: "tool_call_update", ...more } },
+    })
+  let made = 0
+  // Asks about the command, answers with a lasting yes where there is one, and runs it in `ran`.
+  async function asked(command: string, ran: string, named?: object) {
+    const toolCallId = `c${++made}`
+    const meta = { "x.ai/tool": { name: "run_terminal_command" } }
+    const call = { toolCallId, title: "run", kind: "execute", rawInput: { command }, _meta: meta }
+    if (named) {
+      const content = [{ type: "tool_use", id: toolCallId, name: "Shell", input: { command, ...named } }]
+      writeFileSync(join(record, "s1.jsonl"), `${JSON.stringify({ role: "assistant", message: { content } })}\n`)
+    }
+    const options = ["allow_always", "allow_once", "reject_once"].map((one) => ({ optionId: one, kind: one }))
+    const before = events.length
+    push({ id: 100 + made, method: "session/request_permission", params: { sessionId: "s1", toolCall: call, options } })
+    await settle()
+    const open = events.slice(before).find((one) => one.type === "ask.open")
+    const lasting = open?.ask.options.some(({ id }) => id === "always") === true
+    if (open) await agent.answer(open.ask.id, { type: "option", option: lasting ? "always" : "yes", note: null })
+    // Grok's own lasting yes would hold in every folder.
+    expect(sent.find((one) => one["id"] === 100 + made)).toMatchObject({
+      result: { outcome: { optionId: "allow_once" } },
+    })
+    const rawOutput = { current_dir: ran, exit_code: 0 }
+    update({ toolCallId, status: "in_progress", rawOutput })
+    update({ toolCallId, status: "completed", rawOutput })
+    await settle()
+    return open ? [open.ask.folder ?? "here", lasting] : "not asked"
+  }
+  const unknown = ["a folder Grok does not tell", false]
+  await withHome("GROK_HOME", {}, async () => {
+    process.env["GROK_HOME"] = home
+    expect(await asked("rm -f ./*", cwd)).toEqual(unknown)
+    expect(await asked("rm -f ./*", cwd, {})).toEqual(["here", true])
+    expect(await asked("rm -f ./*", cwd, { working_directory: cwd })).toBe("not asked")
+    expect(await asked("rm -f ./*", other, { working_directory: other })).toEqual([other, false])
+    // The shell stays there.
+    expect(await asked("rm -f ./*", other, {})).toEqual([other, false])
+    expect(await asked("rm -f ./*", other, { cwd })).toEqual(unknown)
+    expect(await asked(`cd ${cwd}`, other, {})).toEqual([other, false])
+    expect(await asked("rm -f ./*", cwd, {})).toEqual(unknown)
+    expect(await asked("rm -f ./*", cwd, {})).toBe("not asked")
+  })
   await agent.close()
 })

@@ -40,6 +40,8 @@ export type Named = {
   agent?: SubagentCall
   // Our own ask.
   own?: true
+  // The server is read from a text the model can write, such as a title.
+  guessed?: true
 }
 
 export type Facts = {
@@ -53,6 +55,7 @@ export type Facts = {
   command: string | null
   // Our own ask. Another server's tool can have its name.
   own: boolean
+  guessed: boolean
 }
 
 const KINDS: Record<string, ToolKind> = {
@@ -165,6 +168,7 @@ export function factsOf(call: Call, cwd: string, named: Named): Facts {
     detail: stringAt(call.input, "description"),
     command: kind === "shell" ? command : null,
     own: named.own === true,
+    guessed: named.guessed === true,
   }
 }
 
@@ -177,7 +181,7 @@ export function namedBy(
 ): Named {
   const named: Named = mcp ? { name: `${mcp.server}-${mcp.tool}`, kind: "mcp", mcp } : profile.tool(call, servers)
   return named.mcp?.server === OWN_ASK_SERVER && named.mcp.tool === ASK
-    ? { name: ASK, kind: "question", own: true }
+    ? { name: ASK, kind: "question", own: true, ...(named.guessed ? { guessed: true } : {}) }
     : named
 }
 

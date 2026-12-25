@@ -301,9 +301,13 @@ test("what is sent right after /clear waits, and goes to the new session once an
 test("a `!` command of the session left stops, and the next session's output still reaches its agent", async () => {
   const { agents, starts, sends, enter } = await app()
   await enter("!trap 'sleep 0.3; exit' TERM; echo pid $$; while :; do sleep 0.05; done")
-  const row = Object.values(agents[0]?.store.state.byId ?? {}).find((item) => item.kind === "tool")
-  const pid = Number(/pid (\d+)/.exec(row?.kind === "tool" ? row.result : "")?.[1])
-  expect(pid).toBeGreaterThan(0)
+  let pid = Number.NaN
+  while (Number.isNaN(pid)) {
+    // oxlint-disable-next-line no-await-in-loop -- until the shell has started, which a busy machine makes slow
+    await settle()
+    const row = Object.values(agents[0]?.store.state.byId ?? {}).find((item) => item.kind === "tool")
+    pid = Number(/pid (\d+)/.exec(row?.kind === "tool" ? row.result : "")?.[1])
+  }
   await enter("/clear")
   await starts[0]?.ok()
   await enter("!echo from-the-second")

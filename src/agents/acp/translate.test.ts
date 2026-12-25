@@ -1,8 +1,13 @@
 import { expect, test } from "bun:test"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { played } from "./fixture.ts"
 import type { Profile } from "./profile.ts"
 import { COPILOT } from "./profiles/copilot.ts"
 import { GROK } from "./profiles/grok.ts"
+
+// Grok's record of a session is looked for there.
+process.env["GROK_HOME"] = join(tmpdir(), "acp-no-home")
 
 const BOTH: [string, Profile][] = [
   ["copilot", COPILOT],
@@ -53,7 +58,8 @@ test("a lasting yes says what each agent really does with it", () => {
   ])
   expect(lasting(GROK)).toEqual([
     ["session", "file changes here"],
-    ["project", "ls -a && cp hello.txt copy.txt"],
+    // Nothing tells the folder of the recording's command.
+    [undefined, undefined],
     ["session", "file changes here"],
   ])
 })

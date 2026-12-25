@@ -170,7 +170,8 @@ export type AccountWindow = { minutes: number; model: string | null; utilization
 // What the signed-in account has: no windows for one without limits, such as an API key.
 export type AccountLimits = { plan: string | null; windows: AccountWindow[] }
 
-export type Found = { hit(hit: SessionHit): void; done(ref: SessionRef): void }
+// `skipped`: why the agent's sessions were not looked through.
+export type Found = { hit(hit: SessionHit): void; done(ref: SessionRef): void; skipped?(why: string): void }
 
 export type Remove = {
   // What is lost, said before the user agrees.

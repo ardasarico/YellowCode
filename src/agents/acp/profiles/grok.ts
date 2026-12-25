@@ -15,6 +15,7 @@ import { absolute, type Call, type Facts, type Named, pathsOf } from "../tools.t
 import { at, listAt, numberAt, promptEnd, stringAt } from "../wire.ts"
 import { isRecord } from "../../../json.ts"
 import { ASK_PLUGIN, askPlugin, claudeMode } from "./grok-asks.ts"
+import { grokShellFolder } from "./grok-shell.ts"
 import { grokBorrowed, grokPrograms } from "./own-servers.ts"
 
 const KINDS: Record<string, ToolKind> = {
@@ -42,7 +43,12 @@ function tool(call: Call): Named {
   if (target !== null && (name === null || name === "use_tool")) {
     const split = target.indexOf("__")
     if (split > 0)
-      return { name: target, kind: "mcp", mcp: { server: target.slice(0, split), tool: target.slice(split + 2) } }
+      return {
+        name: target,
+        kind: "mcp",
+        mcp: { server: target.slice(0, split), tool: target.slice(split + 2) },
+        ...(name === null ? { guessed: true } : {}),
+      }
   }
   // A type is named only where it is not the general one.
   const type = stringAt(call.input, "subagent_type") ?? (name === "spawn_subagent" ? "general-purpose" : null)
@@ -216,13 +222,20 @@ function told(method: string, params: unknown, session: string): Told[] {
 const EDITS = "file changes here"
 const hidden = (path: string) => path.split("/").some((part) => part.startsWith("."))
 
+// Grok's own lasting yes to a command holds for the line in every folder, so YellowCode keeps one for the folder the
+// command runs in. None for a folder outside of the project, or one nothing tells.
+function shellAlways({ command }: Facts, cwd: string, folder: string | null): Always | null {
+  const root = realPath(cwd)
+  const inside = folder === null ? null : realPath(folder)
+  if (command === null || root === null || inside === null || (inside !== root && !inside.startsWith(`${root}/`)))
+    return null
+  const subject = inside === root ? command : `${command} in ${inside.slice(root.length + 1)}`
+  return { lasts: "session", subject, key: `shell ${JSON.stringify([inside, command])}` }
+}
+
 // A yes to "always" where Grok asks because of our hook: it would ask again, so YellowCode keeps it. Files outside of
 // the project, and those that set up tools, such as .git/hooks, are asked about each time.
 function own(call: Call, facts: Facts, cwd: string): Always | null {
-  if (facts.kind === "shell") {
-    const command = facts.command ?? ""
-    return { lasts: "session", subject: command, key: `shell ${command}` }
-  }
   if (facts.mcp) return { lasts: "session", subject: facts.title, key: `mcp ${facts.name}` }
   const files = pathsOf(call)
   const root = realPath(cwd)
@@ -355,6 +368,7 @@ export const GROK: Profile = {
   sessionMeta: ({ instructions, skills }) => ({
     rules: [instructions, skillsAsText(skills)].filter(Boolean).join("\n\n"),
   }),
+  opensWhereMade: true,
   gate(cwd) {
     const gate = folderGate("grok", cwd)
     if (gate) return { ...gate, refusal: TRUSTS }
@@ -394,11 +408,11 @@ export const GROK: Profile = {
   isAside: (text) => /^\s*This session was started in .+, so it opened there instead of in /.test(text),
   countsAdd: false,
   tool,
-  always({ request, call, facts, cwd }) {
+  shellFolder: (call) => grokShellFolder(call),
+  always({ request, call, facts, cwd, folder }) {
+    if (facts.kind === "shell") return shellAlways(facts, cwd, folder)
     const hook = stringAt(request, "_meta", "hookAsk", "hookName")
     if (hook?.includes(ASK_PLUGIN)) return own(call, facts, cwd)
-    // Its label says "bash commands"; what it saves is this line, for this project.
-    if (facts.kind === "shell") return { lasts: "project", subject: facts.command ?? "" }
     if (facts.kind === "edit" || facts.kind === "write") return { lasts: "session", subject: EDITS }
     return { lasts: "kept", subject: facts.title }
   },

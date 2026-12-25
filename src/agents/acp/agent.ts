@@ -17,9 +17,9 @@ import { RpcError, type RpcId } from "../shared/json-rpc.ts"
 import { Crashed, crashOf } from "../shared/stdio.ts"
 import { createAsks } from "./asks.ts"
 import { capsOf } from "./caps.ts"
-import { asker, connect, type Deps, realDeps, said, usable } from "./connect.ts"
+import { asker, connect, type Deps, realDeps, said, usable, waitsFor } from "./connect.ts"
 import { pastOf } from "./history.ts"
-import { keyFor, type Past, pointOf, readKept, removeKept, writeKept } from "./kept.ts"
+import { keyFor, type Past, pointOf, readKept, removeKept, sharedWith, writeKept } from "./kept.ts"
 import {
   AGENT,
   EFFORT,
@@ -163,7 +163,8 @@ async function start(profile: Profile, options: AcpStart, deps: Deps): Promise<A
     profile,
     cwd,
     translator,
-    ours: OWN_SERVERS,
+    ours: ({ server, tool }) =>
+      OWN_SERVERS.includes(server) && options.clientTools.some((one) => one.server === server && one.name === tool),
     respond: (id, result) => link?.client.respond(id, result),
   })
   const unreadable = () => tell([{ type: "unreadable", what: profile.binary, at: now() }])
@@ -480,9 +481,7 @@ async function start(profile: Profile, options: AcpStart, deps: Deps): Promise<A
     for (let asked = false; ; asked = true) {
       const gate = profile.gate(cwd)
       if (gate === null) return null
-      if (gate.trust === "refused") return gate.refusal
-      if (asked || !options.askFolder)
-        return `${profile.shortName} waits for your answer about this folder · /trust asks it`
+      if (gate.trust === "refused" || asked || !options.askFolder) return waitsFor(profile, gate)
       // oxlint-disable-next-line no-await-in-loop -- once, for the user's answer
       await options.askFolder()
     }
@@ -905,6 +904,7 @@ export function acpKind(
           remove: {
             loses: `${profile.shortName} deletes the conversation for good.`,
             run: (ref) => removeSession(profile, merged, ref.id),
+            shared: (ref, prompts) => Promise.try(() => sharedWith(ref.id, prompts)),
           },
         }
       : {}),

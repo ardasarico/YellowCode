@@ -61,6 +61,8 @@ export function ResumeDialog(props: { sessions: ResumeSessions; onClose: () => v
   const [hits, setHits] = createSignal<SessionHit[]>([])
   // How many of the sessions a running search has looked through.
   const [looked, setLooked] = createSignal<number | null>(null)
+  // Why an agent's sessions were left out of the last search.
+  const [skipped, setSkipped] = createSignal<string[]>([])
   let searching = new AbortController()
   let waiting: ReturnType<typeof setTimeout> | undefined
   const stop = () => {
@@ -76,7 +78,10 @@ export function ResumeDialog(props: { sessions: ResumeSessions; onClose: () => v
     const manage = props.sessions.manage
     const all = untrack(entries)
     if (!manage || !all || text.trim().length < SEARCH_FROM) {
-      setLooked(null)
+      batch(() => {
+        setLooked(null)
+        setSkipped([])
+      })
       return
     }
     setLooked(0)
@@ -85,6 +90,7 @@ export function ResumeDialog(props: { sessions: ResumeSessions; onClose: () => v
       // Shown a few times a second: a common word is in every session.
       let come: SessionHit[] = []
       let count = 0
+      const left: string[] = []
       const show = () => {
         if (own.signal.aborted) return clearInterval(showing)
         const ids = new Set(come.map((hit) => rowId(hit.ref)))
@@ -96,11 +102,15 @@ export function ResumeDialog(props: { sessions: ResumeSessions; onClose: () => v
         })
       }
       const showing = setInterval(show, SHOW_MS)
-      const found: Found = { hit: (hit) => come.push(hit), done: () => count++ }
+      const found: Found = { hit: (hit) => come.push(hit), done: () => count++, skipped: (why) => left.push(why) }
       void manage.search(text, all, own.signal, found).then(() => {
         clearInterval(showing)
         show()
-        if (!own.signal.aborted) setLooked(null)
+        if (own.signal.aborted) return
+        batch(() => {
+          setLooked(null)
+          setSkipped(left)
+        })
       })
     }, SEARCH_MS)
   }
@@ -199,9 +209,11 @@ export function ResumeDialog(props: { sessions: ResumeSessions; onClose: () => v
   const pinnedLines = (): DialogText[] => {
     const told = said()
     const count = removing() ? null : looked()
+    const left = removing() ? [] : skipped()
     return [
-      ...(told || count !== null ? [{ id: "gap-said", spans: [] }] : []),
+      ...(told || count !== null || left.length > 0 ? [{ id: "gap-said", spans: [] }] : []),
       ...(told ? [line("said", cut(told.text, inner()), told.bad ? theme.warning : theme.panelMuted)] : []),
+      ...left.map((why) => line(`skipped-${why}`, cut(why, inner()))),
       ...(count !== null ? [line("looked", `Searching the conversations… ${count} of ${entries()?.length ?? 0}`)] : []),
     ]
   }

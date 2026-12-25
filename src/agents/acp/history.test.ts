@@ -1,9 +1,13 @@
 import { expect, test } from "bun:test"
+import { mkdtempSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { withoutHandoff } from "../../session/handoff.ts"
 import { createSession } from "../../session/session.ts"
+import { acpKind } from "./agent.ts"
 import { recorded } from "./fixture.ts"
 import { historyEvents, pastOf } from "./history.ts"
-import { identify, type Kept, keyFor, type Past, pointOf } from "./kept.ts"
+import { identify, type Kept, keyFor, type Past, pointOf, sharedWith, writeKept } from "./kept.ts"
 import { COPILOT } from "./profiles/copilot.ts"
 import { GROK } from "./profiles/grok.ts"
 
@@ -37,6 +41,17 @@ test("the same text twice is two prompts, each with its own id", () => {
   expect(
     identify("a", ["go on", "other", " go  on "], { binds: null, hidden: false, prompts }).map(({ id }) => id),
   ).toEqual(["p0", "p1", "p2"])
+})
+
+const of = (...ids: string[]): Kept => ({ ...NONE, prompts: ids.map((id) => [id, id]) })
+
+test("a copy and its original know which prompts they share, so a delete leaves those backups", () => {
+  const dir = mkdtempSync(join(tmpdir(), "acp-kept-"))
+  writeKept("original", of("p1", "p2"), dir)
+  writeKept("copy", of("p1", "p3"), dir)
+  expect([...sharedWith("original", new Set(["p1", "p2"]), dir)]).toEqual(["p1"])
+  expect([...sharedWith("copy", new Set(["p1", "p3"]), dir)]).toEqual(["p1"])
+  expect(typeof acpKind(GROK).remove?.shared).toBe("function")
 })
 
 test("a prompt is found among the agent's points, past the commands it leaves out and prompts from elsewhere", () => {

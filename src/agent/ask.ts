@@ -111,7 +111,7 @@ export type Ask = {
   input: unknown
   // The band's main line: a command, a path, a URL, a call's arguments.
   target: string
-  // The folder the command runs in, when it is not the session's.
+  // The folder the command runs in, when it is not the session's; words in its place when the agent does not tell it.
   folder?: string
   preview: AskPreview | null
   // The files the call will create, change or delete, spelled as its FileChange.path will be; empty when it writes

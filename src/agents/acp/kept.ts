@@ -2,7 +2,7 @@
 // and what the session was made with. One small file per session. A prompt is known by a hash of its text and how many
 // of that text came before it, as an agent gives a session back as texts.
 import { createHash } from "node:crypto"
-import { readFileSync, rmSync } from "node:fs"
+import { readdirSync, readFileSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { z } from "zod"
 import type { PromptId } from "../../agent/ids.ts"
@@ -54,6 +54,17 @@ export function writeKept(session: string, kept: Kept, dir = homePath("acp-promp
 export function removeKept(session: string, dir = homePath("acp-prompts")): void {
   const path = file(session, dir)
   if (path !== null) rmSync(path, { force: true })
+}
+
+// Those of the prompts that another session has too: a copy keeps the ids of its original.
+export function sharedWith(
+  session: string,
+  prompts: ReadonlySet<PromptId>,
+  dir = homePath("acp-prompts"),
+): Set<PromptId> {
+  const others = readdirSync(dir).filter((name) => name.endsWith(".json") && name !== `${session}.json`)
+  const held = others.flatMap((name) => readKept(name.slice(0, -".json".length), dir).prompts.map(([, id]) => id))
+  return new Set(held.filter((id) => prompts.has(id)))
 }
 
 export function keyFor(text: string, before: readonly Past[]): string {

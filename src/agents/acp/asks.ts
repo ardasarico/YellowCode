@@ -1,5 +1,7 @@
 // The agent's requests for permission as asks, and the answers that go back. The band's options are the agent's own:
 // yes once, a lasting yes said as what it really covers, and one no.
+import { homedir } from "node:os"
+import { resolve } from "node:path"
 import { type Ask, type AskOption, type AskOutcome, type AskReply, onceOption, blankAsk } from "../../agent/ask.ts"
 import type { AgentEvent } from "../../agent/events.ts"
 import type { AskId } from "../../agent/ids.ts"
@@ -8,7 +10,7 @@ import { otherFolder } from "../shared/folder.ts"
 import type { Always, Profile } from "./profile.ts"
 import { absolute, type Call, diffsOf, type Facts, givenTo, pathsOf } from "./tools.ts"
 import type { Question, TurnedDown } from "./questions.ts"
-import { toolId, type Translator } from "./translate.ts"
+import { type Asked, toolId, type Translator } from "./translate.ts"
 import { type PermissionRequest, stringAt } from "./wire.ts"
 import { isRecord } from "../../json.ts"
 
@@ -27,6 +29,9 @@ type Open = { request: RpcId; settle(reply: AskReply): Settled; cancelled: unkno
 
 const argumentsOf = (input: unknown) =>
   isRecord(input) ? Object.entries(input).map(([key, value]) => `${key}: ${JSON.stringify(value)}`) : []
+
+// Stands where a folder would.
+const NOT_TOLD = (agent: string) => `a folder ${agent} does not tell`
 
 const inputOf = ({ input }: Call, { mcp }: Facts) => (mcp ? givenTo(input) : input)
 
@@ -55,8 +60,8 @@ export function createAsks(deps: {
   profile: Profile
   cwd: string
   translator: Translator
-  // The servers of YellowCode's own tools that the session has.
-  ours?: readonly string[]
+  // Whether a tool is one of YellowCode's own that the session has.
+  ours?(tool: { server: string; tool: string }): boolean
   respond(id: RpcId, result: unknown): void
 }) {
   const { profile, cwd, translator } = deps
@@ -70,10 +75,22 @@ export function createAsks(deps: {
     return open.delete(id) ? [{ type: "ask.close", id, outcome, at }] : []
   }
 
+  // A folder as an ask names it; the session's when it names none.
+  const from = (folder: string | null) =>
+    folder === null ? cwd : resolve(cwd, folder.replace(/^~(?=\/|$)/, homedir()))
+  // Where the command of an ask runs; null when nothing tells.
+  function folderOf(request: PermissionRequest, agent: string | null, { call, facts, stands }: Asked): string | null {
+    if (!profile.shellFolder) return from(stringAt(call.input, "cwd"))
+    const id = request.toolCall.toolCallId
+    const told = profile.shellFolder({ session: request.sessionId, agent, id, command: facts.command ?? "" })
+    return told && (told.folder === null ? stands : from(told.folder))
+  }
+
   return {
     // `agent`: the subagent the request names.
     open(id: RpcId, request: PermissionRequest, agent: string | null, at: number): AgentEvent[] {
-      const { call, facts, subagent, events } = translator.asked(request.toolCall, agent, at)
+      const asked = translator.asked(request.toolCall, agent, at)
+      const { call, facts, subagent, events } = asked
       const of = (kind: string) => request.options?.find((option) => option.kind === kind)?.optionId ?? null
       const ids: Ids = { yes: of("allow_once"), always: of("allow_always"), no: of("reject_once") }
       const { yes } = ids
@@ -85,18 +102,19 @@ export function createAsks(deps: {
         return [...events, { type: "notice", level: "warning", text, at }]
       }
       // YellowCode's own tools ask the user themselves where they have to.
-      if (facts.own || (facts.mcp && (deps.ours ?? []).includes(facts.mcp.server))) {
+      if (!facts.guessed && (facts.own || (facts.mcp && deps.ours?.(facts.mcp)))) {
         deps.respond(id, selected(yes))
         return events
       }
-      const always = ids.always === null ? null : profile.always({ request, call, facts, cwd })
+      const runsIn = facts.kind === "shell" ? folderOf(request, agent, asked) : cwd
+      const always = ids.always === null ? null : profile.always({ request, call, facts, cwd, folder: runsIn })
       if (always?.key !== undefined && kept.has(always.key)) {
         deps.respond(id, selected(yes))
         return events
       }
       const changes =
         facts.kind === "edit" || facts.kind === "write" || facts.kind === "delete" ? diffsOf(call, cwd) : []
-      const folder = facts.kind === "shell" ? otherFolder(stringAt(call.input, "cwd"), cwd) : null
+      const folder = runsIn === null ? NOT_TOLD(profile.shortName) : otherFolder(runsIn, cwd)
       const shown = translator.shows(call.id)
       const ask: Ask = {
         ...blankAsk(),

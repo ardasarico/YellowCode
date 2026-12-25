@@ -146,6 +146,9 @@ export type Profile = {
   branchOf?(row: unknown): string | null
   // What has to wait for the user's yes to the folder; null when nothing does. `refusal`: what the chat says after a no.
   gate(cwd: string): (FolderGate & { refusal: string }) | null
+  // A saved session opens in the folder it was made in, whatever folder it is asked to open in, so what the project has
+  // to run runs there.
+  opensWhereMade?: true
   // The subagent an update or an ask is of, by what stands beside it and the session it names; null for the main agent.
   subagentOf(meta: Record<string, unknown>, from: string, session: string): string | null
   // Its own commands; any other it lists is a skill or a prompt of the user's.
@@ -169,8 +172,20 @@ export type Profile = {
   countsAdd: boolean
   // `servers`: names of MCP servers, for an agent whose calls read back do not say where one ends.
   tool(call: Call, servers: readonly string[]): Named
-  // Null: a lasting yes is not offered, though the agent names one.
-  always(ask: { request: PermissionRequest; call: Call; facts: Facts; cwd: string }): Always | null
+  // The folder a shell command names, for an agent whose ask leaves it out: `folder` is null when it names none, and it
+  // is null altogether when nothing tells. `session`, `agent` and `id` are the agent's own ids. Absent: the ask says it.
+  shellFolder?(call: { session: string; agent: string | null; id: string; command: string }): {
+    folder: string | null
+  } | null
+  // Null: a lasting yes is not offered, though the agent names one. `folder`: where a command runs; null when that is
+  // not known.
+  always(ask: {
+    request: PermissionRequest
+    call: Call
+    facts: Facts
+    cwd: string
+    folder: string | null
+  }): Always | null
   // The account's limits outside a session, for an agent that tells them there; null when it did not answer.
   account?(ask: Ask): Promise<AccountLimits | null>
   // Whether the agent says it approves everything by itself now; null when the message does not tell.
