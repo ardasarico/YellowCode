@@ -17,10 +17,11 @@ import { DEFAULT_SETTINGS } from "../session/settings-file.ts"
 import { createSession, type SessionStore } from "../session/session.ts"
 import type { Subagents } from "../subagents/tool.ts"
 import { startTheme } from "../theme/theme.ts"
-import { App, type ModelSource } from "../ui/app.tsx"
+import { App } from "../ui/app.tsx"
 import type { Live, Runner } from "./live.ts"
 import { createSends } from "./send.ts"
 import { createSwitch } from "./switch.ts"
+import type { ModelSource } from "../ui/models.ts"
 
 const provider: InputProvider = {
   commands: () => withOwnCommands([]),

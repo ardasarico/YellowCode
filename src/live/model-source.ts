@@ -6,13 +6,13 @@ import { listedRows, rowIn } from "../models/listed.ts"
 import { moveAsk, movedNote } from "../models/move.ts"
 import { buildHandoff, handoffBudget } from "../session/handoff.ts"
 import type { Definition } from "../subagents/definitions.ts"
-import type { ModelSource } from "../ui/app.tsx"
 import { modelName } from "../ui/format.ts"
 import type { AppAsks } from "./app-asks.ts"
 import type { Knobs } from "./knobs.ts"
 import type { Live, Runner } from "./live.ts"
 import type { Sends } from "./send.ts"
 import type { Switch } from "./switch.ts"
+import type { ModelSource } from "../ui/models.ts"
 
 // A Claude alias row is labelled by its alias; the model it resolves to reads as the info line shows it.
 const labelOf = (id: AgentKindId, model: ModelRef) => {

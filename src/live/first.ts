@@ -15,9 +15,11 @@ import { folderOf } from "../trust/ask.ts"
 import type { Submission } from "../ui/completion.ts"
 import type { Switch } from "./switch.ts"
 
-const startQuestion = (id: string) => folderOf(id) !== null || trustOf(id) !== null || importOf(id) !== null
+// Whether an ask is one of the questions a start asks in the chat.
+export const startQuestion = (id: string): boolean =>
+  folderOf(id) !== null || trustOf(id) !== null || importOf(id) !== null
 
-// Whether one of the questions a start asks in the chat is open.
+// Whether one of them is open.
 export const questionOpen = (state: Session): boolean =>
   state.items.some((id) => {
     const item = state.byId[id]

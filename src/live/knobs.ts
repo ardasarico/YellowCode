@@ -5,10 +5,10 @@ import type { AgentKindId, ModeId, ModelRef, Outcome } from "../agent/ids.ts"
 import type { ModeRow } from "../agent/lists.ts"
 import { keepLastModel } from "../session/settings.ts"
 import { keepUsed } from "../session/project-last.ts"
-import type { KnobActions } from "../ui/app.tsx"
 import { keptAcross, modeNow } from "./keep.ts"
 import type { Live } from "./live.ts"
 import type { Knob, NewSession, Switch } from "./switch.ts"
+import type { KnobActions } from "../ui/models.ts"
 
 type Picks = Partial<Pick<StartOptions, "model" | "mode" | "effort" | "extraEffort">>
 

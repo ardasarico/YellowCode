@@ -1,20 +1,12 @@
 import type { Agent, AgentKind, Prompt } from "../agent/agent.ts"
 import type { AskReply } from "../agent/ask.ts"
 import type { Capabilities } from "../agent/capabilities.ts"
-import type { AgentKindId, EffortId, ModeId, ModelRef, Outcome, PromptId } from "../agent/ids.ts"
-import type { Knob, McpServerRow, ModelRow, RuleRow } from "../agent/lists.ts"
-import { type SharedSession, trustOf } from "../mcp/handover.ts"
+import type { AgentKindId, ModeId, Outcome, PromptId } from "../agent/ids.ts"
+import type { Knob, McpServerRow, RuleRow } from "../agent/lists.ts"
+import { type SharedSession } from "../mcp/handover.ts"
 import { hasShared, withHeld } from "./mcp/servers.ts"
-import {
-  favoriteWalk,
-  isModelOf,
-  matches as modelMatches,
-  modelsNamed,
-  type PickerGroup,
-  type PickerModel,
-} from "../models/picker.ts"
-import type { Handoff } from "../session/handoff.ts"
-import { ModelPicker, pickerModel } from "./model-picker.tsx"
+import { isModelOf, modelsNamed } from "../models/picker.ts"
+import { ModelPicker } from "./model-picker.tsx"
 import type { SettingRow, SettingValue } from "../agent/settings.ts"
 import { ModDialogView } from "./mod-dialog.tsx"
 import { PermissionsDialog } from "./permissions-dialog.tsx"
@@ -34,13 +26,11 @@ import { createStore } from "solid-js/store"
 import { findCommand, findModCommand, OWN_COMMANDS, untitledCommand } from "../input/commands.ts"
 import { type Draft, draftFromMessage, shellDraft } from "../input/draft.ts"
 import { planReturn } from "../session/plan-mode.ts"
-import type { InputProvider, Mentionable } from "../input/provider.ts"
+import type { InputProvider } from "../input/provider.ts"
 import type { StartAsk } from "../live/start-asks.ts"
-import type { Definition } from "../subagents/definitions.ts"
-import { mentionName } from "../subagents/mentions.ts"
 import { log } from "../log/log.ts"
 import { within } from "../async.ts"
-import { BtwBand, type SideTurn } from "./btw-band.tsx"
+import { BtwBand } from "./btw-band.tsx"
 import type { Changes } from "../changes/changes.ts"
 import { ChangesWindow, type ChangesStart } from "./changes/changes-window.tsx"
 import type { Note } from "./changes/notes.ts"
@@ -59,40 +49,17 @@ import {
   shownItems as itemsShown,
 } from "../session/rewind.ts"
 import {
-  controlProblem,
-  effortsOf,
-  isFavorite,
-  isHidden,
-  modelChoices,
-  modelIds,
-  modelRef,
-  modeLabel,
   modeOf,
   nextMode,
   pickEffort,
-  pickedMode,
-  pickModel,
-  providerModelId,
   refreshSettings,
   setControlProblem,
   setKnobs,
-  setModelChoices,
   settings,
   stepEffort,
   toggleUltracode,
 } from "../session/settings.ts"
 import { ChoiceDialog } from "./dialog/choice-dialog.tsx"
-import { failedSaves, SAVE_PROBLEM } from "../session/settings-file.ts"
-import {
-  fileRewindFact,
-  hostFacts,
-  logTail,
-  reportMarkdown,
-  folderFact,
-  settingsFacts,
-  sharedSessionFact,
-  terminalFacts,
-} from "../report.ts"
 import { existsSync, statSync } from "node:fs"
 import { resolve } from "node:path"
 import { writeClipboard } from "../input/clipboard.ts"
@@ -101,7 +68,7 @@ import { conversationMarkdown, exportFileName, freeExportName } from "../session
 import { skillUses } from "../session/skills.ts"
 import { foregroundTasks, runningShellCount, shellNodeId, shellTasks } from "../session/shells.ts"
 import type { PushedLists } from "../session/session.ts"
-import { type OneShot, type SessionTitle, titleSession } from "../session/titler.ts"
+import { type OneShot, type SessionTitle } from "../session/titler.ts"
 import type { Ask, ChatImage, Session, SessionInfo, UserMessage } from "../session/types.ts"
 import { forRows, forWalk, itemsOf } from "../session/walk.ts"
 import { setTheme, theme } from "../theme/theme.ts"
@@ -171,7 +138,6 @@ import {
 import { ModPaneView, setCrowded, shownPane } from "./mod-pane.tsx"
 import { modSpan, noticeFor, problemNotice, quitHint, type ReplayInfo, startingNotice, updateSpan } from "./notice.ts"
 import { askRows, PromptBar, promptInnerWidth } from "./prompt-bar.tsx"
-import { useSessionTitle } from "./session-title.ts"
 import { ResumeDialog, type ResumeSessions } from "./resume/resume-dialog.tsx"
 import { PaletteDialog } from "./palette/palette-dialog.tsx"
 import { type ActionId, type PaletteRow, paletteRows } from "./palette/rows.ts"
@@ -196,12 +162,16 @@ import { loadSidebarWidth, saveSidebarWidth } from "./ui-state.ts"
 import { type ProviderChoice, ProvidersDialog } from "./providers-dialog.tsx"
 import { AgentsDialog } from "./agents-dialog.tsx"
 import { MemoryDialog } from "./memory-dialog.tsx"
-import { importOf } from "../memory/import.ts"
-import { folderOf } from "../trust/ask.ts"
 import { listMemories, MAX_MEMORIES, NEAR_FULL } from "../memory/store.ts"
 import { RECENT_ROWS, Welcome, welcomeLayout, type Workspace } from "./welcome.tsx"
 import { releasePage, updatedText, updateNotice, updateText } from "../update/updater.ts"
 import { errorText } from "../errors.ts"
+import { type KnobActions, type ModelSource, useModels, knobTaken, modelWalk } from "./models.ts"
+import { startQuestion } from "../live/first.ts"
+import { useShownTitle } from "./session-title.ts"
+import { useProblemNotice } from "./problem-notice.ts"
+import { sessionReport } from "./session-report.ts"
+import { useSideQuestion } from "./side-question.ts"
 
 const QUIT_WINDOW = 2000
 // Past this the rewind dialog opens without what the snapshots know.
@@ -209,13 +179,9 @@ const PREVIEW_MS = 1000
 const NOTE_MS = 4000
 // What an answer at the start leaves is longer, and nothing else tells of it on the welcome screen.
 const START_NOTE_MS = 15_000
-const startQuestion = (id: string) => folderOf(id) !== null || trustOf(id) !== null || importOf(id) !== null
 const TOAST_MS = 1500
 const REPORT_COPIED = "Copied the report"
-const namesWithCount = (names: string[]) => (names.length > 0 ? `${names.join(", ")} (${names.length})` : null)
 
-// A bare /rename takes up the title the agent sets this soon after.
-const ADOPT_TITLE_MS = 10_000
 const BACKGROUND_HINT_MS = 3000
 const TITLE_SPIN = ["◐", "◓", "◑", "◒"]
 const TITLE_SPIN_MS = 500
@@ -223,21 +189,6 @@ const TITLE_SPIN_MS = 500
 const PLAN_START = "Implement the plan."
 // YellowCode's own knob commands, for an agent that has none of its own.
 const OWN_KNOBS: Partial<Record<string, Knob>> = { model: "model", effort: "effort" }
-const MENTION_MODELS = 6
-
-const SIDE_MS = 120_000
-// Each question goes to a fresh copy of the session, which knows nothing of the ones before it.
-const sidePrompt = (question: string, earlier: SideTurn[]) => {
-  const before = earlier.flatMap((turn) =>
-    turn.answer ? [`Side question: ${turn.question}\nYour answer: ${turn.answer}`] : [],
-  )
-  return (
-    `A side question from the user, asked while the conversation goes on. Answer it briefly from what the conversation ` +
-    `already holds, and change nothing. Your answer stays out of the conversation.\n\n` +
-    (before.length > 0 ? `It follows these:\n\n${before.join("\n\n")}\n\nThe question now: ` : "") +
-    question
-  )
-}
 
 export type AppProps = {
   session: Session
@@ -366,28 +317,6 @@ export type AppProps = {
 
 type RewindAnswer = boolean | RewindRecheck
 
-export type KnobActions = Pick<Agent, "setMode" | "setModel" | "setEffort" | "setExtraEffort" | "setThinking">
-
-export type ModelSource = {
-  // In /providers order.
-  added: () => { id: AgentKindId; name: string }[]
-  // Null while the catalog has no list of the provider.
-  listed: (id: AgentKindId) => ModelRow[] | null
-  // Lists the provider's models into the catalog; never rejects.
-  ensure: (id: AgentKindId) => Promise<unknown>
-  // The agents a subagent can run as now.
-  agents: () => Pick<Definition, "name" | "description">[]
-  // How many agents are defined, those without a usable model included.
-  defined: () => number
-  // The conversation as text for a new session on the model, or why it cannot go there.
-  carry: (provider: AgentKindId, model: ModelRef) => { ok: true; handoff: Handoff } | { ok: false; problem: string }
-  // Asks before a message moves the conversation; true when the user lets it.
-  confirm: (provider: AgentKindId, model: ModelRef, handoff: Handoff) => Promise<boolean>
-  // A new session of the provider on the model takes the screen, with `handoff` ahead of its next message; `first` goes
-  // to it once it runs, or back to the prompt.
-  start: (provider: AgentKindId, model: ModelRef, first: Submission | null, handoff: Handoff | null) => void
-}
-
 // What the user sends; `to` is a running subagent the message is for.
 // `now`: the running tools go to the background once the message is out, so the agent reads it at once.
 export type Message = Pick<Prompt, "text" | "images" | "to"> & { now?: boolean }
@@ -412,23 +341,6 @@ type DialogName =
   | { name: "mod" }
   // Live only: a question of the start.
   | { name: "start" }
-
-// What Shift+←→ walks: the favorites of every provider, or the running provider's models while none is a favorite.
-function modelWalk(groups: PickerGroup[]): PickerModel[] {
-  const marks = {
-    favorite: (one: PickerModel) => isFavorite(one.provider, one.ref),
-    hidden: (one: PickerModel) => isHidden(one.provider, one.ref),
-  }
-  const favorites = favoriteWalk(groups, marks)
-  return favorites.length > 0 ? favorites : (groups[0]?.models ?? []).filter((one) => !marks.hidden(one))
-}
-
-// Says what the agent refused; false when it did.
-async function knobTaken(change: Promise<Outcome> | undefined): Promise<boolean> {
-  const done = await change
-  if (done && !done.ok) setControlProblem({ text: done.problem })
-  return done?.ok !== false
-}
 
 export function App(props: AppProps) {
   // The agent's name in short texts, such as the ask bands' notes.
@@ -634,92 +546,7 @@ export function App(props: AppProps) {
   // The agent's own commands (/model, /clear, /context) name no work unless the user's words follow them; a skill
   // or a custom command carries them, so it is titled.
   const runsBuiltin = (text: string) => untitledCommand(props.provider.commands(), text)
-  const ownTitle = useSessionTitle(
-    () => props.session,
-    (prompt, cwd) => props.oneShot?.(prompt, cwd) ?? Promise.resolve(null),
-    () => props.oneShot !== undefined && settings.sessionTitle === "yellowcode",
-    untrack(() => props.readOnly ?? props.title),
-    runsBuiltin,
-  )
-  // A name given with /rename (or the one the agent makes for a bare /rename) wins over both sources until a /clear.
-  const [renamed, setRenamed] = createSignal<string | null>(null)
-  const toAgentTitle = (title: string) => {
-    if (props.caps.rename) props.onTitle?.(title)
-  }
-  let adoptTitleUntil = 0
-  createEffect(
-    on(
-      () => props.session.conversation,
-      () => {
-        setRenamed(null)
-        adoptTitleUntil = 0
-      },
-      { defer: true },
-    ),
-  )
-  // Sent again once the session's id is known: claude takes a title only after it said the id, which can be after the
-  // /rename. An agent that never says one takes it at once.
-  createEffect(
-    on(
-      () => [renamed(), props.session.info?.id] as const,
-      ([name]) => {
-        if (name) toAgentTitle(name)
-      },
-    ),
-  )
-  createEffect(
-    on(
-      () => props.session.agentTitle,
-      (text) => {
-        if (Date.now() > adoptTitleUntil || !text) return
-        adoptTitleUntil = 0
-        setRenamed(text)
-      },
-      { defer: true },
-    ),
-  )
-  createEffect(on(ownTitle, (next) => next && !renamed() && toAgentTitle(next.title), { defer: true }))
-  // The agent's own title has no summary, so the sidebar shows the first message under it.
-  const agentTitle = () => {
-    const text = props.session.agentTitle
-    return text === null ? null : { title: text, summary: "" }
-  }
-  // A resumed session shows the title it was listed under until the agent reports one, or a /clear starts over.
-  const listedTitle = untrack(() => props.title) ?? null
-  // claude carries a title over into the session a /clear starts, so YellowCode's own source shows only its own.
-  // An agent that titles its own sessions shows its titles when YellowCode cannot make them.
-  const sourceTitle = () =>
-    props.readOnly ||
-    (settings.sessionTitle === "yellowcode" && (props.caps.titles === "none" || props.oneShot !== undefined))
-      ? ownTitle()
-      : (agentTitle() ?? (props.session.conversation === 0 ? listedTitle : null))
-  const title = () => {
-    const name = renamed()
-    return name ? { title: name, summary: sourceTitle()?.summary ?? "" } : sourceTitle()
-  }
-  createEffect(() => props.onShownTitle?.(title()?.title ?? ""))
-  // A bare /rename for an agent that makes no name itself. False: there is nothing to make one from, or with.
-  function nameByTitler(): boolean {
-    const ask = props.oneShot
-    const messages = props.session.items.flatMap((id) => {
-      const item = props.session.byId[id]
-      return item?.kind === "user" && !item.held && !runsBuiltin(item.text) ? [item.text] : []
-    })
-    if (!ask || messages.length === 0) {
-      waitNotice("Type the name after /rename")
-      return false
-    }
-    const asked = props.session.conversation
-    void titleSession(messages, ask)
-      .catch(() => null)
-      .then((next) => {
-        // A name for the conversation before a /clear would name the new one.
-        if (asked !== props.session.conversation) return
-        if (next) setRenamed(next.title)
-        else waitNotice("Could not make a name · type one after /rename")
-      })
-    return true
-  }
+  const { title, setName, adoptNext, nameByTitler } = useShownTitle(props, runsBuiltin, (text) => waitNotice(text))
   const copyText = (text: string) =>
     writeClipboard(text, (copied) => !editorOpen() && renderer.copyToClipboardOSC52(copied))
   if (!untrack(() => props.readOnly)) {
@@ -1001,62 +828,9 @@ export function App(props: AppProps) {
   const lastUser = createMemo(() => userItems().at(-1)?.id ?? null)
   createEffect(on(lastUser, () => setMcpFailure(null), { defer: true }))
 
-  const [settingsProblem, setSettingsProblem] = createSignal(untrack(() => props.settingsProblem))
-  // What the agent refused while a settings file problem was in view.
-  let waiting: string | null = null
-  // What the agent refused shows until the next Enter; a broken settings file stays past the Enter that leaves the
-  // welcome screen (`previous` is undefined on the first run and null on that Enter).
-  const refusalShown = () => settingsProblem() !== null && settingsProblem() === controlProblem()?.text
-  createEffect(
-    on(lastUser, (_, previous) => {
-      if (previous || refusalShown()) setSettingsProblem(null)
-    }),
-  )
-  createEffect(
-    on(
-      () => [
-        settings.theme,
-        settings.sidebar,
-        settings.thinking,
-        settings.sessionTitle,
-        pickedMode(),
-        settings.editor,
-        settings.notifications,
-      ],
-      () => {
-        waiting = null
-        setSettingsProblem(null)
-      },
-      { defer: true },
-    ),
-  )
-  createEffect(on(failedSaves, () => setSettingsProblem(SAVE_PROBLEM), { defer: true }))
-  // A problem with the settings file stays in view (it may offer the backup); what the agent refused meanwhile waits
-  // until it has gone.
-  const fileProblemShown = () => {
-    const shown = settingsProblem()
-    return shown !== null && (shown === props.settingsProblem || shown === SAVE_PROBLEM)
-  }
-  createEffect(
-    on(
-      controlProblem,
-      (problem, previous) => {
-        if (problem && fileProblemShown()) waiting = problem.text
-        else if (problem) setSettingsProblem(problem.text)
-        // Taken back by the agent: the refused change came true after all.
-        else if (previous && waiting === previous.text) waiting = null
-        else if (previous && settingsProblem() === previous.text) setSettingsProblem(null)
-      },
-      { defer: true },
-    ),
-  )
-  createEffect(
-    on(settingsProblem, (shown) => {
-      if (shown !== null || waiting === null) return
-      const text = waiting
-      waiting = null
-      setSettingsProblem(text)
-    }),
+  const settingsProblem = useProblemNotice(
+    untrack(() => props.settingsProblem),
+    lastUser,
   )
 
   createEffect(on(() => settings.theme, setTheme, { defer: true }))
@@ -1203,100 +977,17 @@ export function App(props: AppProps) {
     const open = dialog()
     return open?.name === "model" ? { text: open.query } : null
   }
-  // A pick goes to the agent only when it changed what the knobs show. One the agent turns down goes back to what the
-  // session runs.
-  const toModel = (id: string | null) => {
-    if (id === null || !props.knobs) return
-    void props.knobs.setModel(modelRef(id)).then((picked) => {
-      if (picked.ok) return
-      setControlProblem({ text: picked.problem })
-      const running = sessionModel()
-      if (running) setKnobs({ model: running })
-    })
-  }
-  // An agent that tells its models, model and effort as events has them in the session, and the knobs show them.
-  createEffect(
-    on(
-      () => props.session.models,
-      (groups) => {
-        if (groups) setModelChoices(modelChoices(groups.flatMap((group) => group.models)))
-      },
-    ),
-  )
-  const sessionModel = () => {
-    const ref = props.session.model
-    if (ref === undefined || ref === null) return ref
-    return ref.provider === null ? ref.id : providerModelId(ref.provider, ref.id)
-  }
-  createEffect(
-    on(sessionModel, (id) => {
-      if (id !== undefined) setKnobs({ model: id })
-    }),
-  )
-  createEffect(
-    on(
-      () => props.session.effort,
-      (effort) => {
-        if (effort !== undefined) setKnobs({ effort })
-      },
-    ),
-  )
-  // A model of another provider, from Shift+←→: the next message switches to it.
-  const [pendingModel, setPending] = createSignal<PickerModel | null>(null)
-  // The running provider's models come from its own lists, the others' from the catalog: null while one is listed.
-  const [catalogs, setCatalogs] = createSignal<ReadonlyMap<AgentKindId, ModelRow[] | null>>(new Map())
-  const otherProviders = () => (props.models?.added() ?? []).filter(({ id }) => id !== props.agent.id)
-  const readCatalogs = () => new Map(otherProviders().map(({ id }) => [id, props.models?.listed(id) ?? null]))
-  const modelGroups = (lists: ReadonlyMap<AgentKindId, ModelRow[] | null>): PickerGroup[] => {
-    const own = props.provider.models()
-    const running: PickerGroup = {
-      provider: props.agent.id,
-      name: props.agent.name,
-      models: modelIds().map((id) => pickerModel(props.agent.id, id, modelRef(id), own)),
-    }
-    return [
-      running,
-      ...otherProviders().map(({ id, name }) => {
-        const known = lists.get(id)
-        return {
-          provider: id,
-          name,
-          models: known ? modelChoices(known).map((one) => pickerModel(id, one.id, one.ref, known)) : null,
-        }
-      }),
-    ]
-  }
-  // What `@` lists above the files: the models a subagent can run on, favorites first, then the agents.
-  const mentionables = (query: string): Mentionable[] => {
-    const models = props.models
-    if (!models || props.caps.clientTools === "none") return []
-    const groups = modelGroups(readCatalogs())
-    const names = new Map(groups.map((group) => [group.provider, group.name]))
-    const all = groups.flatMap((group) => group.models ?? []).filter((one) => !isHidden(one.provider, one.ref))
-    const choices = all.map((model) => ({ provider: { id: model.provider }, row: model, model }))
-    const found = choices.filter(({ model }) => modelMatches(model, query))
-    const favorite = ({ model }: (typeof choices)[number]) => isFavorite(model.provider, model.ref)
-    const shown = [...found.filter(favorite), ...found.filter((one) => !favorite(one))].slice(0, MENTION_MODELS)
-    const needle = query.trim().toLowerCase()
-    return [
-      ...shown.map((choice) => ({
-        name: mentionName(choice, choices),
-        note: [names.get(choice.model.provider), choice.model.ref.provider].filter(Boolean).join(" · "),
-      })),
-      ...models
-        .agents()
-        .filter((one) => one.name.toLowerCase().includes(needle))
-        .map((one) => ({ name: one.name, note: one.description })),
-    ]
-  }
-  const promptProvider = createMemo((): InputProvider => ({ ...props.provider, mentionables }))
+  const models = useModels(props, {
+    sent: () => !userItems().every((item) => item?.kind === "user" && item.held),
+    refill: (draft) => refill(draft),
+  })
   // As the picker opens, a provider the catalog has no list of, or one listed by another version, is listed again.
   const openModels = (query = "") => {
-    listCatalogs()
+    models.list()
     setDialog({ name: "model", query })
   }
   const openList = (name: StatusList, back = false) => {
-    if (name === "agents") listCatalogs()
+    if (name === "agents") models.list()
     if (name === "permissions") props.permissions?.refresh()
     setDialog({ name, back })
   }
@@ -1323,99 +1014,6 @@ export function App(props: AppProps) {
     caps: props.caps,
     makesTitles: props.oneShot !== undefined,
   })
-  const listCatalogs = () => {
-    const lists = readCatalogs()
-    setCatalogs(lists)
-    for (const id of lists.keys())
-      void props.models
-        ?.ensure(id)
-        .then(() => setCatalogs((now) => new Map(now).set(id, props.models?.listed(id) ?? [])))
-  }
-  const currentModel = () => {
-    const id = settings.model ?? props.model()
-    return id === null ? null : { provider: props.agent.id, id }
-  }
-  // A model of the running provider switches in place; another provider's starts a new session on it, which the
-  // conversation moves to as text. A message sent on a pending choice asks first.
-  const chooseModel = (model: PickerModel, first: Submission | null = null): boolean => {
-    if (model.provider === props.agent.id) {
-      setPending(null)
-      toModel(pickModel(model.id))
-      return true
-    }
-    const models = props.models
-    if (!models) return false
-    const start = (handoff: Handoff | null) => {
-      setPending(null)
-      models.start(model.provider, model.ref, first, handoff)
-    }
-    if (userItems().every((item) => item?.kind === "user" && item.held)) {
-      start(null)
-      return true
-    }
-    const carried = models.carry(model.provider, model.ref)
-    if (!carried.ok) {
-      setControlProblem({ text: carried.problem })
-      return false
-    }
-    if (!first) {
-      start(carried.handoff)
-      return true
-    }
-    void models.confirm(model.provider, model.ref, carried.handoff).then((yes) => {
-      if (yes) start(carried.handoff)
-      else refill(first.draft)
-    })
-    return true
-  }
-  // Another provider's model waits as the pending choice until a message is sent.
-  const stepModel = (step: 1 | -1) => {
-    const walk = modelWalk(modelGroups(readCatalogs()))
-    const now = pendingModel() ?? currentModel()
-    const at = walk.findIndex((one) => now !== null && isModelOf(one, now))
-    const next = walk[at === -1 ? 0 : (at + step + walk.length) % walk.length]
-    if (!next) return
-    if (next.provider === props.agent.id) {
-      setPending(null)
-      toModel(pickModel(next.id))
-    } else setPending(next)
-  }
-  const pendingText = () => {
-    const model = pendingModel()
-    if (!model) return null
-    const name = props.models?.added().find(({ id }) => id === model.provider)?.name ?? model.provider
-    return `${model.label} · ${name}`
-  }
-  // The levels of the model the session uses; `levels` leaves out the ones the agent sets from a message.
-  const efforts = () => effortsOf(props.provider.models(), settings.model ?? props.model())
-  const levels = () => efforts().filter((level) => level.message === undefined)
-  const toEffort = (level: EffortId | null) => {
-    if (level === null || !props.caps.effort) return
-    void knobTaken(props.knobs?.setEffort(level)).then((taken) => {
-      // Shows again what the session still runs with.
-      const effort = props.session.effort
-      if (!taken && effort !== undefined) setKnobs({ effort })
-    })
-  }
-  // The Config tab saves these; the running session takes them too.
-  createEffect(
-    on(
-      () => settings.thinking,
-      (thinking) => {
-        if (props.caps.thinking) void knobTaken(props.knobs?.setThinking(thinking !== "hidden"))
-      },
-      { defer: true },
-    ),
-  )
-  createEffect(
-    on(
-      pickedMode,
-      (picked) => {
-        if (picked?.agent === props.agent.id && picked.mode !== null) void knobTaken(props.knobs?.setMode(picked.mode))
-      },
-      { defer: true },
-    ),
-  )
   // A knob command with a value YellowCode knows picks it here. Any other value goes on to the agent's own command, and
   // where the agent has none, YellowCode's own /model and /effort say why instead.
   // YellowCode's own commands, knobs and mod commands run in the session they are typed in.
@@ -1443,10 +1041,10 @@ export function App(props: AppProps) {
         openModels()
         return true
       }
-      const named = modelsNamed(modelGroups(readCatalogs()), value)
+      const named = modelsNamed(models.known(), value)
       const [only] = named
       if (named.length > 1) openModels(value)
-      else if (only) chooseModel(only)
+      else if (only) models.choose(only)
       else return untaken(`No added provider has a model ${value}`)
       return true
     }
@@ -1454,9 +1052,9 @@ export function App(props: AppProps) {
       setDialog({ name: "choice", kind: knob })
       return true
     }
-    const level = levels().find((known) => known.id === value.toLowerCase())
+    const level = models.levels().find((known) => known.id === value.toLowerCase())
     if (!level) return untaken(`${props.agent.name} has no effort ${value} for this model`)
-    toEffort(pickEffort(level.id))
+    models.toEffort(pickEffort(level.id))
     return true
   }
 
@@ -1667,103 +1265,23 @@ export function App(props: AppProps) {
     const copied = await copyText(exportText())
     waitNotice(copied ? "Conversation copied" : "Could not copy the conversation")
   }
-  const reportVersions = async (info: SessionInfo | null) => {
-    const installed = props.agents ? (props.agents.installed() ?? (await props.agents.detect())) : []
-    return (props.agents?.known ?? [props.agent]).map(({ id, name }) => ({
-      name,
-      version:
-        (id === props.agent.id ? info?.cliVersion : undefined) ??
-        installed.find((choice) => choice.id === id)?.version ??
-        null,
-    }))
-  }
   // ctrl+o shows the copied report.
   let copiedReport = ""
   const copyReport = async () => {
-    const info = currentInfo(props.session, props.firstInfo ?? null)
-    const servers = shownServers() ?? []
-    // What the session loaded, where the provider says it; its own built-in ones are left out.
-    const plugins = (info?.plugins ?? []).filter((plugin) => !plugin.source?.endsWith("@builtin"))
-    const mode = props.session.permissionMode ?? props.firstInfo?.permissionMode ?? null
-    const text = reportMarkdown({
-      environment: [...hostFacts(await reportVersions(info)), ...terminalFacts(renderer.capabilities)],
-      settings: [
-        ...settingsFacts(
-          settings,
-          { id: props.agent.id, name: props.agent.name, modes: props.provider.modes() },
-          props.agents?.known ?? [props.agent],
-          settingsProblem(),
-        ),
-        folderFact(process.cwd()),
-      ],
-      session: [
-        ["Model", modelName(settings.model ?? props.model() ?? "")],
-        ["Effort", settings.effort],
-        ["Permission mode", mode === null ? null : modeLabel(props.provider.modes(), mode)],
-        ["Skills", String(props.provider.skills()?.length ?? 0)],
-        ["Tools", info ? String(info.tools.length) : null],
-        ["File rewind", fileRewindFact(props.rewind?.offReason?.())],
-      ],
-      extensions: [
-        ["MCP", namesWithCount(servers.map((server) => server.name))],
-        sharedSessionFact(props.shared?.()),
-        ["Plugins", namesWithCount(plugins.map((plugin) => plugin.name))],
-      ],
-      log: logTail(50),
-    })
+    const text = await sessionReport(props, { problem: settingsProblem(), terminal: renderer.capabilities })
     const copied = await copyText(text)
     copiedReport = copied ? text : ""
     waitNotice(copied ? [REPORT_COPIED, ...hinted("report", "view")].join(" · ") : "Could not copy the report")
   }
   const busy = () =>
     props.rewind !== undefined && props.replay === null && !props.readOnly && props.session.status === "running"
-  // A side question goes to a copy of the session the agent does not keep; the conversation never sees it.
-  const [side, setSide] = createSignal<SideTurn[] | null>(null)
-  const askNext = (question: string, earlier: SideTurn[]) => {
-    const asked: SideTurn = { question, answer: undefined }
-    setSide([...earlier, asked])
-    void askSide(question, earlier).then((said) => {
-      // Nothing but blanks would leave the question with an empty space under it.
-      if (said !== null && !said.trim()) log.warn("a side question got an empty answer")
-      const answer = said?.trim() ? said : null
-      setSide((shown) => shown?.map((turn) => (turn === asked ? { question, answer } : turn)) ?? null)
-    })
-  }
-  const sideQuestion = (question: string): boolean => {
-    if (!question) {
-      waitNotice("Type the question after /btw")
-      return false
-    }
-    if (!props.oneShot || props.replay !== null || props.readOnly || !sideRef()) {
-      waitNotice(props.readOnly ? SAVED_NOTICE : `Not available with ${props.agent.name} yet`)
-      return false
-    }
-    // The prompt clears first; the band takes its place after.
-    queueMicrotask(() => {
-      askNext(question, [])
-      setDialog({ name: "btw" })
-    })
-    return true
-  }
-  const closeSide = () => {
-    setSide(null)
-    if (dialog()?.name === "btw") setDialog(null)
-  }
-  // The id the session reports, which a /clear changes, else the one the agent started with.
-  const sideRef = (): SessionRef | null => {
-    const id = props.session.info?.id
-    return id ? { agent: props.agent.id, id } : (props.sessionRef?.() ?? null)
-  }
-  const askSide = (question: string, earlier: SideTurn[]): Promise<string | null> => {
-    const from = sideRef()
-    const model = settings.model ?? props.model()
-    if (!props.oneShot || !from) return Promise.resolve(null)
-    return props.oneShot(sidePrompt(question, earlier), process.cwd(), {
-      from,
-      model: model ? modelRef(model) : null,
-      timeoutMs: SIDE_MS,
-    })
-  }
+  const side = useSideQuestion(props, {
+    say: (text) => waitNotice(text),
+    shown: (open) => {
+      if (open) setDialog({ name: "btw" })
+      else if (dialog()?.name === "btw") setDialog(null)
+    },
+  })
   const waitNotice = (text = `Rewind waits until ${props.agent.name} is idle`) => {
     setRewindNote(text)
     clearTimeout(clearRewindNote)
@@ -1944,9 +1462,9 @@ export function App(props: AppProps) {
   }
   const moveEffort = (by: 1 | -1) => {
     if (props.caps.effort)
-      toEffort(
+      models.toEffort(
         stepEffort(
-          levels().map((level) => level.id),
+          models.levels().map((level) => level.id),
           by,
         ),
       )
@@ -2201,7 +1719,7 @@ export function App(props: AppProps) {
     }
     if (model !== null) {
       key.preventDefault()
-      stepModel(model)
+      models.step(model)
       return
     }
     if (ultracode) {
@@ -2400,20 +1918,20 @@ export function App(props: AppProps) {
       waitNotice("Not available in YellowCode")
       return false
     }
-    if (commandName === "btw") return sideQuestion(commandArgs.trim())
+    if (commandName === "btw") return side.ask(commandArgs.trim())
     // An agent's command on a pending model of another provider runs in that provider's new session.
-    const elsewhere = to ? null : pendingModel()
-    if (elsewhere && commandName && !ownCommand(commandName)) return chooseModel(elsewhere, { text, images, draft })
+    const elsewhere = to ? null : models.pending()
+    if (elsewhere && commandName && !ownCommand(commandName)) return models.choose(elsewhere, { text, images, draft })
     if (typedKnob(commandName, commandArgs.trim())) return true
     if (commandName === "rename" && props.onTitle && props.caps.rename) {
       const name = commandArgs.trim()
       if (name) {
-        setRenamed(name)
+        setName(name)
         return true
       }
       if (!props.caps.namesItself) return nameByTitler()
       // The agent makes the name; its title change brings it here.
-      adoptTitleUntil = Date.now() + ADOPT_TITLE_MS
+      adoptNext()
     }
     if (command === "/reload-skills" && props.extensions && props.caps.skills.reload) {
       void props.extensions.skills
@@ -2469,10 +1987,9 @@ export function App(props: AppProps) {
       waitNotice(props.readOnly ? SAVED_NOTICE : `Not available with ${props.agent.name}`)
       return false
     }
-    const [, typed = "", args = ""] = /^\/(\S+)\s*([\s\S]*)$/.exec(command) ?? []
-    const modCommand = typed ? findModCommand(props.provider.commands(), typed) : undefined
+    const modCommand = commandName ? findModCommand(props.provider.commands(), commandName) : undefined
     if (modCommand) {
-      void modCommand.run(args.trim())
+      void modCommand.run(commandArgs.trim())
       return true
     }
     // A dialog of a list the agent does not fill gives way to the agent's own command of that name. /mcp has the
@@ -2519,9 +2036,9 @@ export function App(props: AppProps) {
       }
       const planned = command.startsWith("/plan ") ? command.slice("/plan ".length).trim() : null
       // A name with a slash in it is a path, which goes out as text.
-      const notListed = /^[^/]+$/.test(typed) && findCommand(props.provider.commands(), typed) === null
+      const notListed = /^[^/]+$/.test(commandName) && findCommand(props.provider.commands(), commandName) === null
       if (props.provider.listedOnly?.() && planned === null && notListed) {
-        waitNotice(`${props.agent.name} has no /${typed} command`)
+        waitNotice(`${props.agent.name} has no /${commandName} command`)
         return false
       }
       // The mode changes before the message goes out, so the message runs in it; a refused send puts it back,
@@ -2537,7 +2054,7 @@ export function App(props: AppProps) {
       const kept = to ? { ...draft, to } : draft
       // A message that cannot go out comes back to the prompt.
       const back = () => refill(kept)
-      if (elsewhere && message) return chooseModel(elsewhere, { text: changed, images, draft, now, checked: true })
+      if (elsewhere && message) return models.choose(elsewhere, { text: changed, images, draft, now, checked: true })
       const accepted = ended() ? (props.onRestart?.(out, back) ?? false) : props.onSubmit(out, back)
       if (!accepted) {
         if (planned !== null && modeBefore) chooseMode(modeBefore)
@@ -2564,7 +2081,7 @@ export function App(props: AppProps) {
   // Ctrl+P: the palette. Its rows are what the keys and the lists can do now.
   const [paletteSessions, setPaletteSessions] = createSignal<SessionList>({ entries: [], names: null })
   const openPalette = () => {
-    listCatalogs()
+    models.list()
     unlisted
       .list()
       .then(setPaletteSessions)
@@ -2584,9 +2101,9 @@ export function App(props: AppProps) {
   }
   const paletteSource = (): PaletteRow[] => {
     const knobs = props.knobs !== undefined && !ended()
-    const groups = modelGroups(catalogs())
+    const groups = models.groups()
     const names = new Map(groups.map((group) => [group.provider, group.name]))
-    const now = pendingModel() ?? currentModel()
+    const now = models.pending() ?? models.current()
     const actions: Record<ActionId, boolean> = {
       search: !welcome(),
       sidebar: !welcome(),
@@ -2594,8 +2111,8 @@ export function App(props: AppProps) {
       ultracode: knobs && !props.readOnly && Boolean(props.caps.extraEffort),
       agents: !welcome(),
       mode: knobs && nextMode(props.provider.modes(), props.session.permissionMode) !== null,
-      "effort-up": knobs && props.caps.effort && levels().length > 1,
-      "effort-down": knobs && props.caps.effort && levels().length > 1,
+      "effort-up": knobs && props.caps.effort && models.levels().length > 1,
+      "effort-down": knobs && props.caps.effort && models.levels().length > 1,
       background: foreground().length > 0,
     }
     return paletteRows({
@@ -2614,7 +2131,7 @@ export function App(props: AppProps) {
   const runPalette = ({ target }: PaletteRow) => {
     setDialog(null)
     if (target.kind === "action") paletteActions[target.action]()
-    else if (target.kind === "model") chooseModel(target.model)
+    else if (target.kind === "model") models.choose(target.model)
     else if (target.kind === "session") props.sessions.open(target.entry)
     else if (target.kind === "setting") setDialog({ name: "settings", tab: "config", row: target.row })
     else {
@@ -2666,8 +2183,8 @@ export function App(props: AppProps) {
                 ? `${props.agent.name} is not running · Enter restarts it`
                 : `${props.agent.name} is not running`
               : `Message ${props.agent.name}`,
-    model: pendingText() ?? settings.model ?? props.model(),
-    provider: promptProvider(),
+    model: models.pendingText() ?? settings.model ?? props.model(),
+    provider: models.promptProvider(),
     onSubmit: submit,
     onQuit: pressQuit,
     onEscape: pressEscape,
@@ -2675,12 +2192,12 @@ export function App(props: AppProps) {
   })
 
   // One band for all its questions, so what is typed there stays when an answer comes.
-  const sideOpen = createMemo(() => side() !== null && dialog()?.name === "btw")
+  const sideOpen = createMemo(() => side.turns() !== null && dialog()?.name === "btw")
   const sideView = createMemo(() => {
     if (!sideOpen()) return undefined
     return (
       <BtwBand
-        turns={side() ?? []}
+        turns={side.turns() ?? []}
         agent={called()}
         width={promptInnerWidth(chatWidth())}
         onCopy={(text) =>
@@ -2689,8 +2206,8 @@ export function App(props: AppProps) {
             showToast("Copied")
           })
         }
-        onAsk={(question) => askNext(question, side() ?? [])}
-        onClose={closeSide}
+        onAsk={(question) => side.next(question, side.turns() ?? [])}
+        onClose={side.close}
       />
     )
   })
@@ -2899,7 +2416,7 @@ export function App(props: AppProps) {
                 notice={welcomeNotice()}
                 onNotice={welcomeClick()}
                 recent={{ entries: recents(), names: listed().names, selected: recent() }}
-                efforts={props.caps.effort && (props.provider.models().length === 0 || levels().length > 1)}
+                efforts={props.caps.effort && (props.provider.models().length === 0 || models.levels().length > 1)}
                 width={dimensions().width - rightWidth()}
                 height={dimensions().height - bottomHeight()}
               />
@@ -3181,10 +2698,10 @@ export function App(props: AppProps) {
       <Show when={modelsQuery()} keyed>
         {(query) => (
           <ModelPicker
-            groups={modelGroups(catalogs())}
-            current={currentModel()}
+            groups={models.groups()}
+            current={models.current()}
             initialQuery={query.text}
-            onPick={(model) => chooseModel(model)}
+            onPick={(model) => models.choose(model)}
             onClose={() => setDialog(null)}
           />
         )}
@@ -3192,12 +2709,12 @@ export function App(props: AppProps) {
       <Show when={choiceKind() === "effort"}>
         <ChoiceDialog
           title="Effort"
-          choices={efforts()}
+          choices={models.efforts()}
           current={settings.effort}
           onChoose={(id) => {
-            const level = efforts().find((known) => known.id === id)
+            const level = models.efforts().find((known) => known.id === id)
             if (level?.message !== undefined) props.onSubmit({ text: level.message, images: [], to: null }, () => {})
-            else if (level) toEffort(pickEffort(level.id))
+            else if (level) models.toEffort(pickEffort(level.id))
           }}
           onClose={() => setDialog(null)}
         />
@@ -3223,7 +2740,7 @@ export function App(props: AppProps) {
         )}
       </Show>
       <Show when={dialog()?.name === "agents"}>
-        <AgentsDialog cwd={process.cwd()} groups={modelGroups(catalogs())} onClose={closeList} />
+        <AgentsDialog cwd={process.cwd()} groups={models.groups()} onClose={closeList} />
       </Show>
       <Show when={dialog()?.name === "palette"}>
         <PaletteDialog rows={paletteSource()} onRun={runPalette} onClose={() => setDialog(null)} />

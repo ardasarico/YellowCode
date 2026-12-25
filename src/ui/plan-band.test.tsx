@@ -14,7 +14,8 @@ import { DEFAULT_SETTINGS } from "../session/settings-file.ts"
 import type { Ask } from "../session/types.ts"
 import { folderAsk } from "../trust/ask.ts"
 import { startTheme } from "../theme/theme.ts"
-import { App, type KnobActions, type Message } from "./app.tsx"
+import { App, type Message } from "./app.tsx"
+import type { KnobActions } from "./models.ts"
 
 const OPENCODE_MODES: ModeRow[] = [
   { id: "build", label: "build", description: "", kind: "auto", cycle: true, available: true, group: null },

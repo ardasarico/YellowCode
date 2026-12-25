@@ -2,10 +2,15 @@ import { type Accessor, createEffect, createMemo, createSignal, on, untrack } fr
 import { type OneShot, type SessionTitle, titleSession } from "../session/titler.ts"
 import type { Session } from "../session/types.ts"
 import { itemsOf } from "../session/walk.ts"
+import type { AppProps } from "./app.tsx"
+import { settings } from "../session/settings.ts"
+
+// A bare /rename takes up the title the agent sets this soon after.
+const ADOPT_TITLE_MS = 10_000
 
 // Refreshes the title after every user message; one request at a time, then once more if messages arrived meanwhile.
 // A message isCommand rules out (/model sonnet, /clear) names no work, so it neither asks nor counts.
-export function useSessionTitle(
+function useSessionTitle(
   session: () => Session,
   ask: OneShot,
   enabled: () => boolean,
@@ -51,4 +56,103 @@ export function useSessionTitle(
     ),
   )
   return title
+}
+
+type TitleProps = Pick<AppProps, "session" | "caps" | "oneShot" | "readOnly" | "title" | "onTitle" | "onShownTitle">
+
+// The title the session shows, whatever its source. `runsBuiltin`: the message is one of the agent's own commands.
+export function useShownTitle(props: TitleProps, runsBuiltin: (text: string) => boolean, say: (text: string) => void) {
+  const ownTitle = useSessionTitle(
+    () => props.session,
+    (prompt, cwd) => props.oneShot?.(prompt, cwd) ?? Promise.resolve(null),
+    () => props.oneShot !== undefined && settings.sessionTitle === "yellowcode",
+    untrack(() => props.readOnly ?? props.title),
+    runsBuiltin,
+  )
+  // A name given with /rename (or the one the agent makes for a bare /rename) wins over both sources until a /clear.
+  const [renamed, setName] = createSignal<string | null>(null)
+  const toAgentTitle = (name: string) => {
+    if (props.caps.rename) props.onTitle?.(name)
+  }
+  let adoptTitleUntil = 0
+  createEffect(
+    on(
+      () => props.session.conversation,
+      () => {
+        setName(null)
+        adoptTitleUntil = 0
+      },
+      { defer: true },
+    ),
+  )
+  // Sent again once the session's id is known: claude takes a title only after it said the id, which can be after the
+  // /rename. An agent that never says one takes it at once.
+  createEffect(
+    on(
+      () => [renamed(), props.session.info?.id] as const,
+      ([name]) => {
+        if (name) toAgentTitle(name)
+      },
+    ),
+  )
+  createEffect(
+    on(
+      () => props.session.agentTitle,
+      (text) => {
+        if (Date.now() > adoptTitleUntil || !text) return
+        adoptTitleUntil = 0
+        setName(text)
+      },
+      { defer: true },
+    ),
+  )
+  createEffect(on(ownTitle, (next) => next && !renamed() && toAgentTitle(next.title), { defer: true }))
+  // The agent's own title has no summary, so the sidebar shows the first message under it.
+  const agentTitle = () => {
+    const text = props.session.agentTitle
+    return text === null ? null : { title: text, summary: "" }
+  }
+  // A resumed session shows the title it was listed under until the agent reports one, or a /clear starts over.
+  const listedTitle = untrack(() => props.title) ?? null
+  // claude carries a title over into the session a /clear starts, so YellowCode's own source shows only its own.
+  // An agent that titles its own sessions shows its titles when YellowCode cannot make them.
+  const sourceTitle = () =>
+    props.readOnly ||
+    (settings.sessionTitle === "yellowcode" && (props.caps.titles === "none" || props.oneShot !== undefined))
+      ? ownTitle()
+      : (agentTitle() ?? (props.session.conversation === 0 ? listedTitle : null))
+  const title = () => {
+    const name = renamed()
+    return name ? { title: name, summary: sourceTitle()?.summary ?? "" } : sourceTitle()
+  }
+  createEffect(() => props.onShownTitle?.(title()?.title ?? ""))
+  // A bare /rename for an agent that makes no name itself. False: there is nothing to make one from, or with.
+  function nameByTitler(): boolean {
+    const ask = props.oneShot
+    const messages = props.session.items.flatMap((id) => {
+      const item = props.session.byId[id]
+      return item?.kind === "user" && !item.held && !runsBuiltin(item.text) ? [item.text] : []
+    })
+    if (!ask || messages.length === 0) {
+      say("Type the name after /rename")
+      return false
+    }
+    const asked = props.session.conversation
+    void titleSession(messages, ask)
+      .catch(() => null)
+      .then((next) => {
+        // A name for the conversation before a /clear would name the new one.
+        if (asked !== props.session.conversation) return
+        if (next) setName(next.title)
+        else say("Could not make a name · type one after /rename")
+      })
+    return true
+  }
+  return {
+    title,
+    setName,
+    // The next title the agent tells is the name it made for a bare /rename.
+    adoptNext: (): void => void (adoptTitleUntil = Date.now() + ADOPT_TITLE_MS),
+    nameByTitler,
+  }
 }
