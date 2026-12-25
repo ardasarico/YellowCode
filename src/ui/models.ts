@@ -27,7 +27,7 @@ import {
   modelRef,
   settings,
   pickedMode,
-} from "../session/settings.ts"
+} from "../settings/settings.ts"
 import type { AppProps } from "./app.tsx"
 import type { Draft } from "../input/draft.ts"
 import { pickerModel } from "./model-picker.tsx"

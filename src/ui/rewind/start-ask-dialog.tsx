@@ -1,7 +1,7 @@
 import { createMemo, untrack } from "solid-js"
 import type { StartAsk } from "../../live/start-asks.ts"
 import type { Deleted } from "../../rewind/backups.ts"
-import { settings } from "../../session/settings.ts"
+import { settings } from "../../settings/settings.ts"
 import { Dialog } from "../dialog/dialog.tsx"
 import type { DialogItem } from "../dialog/list.ts"
 import { cutPath, formatClock, plural } from "../format.ts"

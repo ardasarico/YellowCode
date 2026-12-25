@@ -3,7 +3,7 @@ import { type OneShot, type SessionTitle, titleSession } from "../session/titler
 import type { Session } from "../session/types.ts"
 import { itemsOf } from "../session/walk.ts"
 import type { AppProps } from "./app.tsx"
-import { settings } from "../session/settings.ts"
+import { settings } from "../settings/settings.ts"
 
 // A bare /rename takes up the title the agent sets this soon after.
 const ADOPT_TITLE_MS = 10_000

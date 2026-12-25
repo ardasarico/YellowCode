@@ -1,4 +1,4 @@
-import { settings } from "../session/settings.ts"
+import { settings } from "../settings/settings.ts"
 import { theme } from "../theme/theme.ts"
 import { cutPath, modelName } from "./format.ts"
 import { cut } from "../text.ts"

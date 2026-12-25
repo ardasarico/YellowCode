@@ -14,7 +14,7 @@ import { terminalProblem } from "./terminal-check.tsx"
 import { invertQueued } from "./invert.ts"
 import { noteKey } from "./ask/typing.ts"
 import { createRoot, createEffect } from "solid-js"
-import { controlProblem, setControlProblem, settings } from "../session/settings.ts"
+import { controlProblem, setControlProblem, settings } from "../settings/settings.ts"
 
 const NOTICE = "Something went wrong · /report copies details for a bug report"
 const reported = new Set<string>()

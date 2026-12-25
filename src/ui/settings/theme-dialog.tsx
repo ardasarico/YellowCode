@@ -1,5 +1,5 @@
 import { createResource, createSignal, onCleanup } from "solid-js"
-import { settings } from "../../session/settings.ts"
+import { settings } from "../../settings/settings.ts"
 import { addTheme, fetchThemeList, type ListedTheme } from "../../theme/list.ts"
 import { reloadThemes, theme, themeEntries } from "../../theme/theme.ts"
 import { Dialog } from "../dialog/dialog.tsx"

@@ -10,8 +10,8 @@ import {
   type PickerSection,
   pickerSections,
 } from "../models/picker.ts"
-import { modelKey } from "../session/settings-file.ts"
-import { isFavorite, isHidden, toggleFavorite, toggleHidden } from "../session/settings.ts"
+import { modelKey } from "../settings/settings-file.ts"
+import { isFavorite, isHidden, toggleFavorite, toggleHidden } from "../settings/settings.ts"
 import { theme } from "../theme/theme.ts"
 import { Dialog } from "./dialog/dialog.tsx"
 import { type DialogItem, type DialogSection, jumpStep } from "./dialog/list.ts"

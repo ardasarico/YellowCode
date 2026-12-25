@@ -28,7 +28,7 @@ import {
   setControlProblem,
   setKnobs,
   setModelChoices,
-} from "../../../session/settings.ts"
+} from "../../../settings/settings.ts"
 import type { Launch } from "./args.ts"
 import type { Requests } from "./requests.ts"
 import { errorText } from "../../../errors.ts"

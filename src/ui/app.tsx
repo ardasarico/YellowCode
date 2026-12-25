@@ -58,7 +58,7 @@ import {
   settings,
   stepEffort,
   toggleUltracode,
-} from "../session/settings.ts"
+} from "../settings/settings.ts"
 import { ChoiceDialog } from "./dialog/choice-dialog.tsx"
 import { existsSync, statSync } from "node:fs"
 import { resolve } from "node:path"

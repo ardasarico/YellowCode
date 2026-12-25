@@ -12,7 +12,7 @@ import {
 import { useKeyboard } from "@opentui/solid"
 import { createEffect, createMemo, createSignal, on, onCleanup } from "solid-js"
 import { log } from "../../log/log.ts"
-import { settings } from "../../session/settings.ts"
+import { settings } from "../../settings/settings.ts"
 import { syntaxStyle, theme } from "../../theme/theme.ts"
 import { mix } from "../color.ts"
 import { cutPath } from "../format.ts"

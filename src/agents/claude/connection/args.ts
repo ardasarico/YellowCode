@@ -1,6 +1,6 @@
 import type { OwnMcp } from "../../../agent/agent.ts"
 import type { ModeId } from "../../../agent/ids.ts"
-import type { StoredSettings } from "../../../session/settings-file.ts"
+import type { StoredSettings } from "../../../settings/settings-file.ts"
 import { OWN_AGENTS, OWN_ASK, OWN_MEMORY, OWN_SESSIONS } from "../../../own-tools/names.ts"
 import { instructionsFor } from "../../../agent/yellowcode-prompt.ts"
 

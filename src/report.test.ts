@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { scrub, settingsFacts } from "./report.ts"
-import { DEFAULT_SETTINGS } from "./session/settings-file.ts"
+import { DEFAULT_SETTINGS } from "./settings/settings-file.ts"
 
 test("a report hides the home folder and the user name, and leaves a short name alone", () => {
   expect(scrub("/Users/someone/code/app.ts by someone", "/Users/someone", "someone")).toBe("~/code/app.ts by user")

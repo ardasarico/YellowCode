@@ -1,5 +1,5 @@
 // Taking the conversation, its files and its background work back to before a prompt, and forward again with /redo.
-import { controlProblem, setControlProblem } from "../session/settings.ts"
+import { controlProblem, setControlProblem } from "../settings/settings.ts"
 import type { FileRewind } from "../rewind/rewind-files.ts"
 import type { Sends } from "./send.ts"
 import type { Live, View } from "./live.ts"

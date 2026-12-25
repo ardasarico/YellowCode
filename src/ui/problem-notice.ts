@@ -1,8 +1,8 @@
 // The one problem the notice row shows: of the settings file, or what the agent refused.
 import { type Accessor, createSignal, createEffect, on } from "solid-js"
 import type { ItemId } from "../session/types.ts"
-import { SAVE_PROBLEM, failedSaves } from "../session/settings-file.ts"
-import { controlProblem, settings, pickedMode } from "../session/settings.ts"
+import { SAVE_PROBLEM, failedSaves } from "../settings/settings-file.ts"
+import { controlProblem, settings, pickedMode } from "../settings/settings.ts"
 
 // `first`: the settings file's own, from the start. `lastUser`: the newest message, which clears what is past.
 export function useProblemNotice(first: string | null, lastUser: Accessor<ItemId | null>): Accessor<string | null> {

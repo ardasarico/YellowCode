@@ -12,8 +12,8 @@ import { OPENCODE, OPENCODE_NAME } from "../agents/opencode/caps.ts"
 import { detect as detectOpencode } from "../agents/opencode/detect.ts"
 import { PI, PI_NAME } from "../agents/pi/caps.ts"
 import { detect as detectPi } from "../agents/pi/detect.ts"
-import { lastOpened } from "../session/project-last.ts"
-import { pickAgent, type StoredSettings } from "../session/settings-file.ts"
+import { lastOpened } from "../settings/project-last.ts"
+import { pickAgent, type StoredSettings } from "../settings/settings-file.ts"
 
 export const KNOWN_AGENTS: { id: AgentKindId; name: string; detect: () => Promise<Detection> }[] = [
   { id: CLAUDE, name: CLAUDE_NAME, detect: () => detectClaude() },

@@ -5,7 +5,7 @@ import type { AppProps } from "./app.tsx"
 import { log } from "../log/log.ts"
 import { SAVED_NOTICE } from "./format.ts"
 import type { SessionRef } from "../agent/sessions.ts"
-import { settings, modelRef } from "../session/settings.ts"
+import { settings, modelRef } from "../settings/settings.ts"
 
 const SIDE_MS = 120_000
 // Each question goes to a fresh copy of the session, which knows nothing of the ones before it.

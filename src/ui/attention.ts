@@ -2,7 +2,7 @@ import { CliRenderEvents, type CliRenderer } from "@opentui/core"
 import { createEffect, createMemo, createSignal, on, onCleanup, type Accessor } from "solid-js"
 import { editorOpen } from "../input/editor.ts"
 import { log } from "../log/log.ts"
-import type { NotificationSetting } from "../session/settings-file.ts"
+import type { NotificationSetting } from "../settings/settings-file.ts"
 import type { Session } from "../session/types.ts"
 import { asksQuestions, pendingAsk } from "./ask/ask-surface.tsx"
 

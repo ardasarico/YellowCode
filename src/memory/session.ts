@@ -1,7 +1,7 @@
 // The project's memory in the running session: its tools and its rules for the model, and the chat's word of each save.
 import type { AgentKind, ClientTool, McpLaunch } from "../agent/agent.ts"
 import type { Live } from "../live/live.ts"
-import { settings } from "../session/settings.ts"
+import { settings } from "../settings/settings.ts"
 import { placeLaunch } from "../trust/outside.ts"
 import { memoryInstructions } from "./prompt.ts"
 import { memoryLaunch } from "./server.ts"

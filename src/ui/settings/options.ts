@@ -11,8 +11,8 @@ import {
   setSessionSettings,
   setSetting,
   settings,
-} from "../../session/settings.ts"
-import { MAX_SUBAGENTS, type StoredSettings } from "../../session/settings-file.ts"
+} from "../../settings/settings.ts"
+import { MAX_SUBAGENTS, type StoredSettings } from "../../settings/settings-file.ts"
 import { setTheme, theme, themeEntries, themeId } from "../../theme/theme.ts"
 import type { DialogItem, DialogSection } from "../dialog/list.ts"
 import { editorChoices, editorName } from "../dialog/open-file.ts"

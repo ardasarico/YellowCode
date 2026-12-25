@@ -1,6 +1,6 @@
 import type { Detection } from "../agent/agent.ts"
 import type { AgentKindId } from "../agent/ids.ts"
-import { changedList, loadSettings, saveChange, type StoredSettings } from "../session/settings-file.ts"
+import { changedList, loadSettings, saveChange, type StoredSettings } from "../settings/settings-file.ts"
 import { askProviders, type ProviderRow } from "./providers-prompt.ts"
 
 export type KnownProvider = { id: AgentKindId; name: string; detect: () => Promise<Detection> }

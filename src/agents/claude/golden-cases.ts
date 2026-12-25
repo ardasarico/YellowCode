@@ -20,7 +20,7 @@ import { OWN_ASK_INIT } from "../../own-tools/ask-tool.ts"
 import type { Requests } from "./connection/requests.ts"
 import { agentMessage } from "../../session/agent-message.ts"
 import { createSession, type SessionStore } from "../../session/session.ts"
-import { DEFAULT_SETTINGS, type StoredSettings } from "../../session/settings-file.ts"
+import { DEFAULT_SETTINGS, type StoredSettings } from "../../settings/settings-file.ts"
 import {
   controlProblem,
   initSettings,
@@ -32,7 +32,7 @@ import {
   setModelChoices,
   settings,
   toggleUltracode,
-} from "../../session/settings.ts"
+} from "../../settings/settings.ts"
 import { keptReply } from "../shared/kept-reply.ts"
 
 const IMAGES: outgoing.OutgoingImage[] = [

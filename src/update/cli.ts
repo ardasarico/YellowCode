@@ -1,5 +1,5 @@
 import { appVersion } from "../build-info.ts"
-import { loadSettings } from "../session/settings-file.ts"
+import { loadSettings } from "../settings/settings-file.ts"
 import { applyUpdate, holdBelow, installPackage, lock, type Target, useInstalled } from "./apply.ts"
 import { type Channel, type Platform, SEMVER } from "./channels.ts"
 import { fetchChannels, pickUpdate } from "./check.ts"

@@ -3,8 +3,8 @@ import { homedir } from "node:os"
 import { join } from "node:path"
 import { runEditor, userEditor, type UserEditor } from "../../input/editor.ts"
 import { log } from "../../log/log.ts"
-import type { Editor } from "../../session/settings-file.ts"
-import { settings } from "../../session/settings.ts"
+import type { Editor } from "../../settings/settings-file.ts"
+import { settings } from "../../settings/settings.ts"
 
 // On macOS an editor is found by its app and opened by its URL scheme, elsewhere by its command, which takes "path:line"
 // after `args`.

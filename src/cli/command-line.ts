@@ -82,7 +82,7 @@ async function runCommand(name: CommandName, args: string[]): Promise<number> {
       const { MOD_USAGE, runModCommand } = await import("../mods/install/cli.ts")
       if (asked) return usage(MOD_USAGE, true)
       const { KNOWN_AGENTS, openingAgent } = await import("./known-agents.ts")
-      const { loadSettings } = await import("../session/settings-file.ts")
+      const { loadSettings } = await import("../settings/settings-file.ts")
       return runModCommand(args, {
         opening: () => openingAgent(loadSettings(undefined, false).settings),
         name: (id) => KNOWN_AGENTS.find((agent) => agent.id === id)?.name ?? id,
@@ -120,7 +120,7 @@ async function printReport(): Promise<number> {
     await Promise.all([
       import("./known-agents.ts"),
       import("../report.ts"),
-      import("../session/settings-file.ts"),
+      import("../settings/settings-file.ts"),
       import("../agents/claude/caps.ts"),
       import("../agents/claude/lists.ts"),
       import("../mcp/trust.ts"),

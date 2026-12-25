@@ -35,8 +35,8 @@ import {
   setKnobs,
   setSessionSettings,
   settings,
-} from "./session/settings.ts"
-import { loadSettings } from "./session/settings-file.ts"
+} from "./settings/settings.ts"
+import { loadSettings } from "./settings/settings-file.ts"
 import { commandLine } from "./cli/command-line.ts"
 import { addedIds, KNOWN_AGENTS } from "./cli/known-agents.ts"
 import { settleProviders } from "./setup/providers.ts"

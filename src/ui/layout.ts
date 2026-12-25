@@ -1,4 +1,4 @@
-import type { SidebarSetting } from "../session/settings-file.ts"
+import type { SidebarSetting } from "../settings/settings-file.ts"
 
 export type SidebarOverride = "open" | "closed" | null
 type SidebarMode = "docked" | "overlay" | "hidden"

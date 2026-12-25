@@ -1,6 +1,6 @@
 import { createSignal, onMount } from "solid-js"
 import type { AgentKindId } from "../agent/ids.ts"
-import { addProvider, removeProvider, settings } from "../session/settings.ts"
+import { addProvider, removeProvider, settings } from "../settings/settings.ts"
 import { theme } from "../theme/theme.ts"
 import { Dialog } from "./dialog/dialog.tsx"
 import type { DialogRow } from "./dialog/list.ts"

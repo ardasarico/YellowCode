@@ -1,4 +1,4 @@
-import { setActionKeys, settings } from "../session/settings.ts"
+import { setActionKeys, settings } from "../settings/settings.ts"
 import { type KeyBinding, matches, parseKey, showKey } from "./keys.ts"
 
 type KeyEvent = Parameters<typeof matches>[1]
