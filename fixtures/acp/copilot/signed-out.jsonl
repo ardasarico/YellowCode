@@ -1,0 +1,7 @@
+{"kind":"meta","scenario":"signed-out","copilot":"1.0.129","root":"<root>"}
+{"kind":"out","c":0,"n":0,"t":91,"msg":{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{"fs":{"readTextFile":true,"writeTextFile":true},"terminal":true,"elicitation":{"form":{}}},"clientInfo":{"name":"yellowcode","version":"0"}}}}
+{"kind":"in","c":0,"t":388,"after":1,"msg":{"jsonrpc":"2.0","id":0,"result":{"protocolVersion":1,"agentCapabilities":{"auth":{"logout":{}},"loadSession":true,"mcpCapabilities":{"http":true,"sse":true},"promptCapabilities":{"image":true,"audio":false,"embeddedContext":true},"sessionCapabilities":{"close":{},"list":{}}},"agentInfo":{"name":"Copilot","title":"Copilot","version":"1.0.129"},"authMethods":[{"id":"copilot-login","name":"Log in with Copilot CLI","description":"Run `copilot login` in the terminal","_meta":{"terminal-auth":{"command":"<copilot>","args":["login"],"label":"Copilot Login"}}}],"_meta":{"steering":{"supported":true},"github.com/copilot":{"approveReadOnlyShellCommands":false}}}}}
+{"kind":"out","c":0,"n":1,"t":388,"msg":{"jsonrpc":"2.0","id":1,"method":"session/new","params":{"cwd":"<root>/project","mcpServers":[]}}}
+{"kind":"in","c":0,"t":417,"after":2,"msg":{"jsonrpc":"2.0","id":1,"error":{"code":-32000,"message":"Authentication required"}}}
+{"kind":"out","c":0,"n":2,"t":417,"msg":{"jsonrpc":"2.0","id":2,"method":"session/list","params":{"cwd":"<root>/project"}}}
+{"kind":"in","c":0,"t":417,"after":3,"msg":{"jsonrpc":"2.0","id":2,"result":{"sessions":[]}}}
