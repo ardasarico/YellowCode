@@ -4,6 +4,7 @@ import { z } from "zod"
 import { log } from "../../log/log.ts"
 import type { Transport } from "./transport.ts"
 import { answerOf, dataOf } from "./wire/envelope.ts"
+import { within } from "../../async.ts"
 
 const TITLE_MS = 30_000
 const generated = dataOf(z.looseObject({ text: z.string() }))
@@ -16,12 +17,9 @@ async function generate(
   model: Model | null,
   timeoutMs: number,
 ): Promise<string | null> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const late = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), timeoutMs)))
   const body = model ? { prompt, model: { providerID: model.providerID, id: model.id } } : { prompt }
   const sent = transport.request({ method: "POST", path: "/api/experimental/generate/text", body }).catch(() => null)
-  const reply = await Promise.race([sent, late])
-  clearTimeout(timer)
+  const reply = await within(sent, timeoutMs)
   const answer = reply ? answerOf(reply, generated, "generated text") : null
   if (answer?.kind === "ok") return answer.value.data.text
   log.warn(

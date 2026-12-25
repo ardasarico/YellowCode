@@ -13,7 +13,8 @@ import { formAsk, formReply, permissionAsk } from "./asks.ts"
 import { readFixture, type HttpLine } from "./fixture.ts"
 import { ELSEWHERE, NOT_OURS, type OwnMcpDeps, STILL_OPEN, startOwnMcp } from "./own-mcp.ts"
 import { realClock } from "./sse.ts"
-import { channel, type Socket, type Transport } from "./transport.ts"
+import { type Socket, type Transport } from "./transport.ts"
+import { createQueue } from "../shared/queue.ts"
 
 const ROOT = join(import.meta.dir, "..", "..", "..")
 const fixture = (name: string) => readFixture(readFileSync(join(ROOT, "fixtures", "opencode", `${name}.jsonl`), "utf8"))
@@ -209,7 +210,7 @@ function sockets() {
     opened: 0,
     transport: {
       request: () => Promise.reject(new Error("no requests")),
-      events: () => channel<unknown>(),
+      events: () => createQueue<unknown>(),
       socket() {
         state.opened += 1
         const socket = ready
@@ -218,7 +219,7 @@ function sockets() {
       },
     } satisfies Transport,
     give() {
-      const frames = channel<unknown>()
+      const frames = createQueue<unknown>()
       const sent: unknown[] = []
       const socket = {
         frames,

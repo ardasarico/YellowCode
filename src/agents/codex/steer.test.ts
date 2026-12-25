@@ -21,7 +21,10 @@ import { readFixture } from "./fixture.ts"
 import { startCodex } from "./agent.ts"
 import { replayTransport } from "./replay-transport.ts"
 import { createDelivery } from "./steer.ts"
-import { queue as lineQueue, RpcError, type Rpc, type Transport } from "./transport.ts"
+import { type Rpc } from "./transport.ts"
+import { RpcError } from "../shared/json-rpc.ts"
+import { type Transport } from "../shared/stdio.ts"
+import { createQueue } from "../shared/queue.ts"
 
 const ROOT = join(import.meta.dir, "..", "..", "..")
 const fixture = (name: string) => readFixture(readFileSync(join(ROOT, "fixtures", "codex", `${name}.jsonl`), "utf8"))
@@ -219,7 +222,7 @@ const model = (id: string) => ({
 
 // An app-server whose answers come a tick later, keeping the methods asked in order.
 function server(): Transport & { asked: string[]; say(message: unknown): void } {
-  const messages = lineQueue<unknown>()
+  const messages = createQueue<unknown>()
   const asked: string[] = []
   const thread = { id: "t1", preview: "", createdAt: 0, updatedAt: 0, status: { type: "idle" }, cwd: "/w", turns: [] }
   const results: Record<string, unknown> = {
@@ -239,7 +242,7 @@ function server(): Transport & { asked: string[]; say(message: unknown): void } 
   return {
     asked,
     say: (message) => messages.push(message),
-    messages: messages.items,
+    messages: messages,
     send(message) {
       const { id, method } = z.looseObject({ id: z.number().optional(), method: z.string().optional() }).parse(message)
       if (id === undefined || method === undefined) return

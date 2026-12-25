@@ -1,6 +1,6 @@
 // Raw steps over pi's RPC: commands paired to their responses by id, events waited for in order. The recorder runs
 // them on a live pi; tests run them on a replay.
-import type { Transport } from "../../src/agents/codex/transport.ts"
+import type { Transport } from "../../src/agents/shared/stdio.ts"
 import { follow, pick } from "../opencode/driver.ts"
 
 export { pick, text } from "../opencode/driver.ts"

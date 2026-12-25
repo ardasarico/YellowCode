@@ -51,13 +51,15 @@ import { eventStream, realClock, type Clock } from "./sse.ts"
 import { answerOnce } from "./titles.ts"
 import { childTitle, deleteLeftovers, deleteSession, unused, works } from "./leftovers.ts"
 import { createTranslator, type Translator, type WireModel } from "./translate.ts"
-import { channel, httpTransport, type Endpoint, type Query, type Reply, type Transport } from "./transport.ts"
+import { httpTransport, type Endpoint, type Query, type Reply, type Transport } from "./transport.ts"
 import { contextReport, defaultModel, defaultRef, readLimits, readWindows } from "./usage.ts"
 import { answerOf, dataOf, rawPage, rowsOf } from "./wire/envelope.ts"
 import { createEventReader } from "./wire/events.ts"
 import { message } from "./wire/messages.ts"
 import { matches, session as sessionSchema, type Rule, type Session } from "./wire/session.ts"
 import { errorText } from "../../errors.ts"
+import { createQueue } from "../shared/queue.ts"
+import { within } from "../../async.ts"
 
 const START_MS = 15_000
 // How long a revert request waits for its event.
@@ -287,7 +289,7 @@ async function connect(options: StartOptions, deps: Deps, side = false): Promise
   const found = await usable(deps)
   const binary = found.binary
 
-  const out = channel<AgentEvent>()
+  const out = createQueue<AgentEvent>()
   const translator: Translator = createTranslator({ lasting: !options.ephemeral })
   let endpoint = await deps.service(binary, options.cwd, found.version)
   let transport = deps.transport(endpoint, options.cwd)
@@ -921,10 +923,12 @@ async function connect(options: StartOptions, deps: Deps, side = false): Promise
       return { ok: false, problem: answer?.kind === "error" && answer.tag === "SessionBusyError" ? BUSY : refused }
     }
     cuts.applied(want)
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const late = new Promise<"late">((resolve) => (timer = setTimeout(() => resolve("late"), REVERT_MS)))
-    const settled = await Promise.race([watch.settled, late]).finally(() => clearTimeout(timer))
-    if (settled === "late") {
+    if (
+      (await within(
+        watch.settled.then(() => true),
+        REVERT_MS,
+      )) === undefined
+    ) {
       watch.drop()
       log.warn(`opencode: no word that the revert was ${want.type}`)
     }
@@ -1336,9 +1340,7 @@ async function connect(options: StartOptions, deps: Deps, side = false): Promise
           : options.ephemeral
             ? deleteSession(transport, session)
             : drop(session)
-      let timer: ReturnType<typeof setTimeout> | undefined
-      const late = new Promise<void>((resolve) => (timer = setTimeout(resolve, LEAVE_MS)))
-      await Promise.race([Promise.all([leave, undo]), late]).finally(() => clearTimeout(timer))
+      await within(Promise.all([leave, undo]), LEAVE_MS)
     },
     setMode,
     setModel,
@@ -1450,9 +1452,7 @@ async function sideAnswer(
     }
     const sent = await agent.send(prompted)
     if (!sent.ok) return null
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const late = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), options.timeoutMs ?? SIDE_MS)))
-    return await Promise.race([answered, late]).finally(() => clearTimeout(timer))
+    return (await within(answered, options.timeoutMs ?? SIDE_MS)) ?? null
   } finally {
     await agent.close()
   }

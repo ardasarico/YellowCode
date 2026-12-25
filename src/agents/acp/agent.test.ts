@@ -7,13 +7,14 @@ import type { AgentEvent } from "../../agent/events.ts"
 import { recordTrust } from "../../mcp/trust.ts"
 import { findProjectFile, readMcpFile } from "../../mcp/servers.ts"
 import { recordFolder } from "../../trust/folder.ts"
-import { type Exit, queue, type Transport } from "../codex/transport.ts"
+import { type Exit, type Transport } from "../shared/stdio.ts"
 import { acpKind } from "./agent.ts"
 import { BARE, type Launch, type Profile } from "./profile.ts"
 import { COPILOT } from "./profiles/copilot.ts"
 import { GROK } from "./profiles/grok.ts"
 import { listAt, stringAt } from "./wire.ts"
 import { isRecord } from "../../json.ts"
+import { createQueue } from "../shared/queue.ts"
 
 type Message = Record<string, unknown>
 
@@ -66,13 +67,13 @@ const promptOf = (id: string): Prompt => ({
 function fake(profile: Profile, replies: Record<string, Message> = {}) {
   const sent: Message[] = []
   const launches: Launch[] = []
-  let messages = queue<unknown>()
+  let messages = createQueue<unknown>()
   let exit = Promise.withResolvers<Exit>()
   const kind = acpKind(profile, {
     detect: () => Promise.resolve({ installed: true, version: profile.minimum, blocked: null, signedIn: null }),
     spawn(_, launch): Transport {
       launches.push(launch)
-      messages = queue<unknown>()
+      messages = createQueue<unknown>()
       exit = Promise.withResolvers<Exit>()
       const standard: Record<string, Message> = {
         initialize: { result: { protocolVersion: 1 } },
@@ -80,7 +81,7 @@ function fake(profile: Profile, replies: Record<string, Message> = {}) {
         ...replies,
       }
       return {
-        messages: messages.items,
+        messages: messages,
         send(message) {
           if (!isRecord(message)) return
           const one: Message = { ...message }

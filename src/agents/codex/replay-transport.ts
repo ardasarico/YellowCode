@@ -4,9 +4,11 @@
 // messages have been sent as had been when it arrived (a response also waits for its request). A recording with more
 // than one app-server is replayed one transport per `connection`, in the order they were spawned.
 import type { ExitLine, Fixture, InLine, OutLine } from "./fixture.ts"
-import { queue, type Exit, type RpcId, type Transport } from "./transport.ts"
+import { type RpcId } from "../shared/json-rpc.ts"
+import { type Exit, type Transport } from "../shared/stdio.ts"
 import { withPlaceholder } from "../../agent/yellowcode-prompt.ts"
 import { isRecord } from "../../json.ts"
+import { createQueue } from "../shared/queue.ts"
 
 export type ReplayTransport = Transport & {
   unused(): OutLine[]
@@ -62,7 +64,7 @@ export function replayTransport(fixture: Fixture, connection = 0): ReplayTranspo
   const used = new Set<OutLine>()
   // A recorded request's id, by the id we sent it under.
   const ours = new Map<RpcId, RpcId>()
-  const messages = queue<unknown>()
+  const messages = createQueue<unknown>()
   let sent = 0
   let next = 0
   let closed = false
@@ -136,7 +138,7 @@ export function replayTransport(fixture: Fixture, connection = 0): ReplayTranspo
   setTimeout(release, 0)
 
   return {
-    messages: messages.items,
+    messages: messages,
     send,
     exited: exit.promise,
     close() {

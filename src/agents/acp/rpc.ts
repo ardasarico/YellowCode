@@ -2,7 +2,8 @@
 // order it came, a reply included, so a turn never ends ahead of its last output.
 import { z } from "zod"
 import { log } from "../../log/log.ts"
-import { type Exit, RpcError, type RpcId, type Transport } from "../codex/transport.ts"
+import { RpcError, type RpcId } from "../shared/json-rpc.ts"
+import { type Exit, type Transport } from "../shared/stdio.ts"
 
 // For everything but a prompt, which takes as long as its turn.
 const REQUEST_MS = 60_000

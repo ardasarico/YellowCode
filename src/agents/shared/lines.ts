@@ -7,7 +7,11 @@ export class LineTooLong extends Error {
   }
 }
 
-export async function* splitLines(chunks: AsyncIterable<Uint8Array>): AsyncGenerator<string> {
+// `unfinished: false` leaves out what comes after the last newline.
+export async function* splitLines(
+  chunks: AsyncIterable<Uint8Array>,
+  { unfinished = true } = {},
+): AsyncGenerator<string> {
   const decoder = new TextDecoder()
   let buffer = ""
   let scanned = 0
@@ -26,5 +30,5 @@ export async function* splitLines(chunks: AsyncIterable<Uint8Array>): AsyncGener
   }
 
   const rest = (buffer + decoder.decode()).trim()
-  if (rest) yield rest
+  if (rest && unfinished) yield rest
 }

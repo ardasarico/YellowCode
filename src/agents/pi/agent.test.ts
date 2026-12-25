@@ -8,12 +8,13 @@ import type { Prompt, StartOptions } from "../../agent/agent.ts"
 import type { AgentEvent } from "../../agent/events.ts"
 import { memoryLaunch } from "../../memory/server.ts"
 import { MEMORY_SERVER } from "../../memory/tools.ts"
-import { queue, type Transport } from "../codex/transport.ts"
+import { type Transport } from "../shared/stdio.ts"
 import { openArgs, piKind, pluginArgs } from "./agent.ts"
-import { keptReply } from "../claude/wire/outgoing.ts"
+import { keptReply } from "../shared/kept-reply.ts"
 import { PI } from "./caps.ts"
 import { piMcp } from "./mcp.ts"
 import { promptMap } from "./prompts.ts"
+import { createQueue } from "../shared/queue.ts"
 
 const OPTIONS: StartOptions = {
   cwd: "/project",
@@ -61,7 +62,7 @@ test("the memory server reaches pi with plugins off, whether pi's own MCP is on 
 
 // A pi that answers the commands a rewind sends; its fork moves it to a second session.
 function fakePi() {
-  const messages = queue<unknown>()
+  const messages = createQueue<unknown>()
   const sent: Record<string, unknown>[] = []
   let session = "s1"
   const data = (message: Record<string, unknown>) => {
@@ -71,7 +72,7 @@ function fakePi() {
     return message["type"] === "fork" ? { text: "ONE", cancelled: false } : {}
   }
   const transport: Transport = {
-    messages: messages.items,
+    messages: messages,
     send(message) {
       if (typeof message !== "object" || message === null) return
       const one: Record<string, unknown> = { ...message }
@@ -121,14 +122,14 @@ test("a rewind to a prompt known only by pi's entry id forks there, and the prom
 })
 
 test("a message sent right after a model switch goes out once the switch and its thinking level are set", async () => {
-  const messages = queue<unknown>()
+  const messages = createQueue<unknown>()
   const sent: string[] = []
   const replies: Record<string, unknown> = {
     get_state: { sessionId: "s1", thinkingLevel: "high" },
     get_available_thinking_levels: { levels: ["off", "high"] },
   }
   const transport: Transport = {
-    messages: messages.items,
+    messages: messages,
     send(message) {
       const { id, type } = z.object({ id: z.string(), type: z.string() }).parse(message)
       sent.push(type)
@@ -170,7 +171,7 @@ test("a message sent right after a model switch goes out once the switch and its
 
 // A pi the test drives: it answers every command but compact, `say` sends its lines and `exit` ends its output.
 function scripted() {
-  const messages = queue<unknown>()
+  const messages = createQueue<unknown>()
   const sent: string[] = []
   const lines: Record<string, unknown>[] = []
   const state = { closes: 0, gate: Promise.resolve() }
@@ -180,7 +181,7 @@ function scripted() {
     exited.resolve({ code: 1, signal: null, stderr: ["extension broke"] })
   }
   const transport: Transport = {
-    messages: messages.items,
+    messages: messages,
     send(message) {
       const line = z.looseObject({ id: z.string(), type: z.string() }).parse(message)
       const { id, type } = line

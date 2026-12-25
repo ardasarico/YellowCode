@@ -35,10 +35,6 @@ export function promptLines(
   return { sent, shown: told.length + after.length > 0 ? userMessage(text, images, uuid) : sent }
 }
 
-// What claude said while the conversation was rewound; the next message tells it again.
-export const keptReply = (reply: string) =>
-  `While the conversation was rewound, a background task finished and you said:\n${reply}`
-
 // A `!` command and its output, in the form Claude Code gives its own shell mode; it goes out ahead of the next message.
 // Claude Code's own cap on Bash output; a `!` command's output gets no more room in the next message.
 const SHELL_CONTEXT_CHARS = 30_000

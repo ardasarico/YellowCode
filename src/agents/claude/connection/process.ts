@@ -1,7 +1,5 @@
 /* oxlint-disable no-await-in-loop */
-import { constants } from "node:os"
 import { log } from "../../../log/log.ts"
-import type { SessionEnd } from "../../../session/types.ts"
 import { printable } from "../../../text.ts"
 import { KILL_AFTER_MS } from "../../../spawn.ts"
 import { hostEnv } from "./cli.ts"
@@ -22,22 +20,6 @@ export type ClaudeSource = Source & {
 // An idle claude ends on its own once its input closes, after the user's SessionEnd hooks.
 const CLOSE_GRACE_MS = 5000
 const STDERR_TAIL = 5
-
-// claude ends on some signals by exiting with 128 + the signal's number itself.
-function signalName(code: number | null): string | null {
-  if (code === null || code <= 128 || code >= 160) return null
-  return Object.entries(constants.signals).find(([, number]) => number === code - 128)?.[0] ?? null
-}
-
-export function describeExit(exit: Pick<ClaudeExit, "code" | "signal" | "stderr">, name = "Claude Code"): SessionEnd {
-  const signal = exit.signal ?? signalName(exit.code)
-  const text = signal
-    ? `${name} stopped (${signal})`
-    : exit.code
-      ? `${name} exited with code ${exit.code}`
-      : `${name} exited`
-  return { text, detail: exit.stderr }
-}
 
 // A write to a process that has just ended can throw or reject.
 function tryWrite(write: () => unknown): void {

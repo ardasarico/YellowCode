@@ -48,18 +48,9 @@ import { answerOnce } from "./titles.ts"
 import { createTranslator } from "./translate.ts"
 import { folderTrusted } from "../../trust/folder.ts"
 import { trustArgs } from "./trust.ts"
-import {
-  Crashed,
-  crashOf,
-  queue,
-  rpcClient,
-  RpcError,
-  startFailure,
-  stdioTransport,
-  type Incoming,
-  type Rpc,
-  type Transport,
-} from "./transport.ts"
+import { rpcClient, type Incoming, type Rpc } from "./transport.ts"
+import { RpcError } from "../shared/json-rpc.ts"
+import { Crashed, crashOf, startFailure, stdioTransport, type Transport } from "../shared/stdio.ts"
 import { mcpStartup, oauthDone, oauthLogin, skillsWriteResult } from "./wire/lists.ts"
 import { createNotificationReader, type Notification } from "./wire/notifications.ts"
 import { collaborationModes, permissionProfiles, type CodexModel, type ThreadSettings } from "./wire/settings.ts"
@@ -73,6 +64,7 @@ import {
   threadStartResult,
 } from "./wire/thread.ts"
 import { errorText } from "../../errors.ts"
+import { createQueue } from "../shared/queue.ts"
 
 const START_MS = 15_000
 const GONE = { text: "Codex stopped responding", detail: [] }
@@ -106,11 +98,13 @@ export type Deps = {
 function spawnServer(cwd: string): Transport {
   const binary = findBinary()
   if (!binary) throw new Error("Codex is not installed")
-  const env = Object.fromEntries(
-    Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined),
-  )
   // stderr is Codex's own log; it is left unread.
-  return stdioTransport({ command: [binary, "app-server", ...trustArgs(cwd)], cwd, env })
+  return stdioTransport({
+    command: [binary, "app-server", ...trustArgs(cwd)],
+    cwd,
+    env: process.env,
+    name: "codex app-server",
+  })
 }
 
 const OPENER = process.platform === "darwin" ? "open" : "xdg-open"
@@ -364,7 +358,7 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
   let session = opened.thread.id
   let legacy = opened.thread.historyMode === "legacy"
   let carried = opened.carried
-  const out = queue<AgentEvent>()
+  const out = createQueue<AgentEvent>()
   // What the thread runs with, as Codex last said.
   const now = runsWith(opened)
   const access = () => accessOf(now.access.approval, now.access.sandbox, now.access.profile)
@@ -996,7 +990,7 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
     },
     version: version ?? detected,
     caps: CODEX_CAPS,
-    events: out.items,
+    events: out,
     send,
     interrupt,
     async withdraw(prompt) {

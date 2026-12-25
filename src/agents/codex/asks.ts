@@ -8,7 +8,7 @@ import type { FileChange, Hunk, ToolKind } from "../../agent/tools.ts"
 import { log } from "../../log/log.ts"
 import { NOT_SHOWN, SUBAGENT_ASK, replyToOwnAsk } from "../../own-tools/ask-answer.ts"
 import { ownAskProblem, ownAskQuestions } from "../../own-tools/ask-input.ts"
-import { summarizeToolInput } from "../claude/summary.ts"
+import { summarizeToolInput } from "../shared/summary.ts"
 import { otherFolder } from "../shared/folder.ts"
 import { linkField, schemaFields, secretNotice } from "../shared/elicitation.ts"
 import { wholeFile } from "../shared/hunks.ts"
@@ -16,7 +16,8 @@ import { formAnswers } from "../shared/form-answers.ts"
 import { runClientTool } from "./client-tools.ts"
 import { ASK, callOf, fileOf, patchKind, unwrapped } from "./tools.ts"
 import type { Translator } from "./translate.ts"
-import type { Rpc, RpcId } from "./transport.ts"
+import type { Rpc } from "./transport.ts"
+import type { RpcId } from "../shared/json-rpc.ts"
 import {
   execAmendment,
   fileSystemEntry,

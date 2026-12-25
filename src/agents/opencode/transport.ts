@@ -4,6 +4,7 @@ import { z } from "zod"
 import { parseJson } from "../../json.ts"
 import { log } from "../../log/log.ts"
 import { LINE_LIMIT, LineTooLong } from "../shared/lines.ts"
+import { createQueue } from "../shared/queue.ts"
 
 export type Method = "GET" | "POST" | "PATCH" | "PUT" | "DELETE"
 export type Query = Record<string, string>
@@ -85,39 +86,6 @@ export function createSseParser(): (chunk: string) => SseFrame[] {
     }
     if (buffer.length > LINE_LIMIT) throw new LineTooLong()
     return frames
-  }
-}
-
-// One async iterable fed by callbacks, for socket frames and the adapter's events.
-export function channel<T>() {
-  // Boxed, so an undefined item is not taken for an empty queue.
-  const items: { item: T }[] = []
-  let ended = false
-  let wake: (() => void) | undefined
-  const poke = () => {
-    wake?.()
-    wake = undefined
-  }
-  return {
-    // Items pushed after the end are dropped.
-    push(...more: T[]) {
-      if (ended) return
-      items.push(...more.map((item) => ({ item })))
-      poke()
-    },
-    end() {
-      ended = true
-      poke()
-    },
-    async *[Symbol.asyncIterator](): AsyncIterator<T> {
-      for (;;) {
-        const next = items.shift()
-        if (next) yield next.item
-        else if (ended) return
-        // oxlint-disable-next-line no-await-in-loop -- waits for the next pushed item
-        else await new Promise<void>((resolve) => (wake = resolve))
-      }
-    },
   }
 }
 
@@ -213,7 +181,7 @@ export function httpTransport(endpoint: Endpoint, directory: string): Transport 
   function socket(name: string): Promise<Socket> {
     const url = new URL(urlOf(endpoint.url, "/api/experimental/client-mcp", { "location[directory]": directory, name }))
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:"
-    const frames = channel<unknown>()
+    const frames = createQueue<unknown>()
     const failed = () => {
       log.warn(`opencode: the ${name} socket failed to open`)
       return new Error(`opencode: the ${name} socket failed to open`)

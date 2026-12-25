@@ -1,32 +1,7 @@
-import { OWN_COMMANDS } from "../../input/commands.ts"
-import type { InputProvider } from "../../input/provider.ts"
 import type { SessionStore } from "../../session/session.ts"
-import { listedProvider } from "../opencode/provider.ts"
+import type { InputProvider } from "../../input/provider.ts"
+import { sparseProvider } from "../shared/listed-provider.ts"
 
-// YellowCode's dialogs of lists pi does not fill, which would open empty; pi's own command of the same name shows.
-const YIELDING = new Set(["mcp", "skills"])
 // pi takes no client tools, so it has no subagent tool to assign models for.
-const MISSING = new Set(["agents"])
-
-export function piProvider(store: () => SessionStore, files: (query: string) => Promise<string[]>): InputProvider {
-  const base = listedProvider(store, files)
-  return {
-    ...base,
-    commands() {
-      const own = (store().lists().commands ?? []).filter((row) => YIELDING.has(row.name))
-      const rows = base
-        .commands()
-        .filter((row) => !((YIELDING.has(row.name) || MISSING.has(row.name)) && OWN_COMMANDS.includes(row)))
-      return [
-        ...own.map(({ name, description, argumentHint, aliases, builtin }) => ({
-          name,
-          description,
-          argumentHint,
-          aliases,
-          builtin,
-        })),
-        ...rows,
-      ]
-    },
-  }
-}
+export const piProvider = (store: () => SessionStore, files: (query: string) => Promise<string[]>): InputProvider =>
+  sparseProvider(store, files, ["agents"])

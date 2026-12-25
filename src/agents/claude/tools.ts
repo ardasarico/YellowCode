@@ -9,7 +9,8 @@ import { oneLine } from "../../text.ts"
 import { questionsOf } from "./questions.ts"
 import { type Draft, imagesOf } from "./draft.ts"
 import { resultOutcome } from "../../own-tools/ask-result.ts"
-import { summarizeToolInput, writtenContent } from "./summary.ts"
+import { writtenContent } from "./summary.ts"
+import { summarizeToolInput } from "../shared/summary.ts"
 import type { Relay } from "./relay.ts"
 
 type Of<T extends ProtocolMessage["type"]> = Extract<ProtocolMessage, { type: T }>

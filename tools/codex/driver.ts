@@ -1,6 +1,8 @@
 // Raw steps over any Transport: the recorder runs them on a live app-server, tests run them on a replay.
 import { follow } from "../opencode/driver.ts"
-import { rpcClient, type Incoming, type RpcId, type Transport } from "../../src/agents/codex/transport.ts"
+import { rpcClient, type Incoming } from "../../src/agents/codex/transport.ts"
+import { type RpcId } from "../../src/agents/shared/json-rpc.ts"
+import { type Transport } from "../../src/agents/shared/stdio.ts"
 
 export { pick, text } from "../opencode/driver.ts"
 

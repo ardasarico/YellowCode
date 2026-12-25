@@ -3,7 +3,7 @@
 import { type Ask, type AskOption, type AskOutcome, type AskReply, onceOption } from "../../agent/ask.ts"
 import type { AgentEvent } from "../../agent/events.ts"
 import type { AskId } from "../../agent/ids.ts"
-import type { RpcId } from "../codex/transport.ts"
+import type { RpcId } from "../shared/json-rpc.ts"
 import { otherFolder } from "../shared/folder.ts"
 import type { Always, Profile } from "./profile.ts"
 import { absolute, type Call, diffsOf, type Facts, givenTo, pathsOf } from "./tools.ts"

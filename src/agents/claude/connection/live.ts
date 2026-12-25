@@ -15,7 +15,7 @@ import type { Accessor } from "solid-js"
 import type { ClientTool, McpLaunch, OwnMcp } from "../../../agent/agent.ts"
 import type { ModeId } from "../../../agent/ids.ts"
 import type { StoredSettings } from "../../../session/settings-file.ts"
-import { type ClaudeSource, createClaudeSource, describeExit } from "./process.ts"
+import { type ClaudeSource, createClaudeSource } from "./process.ts"
 import { hostEnv, projectArgs } from "./cli.ts"
 import { type AskServer, createAskServer } from "./ask-server.ts"
 import { claudeArgs, launchOf, type Lean, type Spawn } from "./args.ts"
@@ -30,6 +30,7 @@ import type { Source } from "./source.ts"
 import { createTaskControls, type TaskControls } from "./tasks.ts"
 import { chromeArgs } from "../chrome.ts"
 import { serversOff } from "../own-mcp.ts"
+import { describeExit } from "../../shared/stdio.ts"
 
 // claude neither reads nor writes its own memory, and the memory part of its system prompt goes.
 const MEMORY_OFF = { CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" }
@@ -326,7 +327,7 @@ export function connect(options: {
       log.warn("claude closed its output but still runs")
       source.close()
       endSession(session, { text: "Claude Code stopped responding", detail: exit.stderr })
-    } else endSession(session, describeExit(exit))
+    } else endSession(session, describeExit("Claude Code", exit))
   }
 
   return {

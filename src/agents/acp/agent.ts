@@ -13,7 +13,8 @@ import { log } from "../../log/log.ts"
 import { type Handoff, withoutHandoff } from "../../session/handoff.ts"
 import { oneLine, cut } from "../../text.ts"
 import { IN_FOLDER, withoutServerValues } from "../../mcp/safe-text.ts"
-import { Crashed, crashOf, queue, RpcError, type RpcId } from "../codex/transport.ts"
+import { RpcError, type RpcId } from "../shared/json-rpc.ts"
+import { Crashed, crashOf } from "../shared/stdio.ts"
 import { createAsks } from "./asks.ts"
 import { capsOf } from "./caps.ts"
 import { asker, connect, type Deps, realDeps, said, usable } from "./connect.ts"
@@ -41,6 +42,7 @@ import { createTranslator } from "./translate.ts"
 import { metaOf, opened, permissionRequest, promptEnd, sessionUpdate, type SessionUpdate } from "./wire.ts"
 import { errorText } from "../../errors.ts"
 import { OWN_SERVERS } from "../../own-tools/names.ts"
+import { createQueue } from "../shared/queue.ts"
 
 const now = () => Date.now()
 
@@ -111,7 +113,7 @@ async function start(profile: Profile, options: AcpStart, deps: Deps): Promise<A
   const { cwd } = options
   const down = `${profile.shortName} is not running`
   const instructions = instructionsFor(options.instructions)
-  const out = queue<AgentEvent>()
+  const out = createQueue<AgentEvent>()
   const tell = (events: AgentEvent[]) => {
     for (const one of events) out.push(one)
   }
@@ -802,7 +804,7 @@ async function start(profile: Profile, options: AcpStart, deps: Deps): Promise<A
     },
     version,
     caps: capsOf(profile),
-    events: out.items,
+    events: out,
     send,
     interrupt,
     withdraw(id: PromptId) {

@@ -2,7 +2,8 @@
 import { type Detection, SignInNeeded } from "../../agent/agent.ts"
 import { appVersion } from "../../build-info.ts"
 import { log } from "../../log/log.ts"
-import { RpcError, startFailure, stdioTransport, type Transport } from "../codex/transport.ts"
+import { RpcError } from "../shared/json-rpc.ts"
+import { startFailure, stdioTransport, type Transport } from "../shared/stdio.ts"
 import { blockedBy, detect, findBinary } from "./detect.ts"
 import type { Ask, Launch, Profile } from "./profile.ts"
 import { type AcpClient, acpClient, type Handlers } from "./rpc.ts"
@@ -21,11 +22,10 @@ export const realDeps = (profile: Profile): Deps => ({
   spawn(cwd, launch) {
     const binary = findBinary(profile)
     if (!binary) throw new Error(`${profile.name} is not installed`)
-    const env = Object.entries({ ...process.env, ...launch.env })
     return stdioTransport({
       command: [binary, ...launch.args],
       cwd,
-      env: Object.fromEntries(env.filter((entry): entry is [string, string] => entry[1] !== undefined)),
+      env: { ...process.env, ...launch.env },
       name: profile.binary,
     })
   },

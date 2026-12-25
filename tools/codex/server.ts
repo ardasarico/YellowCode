@@ -5,7 +5,7 @@ import { appendFile, rm } from "node:fs/promises"
 import { homedir } from "node:os"
 import { join } from "node:path"
 import type { Socket } from "bun"
-import { stdioTransport, type Transport } from "../../src/agents/codex/transport.ts"
+import { stdioTransport, type Transport } from "../../src/agents/shared/stdio.ts"
 import { serverEnv, type Root } from "./env.ts"
 import { TMP } from "../tmp.ts"
 
@@ -115,6 +115,7 @@ export function startServer(root: Root, proxy: string, options: { keep?: boolean
     command: ["codex", "app-server"],
     cwd: root.project,
     env: serverEnv(root, proxy),
+    name: "codex app-server",
     onStderr: (text) => void appendFile(stderr, text),
   })
   const ours = finder(transport.pid, root.root)

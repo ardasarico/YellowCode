@@ -33,6 +33,7 @@ import {
   settings,
   toggleUltracode,
 } from "../../session/settings.ts"
+import { keptReply } from "../shared/kept-reply.ts"
 
 const IMAGES: outgoing.OutgoingImage[] = [
   { mediaType: "image/png", base64: "iVBORw0KGgo=" },
@@ -81,17 +82,17 @@ export const outgoingCases: Record<string, string> = {
   "userMessage images uuid": outgoing.userMessage("[Image 1]", IMAGES.slice(0, 1), "uuid-2"),
   // Each is the line that goes out, then the line the chat shows.
   "promptLines plain": promptPair("Explain the build", [], "uuid-5"),
-  "promptLines kept replies": promptPair("Go on", [], "uuid-6", [outgoing.keptReply("All tests pass.")]),
+  "promptLines kept replies": promptPair("Go on", [], "uuid-6", [keptReply("All tests pass.")]),
   "promptLines shells": promptPair("What did ls show?", IMAGES.slice(0, 1), "uuid-7", [], [SHELL]),
   "promptLines kept replies and shells": promptPair(
     "Next",
     [],
     "uuid-8",
-    [outgoing.keptReply("Build done."), outgoing.keptReply("Lint done.")],
+    [keptReply("Build done."), keptReply("Lint done.")],
     [SHELL, outgoing.shellContext("true", "")],
   ),
-  "promptLines empty text": promptPair("", [], "uuid-9", [outgoing.keptReply("Done.")], [SHELL]),
-  keptReply: outgoing.keptReply("The background build finished."),
+  "promptLines empty text": promptPair("", [], "uuid-9", [keptReply("Done.")], [SHELL]),
+  keptReply: keptReply("The background build finished."),
   "agentMessage plain": agentMessage("task-1", "reviewer", "Check the tests too"),
   "agentMessage name cleaned": agentMessage("task-2", ' the "lint"\n\t agent ', "Line one\nLine two"),
   shellContext: SHELL,

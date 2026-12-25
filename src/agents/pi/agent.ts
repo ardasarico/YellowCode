@@ -10,9 +10,9 @@ import type { CommandRow, ListName, ModeRow } from "../../agent/lists.ts"
 import { suggestFiles } from "../../input/files.ts"
 import { log } from "../../log/log.ts"
 import { homePath } from "../../paths.ts"
-import { keptReply } from "../claude/wire/outgoing.ts"
+import { keptReply } from "../shared/kept-reply.ts"
 import { folderTrusted } from "../../trust/folder.ts"
-import { Crashed, crashOf, queue, startFailure, stdioTransport, type Exit, type Transport } from "../codex/transport.ts"
+import { Crashed, crashOf, startFailure, stdioTransport, type Exit, type Transport } from "../shared/stdio.ts"
 import { searchFiles } from "../shared/find-text.ts"
 import { createAsks } from "./asks.ts"
 import { PI, PI_CAPS, PI_NAME } from "./caps.ts"
@@ -39,6 +39,8 @@ import {
 } from "./wire.ts"
 import { errorText } from "../../errors.ts"
 import { isRecord } from "../../json.ts"
+import { type ReplyErrors, createReplies } from "../shared/replies.ts"
+import { createQueue } from "../shared/queue.ts"
 
 const REQUEST_MS = 60_000
 const GONE = { text: "Pi stopped responding", detail: [] }
@@ -76,12 +78,7 @@ const realDeps: Deps = {
     stdioTransport({
       command: ["pi", "--mode", "rpc", folderTrusted(cwd) ? "--approve" : "--no-approve", ...args],
       cwd,
-      env: {
-        ...Object.fromEntries(
-          Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined),
-        ),
-        ...env,
-      },
+      env: { ...process.env, ...env },
       name: "pi",
     }),
 }
@@ -112,70 +109,37 @@ type Client = {
   close(): Promise<void>
 }
 
+const ERRORS: ReplyErrors = { ended: () => DOWN, late: (type) => `pi did not answer ${type}` }
+const ID = "yc-"
+
 function client(transport: Transport): Client {
-  let next = 0
-  const waiting = new Map<string, { type: string; resolve(data: unknown): void; reject(error: Error): void }>()
-  const lines = queue<unknown>()
-  // Nothing answers once pi's output ended, and a write to it reports nothing.
-  let done = false
+  const replies = createReplies<unknown>(ERRORS)
+  const lines = createQueue<unknown>()
   void (async () => {
     for await (const raw of transport.messages) {
-      const reply = response.safeParse(raw)
-      if (!reply.success) {
+      const reply = response.safeParse(raw).data
+      if (!reply) {
         lines.push(raw)
         continue
       }
       // The answer to a compaction ends its turn, so it is also read in its place among the events.
-      if (reply.data.command === "compact") lines.push(raw)
-      const id = reply.data.id
-      const pending = id === undefined ? undefined : waiting.get(id)
-      if (!pending || id === undefined) {
-        log.warn("pi: a response to no command", reply.data.command)
-        continue
-      }
-      waiting.delete(id)
-      if (reply.data.success) pending.resolve(reply.data.data)
-      else pending.reject(new Error(reply.data.error ?? `pi refused ${pending.type}`))
+      if (reply.command === "compact") lines.push(raw)
+      const waiting = reply.id?.startsWith(ID) ? replies.take(Number(reply.id.slice(ID.length))) : undefined
+      if (waiting === "late") continue
+      if (!waiting) log.warn("pi: a response to no command", reply.command)
+      else if (reply.success) waiting.resolve(reply.data)
+      else waiting.reject(new Error(reply.error ?? `pi refused ${waiting.what}`))
     }
-    done = true
-    for (const pending of waiting.values()) pending.reject(new Error(DOWN))
-    waiting.clear()
+    replies.end()
     lines.end()
   })()
   return {
-    command(type, fields = {}, ms = REQUEST_MS) {
-      if (done) return Promise.reject(new Error(DOWN))
-      const id = `yc-${++next}`
-      return new Promise((resolve, reject) => {
-        const late = () => {
-          waiting.delete(id)
-          reject(new Error(`pi did not answer ${type}`))
-        }
-        const timer = ms === null ? undefined : setTimeout(late, ms)
-        waiting.set(id, {
-          type,
-          resolve: (data) => {
-            clearTimeout(timer)
-            resolve(data)
-          },
-          reject: (error) => {
-            clearTimeout(timer)
-            reject(error)
-          },
-        })
-        try {
-          transport.send({ id, type, ...fields })
-        } catch (error) {
-          waiting.delete(id)
-          clearTimeout(timer)
-          reject(error instanceof Error ? error : new Error(String(error)))
-        }
-      })
-    },
+    command: (type, fields = {}, ms = REQUEST_MS) =>
+      replies.ask(type, ms, (id) => transport.send({ id: `${ID}${id}`, type, ...fields })),
     answer(id, reply) {
       transport.send({ type: "extension_ui_response", id, ...reply })
     },
-    events: lines.items,
+    events: lines,
     exited: transport.exited,
     close: () => transport.close(),
   }
@@ -294,7 +258,7 @@ async function start(options: StartOptions, deps: Deps): Promise<PiAgent> {
   const mcp = mcpLaunch(options, version, deps)
   let { pi, state } = await open(deps, options.cwd, [...openArgs(options), ...mcp.args], mcp.env).finally(mcp.done)
   let session = state.sessionId
-  const out = queue<AgentEvent>()
+  const out = createQueue<AgentEvent>()
   const translator = createTranslator(options.cwd)
   let ended = false
   let closed = false
@@ -930,7 +894,7 @@ async function start(options: StartOptions, deps: Deps): Promise<PiAgent> {
     },
     version,
     caps: replaces(version) ? PI_CAPS : { ...PI_CAPS, ownMcpOff: false, pluginsOff: false },
-    events: out.items,
+    events: out,
     send,
     interrupt,
     withdraw,

@@ -4,7 +4,8 @@
 // its folder is trusted.
 import { z } from "zod"
 import { hostEnv, projectArgs } from "./connection/cli.ts"
-import { stdioTransport } from "../codex/transport.ts"
+import { stdioTransport } from "../shared/stdio.ts"
+import { createReplies } from "../shared/replies.ts"
 
 const ARGS = [
   "-p",
@@ -31,14 +32,19 @@ export async function probing<T>(cwd: string, limitMs: number, use: (ask: AskCla
     env: hostEnv(),
     name: "claude",
   })
-  const waiting = new Map<string, (answer: { ok: boolean; response: unknown } | null) => void>()
+  const replies = createReplies<unknown>({
+    ended: (subtype) => `claude did not answer ${subtype}`,
+    late: (subtype) => `claude did not answer ${subtype}`,
+  })
   void (async () => {
     for await (const raw of claude.messages) {
       const answer = reply.safeParse(raw)
       if (answer.success) {
         const { request_id: id, subtype, response } = answer.data.response
-        waiting.get(id)?.({ ok: subtype === "success", response })
-        waiting.delete(id)
+        const waiting = replies.take(Number(id))
+        if (typeof waiting !== "object") continue
+        if (subtype === "success") waiting.resolve(response)
+        else waiting.reject(new Error(`claude did not answer ${waiting.what}`))
         continue
       }
       // Nothing is served here; an answer keeps claude from waiting on it.
@@ -49,23 +55,12 @@ export async function probing<T>(cwd: string, limitMs: number, use: (ask: AskCla
           response: { subtype: "error", request_id: asked.data.request_id, error: "not served" },
         })
     }
-    for (const done of waiting.values()) done(null)
-    waiting.clear()
+    replies.end()
   })()
-  let next = 0
   const ask: AskClaude = (subtype, fields = {}) =>
-    new Promise<unknown>((resolve, reject) => {
-      const id = `probe-${++next}`
-      waiting.set(id, (answer) =>
-        answer?.ok ? resolve(answer.response) : reject(new Error(`claude did not answer ${subtype}`)),
-      )
-      try {
-        claude.send({ type: "control_request", request_id: id, request: { subtype, ...fields } })
-      } catch (error) {
-        waiting.delete(id)
-        reject(error instanceof Error ? error : new Error(String(error)))
-      }
-    })
+    replies.ask(subtype, null, (id) =>
+      claude.send({ type: "control_request", request_id: String(id), request: { subtype, ...fields } }),
+    )
   const timer = setTimeout(() => void claude.close(), limitMs)
   try {
     return await use(ask)

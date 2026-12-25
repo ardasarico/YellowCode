@@ -11,7 +11,7 @@ import { CODEX_COMMANDS, codexKind, startCodex, type CodexAgent, type Deps } fro
 import { CODEX } from "../../src/agents/codex/caps.ts"
 import type { Fixture } from "../../src/agents/codex/fixture.ts"
 import { replayTransport, type ReplayTransport } from "../../src/agents/codex/replay-transport.ts"
-import type { Transport } from "../../src/agents/codex/transport.ts"
+import type { Transport } from "../../src/agents/shared/stdio.ts"
 import { commandOf } from "../../src/input/commands.ts"
 import { showEarly } from "../../src/session/follow.ts"
 import type { SessionStore } from "../../src/session/session.ts"

@@ -33,7 +33,6 @@ import {
   getSettingsRequest,
   getUsageRequest,
   interruptRequest,
-  keptReply,
   promptLines,
   reloadSkillsRequest,
   renameSession,
@@ -41,6 +40,7 @@ import {
   shellContext,
   userMessage,
 } from "./wire/outgoing.ts"
+import { keptReply } from "../shared/kept-reply.ts"
 import { agentMessage } from "../../session/agent-message.ts"
 import { hiddenPrompts, rewoundTasks } from "../../session/rewind.ts"
 import type { SessionStore } from "../../session/session.ts"

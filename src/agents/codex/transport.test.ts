@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
-import { rpcClient, stdioTransport, type Incoming } from "./transport.ts"
+import { rpcClient, type Incoming } from "./transport.ts"
+import { stdioTransport } from "../shared/stdio.ts"
 
 // Answers `echo`, fails `boom`, asks the client something on `ask`, and exits on `quit` without answering.
 const FAKE = `
@@ -16,7 +17,9 @@ for await (const chunk of Bun.stdin.stream()) {
 `
 
 test("requests pair with responses, server requests arrive, and an exit fails what is pending", async () => {
-  const rpc = rpcClient(stdioTransport({ command: [process.execPath, "-e", FAKE], cwd: "/", env: {} }))
+  const rpc = rpcClient(
+    stdioTransport({ command: [process.execPath, "-e", FAKE], cwd: "/", env: {}, name: "codex app-server" }),
+  )
   const seen: Incoming[] = []
   const reading = (async () => {
     for await (const message of rpc.incoming) seen.push(message)

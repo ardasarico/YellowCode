@@ -6,7 +6,8 @@ import type { Prompt } from "../../agent/agent.ts"
 import type { AgentEvent } from "../../agent/events.ts"
 import type { PromptId } from "../../agent/ids.ts"
 import { log } from "../../log/log.ts"
-import { RpcError, type Rpc } from "./transport.ts"
+import { type Rpc } from "./transport.ts"
+import { RpcError } from "../shared/json-rpc.ts"
 import { queueDeleted, queuePage, resultOf } from "./wire/thread.ts"
 
 type Waiting = {
