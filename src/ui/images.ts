@@ -66,8 +66,7 @@ export function cellOf(element: Renderable): Cell | null {
 
 export const sameCell = (a: Cell | null, b: Cell | null) => a?.width === b?.width && a?.height === b?.height
 
-// An image goes to the terminal with the pixels it is shown with. A larger one is megabytes per image, and a frame of
-// those can pass OpenTUI's output limit, after which no frame is drawn again.
+// An image goes to the terminal with the pixels it is shown with; a larger one is megabytes per image.
 export function createShown(
   image: () => NativeImage | undefined,
   cell: () => Cell | null,

@@ -1,11 +1,5 @@
 import { appVersion } from "./build-info.ts"
-import {
-  addDefaultParsers,
-  CliRenderEvents,
-  createCliRenderer,
-  destroyTreeSitterClient,
-  NativeSession,
-} from "@opentui/core"
+import { addDefaultParsers, CliRenderEvents, createCliRenderer, destroyTreeSitterClient } from "@opentui/core"
 import { render } from "@opentui/solid"
 import { constants } from "node:os"
 import { basename } from "node:path"
@@ -150,7 +144,7 @@ import { createFileRewind } from "./rewind/rewind-files.ts"
 import { loadRecording, RecordingError, recordedInfo } from "./source/recording.ts"
 import { parseSpeed } from "./source/replay.ts"
 import { readTerminal } from "./theme/palette.ts"
-import { setTerminal, startTheme } from "./theme/theme.ts"
+import { setTerminal, startTheme, theme } from "./theme/theme.ts"
 import type { ProviderChoice } from "./ui/providers-dialog.tsx"
 import { App, type AppProps, type KnobActions, type ModelSource } from "./ui/app.tsx"
 import { watchFocus } from "./ui/attention.ts"
@@ -164,7 +158,6 @@ import { everywhereAsk, everywhereOf, heldOf, peerAsk } from "./peers/ask.ts"
 import { mentionNames } from "./input/token.ts"
 import { readSubagentMessage, sessionMessage } from "./peers/envelope.ts"
 import { startPeers } from "./peers/host.ts"
-import { themeTextSelection } from "./ui/text-selection.ts"
 import { removeAnswerImages } from "./ui/ask/pasted-image.ts"
 import { removeViewedImages } from "./ui/dialog/image-view.tsx"
 import { forgetRefs } from "./ui/markdown/refs.ts"
@@ -1382,11 +1375,6 @@ const renderer = await createCliRenderer({
   autoFocus: false,
   // OpenTUI sends an image again whenever an image above it scrolls in or out; a file path is cheap to send again.
   kittyImageTransport: "file",
-  // An image whose file the terminal has not read yet is sent inline instead. A frame of those passes OpenTUI's
-  // 8 MB of output, and after one failed frame it sends every image inline, so the frames keep failing.
-  nativeSession: new NativeSession(process.stdout, {
-    output: { chunkSize: 65536, spanCapacity: 1024, maxBytes: 64n * 1024n * 1024n, controlCapacity: 4096 },
-  }),
 })
 // OpenTUI reports a failed frame with console.error, which would print over the screen.
 /* oxlint-disable no-console */
@@ -2426,7 +2414,8 @@ function tellPicked(): void {
   setControlProblem(startNotice)
 }
 
-themeTextSelection()
+// The themes' selection colour is also that of their bands and tiles; the frame colour stands out on all of them.
+createRoot(() => createEffect(() => renderer.setSelectionColors(theme.frame, theme.text)))
 await render(
   () => (
     <Show when={checking() ? terminal : null} fallback={<Main />}>
