@@ -138,7 +138,7 @@ function toolStatus(state: TaskState): ToolCall["status"] {
   return state
 }
 
-function toolItem(start: Event<"tool.start">): ToolCall {
+function toolItem(start: Pick<Event<"tool.start">, "id" | "name" | "kind" | "title" | "mcp">): ToolCall {
   return {
     kind: "tool",
     id: start.id,
@@ -1588,37 +1588,8 @@ export function createSession(options?: { idPrefix?: string; starting?: boolean;
     startShell(command, told) {
       const id = newId("shell")
       if (!told) untold.add(id)
-      add(
-        {
-          kind: "tool",
-          id,
-          name: "Bash",
-          toolKind: "shell",
-          title: "Bash",
-          server: null,
-          inputText: "",
-          input: { command },
-          summary: command,
-          detail: null,
-          background: false,
-          status: "running",
-          result: "",
-          children: [],
-          patch: null,
-          createdFile: false,
-          content: null,
-          images: [],
-          unchanged: false,
-          count: null,
-          files: [],
-          questions: null,
-          outcome: null,
-          agent: null,
-          taskId: null,
-          local: { told },
-        },
-        null,
-      )
+      const tool = toolItem({ id, name: "Bash", kind: "shell", title: "Bash", mcp: null })
+      add({ ...tool, input: { command }, summary: command, local: { told } }, null)
       noteChange()
       return id
     },

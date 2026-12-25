@@ -4,7 +4,7 @@ import { log } from "../log/log.ts"
 import type { SessionStore } from "./session.ts"
 import type { ChatImage } from "./types.ts"
 
-// Feeds the store from an agent's events until they end. Claude's agent still feeds its store itself and gives none.
+// Feeds the store from an agent's events until they end. Claude's agent feeds its store itself and gives none.
 export async function follow(events: AsyncIterable<AgentEvent>, store: SessionStore, agent: string): Promise<void> {
   try {
     for await (const event of events) {

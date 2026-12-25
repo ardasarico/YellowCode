@@ -13,7 +13,7 @@ import { CLAUDE, CLAUDE_CAPS } from "./caps.ts"
 import { answerAsk } from "./answers.ts"
 import { endSession } from "./translate.ts"
 
-// What index.tsx still reaches beyond the neutral Agent of a replay.
+// What the app reaches beyond the neutral Agent of a replay.
 export type ClaudeReplay = Agent & {
   // Plays the recording into the store.
   begin(): void

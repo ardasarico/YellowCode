@@ -73,7 +73,7 @@ import { type ClaudeReplay, claudeReplay } from "./replay.ts"
 import { endSession, interruptFailed, restartSession, showEarly } from "./translate.ts"
 import { errorText } from "../../errors.ts"
 
-// What index.tsx still reaches beyond the neutral Agent, as hooks an agent of another kind does not have.
+// What the app reaches beyond the neutral Agent, as hooks an agent of another kind does not have.
 export type ClaudeHooks = {
   // The claude of the moment, compared by identity: a restart, a rewind's restart or another session changes it.
   readonly run: object
@@ -93,8 +93,7 @@ export type ClaudeHooks = {
 
 export type ClaudeAgent = Agent & ClaudeHooks
 
-// Claude in the registry. `start` and `replay` take the store the connection or the recording feeds until the store
-// reads `events`.
+// Claude in the registry. `start` and `replay` take the store that the connection or the recording feeds.
 export type ClaudeKind = Pick<AgentKind, "id" | "name" | "shortName" | "caps" | "detect" | "sessions" | "history"> &
   Required<
     Pick<
@@ -208,7 +207,7 @@ export const transcriptPath = (cwd: string, id: string) => join(projectFolder(CL
 const promptText = (prompt: Pick<Prompt, "text" | "to">) =>
   prompt.to ? agentMessage(prompt.to.task, prompt.to.name, prompt.text) : prompt.text
 
-// The prompt in the chat at Enter, before its line goes out (the store's showEarly, until the store takes the Prompt).
+// The prompt in the chat at Enter, before its line goes out.
 export function showPrompt(store: SessionStore, prompt: Prompt): void {
   showEarly(store, userMessage(promptText(prompt), prompt.images, prompt.id))
 }
@@ -469,7 +468,7 @@ function startClaude(options: StartOptions, store: SessionStore, bridge: Bridge)
 
   const sessionId = (live: Connection) => store.state.info?.id ?? live.spawn.sessionId ?? live.spawn.resume
 
-  // The store's hidden span is the cut until the store learns of cuts from `cut` events. It goes back in the running
+  // The store's hidden span is the cut. It goes back in the running
   // claude, else in one started again at what the first hidden prompt hangs from.
   async function goBack(saved: () => RestartOptions): Promise<Back> {
     const prompts = hiddenPrompts(store.state)
@@ -500,7 +499,7 @@ function startClaude(options: StartOptions, store: SessionStore, bridge: Bridge)
       return store.state.info?.cliVersion ?? ""
     },
     caps: CLAUDE_CAPS,
-    // The connection feeds the store itself, so nothing comes out here yet.
+    // The connection feeds the store itself, so nothing comes out here.
     events: {
       [Symbol.asyncIterator]: () => ({
         next: () => closed.promise.then((): IteratorResult<AgentEvent> => ({ done: true, value: undefined })),

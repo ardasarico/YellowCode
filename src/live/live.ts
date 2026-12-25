@@ -16,8 +16,8 @@ export type Back = { ok: true } | { ok: false; problem: string | null }
 export type Runner = {
   kind: SessionKind & Pick<AgentKind, "detect" | "heldElsewhere" | "oneShot" | "fileHistory" | "listModels" | "limits">
   provider: InputProvider
-  // The store follows the agent's events. Claude's agent still feeds the store itself, and brings the hooks the app
-  // still needs of it; an agent of another kind brings none. `goBack` takes the cut before a message after a rewind
+  // The store follows the agent's events. Claude's agent feeds the store itself, and brings the hooks the app
+  // needs of it; an agent of another kind brings none. `goBack` takes the cut before a message after a rewind
   // goes out, so the chat shows it only once the conversation went back; an agent without one takes the cut with the
   // send. Not ok: the message does not go out; `problem` null when there is nothing to tell.
   start(
