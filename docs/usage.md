@@ -257,7 +257,7 @@ Grok Build have no `/btw` yet.
 Without a name, `/rename` makes one from your messages; with Copilot and Grok Build, type it. `/export [file]` saves
 straight to that file, relative to the folder you started in, and never replaces an existing one.
 
-In `/permissions`, Del removes a rule. Claude Code keeps its rules in `.claude/settings.local.json` and
+In `/permissions`, Del twice removes a rule. Claude Code keeps its rules in `.claude/settings.local.json` and
 `~/.claude/settings.json`, and `/permissions` says so there.
 
 Other commands go to your agent. Each of YellowCode's own hides a command of the same name your agent may have.
@@ -636,7 +636,8 @@ Each save, change and removal shows as a line in the chat.
 - Every session starts with the list of memories, one line each, and reads a whole memory when it needs it.
 - A project is its git repository, so its worktrees and subfolders share one memory. Outside git it is the folder.
 - The memories are Markdown files in `~/.yellowcode/memory/`, one folder for each project. `/memory` lists
-  them: Enter shows one, `e` opens its file in the app set by [Open files in](#settings) and `d` twice deletes it.
+  them: Enter shows one, `e` opens its file in the app set by [Open files in](#settings) and `d` twice deletes it. `/`
+  searches their names and descriptions.
 - A memory that looks like it holds a key, token or password is not saved.
 - A project's memory holds up to 200 entries. A save that brings it to 160 starts a tidy-up: the model of your session
   gets all of them in one request, without tools, and answers which to merge and which to drop. YellowCode applies

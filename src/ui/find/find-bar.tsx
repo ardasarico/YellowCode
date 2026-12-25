@@ -3,16 +3,11 @@ import { Show } from "solid-js"
 import { pressed } from "../../keys/keymap.ts"
 import { theme } from "../../theme/theme.ts"
 import { editText, usePastedLine } from "../dialog/typing.ts"
-import { SearchMark } from "../figures.tsx"
 import { cutStart } from "../format.ts"
-import { drawsMarks } from "../images.ts"
 import { InputEdge } from "../ultracode.tsx"
 import type { FindState } from "./use-find.ts"
 
 const PLACEHOLDER = "Search in the chat"
-
-// The mark and the space after it.
-const lead = () => (drawsMarks() ? 3 : 2)
 
 // The search field, in the prompt's place and of its height, so the chat above does not move.
 export function FindBar(props: {
@@ -43,23 +38,13 @@ export function FindBar(props: {
     return "no matches"
   }
   const hints = () => [props.state.total > 0 && "↑↓ matches", "esc close"].filter(Boolean).join(" · ")
-  const room = () => Math.max(1, props.width - lead() - Bun.stringWidth(count()) - 3)
+  const room = () => Math.max(1, props.width - Bun.stringWidth(count()) - 3)
 
   return (
     <box flexDirection="column" flexShrink={0} width={props.width}>
       <InputEdge width={props.width} ultracode={false} frame={0} glyph="─" hint={hints()} color={theme.accent} />
       <box flexDirection="row" height={1}>
-        <Show
-          when={drawsMarks()}
-          fallback={
-            <text fg={theme.accent} wrapMode="none" flexShrink={0}>
-              /
-            </text>
-          }
-        >
-          <SearchMark color={theme.accent} background={theme.background} />
-        </Show>
-        <text wrapMode="none" marginLeft={1} flexGrow={1}>
+        <text wrapMode="none" flexGrow={1}>
           <Show
             when={props.query}
             fallback={

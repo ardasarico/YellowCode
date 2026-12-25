@@ -15,7 +15,7 @@ const fixture = readFixture(
 )
 const settle = () => new Promise((resolve) => setTimeout(resolve, 50))
 
-test("/permissions lists the rule an always saved, and Delete removes it from opencode; a config rule stays", async () => {
+test("/permissions lists the rule an always saved, and Delete twice removes it from opencode; a config rule stays", async () => {
   const store = createSession({ starting: true })
   const frames: string[] = []
   const run = await replayAgent(
@@ -44,6 +44,14 @@ test("/permissions lists the rule an always saved, and Delete removes it from op
       }
       await frame()
       setup.mockInput.pressKey("DELETE")
+      await frame()
+      // Moving to another row takes the question back, so the next Delete asks again.
+      setup.mockInput.pressArrow("down")
+      await frame()
+      setup.mockInput.pressArrow("up")
+      setup.mockInput.pressKey("DELETE")
+      await frame()
+      setup.mockInput.pressKey("DELETE")
       await a.until("lists", (event) => event.lists.rules?.every((rule) => !rule.removable) === true)
       await frame()
       setup.renderer.destroy()
@@ -55,9 +63,13 @@ test("/permissions lists the rule an always saved, and Delete removes it from op
   expect(frames[0]).toContain("shell git status *")
   expect(frames[0]).toContain("this project")
   expect(frames[0]).toContain("del delete")
+  expect(frames[1]).toContain("del again to delete")
+  expect(frames[2]).not.toContain("del again to delete")
+  expect(frames[3]).toContain("shell git status *")
+  expect(frames[3]).toContain("del again to delete")
   // The config file's rule stays, and has no Delete.
-  expect(frames[1]).not.toContain("git status")
-  expect(frames[1]).toContain("shell *")
-  expect(frames[1]).toContain("everywhere")
-  expect(frames[1]).not.toContain("del delete")
+  expect(frames[4]).not.toContain("git status")
+  expect(frames[4]).toContain("shell *")
+  expect(frames[4]).toContain("everywhere")
+  expect(frames[4]).not.toContain("del delete")
 })

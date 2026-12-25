@@ -20,7 +20,7 @@ const rowOf = (rule: RuleRow): DialogRow => ({
     .join(" · "),
 })
 
-// /permissions: the rules the agent keeps, each removable one with Delete. The list follows what the agent pushes;
+// /permissions: the rules the agent keeps, each removable one with Delete twice. The list follows what the agent pushes;
 // null until it pushes one.
 export function PermissionsDialog(props: {
   agent: string
@@ -29,6 +29,7 @@ export function PermissionsDialog(props: {
   onClose: () => void
 }) {
   const [notice, setNotice] = createSignal<string | undefined>()
+  const [deleting, setDeleting] = createSignal<string | null>(null)
   const rules = () => props.rules ?? []
   const removable = (row: DialogRow | undefined) => rules().some((rule) => rule.id === row?.id && rule.removable)
   return (
@@ -36,13 +37,21 @@ export function PermissionsDialog(props: {
       title="Permissions"
       sections={[{ title: "", rows: rules().map(rowOf) }]}
       footer={(row) => [...(removable(row) ? [{ key: "del", action: "delete" }] : []), { key: "esc", action: "close" }]}
-      notice={notice()}
+      notice={deleting() ? "del again to delete" : notice()}
       search={false}
       view="permissions"
+      onSelect={(row) => {
+        if (deleting() !== row.id) setDeleting(null)
+      }}
       onEnter={() => {}}
       onKey={(key, row) => {
         if ((key.name !== "delete" && key.name !== "backspace") || !row || !removable(row)) return false
         setNotice(undefined)
+        if (deleting() !== row.id) {
+          setDeleting(row.id)
+          return true
+        }
+        setDeleting(null)
         void props.onRemove(row.id).then((done) => {
           if (!done.ok) setNotice(done.problem)
         })

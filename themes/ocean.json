@@ -30,7 +30,7 @@
     "text": "#143330",
     "muted": "#5a7a75",
     "frame": "#beccca",
-    "accent": "#0a8a72",
+    "accent": "#08725e",
     "warning": "#8c5a00",
     "error": "#c0443a",
     "band": "#e4eeec",
@@ -40,13 +40,13 @@
     "diffDel": "#e5d3d0",
     "diffAddText": "#1f7f52",
     "diffDelText": "#c0443a",
-    "agents": ["#0a8a72", "#c0503a", "#1f7f52", "#8c5a00", "#2a62a8"],
+    "agents": ["#08725e", "#c0503a", "#1f7f52", "#8c5a00", "#2a62a8"],
     "syntax": {
       "keyword": "#c0503a",
       "string": "#1f7f52",
       "number": "#8c6a00",
       "function": "#2a62a8",
-      "type": "#0a8a72",
+      "type": "#08725e",
       "comment": "#86a39e"
     }
   }

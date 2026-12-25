@@ -30,7 +30,7 @@
     "text": "#3e3528",
     "muted": "#7a6e5a",
     "frame": "#d8ccb4",
-    "accent": "#b0661a",
+    "accent": "#8f5315",
     "warning": "#9a7408",
     "error": "#b83e24",
     "band": "#efe6d4",
@@ -45,7 +45,7 @@
       "keyword": "#b83e24",
       "string": "#6a7614",
       "number": "#a4486e",
-      "function": "#b0661a",
+      "function": "#8f5315",
       "type": "#3a7a62",
       "comment": "#9a8e78"
     }

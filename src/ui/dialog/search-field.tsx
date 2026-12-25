@@ -1,35 +1,19 @@
 import { Show } from "solid-js"
 import { theme } from "../../theme/theme.ts"
-import { SearchMark } from "../figures.tsx"
 import { cutStart } from "../format.ts"
 import { cut } from "../../text.ts"
-import { drawsMarks } from "../images.ts"
 import { fill, PAD_X } from "./list-view.tsx"
 
-// The mark and the space after it.
-const lead = () => (drawsMarks() ? 3 : 2)
-
-// The two rows of a magnifier and the query over an underline, which take the accent while the field has the focus.
-// A long query shows its end. A terminal without images gets "/" for the magnifier.
+// The query over an underline, which takes the accent while the field has the focus. A long query shows its end.
 export function SearchField(props: { query: string; placeholder: string; focused: boolean; width: number }) {
   const color = () => (props.focused ? theme.accent : theme.frame)
-  const room = () => Math.max(0, props.width - lead() - 1)
-  const placeholder = () => cut(props.placeholder, props.width - lead())
+  const room = () => Math.max(0, props.width - 1)
+  const placeholder = () => cut(props.placeholder, props.width)
 
   return (
     <box flexDirection="column" paddingLeft={PAD_X}>
-      <box height={1} flexDirection="row">
-        <Show
-          when={drawsMarks()}
-          fallback={
-            <text fg={color()} wrapMode="none" flexShrink={0}>
-              /
-            </text>
-          }
-        >
-          <SearchMark color={color()} background={fill()} />
-        </Show>
-        <text wrapMode="none" marginLeft={1}>
+      <box height={1}>
+        <text wrapMode="none">
           <Show
             when={props.query}
             fallback={

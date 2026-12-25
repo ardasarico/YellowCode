@@ -30,7 +30,7 @@
     "text": "#463f5c",
     "muted": "#7d7690",
     "frame": "#d6d0e2",
-    "accent": "#7d4fd0",
+    "accent": "#754ac2",
     "warning": "#a8701a",
     "error": "#c83c64",
     "band": "#ece8f2",
@@ -42,7 +42,7 @@
     "diffDelText": "#b8305a",
     "agents": ["#16808a", "#c0408a", "#3d8a4c", "#a8701a", "#3c64c8"],
     "syntax": {
-      "keyword": "#7d4fd0",
+      "keyword": "#754ac2",
       "string": "#3d8a4c",
       "number": "#c05a28",
       "function": "#3c64c8",
