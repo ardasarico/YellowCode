@@ -17,7 +17,7 @@ import { liveProvider, replayProvider, savedProvider } from "./agents/claude/pro
 import { gitRead, gitSync } from "./git.ts"
 import type { Draft } from "./input/draft.ts"
 import { forgetFiles } from "./input/files.ts"
-import { type Live, type Runner, type View, hasMessage } from "./live/live.ts"
+import { type Live, type Runner, type View, hasMessage, oneShotOf } from "./live/live.ts"
 import { createLimitWait } from "./live/limit-wait.ts"
 import { createRelay } from "./live/relay.ts"
 import { createSends } from "./live/send.ts"
@@ -29,6 +29,7 @@ import { loadShared } from "./mcp/trust.ts"
 import { tildePath } from "./files.ts"
 import { createSession, loadHistory, type SessionStore } from "./session/session.ts"
 import { initSettings, setKnobs, setSessionSettings, settings } from "./settings/settings.ts"
+import { setCopy } from "./session/copies.ts"
 import { controlProblem, setControlProblem } from "./session/problem.ts"
 import { loadSettings } from "./settings/settings-file.ts"
 import { commandLine } from "./cli/command-line.ts"
@@ -341,7 +342,15 @@ const switcher = createSwitch({
     const elsewhere = listPeers().some(
       ({ pid, agent, session }) => pid !== process.pid && agent === ref.agent && session === ref.id,
     )
-    if (!elsewhere) await kind.remove?.run(ref)
+    if (elsewhere || !(await kind.remove?.run(ref))?.ok) return
+    setCopy(ref, false)
+  },
+  copied: (ref) => {
+    try {
+      setCopy(ref, true)
+    } catch (error) {
+      log.warn("a copy is not marked in /resume", String(error))
+    }
   },
   show: showLive,
 })
@@ -433,6 +442,7 @@ async function quit(code = 0): Promise<void> {
   // Files stay as a rewind left them, and the agent hears nothing of it; /redo works once the session is opened again.
   const sweeping = fileRewind.stop().then(() => capture?.stop())
   const shells = sends.stopShells()
+  const oneShots = Promise.allSettled(runners.flatMap(({ kind }) => kind.stopOneShots?.() ?? []))
   closeSource()
   try {
     await Promise.race([destroyTreeSitterClient(), Bun.sleep(HIGHLIGHTER_WAIT_MS)])
@@ -444,7 +454,7 @@ async function quit(code = 0): Promise<void> {
       renderer.destroy()
     }
     // The terminal comes back to its normal state asynchronously, and exiting before that leaves it broken.
-    await Promise.allSettled([renderer.closed, switched, sweeping, shells])
+    await Promise.allSettled([renderer.closed, switched, sweeping, shells, oneShots])
     process.exit(code)
   }
 }
@@ -746,9 +756,7 @@ function Main() {
               memoryFolder={mode.kind === "live" ? memory.folder : undefined}
               onTrust={mode.kind === "live" ? () => folderQuestion.ask() : undefined}
               onTidyMemory={memory.tidy}
-              oneShot={
-                mode.kind === "live" ? live.runner.kind.oneShot : values.titles === true ? claude.oneShot : undefined
-              }
+              oneShot={mode.kind === "live" ? oneShotOf(live) : values.titles === true ? claude.oneShot : undefined}
               sessionRef={mode.kind === "live" ? () => live.agent.session : undefined}
               // The App before it showed the settings file's problem already.
               settingsProblem={current.resumed ? null : problem}

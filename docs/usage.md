@@ -124,7 +124,7 @@ A program found by name can be the project's too: in the project's folder, `npx 
 | Ctrl+C                       | Stop the running turn or `!` command. Otherwise close the dialog or clear the prompt; twice quits      |
 | ↑ on an empty prompt         | Take the last waiting message back into the prompt. Otherwise your earlier messages                    |
 | ↓ on an empty prompt         | Your later messages, then the running shells and the agents below the prompt. Enter opens, Esc returns |
-| Tab                          | Move between the prompt and the chat                                                                   |
+| Tab                          | Move between the prompt and the chat. What you type or paste in the chat goes to the prompt            |
 | Enter in the chat            | Open or fold the selected item                                                                         |
 | Enter / x in the chat        | On a message that still waits: edit it in the prompt, or remove it                                     |
 | Ctrl+F                       | Search in the chat. ↑ and ↓ go to the match above and below, Esc closes                                |
@@ -251,8 +251,8 @@ or leaving plan mode gives back the access you had.
 
 `/btw` asks a copy of the session that the agent does not keep, so the answer never enters the conversation. The copy
 cannot change files: Claude Code, opencode and Pi get no tools, and Codex reads only. The band under the answer takes
-your next question, which knows the ones before it. Ctrl+Y copies the last answer and Esc closes them all. Copilot and
-Grok Build have no `/btw` yet.
+your next question, which knows the ones before it. Ctrl+Y copies the last answer and Esc closes them all. On Copilot
+and Grok Build it works [a little differently](#github-copilot-and-grok-build).
 
 Without a name, `/rename` makes one from your messages; with Copilot and Grok Build, type it. `/export [file]` saves
 straight to that file, relative to the folder you started in, and never replaces an existing one.
@@ -296,7 +296,8 @@ while a `pi` of your own runs in its folder, but one that opened it from another
 `/fork` opens a copy of the session in the same window, and what you send next goes to the copy. To go another way from
 an earlier message, open the timeline (`/rewind`), press Enter on the message and choose "Open a copy from here": the copy
 has what came before the message, and the message waits in the prompt for you to change. The original stays as it was, in
-`/resume`.
+`/resume`. A copy has the same title there, so a "copy" stands next to it, also when a session opened as one because
+another process had it open.
 
 Only the conversation is copied. Your files stay as they are now, also in a copy from an earlier message; to take them
 back too, rewind. A copy you leave without a message is deleted. In opencode, a copy cannot bring back files from before
@@ -304,10 +305,12 @@ it was made.
 
 ### Usage limits
 
-`/usage` opens on the provider in use: what is left of its limits, when they start over, and what this session used. ←
-and → show the other providers you added. Claude Code, Codex, opencode (OpenCode Go) and Grok Build are asked as you get
-there, which takes a moment and sends no prompt; when one does not answer you see what it last told since YellowCode
-started. Nothing is kept for later. GitHub Copilot tells its limits only in a session of its own, and Pi tells none.
+`/usage` opens on All: what is left of each limit and when it starts over, for every provider you added that has
+limits to show, the one in use first. ← and → (or Tab and Shift+Tab) go to one provider, which shows the time of each
+reset and your plan where it tells one, and for the one in use also what this session used. With one provider there are no
+tabs. Claude Code, Codex, opencode (OpenCode Go) and Grok Build are asked when `/usage` opens, which takes a moment and
+sends no prompt; when one does not answer you see what it last told since YellowCode started. Nothing is kept for later.
+GitHub Copilot tells its limits only in a session of its own, and Pi tells none.
 
 When a limit cuts your turn off, YellowCode stops there. Set When a limit runs out in `/settings` to Wait and go on, and
 it counts down to the reset instead, then sends the refused message again in the same session. When the agent had
@@ -465,7 +468,15 @@ And in **Grok Build**:
 - It can go on by itself, such as when a command it left in the background ended. That shows as a turn of its own, which
   Esc stops.
 
-With either of them, `/btw` is not there yet, and the memory is not tidied while one of them runs.
+A `/btw` question and a [memory](#memory) tidy-up run in a process of their own, outside of your project's folder. They can
+change nothing and run nothing there, whatever you allowed. Each one counts against your limit.
+
+- **Copilot** cannot copy or delete a session, so each one is a new session that gets the conversation as text. It stays
+  in Copilot's own list as "YellowCode side request", with that text. YellowCode never shows it, also not in a search.
+- **Grok** answers `/btw` from a copy of the session. The copy, or the session of a tidy-up, is deleted after the answer,
+  and at the next start when YellowCode was killed before that. What was asked stays in Grok's own history of prompts, for a
+  tidy-up the text of the project's memories.
+  Your own MCP servers in Grok's config start for it, but their tools are refused.
 
 Copilot and Grok each keep a list of folders you trusted in them. Where that list has the folder and YellowCode has no
 yes, YellowCode does not start them, as they would run the project's hooks and servers at once. Grok does that also when
@@ -694,6 +705,7 @@ somewhere else.
 | `projects/`                                | The provider, model, effort and permission mode each project was last used with.                                                                                                                                                                                                                                             |
 | `trust.json`                               | The [folders](#trusting-a-folder) you said yes or no to.                                                                                                                                                                                                                                                                     |
 | `pins.json`                                | The sessions you pinned in `/resume`, by project folder.                                                                                                                                                                                                                                                                     |
+| `copies.json`                              | The sessions that began as a copy, so `/resume` can mark them.                                                                                                                                                                                                                                                               |
 | `mcp-trust.json`                           | Your yes or no to each project's `.mcp.json`, with a fingerprint of the servers it held then.                                                                                                                                                                                                                                |
 | `themes/`, `mods/`, `mod-data/`, `agents/` | Your themes, mods, mod data and agent files. `mod-loading/` names a mod while it loads, so that one that hangs stays off.                                                                                                                                                                                                    |
 | `models.json`                              | The models each provider listed last, with their names, effort levels and context windows.                                                                                                                                                                                                                                   |
@@ -706,7 +718,7 @@ somewhere else.
 | `grok-asks/`                               | The small plugin that makes Grok Build ask. It holds the paths of your Claude Code settings files.                                                                                                                                                                                                                           |
 | `copilot-instructions/`                    | What YellowCode tells GitHub Copilot about itself, one folder for each open session.                                                                                                                                                                                                                                         |
 | `acp-prompts/`                             | One small file per GitHub Copilot or Grok Build session, for the same reason as `pi-prompts/`.                                                                                                                                                                                                                               |
-| `acp/`                                     | An empty folder in which GitHub Copilot and Grok Build list their models.                                                                                                                                                                                                                                                    |
+| `acp/`                                     | An empty folder in which GitHub Copilot and Grok Build list their models and answer `/btw`.                                                                                                                                                                                                                                  |
 | `skills/`                                  | YellowCode's own skills: these docs and the Mod API. Each start brings them up to date and deletes any other file here, so keep your own skills [elsewhere](#skills-on-every-provider).                                                                                                                                      |
 | `cache/`                                   | The mod list and the release list. Safe to delete; they are fetched again.                                                                                                                                                                                                                                                   |
 | `update-state.json`, `update-hold.json`    | The state of the last update. `update.lock/` is there while one installs.                                                                                                                                                                                                                                                    |

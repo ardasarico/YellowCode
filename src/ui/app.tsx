@@ -80,7 +80,7 @@ import {
   topNodes,
 } from "./agents/tree.ts"
 import { AskSurface, pendingAsk } from "./ask/ask-surface.tsx"
-import { held, heldKey, holdKeys, rushedSubmit, takeTyped } from "./ask/typing.ts"
+import { held, heldKey, holdKeys, rushedSubmit, takeTyped, textOf } from "./ask/typing.ts"
 import { attentionState, useAttention, userAway } from "./attention.ts"
 import { ChatView, createRows, holdsSelection, pageScroll, type ScrollState } from "./chat-view.tsx"
 import { AgentOfChat } from "./turn-end.tsx"
@@ -160,7 +160,7 @@ import { releasePage, updatedText, updateNotice, updateText } from "../update/up
 import { errorText } from "../errors.ts"
 import { type KnobActions, type ModelSource, useModels, knobTaken, modelWalk } from "./models.ts"
 import { startQuestion } from "../live/first.ts"
-import { useShownTitle } from "./session-title.ts"
+import { titlerOf, useShownTitle } from "./session-title.ts"
 import { useProblemNotice } from "./problem-notice.ts"
 import { sessionReport } from "./session-report.ts"
 import { useSideQuestion } from "./side-question.ts"
@@ -568,18 +568,23 @@ export function App(props: AppProps) {
       window: { away: () => userAway(renderer) },
     })
     onMount(() => setAppShown(true))
-    // A paste goes to the focused element, the prompt; while a mod's pane has the focus it goes to the pane.
-    function pasteToPane(event: PasteEvent): void {
+    // A paste goes to the focused element, the prompt, which takes the focus back from the chat for it; while a mod's
+    // pane has the focus it goes to the pane.
+    function placePaste(event: PasteEvent): void {
+      if (dialog()) return
       const pane = focusedPane()
-      if (pane === null || dialog()) return
+      if (pane === null) {
+        if (focus() === "chat" && !pending() && agentView() === null) setFocus("input")
+        return
+      }
       event.preventDefault()
       event.stopPropagation()
       const sink = panePaste(pane)
       if (sink) guarded(ownerOf(pane), () => sink(decodePasteBytes(event.bytes)))
     }
     onMount(() => {
-      renderer.keyInput.on("paste", pasteToPane)
-      onCleanup(() => renderer.keyInput.off("paste", pasteToPane))
+      renderer.keyInput.on("paste", placePaste)
+      onCleanup(() => renderer.keyInput.off("paste", placePaste))
     })
     onCleanup(() => {
       setAppBridge(null)
@@ -1004,7 +1009,7 @@ export function App(props: AppProps) {
     id: props.agent.id,
     name: props.agent.name,
     caps: props.caps,
-    makesTitles: props.oneShot !== undefined,
+    makesTitles: titlerOf(props) !== undefined,
   })
   // A knob command with a value YellowCode knows picks it here. Any other value goes on to the agent's own command, and
   // where the agent has none, YellowCode's own /model and /effort say why instead.
@@ -1749,12 +1754,14 @@ export function App(props: AppProps) {
       setFocus("input")
       return
     }
-    if (key.name === "up") moveSelection(-1)
+    const removes = (key.name === "x" || key.name === "delete") && !key.ctrl && !key.meta && !key.shift
+    const unwanted = removes ? selectedWaiting() : undefined
+    if (unwanted) void changeWaiting(unwanted, "remove")
+    // The prompt has the focus from here on, so this key goes on to it and is typed there.
+    else if (textOf(key) !== null || pressed("paste", key)) setFocus("input")
+    else if (key.name === "up") moveSelection(-1)
     else if (key.name === "down") moveSelection(1)
-    else if ((key.name === "x" || key.name === "delete") && !key.ctrl && !key.meta && !key.shift) {
-      const message = selectedWaiting()
-      if (message) void changeWaiting(message, "remove")
-    } else if (key.name === "return") {
+    else if (key.name === "return") {
       const id = selected()
       const message = selectedWaiting()
       if (message) void changeWaiting(message, "edit")
@@ -2408,7 +2415,7 @@ export function App(props: AppProps) {
                 workspace={props.workspace}
                 notice={welcomeNotice()}
                 onNotice={welcomeClick()}
-                recent={{ entries: recents(), names: listed().names, selected: recent() }}
+                recent={{ list: { ...listed(), entries: recents() }, selected: recent() }}
                 efforts={props.caps.effort && (props.provider.models().length === 0 || models.levels().length > 1)}
                 width={dimensions().width - rightWidth()}
                 height={dimensions().height - bottomHeight()}

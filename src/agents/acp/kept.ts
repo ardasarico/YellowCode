@@ -2,7 +2,7 @@
 // and what the session was made with. One small file per session. A prompt is known by a hash of its text and how many
 // of that text came before it, as an agent gives a session back as texts.
 import { createHash } from "node:crypto"
-import { readdirSync, readFileSync, rmSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { z } from "zod"
 import type { PromptId } from "../../agent/ids.ts"
@@ -10,14 +10,18 @@ import { parseJson } from "../../json.ts"
 import { log } from "../../log/log.ts"
 import { homePath } from "../../paths.ts"
 import { saveFile } from "../../files.ts"
+import { ownAlive } from "../../process.ts"
 
 const SAFE_ID = /^[\w-]+$/
 const stored = z.object({
   // The start's `binds` (profile.ts); null for a session made elsewhere.
   binds: z.string().nullable().catch(null),
   prompts: z.array(z.tuple([z.string(), z.string()])).catch([]),
-  // A session of a subagent of ours, which no list shows.
+  // A session of ours, such as a subagent's, which no list shows.
   hidden: z.boolean().catch(false),
+  // One made for a single answer, which the YellowCode with this pid deletes after it. `making`: the agent was asked for
+  // one then, and its id is not known yet, so the file has a name of its own.
+  once: z.object({ agent: z.string(), pid: z.number(), making: z.number().optional() }).optional().catch(undefined),
 })
 
 export type Kept = z.output<typeof stored>
@@ -54,6 +58,24 @@ export function writeKept(session: string, kept: Kept, dir = homePath("acp-promp
 export function removeKept(session: string, dir = homePath("acp-prompts")): void {
   const path = file(session, dir)
   if (path !== null) rmSync(path, { force: true })
+}
+
+export const hasKept = (session: string): boolean => existsSync(file(session, homePath("acp-prompts")) ?? "")
+
+// The sessions made for a single answer of an agent, whose YellowCode ended before it deleted them.
+export function leftovers(agent: string, dir = homePath("acp-prompts")): { id: string; making: number | null }[] {
+  return idsIn(dir).flatMap((id) => {
+    const { once } = readKept(id, dir)
+    return once?.agent === agent && !ownAlive(once.pid) ? [{ id, making: once.making ?? null }] : []
+  })
+}
+
+function idsIn(dir: string): string[] {
+  try {
+    return readdirSync(dir).flatMap((name) => (name.endsWith(".json") ? [name.slice(0, -".json".length)] : []))
+  } catch {
+    return []
+  }
 }
 
 // Those of the prompts that another session has too: a copy keeps the ids of its original.

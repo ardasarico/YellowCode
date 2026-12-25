@@ -37,8 +37,12 @@ export type ClientTool = {
   description: string
   inputSchema: Record<string, unknown>
   annotations: { readOnly?: boolean; destructive?: boolean; title?: string } | null
-  // Never rejects: a failure is an error result.
-  run(input: Record<string, unknown>): Promise<{ text: string; error: boolean }>
+  // Whether a call with this input does nothing before the user answered a question of the tool's own, so that the
+  // agent need not ask as well. Absent: it never asks.
+  asks?(input: Record<string, unknown>): Promise<boolean>
+  // Never rejects: a failure is an error result. `mustAsk`: the agent did not ask because of `asks`, so the call does
+  // nothing unasked, whatever changed since.
+  run(input: Record<string, unknown>, mustAsk?: boolean): Promise<{ text: string; error: boolean }>
 }
 
 // A server YellowCode hands the agent: a mod's, or one of the shared list (src/mcp/). `cwd` and `type` come only with
@@ -65,8 +69,14 @@ export type RelayedCall = { server: string; caller: string; params: unknown }
 export type RelayedReply = { result: unknown } | { error: { code: number; message: string } }
 
 // `model`: the model that answers, in place of the small one titles run on. `timeoutMs`: longer than a title gets.
-// `from`: the answer comes from a copy of that session (a side question), which the agent does not keep.
-export type OneShotOptions = { model?: ModelRef | null; timeoutMs?: number; from?: SessionRef }
+// `from`: the answer comes from a copy of that session (a side question), which the agent does not keep. `copy`: what the
+// session holds as text, for an agent that cannot copy one.
+export type OneShotOptions = {
+  model?: ModelRef | null
+  timeoutMs?: number
+  from?: SessionRef
+  copy?(): { textFor(images: number): string; images: PromptImage[] }
+}
 
 export type StartOptions = {
   cwd: string
@@ -209,6 +219,8 @@ export type AgentKind = {
   search?(query: string, sessions: SessionRef[], signal: AbortSignal, found: Found): Promise<void>
   // One answer from the agent's model, outside the session, with no tools; null when none came.
   oneShot?(prompt: string, cwd: string, options?: OneShotOptions): Promise<string | null>
+  // At quit: ends the answers still on their way, for an agent that has to clear up after them.
+  stopOneShots?(): Promise<void>
   // The models list from a short-lived process that keeps no session, for the catalog.
   listModels?(cwd: string): Promise<ModelGroup[]>
   // The account's limits now, from a short-lived process that keeps no session and asks no model.

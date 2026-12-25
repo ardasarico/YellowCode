@@ -6,6 +6,7 @@ import type { HistoryCursor, SessionEntry, SessionRef } from "../agent/sessions.
 import type { ClaudeHooks } from "../agents/claude/agent.ts"
 import type { InputProvider } from "../input/provider.ts"
 import type { SharedMcp } from "../mcp/handover.ts"
+import { buildHandoff, COPIED } from "../session/handoff.ts"
 import type { SessionStore } from "../session/session.ts"
 import type { Session } from "../session/types.ts"
 import type { Subagents } from "../subagents/tool.ts"
@@ -14,7 +15,8 @@ export type Back = { ok: true } | { ok: false; problem: string | null }
 
 // How the app runs one kind of agent.
 export type Runner = {
-  kind: SessionKind & Pick<AgentKind, "detect" | "heldElsewhere" | "oneShot" | "fileHistory" | "listModels" | "limits">
+  kind: SessionKind &
+    Pick<AgentKind, "detect" | "heldElsewhere" | "oneShot" | "stopOneShots" | "fileHistory" | "listModels" | "limits">
   provider: InputProvider
   // The store follows the agent's events. Claude's agent feeds the store itself, and brings the hooks the app
   // needs of it; an agent of another kind brings none. `goBack` takes the cut before a message after a rewind
@@ -62,6 +64,20 @@ export type View = {
 
 // The agent of the moment, compared by identity: Claude's changes with each claude its agent starts.
 export const runOf = (running: Live) => running.hooks.run ?? running.agent
+
+// For an agent that told no context window yet.
+const COPY_WINDOW = 200_000
+
+// The kind's answers outside of the session. One about the session takes its conversation along as text, for an agent
+// that cannot copy a session.
+export function oneShotOf({ runner, store }: Live): AgentKind["oneShot"] {
+  const { oneShot } = runner.kind
+  if (!oneShot) return undefined
+  return (prompt, cwd, options = {}) => {
+    const copy = () => buildHandoff(store.state, store.state.usage.context.window ?? COPY_WINDOW, cwd, COPIED)
+    return oneShot(prompt, cwd, options.from ? { ...options, copy } : options)
+  }
+}
 
 // Whether the user sent the session something; what waits for the next one is not its own.
 export const hasMessage = (state: Session): boolean =>

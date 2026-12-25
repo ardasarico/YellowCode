@@ -60,12 +60,17 @@ function useSessionTitle(
 
 type TitleProps = Pick<AppProps, "session" | "caps" | "oneShot" | "readOnly" | "title" | "onTitle" | "onShownTitle">
 
+// What makes YellowCode's own titles; undefined for an agent that is not asked for one.
+export const titlerOf = (app: Pick<AppProps, "caps" | "oneShot">): OneShot | undefined =>
+  app.caps.titler === false ? undefined : app.oneShot
+
 // The title the session shows, whatever its source. `runsBuiltin`: the message is one of the agent's own commands.
 export function useShownTitle(props: TitleProps, runsBuiltin: (text: string) => boolean, say: (text: string) => void) {
+  const titler = () => titlerOf(props)
   const ownTitle = useSessionTitle(
     () => props.session,
-    (prompt, cwd) => props.oneShot?.(prompt, cwd) ?? Promise.resolve(null),
-    () => props.oneShot !== undefined && settings.sessionTitle === "yellowcode",
+    (prompt, cwd) => titler()?.(prompt, cwd) ?? Promise.resolve(null),
+    () => titler() !== undefined && settings.sessionTitle === "yellowcode",
     untrack(() => props.readOnly ?? props.title),
     runsBuiltin,
   )
@@ -118,7 +123,7 @@ export function useShownTitle(props: TitleProps, runsBuiltin: (text: string) => 
   // An agent that titles its own sessions shows its titles when YellowCode cannot make them.
   const sourceTitle = () =>
     props.readOnly ||
-    (settings.sessionTitle === "yellowcode" && (props.caps.titles === "none" || props.oneShot !== undefined))
+    (settings.sessionTitle === "yellowcode" && (props.caps.titles === "none" || titler() !== undefined))
       ? ownTitle()
       : (agentTitle() ?? (props.session.conversation === 0 ? listedTitle : null))
   const title = () => {
@@ -128,7 +133,7 @@ export function useShownTitle(props: TitleProps, runsBuiltin: (text: string) => 
   createEffect(() => props.onShownTitle?.(title()?.title ?? ""))
   // A bare /rename for an agent that makes no name itself. False: there is nothing to make one from, or with.
   function nameByTitler(): boolean {
-    const ask = props.oneShot
+    const ask = titler()
     const messages = props.session.items.flatMap((id) => {
       const item = props.session.byId[id]
       return item?.kind === "user" && !item.held && !runsBuiltin(item.text) ? [item.text] : []

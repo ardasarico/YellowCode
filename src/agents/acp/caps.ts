@@ -26,6 +26,7 @@ const BASE: Capabilities = {
   thinking: false,
   rename: true,
   titles: "agent",
+  titler: false,
   context: "total",
   usageReport: false,
   limits: true,

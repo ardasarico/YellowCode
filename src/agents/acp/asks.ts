@@ -16,8 +16,8 @@ import { isRecord } from "../../json.ts"
 
 const ALLOWED: AskOutcome = { status: "allowed" }
 const DECLINED: AskOutcome = { status: "denied", said: "", why: "declined", note: "" }
-const CANCELLED = { outcome: { outcome: "cancelled" } }
-const selected = (optionId: string) => ({ outcome: { outcome: "selected", optionId } })
+export const CANCELLED = { outcome: { outcome: "cancelled" } }
+export const selected = (optionId: string) => ({ outcome: { outcome: "selected", optionId } })
 
 const YES = "yes"
 const ALWAYS = "always"

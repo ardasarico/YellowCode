@@ -49,6 +49,9 @@ export type Capabilities = {
   namesItself?: boolean
   // The agent titles its sessions itself; otherwise YellowCode does.
   titles: "agent" | "none"
+  // False: YellowCode's titler does not ask this agent's model, as each answer counts against the limit and can stay in
+  // the agent's own list. Absent: it does where the agent answers one at all.
+  titler?: false
   // The /context dialog: by category, the total only, or none.
   context: "categories" | "total" | "none"
   usageReport: boolean

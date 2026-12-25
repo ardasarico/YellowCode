@@ -7,7 +7,7 @@ import { folderGate } from "../../../trust/agents.ts"
 import type { LimitWindow } from "../../../agent/events.ts"
 import { identityOf, sameServer } from "../../../mcp/safe-text.ts"
 import { folderTrusted } from "../../../trust/folder.ts"
-import type { Profile, Told, Wanted } from "../profile.ts"
+import { BARE, type Profile, type Told, type Wanted } from "../profile.ts"
 import { elicitation } from "../questions.ts"
 import { type Call, type Named } from "../tools.ts"
 import { at, listAt, numberAt, stringAt } from "../wire.ts"
@@ -74,6 +74,13 @@ function serversFor(cwd: string, wanted: Wanted) {
 
 // Tools of its own that write to the memory GitHub keeps for the account.
 const MEMORY = ["store_memory", "vote_memory"]
+// One tool to have, and that one taken away: a list with nothing known in it brings a note into the answer. The denials
+// hold also for a tool that would be there all the same.
+const NO_TOOLS = [
+  "--available-tools=view",
+  "--excluded-tools=view",
+  ...["shell", "write", "read", "url", "memory"].map((kind) => `--deny-tool=${kind}`),
+]
 const added = (name: string, more: string) => [process.env[name], more].filter(Boolean).join(",")
 
 function tool(call: Call, servers: readonly string[]): Named {
@@ -237,6 +244,12 @@ export const COPILOT: Profile = {
       log.warn("copilot: cannot write YellowCode's instructions", error)
       return launch
     }
+  },
+  oneShot: {
+    launch(cwd) {
+      const { args, env } = COPILOT.launch(cwd, { ...BARE, ownMemory: false })
+      return { args: [...args, ...NO_TOOLS], env, servers: [] }
+    },
   },
   // A person answers its asks, which Copilot otherwise takes for a script.
   capabilities: {

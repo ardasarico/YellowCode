@@ -38,6 +38,7 @@ import { type OwnTools, serveOwnTools } from "./own-mcp.ts"
 import type { Launch, Profile, Wanted } from "./profile.ts"
 import type { AcpClient, Handlers, Reply } from "./rpc.ts"
 import { listModels, listSessions, readHistory, readLimits, removeSession, searchSessions } from "./sessions.ts"
+import { createOneShots } from "./one-shot.ts"
 import { createTranslator } from "./translate.ts"
 import { metaOf, opened, permissionRequest, promptEnd, sessionUpdate, type SessionUpdate } from "./wire.ts"
 import { errorText } from "../../errors.ts"
@@ -886,13 +887,28 @@ export function acpKind(
   const merged = { ...realDeps(profile), ...deps }
   // The sessions another process had open when their history was read, which is right before they open.
   const held = new Set<string>()
+  const oneShots = createOneShots(profile, merged)
+  let swept = false
+  function sweepOnce(): void {
+    if (!swept)
+      oneShots
+        .sweep()
+        .catch((error: unknown) => log.warn(`${profile.binary}: copies of side requests stay`, errorText(error)))
+    swept = true
+  }
   return {
     id: profile.id,
     name: profile.name,
     shortName: profile.shortName,
     caps: capsOf(profile),
     detect: () => merged.detect(),
-    start: (options) => start(profile, options, merged),
+    async start(options) {
+      const agent = await start(profile, options, merged)
+      if (!options.ephemeral) sweepOnce()
+      return agent
+    },
+    oneShot: oneShots.ask,
+    stopOneShots: oneShots.stop,
     sessions: (cwd) => listSessions(profile, merged, cwd),
     history: (ref) =>
       readHistory(profile, merged, ref.id, (yes) => {

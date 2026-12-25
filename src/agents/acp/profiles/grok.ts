@@ -126,6 +126,19 @@ const USAGE = "_x.ai/account/usage"
 const SEARCH_PAGES = 10
 const BORROWS = ["GROK_CLAUDE_MCPS_ENABLED", "GROK_CURSOR_MCPS_ENABLED", "GROK_CODEX_MCPS_ENABLED"]
 
+// Off for a single answer. The last two are requests to the model of their own.
+const OFF_ONCE = [
+  ...BORROWS,
+  "GROK_CLAUDE_HOOKS_ENABLED",
+  "GROK_CURSOR_HOOKS_ENABLED",
+  "GROK_MEMORY",
+  "GROK_WORKFLOWS",
+  "GROK_GOAL",
+  "GROK_FEEDBACK_ENABLED",
+  "GROK_TURN_SUMMARY",
+  "GROK_TITLE_REFRESH",
+]
+
 const SUBAGENT_ENDS: Record<string, "completed" | "failed" | "stopped"> = {
   completed: "completed",
   cancelled: "stopped",
@@ -312,6 +325,21 @@ export const GROK: Profile = {
         : {}),
       ...(claudeMode(cwd, loads) === "dontAsk" ? { mode: REFUSES } : {}),
     }
+  },
+  // It cannot start without its tools. A denial of all of them wins over every yes: an allow rule, a mode of the user's
+  // settings, one saved for good, and the reads and commands Grok never asks about. What does not pass by it goes by
+  // itself: scripts, goals and feedback with a variable each, plans with the Ask mode.
+  oneShot: {
+    launch: () => ({
+      args: ["--permission-mode", "default", "--deny", "*", "agent", "--no-leader", "stdio"],
+      env: {
+        GROK_AUTO_PERMISSION_MODE: "0",
+        GROK_FOLDER_TRUST: "1",
+        ...Object.fromEntries(OFF_ONCE.map((name) => [name, "0"])),
+      },
+      servers: [],
+    }),
+    mode: "ask",
   },
   // Grok loads a plugin only into a new session, so our hook is not in one made in Grok itself, nor in Grok's own copy.
   unbound(cwd) {

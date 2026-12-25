@@ -19,6 +19,7 @@
 - Any waiting message can be edited or removed: Tab, then Enter or `x`.
 - `/btw` takes follow-up questions.
 - `/memory` has a search, on `/`.
+- What you type while the chat has the focus goes to the prompt.
 - Forms of MCP servers can be filled in.
 - `NO_COLOR`, reduced motion and a terminal bell. Terminals without images get text marks, and are told once what is
   different there.
