@@ -106,7 +106,10 @@ export function ModelPicker(props: {
       footer={(row, query) => {
         const line = row ? lineOf(row.id, query) : undefined
         const keys = [{ action: line?.kind === "more" ? "show all" : "pick", key: "enter", needsRow: true }]
-        if (query) return keys
+        if (query)
+          return line?.kind === "model"
+            ? [...keys, { action: line.favorite ? "unfavorite" : "favorite", key: "ctrl+f", needsRow: true }]
+            : keys
         if (line?.kind === "model" && browsing())
           keys.push(
             { action: line.favorite ? "unfavorite" : "favorite", key: "f", needsRow: true },
@@ -133,6 +136,13 @@ export function ModelPicker(props: {
         if (key.name === "up" || key.name === "down" || jumpStep(key, 1) !== null) {
           setBrowsing(true)
           return false
+        }
+        // Works while letters go to the search, and keeps the row it is on.
+        if (key.ctrl && key.name === "f") {
+          if (line?.kind !== "model") return true
+          setFallback(keyOf(line.model))
+          toggleFavorite(line.model.provider, line.model.ref)
+          return true
         }
         // With a search typed, these letters go to the search.
         if (query) return false

@@ -367,6 +367,10 @@ export function ConfigTab(props: {
         view={list()?.key ?? agentList()?.id ?? "rows"}
         rows={listRows()}
         width={props.api.width()}
+        onPick={(id) => {
+          props.api.toBody()
+          setChosen(id)
+        }}
         inset
       />
     </box>

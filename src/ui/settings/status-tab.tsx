@@ -161,6 +161,10 @@ export function StatusTab(props: {
         rows={props.api.rows()}
         width={props.api.width()}
         detailColumn={COLUMN}
+        onPick={(id) => {
+          props.api.toBody()
+          setChosen(id)
+        }}
         inset
       />
     </box>

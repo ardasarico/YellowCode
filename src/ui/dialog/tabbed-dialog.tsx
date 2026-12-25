@@ -24,6 +24,7 @@ export type TabApi<Id extends string = string> = {
   // False in a dialog of one tab, which has no strip to go up to.
   strip: () => boolean
   toStrip: () => void
+  toBody: () => void
   open(tab: Id): void
   notify: (text: string) => void
   // Asks over the dialog; true when the action was chosen.
@@ -108,6 +109,7 @@ export function TabbedDialog<Id extends string>(props: {
     toStrip: () => {
       if (props.tabs.length > 1) setFocus("strip")
     },
+    toBody: () => setFocus("body"),
     open: (tab) => {
       setFocus("body")
       props.onTab(tab)

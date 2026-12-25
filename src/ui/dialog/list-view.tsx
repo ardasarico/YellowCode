@@ -3,6 +3,7 @@ import { createEffect, createMemo, Index, Show } from "solid-js"
 import { theme } from "../../theme/theme.ts"
 import { cut, cutStart } from "../format.ts"
 import type { Span } from "../notice.ts"
+import { useListMouse } from "./list-mouse.ts"
 import {
   type DialogLine,
   type DialogRow,
@@ -176,6 +177,8 @@ export type ListViewProps = {
   inset?: boolean
   // A line to keep in view in place of the selected row.
   reveal?: number
+  // A click on a row that is not selected selects it; one on the selected row is Enter.
+  onPick?: (id: string) => void
   // Told which lines are in view.
   onShown?: (shown: { start: number; end: number }) => void
 }
@@ -216,9 +219,18 @@ export function ListView(props: ListViewProps) {
     const end = last ? Math.max(to, Math.min(props.lines.length - 1, from + props.rows - 2)) : to
     return { from, to: Math.min(end, from + fit - 1) }
   }
+  const mouse = useListMouse({
+    selected: () => props.selected,
+    pick: () => props.onPick,
+    count: () => props.lines.length,
+    rows: () => props.rows,
+    view: () => scroll().window,
+    reset: () => `${props.view} ${props.reveal}`,
+  })
   const scroll = createMemo<{ view: string; window: ReturnType<typeof scrollWindow> }>((previous) => {
     const start = previous?.view === props.view ? previous.window.start : 0
-    const at = props.reveal === undefined ? undefined : Math.min(props.reveal, props.lines.length - 1)
+    const wanted = mouse.wheeled() ?? props.reveal
+    const at = wanted === undefined ? undefined : Math.min(wanted, props.lines.length - 1)
     const { from, to } = at === undefined ? focus() : { from: at, to: at }
     return { view: props.view, window: scrollWindow(props.lines, props.rows, from, to, start) }
   })
@@ -249,7 +261,7 @@ export function ListView(props: ListViewProps) {
       <Show
         when={selected()}
         fallback={
-          <box height={1} paddingLeft={pad() - 2}>
+          <box height={1} paddingLeft={pad() - 2} onMouseDown={(event) => mouse.click(event, rowProps.row.id)}>
             <text wrapMode="none">
               <span style={{ fg: rowProps.row.marker?.fg }}>{`${rowProps.row.marker?.text ?? " "} `}</span>
               <span style={{ fg: rowProps.row.labelColor ?? theme.text }}>{parts().label}</span>
@@ -275,6 +287,7 @@ export function ListView(props: ListViewProps) {
               width={props.width + 6}
               paddingLeft={1}
               backgroundColor={theme.accent}
+              onMouseDown={(event) => mouse.click(event, rowProps.row.id)}
             >
               <BarText
                 head={`${rowProps.row.marker?.text ?? "●"} `}
@@ -284,7 +297,12 @@ export function ListView(props: ListViewProps) {
             </box>
           }
         >
-          <box height={1} paddingLeft={pad() - 2} flexDirection="row">
+          <box
+            height={1}
+            paddingLeft={pad() - 2}
+            flexDirection="row"
+            onMouseDown={(event) => mouse.click(event, rowProps.row.id)}
+          >
             <text width={2} wrapMode="none">
               <span style={{ fg: rowProps.row.marker?.fg }}>{`${rowProps.row.marker?.text ?? " "} `}</span>
             </text>
@@ -313,7 +331,7 @@ export function ListView(props: ListViewProps) {
   }
 
   return (
-    <>
+    <box flexDirection="column" flexShrink={0} onMouseScroll={mouse.wheel}>
       <Show when={scroll().window.start > 0 && props.rows >= MORE_MIN_ROWS}>
         <Line
           left={{ text: `↑ ${scroll().window.above} more`, fg: theme.panelFaint }}
@@ -329,6 +347,6 @@ export function ListView(props: ListViewProps) {
           pad={pad()}
         />
       </Show>
-    </>
+    </box>
   )
 }

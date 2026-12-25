@@ -5,6 +5,7 @@ import { pressed } from "../../keys/keymap.ts"
 import { panelWidth } from "../dialog/dialog.tsx"
 import { Frame } from "../dialog/frame.tsx"
 import { type DialogLine, jumpStep, scrollWindow } from "../dialog/list.ts"
+import { useListMouse } from "../dialog/list-mouse.ts"
 import { Footer, Line, onAccent, PAD_X } from "../dialog/list-view.tsx"
 import { SearchField } from "../dialog/search-field.tsx"
 import { clearsSearch, editText, usePastedLine } from "../dialog/typing.ts"
@@ -88,9 +89,18 @@ export function PaletteDialog(props: { rows: PaletteRow[]; onRun: (row: PaletteR
   const lines = createMemo(() =>
     ranked().map(({ row }): DialogLine => ({ kind: "row", row: { id: row.id, label: row.name } })),
   )
-  const scroll = createMemo<ReturnType<typeof scrollWindow>>((previous) =>
-    scrollWindow(lines(), listRows(), selected(), selected(), previous?.start ?? 0),
-  )
+  const mouse = useListMouse({
+    selected: () => ranked()[selected()]?.row.id,
+    pick: () => (id) => setChosen(id),
+    count: () => lines().length,
+    rows: listRows,
+    view: () => scroll(),
+    reset: query,
+  })
+  const scroll = createMemo<ReturnType<typeof scrollWindow>>((previous) => {
+    const at = mouse.wheeled() ?? selected()
+    return scrollWindow(lines(), listRows(), at, at, previous?.start ?? 0)
+  })
   const shown = () => ranked().slice(scroll().start, scroll().end)
 
   usePastedLine((line) => search(query() + line))
@@ -126,7 +136,7 @@ export function PaletteDialog(props: { rows: PaletteRow[]; onRun: (row: PaletteR
       <Show
         when={rowProps.selected}
         fallback={
-          <box height={1} paddingLeft={PAD_X}>
+          <box height={1} paddingLeft={PAD_X} onMouseDown={(event) => mouse.click(event, rowProps.ranked.row.id)}>
             <text wrapMode="none">
               <span style={{ fg: theme.text }}>{parts().before}</span>
               <span style={{ fg: theme.text, bold: true }}>{parts().strong}</span>
@@ -138,7 +148,14 @@ export function PaletteDialog(props: { rows: PaletteRow[]; onRun: (row: PaletteR
           </box>
         }
       >
-        <box height={1} marginLeft={PAD_X - 3} width={inner() + 6} paddingLeft={1} backgroundColor={theme.accent}>
+        <box
+          height={1}
+          marginLeft={PAD_X - 3}
+          width={inner() + 6}
+          paddingLeft={1}
+          backgroundColor={theme.accent}
+          onMouseDown={(event) => mouse.click(event, rowProps.ranked.row.id)}
+        >
           <text wrapMode="none">
             <span style={{ fg: onAccent(), bold: true }}>{`● ${parts().before}${parts().strong}${parts().after}`}</span>
             <span style={{ fg: onAccent() }}>{`${parts().description}${parts().gap}${parts().right}`}</span>
@@ -171,7 +188,7 @@ export function PaletteDialog(props: { rows: PaletteRow[]; onRun: (row: PaletteR
         width={inner()}
       />
       <box height={1} />
-      <box height={listRows() + 1} flexDirection="column" overflow="hidden">
+      <box height={listRows() + 1} flexDirection="column" overflow="hidden" onMouseScroll={mouse.wheel}>
         <Show when={ranked().length === 0}>
           <Line left={{ text: `Nothing matches "${query()}".`, fg: theme.panelMuted }} width={inner()} />
         </Show>

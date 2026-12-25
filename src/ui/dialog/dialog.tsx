@@ -186,6 +186,10 @@ export function Dialog(props: DialogProps) {
           rows={lineRows()}
           width={inner()}
           reveal={reveal()}
+          onPick={(id) => {
+            setReveal(undefined)
+            setChosen(id)
+          }}
           onShown={(window) => (inView = window)}
         />
         <ListView

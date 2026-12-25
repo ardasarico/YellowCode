@@ -142,6 +142,8 @@ On the welcome screen, ↓ moves into your recent sessions and Enter opens one.
 
 `/help` shows the keys and commands you need most, with your own keys in place of the defaults.
 
+In a dialog the wheel scrolls the list. A click on a row selects it, and a click on the selected row is Enter.
+
 Ctrl+F searches the whole conversation: messages, replies, thoughts and tool output. What is folded opens while the
 search is at a match inside it. A long conversation from `/resume` is read on as far as the search needs.
 
@@ -313,7 +315,7 @@ tools of mods.
 shows 20 models and then `… N more`, which Enter opens. Type to search. opencode and Pi models carry their own
 provider as a prefix, as in `anthropic/claude-opus-5-5`.
 
-- `f` adds or removes a favorite.
+- `f` adds or removes a favorite, and Ctrl+F does while you search.
 - `h` hides a model, and `.` shows or leaves out the hidden ones.
 
 Shift+← and Shift+→ walk your favorites across providers, or the models of the provider in use while you have none.

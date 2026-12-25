@@ -106,6 +106,10 @@ export function KeysTab(props: { api: TabApi<SettingsTab> }) {
         rows={props.api.rows()}
         width={props.api.width()}
         detailColumn={COLUMN}
+        onPick={(id) => {
+          props.api.toBody()
+          setChosen(id)
+        }}
         inset
       />
     </box>

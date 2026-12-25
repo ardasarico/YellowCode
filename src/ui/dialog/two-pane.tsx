@@ -247,6 +247,11 @@ export function TwoPane(props: TwoPaneProps) {
         view="list"
         rows={listRows()}
         width={narrow() ? listWidth() : listWidth() - GAP}
+        onPick={(id) => {
+          props.api.toBody()
+          setPane("list")
+          setChosen(id)
+        }}
         inset
       />
     </box>
@@ -285,6 +290,12 @@ export function TwoPane(props: TwoPaneProps) {
     </box>
   )
 
+  const pickDetail = (id: string) => {
+    props.api.toBody()
+    setPane("detail")
+    setFocus(id)
+  }
+
   // On top, the first detail line (the header) stays above the actions and the rest scrolls under them.
   const topLines = createMemo(() => detailLines().slice(0, 1))
   const restLines = createMemo(() => detailLines().slice(1))
@@ -307,6 +318,7 @@ export function TwoPane(props: TwoPaneProps) {
                     rows={Math.max(0, props.api.rows() - ACTION_ROWS - (note() ? 1 : 0))}
                     width={detailList()}
                     pad={detailProps.pad}
+                    onPick={pickDetail}
                     inset
                   />
                 }
@@ -367,6 +379,7 @@ export function TwoPane(props: TwoPaneProps) {
             rows={Math.max(0, props.api.rows() - ACTION_ROWS)}
             width={detailList()}
             pad={detailProps.pad}
+            onPick={pickDetail}
             inset
           />
         </Show>
