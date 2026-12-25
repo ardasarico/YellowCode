@@ -40,7 +40,7 @@ async function replayed(scenario: AgentScenario) {
   return { events, store }
 }
 
-test("the modes walk as Shift+Tab does, Plan keeps the access, and a resumed thread switches to the mode asked for", async () => {
+test("the modes walk as Shift+Tab does, Plan reads only, and a resumed thread switches to the mode asked for", async () => {
   const { events, store } = await replayed(modes)
   const rows = told(events, "lists")[0]?.lists.modes ?? []
   expect(rows.map((row) => [row.id, row.kind, row.cycle])).toEqual([
@@ -86,7 +86,7 @@ test("models list in the session's provider's group and another's, and switches 
   expect(told(events, "effort").map((event) => event.effort)).toEqual(["medium", "high", "low"])
 })
 
-test("a finished plan opens the band once its turn ends, and goes on in the access it was made in", async () => {
+test("a write before the plan is approved asks, and the approved plan goes on in the access from before it", async () => {
   const { events, store } = await replayed(plan)
   expect(told(events, "plan").map((event) => [event.text, event.path, event.next])).toEqual([
     ["# Greeting\n\n1. Read src/a.ts\n2. Change the greeting\n", null, "auto"],
@@ -123,7 +123,7 @@ test("profiles of the user's own follow the presets and are picked, not walked",
   ])
   expect(accessOf("on-request", { type: "readOnly" }, ":read-only")).toBe("read-only")
   expect(accessOf("on-request", { type: "workspaceWrite" }, "work")).toBe("profile:work")
-  expect(accessOf("untrusted", { type: "readOnly" }, null)).toBe("untrusted readOnly")
+  expect(accessOf("untrusted", { type: "readOnly" }, null)).toBe("Read Only, asks first")
 })
 
 test("a stored plan reads back as text, with no band", () => {

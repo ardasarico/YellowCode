@@ -7,6 +7,7 @@ import type { AgentEvent, EventDraft } from "../../agent/events.ts"
 import type { PromptId, ToolId } from "../../agent/ids.ts"
 import { existsSync } from "node:fs"
 import { parseJson } from "../../json.ts"
+import { plainError } from "./error-text.ts"
 import { absolute, calledOf, endOf, imagesOf, kindOf, labelOf, textOf } from "./tools.ts"
 import type { Message, PiEvent, Usage } from "./wire.ts"
 
@@ -224,7 +225,7 @@ export function createTranslator(cwd: string, exists: (path: string) => boolean 
   function settle(aborted: boolean, at: number): EventDraft[] {
     const stop = last?.stopReason
     const interrupted = aborted || stop === "aborted"
-    const error = !interrupted && stop === "error" ? (last?.errorMessage ?? "pi stopped with an error") : null
+    const error = !interrupted && stop === "error" ? plainError(last?.errorMessage || "pi stopped with an error") : null
     const waiting = own.filter((prompt) => prompt.via !== "start")
     own.splice(0, own.length, ...own.filter((prompt) => prompt.via === "start"))
     const events: EventDraft[] = [
@@ -322,7 +323,7 @@ export function createTranslator(cwd: string, exists: (path: string) => boolean 
         if (event.errorMessage)
           return [
             { type: "compaction", running: false },
-            { type: "notice", level: "warning", text: event.errorMessage },
+            { type: "notice", level: "warning", text: plainError(event.errorMessage) },
           ]
         return [
           { type: "compaction", running: false },
@@ -340,7 +341,11 @@ export function createTranslator(cwd: string, exists: (path: string) => boolean 
         return event.name ? [{ type: "title", title: event.name }] : []
       case "extension_error":
         return [
-          { type: "notice", level: "warning", text: `A pi extension failed: ${event.error ?? "no reason given"}` },
+          {
+            type: "notice",
+            level: "warning",
+            text: `A pi extension failed: ${plainError(event.error ?? "no reason given")}`,
+          },
         ]
       case "agent_end":
       case "turn_end":

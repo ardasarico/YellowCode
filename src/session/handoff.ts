@@ -182,11 +182,11 @@ export const SHELLS_FOOTER = "End of the user's shell commands."
 
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 
-// The block ends only at the footer line with its header's token.
+// The block ends only at the footer with its header's token. Codex's list joins a prompt's parts without a line break.
 function withoutBlock(prompt: string, header: string, footer: string): string {
   const start = new RegExp(`^${escaped(header)}[^\\n]* \\[([0-9a-f]{8})\\]\\n`).exec(prompt)
   if (!start) return prompt
-  const end = new RegExp(`\\n${escaped(marked(footer, start[1]!))}(?:\\n|$)`).exec(prompt.slice(start[0].length))
+  const end = new RegExp(`\\n${escaped(marked(footer, start[1]!))}\\n?`).exec(prompt.slice(start[0].length))
   if (!end) return prompt
   return prompt.slice(start[0].length + end.index + end[0].length).replace(/^\n/, "")
 }

@@ -8,11 +8,13 @@ import type { TaskId, ToolId } from "../../agent/ids.ts"
 import type { Todo } from "../../agent/tools.ts"
 import type { Told, Profile } from "./profile.ts"
 import {
+  absolute,
   called,
   type Call,
   endOf,
   type Facts,
   factsOf,
+  type FileDiff,
   givenTo,
   merged,
   type Named,
@@ -38,7 +40,8 @@ type Tool = {
   call: Call
   facts: Facts
   ended: boolean
-  created: boolean
+  created: Set<string>
+  allowed: FileDiff[]
   // What the row was last told, so an update that adds nothing to it is left out.
   told: string
   output: string
@@ -64,7 +67,8 @@ function stamp(events: EventDraft[], at: number): AgentEvent[] {
   return stamped
 }
 
-const isNew = (part: ToolContent) => part.type === "diff" && part.oldText === null
+const newFiles = (content: ToolContent[], cwd: string) =>
+  content.flatMap((part) => (part.type === "diff" && part.oldText === null ? [absolute(part.path, cwd)] : []))
 const DECLINED = { status: "denied" as const, said: "", why: "declined" as const, note: "" }
 
 // `subagent`: the id of the one that asks, null for the main agent.
@@ -156,14 +160,14 @@ function createLane(
     else {
       const call = newCall(update, id)
       const facts = factsOf(call, cwd, named(call))
-      tool = { call, facts, ended: false, created: false, told: "", output: "", refused: false }
+      tool = { call, facts, ended: false, created: new Set(), allowed: [], told: "", output: "", refused: false }
       tools.set(id, tool)
       used += 1
       events.push(...closePart(), started(facts, id, parent))
     }
     if (tool.facts.command !== null)
       shell.saw(id, tool.facts.command, stringAt(update.rawOutput, "current_dir") || null)
-    tool.created ||= tool.call.content.some(isNew)
+    for (const path of newFiles(tool.call.content, cwd)) tool.created.add(path)
     const status = ENDS[update.status ?? ""]
     // Told again, a subagent's row would start over.
     if (!status || tool.facts.agent === null) events.push(...tell(tool))
@@ -186,7 +190,7 @@ function createLane(
   function endTool(tool: Tool, status: "done" | "error" | "stopped", background = false): EventDraft[] {
     tool.ended = true
     shell.ended(tool.call.id, status === "done")
-    const end = endOf(tool.call, tool.facts, status, cwd, tool.created, tool.refused ? DECLINED : null)
+    const end = endOf(tool.call, tool.facts, status, cwd, tool, tool.refused ? DECLINED : null)
     // What the agent tells its model of the start is not the outcome.
     return [background ? { ...end, background, result: "", exitCode: null } : end]
   }
@@ -209,6 +213,9 @@ function createLane(
       const tool = tools.get(id)
       if (tool) tool.refused = true
       return tool !== undefined
+    },
+    allowed(id: ToolId, files: readonly FileDiff[]): void {
+      tools.get(id)?.allowed.push(...files)
     },
     find: (id: ToolId) => tools.get(id),
     shell,
@@ -575,8 +582,8 @@ export function createTranslator(profile: Profile, cwd: string, servers: readonl
     asked(update: ToolUpdate, agent: string | null, at: number): Asked {
       const id = toolId(update.toolCallId)
       const { status: _, title, ...more } = update
-      const known = agent === null ? undefined : subagents.get(agent)
-      const lane = laneOf(id) ?? known?.lane ?? (agent === null ? main : null)
+      const from = agent === null ? undefined : subagents.get(agent)
+      const lane = laneOf(id) ?? from?.lane ?? (agent === null ? main : null)
       const owner = [...subagents.values()].find((one) => one.lane === lane)
       const subagent = owner?.id ?? (agent === null ? null : toolId(agent))
       if (!lane) {
@@ -584,10 +591,14 @@ export function createTranslator(profile: Profile, cwd: string, servers: readonl
         return { call, facts: factsOf(call, cwd, named(call)), subagent, stands: null, events: [] }
       }
       // An ask's title can say how it is asked; the row keeps its own.
-      const events = lane.tool(lane.find(id) ? more : { ...more, title }, () => null)
+      const known = lane.find(id)
+      // A patch over several files is asked about file by file, so its row takes nothing from an ask.
+      const part = typeof known?.call.input === "string"
+      const events = part ? [] : lane.tool(known ? more : { ...more, title }, () => null)
       const row = lane.asked(id, { asked: title })
-      const call = row?.tool.call ?? { ...newCall(update, id), asked: title }
-      const facts = row?.tool.facts ?? factsOf(call, cwd, named(call))
+      const whole = row?.tool.call ?? { ...newCall(update, id), asked: title }
+      const call = part ? merged(whole, more) : whole
+      const facts = row && !part ? row.tool.facts : factsOf(call, cwd, named(call))
       const stands = lane.shell.before(id)
       return { call, facts, subagent, stands, events: stamp([...events, ...(row?.events ?? [])], at) }
     },
@@ -614,6 +625,10 @@ export function createTranslator(profile: Profile, cwd: string, servers: readonl
     shows: (id: ToolId) => laneOf(id) !== null,
     refused(id: ToolId): void {
       laneOf(id)?.refused(id)
+    },
+    // The user said yes to these changes of the call.
+    allowed(id: ToolId, files: readonly FileDiff[]): void {
+      laneOf(id)?.allowed(id, files)
     },
   }
 }

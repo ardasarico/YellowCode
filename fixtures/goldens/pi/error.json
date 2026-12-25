@@ -23,7 +23,7 @@
       "durationMs": 19,
       "inputTokens": 0,
       "outputTokens": 0,
-      "error": "400: {\"type\":\"error\",\"message\":\"The mock refused this request.\"}",
+      "error": "Error 400: The mock refused this request.",
       "retries": 0,
       "interrupted": false,
       "endedAt": 161

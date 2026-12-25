@@ -111,6 +111,8 @@ export function pathsOf(call: Call): string[] {
   const diffs = call.content.flatMap((part) => (part.type === "diff" ? [part.path] : []))
   if (diffs.length > 0) return diffs
   if (typeof call.input === "string") return [...call.input.matchAll(PATCHED)].flatMap((match) => match[2] ?? [])
+  const asked = patchFiles(stringAt(call.input, "diff") ?? "")
+  if (asked.length > 0) return asked.flatMap(({ path, movedTo }) => (movedTo === null ? [path] : [path, movedTo]))
   const named = firstOf(call.input, PATHS)
   return named ? [named] : call.paths
 }
@@ -266,19 +268,21 @@ function exitCodeOf(output: unknown): number | null {
   return numberAt(shell, "exitCode") ?? numberAt(output, "exit_code")
 }
 
-type FileDiff = { path: string; hunks: Hunk[]; change: "create" | "update" | "delete" }
+export type FileDiff = Pick<FileChange, "path" | "change" | "movedTo"> & { hunks: Hunk[] }
 
 const NOTHING = "/dev/null"
 
 // A unified diff over one or more files, with the paths as Copilot writes them: `a` or `b` and the absolute path.
 function patchFiles(patch: string): FileDiff[] {
-  return patch.split(/^diff --git /m).flatMap((part) => {
+  return patch.split(/^diff --git /m).flatMap((part): FileDiff[] => {
     const from = /^--- a?(.+)$/m.exec(part)?.[1]?.trimEnd()
     const to = /^\+\+\+ b?(.+)$/m.exec(part)?.[1]?.trimEnd()
     if (from === undefined || to === undefined) return []
-    const path = to === NOTHING ? from : to
-    const change = from === NOTHING ? "create" : to === NOTHING ? "delete" : "update"
-    return [{ path, hunks: hunksOf(part), change }]
+    const hunks = hunksOf(part)
+    if (from === NOTHING) return [{ path: to, change: "create", movedTo: null, hunks }]
+    if (to === NOTHING) return [{ path: from, change: "delete", movedTo: null, hunks }]
+    if (from !== to) return [{ path: from, change: "move", movedTo: to, hunks }]
+    return [{ path: to, change: "update", movedTo: null, hunks }]
   })
 }
 
@@ -292,9 +296,9 @@ function pieceHunks(part: Extract<ToolContent, { type: "diff" }>): Hunk[] {
   )
 }
 
-// What the call changes, as far as it says: from the unified diff it comes with, else from the old and new text.
+// What the call changes, as far as it says: from the unified diff of its end or its ask, else from the old and new text.
 export function diffsOf(call: Call, cwd: string): FileDiff[] {
-  const patch = stringAt(call.input, "diff") ?? stringAt(call.output, "detailedContent")
+  const patch = stringAt(call.output, "detailedContent") ?? stringAt(call.input, "diff")
   const files = patch === null ? [] : patchFiles(patch)
   if (files.length > 0) return files
   return call.content.flatMap((part) => {
@@ -305,6 +309,7 @@ export function diffsOf(call: Call, cwd: string): FileDiff[] {
         path: absolute(part.path, cwd),
         hunks: created ? wholeFile(part.newText, "+") : pieceHunks(part),
         change: created ? ("create" as const) : ("update" as const),
+        movedTo: null,
       },
     ]
   })
@@ -312,21 +317,45 @@ export function diffsOf(call: Call, cwd: string): FileDiff[] {
 
 const WRITES = new Set<ToolKind>(["edit", "write", "delete", "move"])
 
-// `created`: an ask or an update before the end said the file is a new one, which the end itself may not.
+// Copilot writes each file of a patch as soon as it may, so one it could not finish has changed the files before that.
+const APPLIED = /Applied successfully before the failure:\n((?:.+\n)+)/
+const VERBS: Record<string, FileDiff["change"]> = { Added: "create", Modified: "update", Deleted: "delete" }
+
+function appliedOf(output: unknown, allowed: readonly FileDiff[]): FileDiff[] {
+  const lines = APPLIED.exec(stringAt(output, "message") ?? "")?.[1] ?? ""
+  return [...lines.matchAll(/^(\w+) \d+ file\(s\): (.+)$/gm)].flatMap(([, verb = "", paths = ""]) =>
+    paths.split(/, (?=\/)/).map(
+      (path) =>
+        allowed.find((file) => (file.movedTo ?? file.path) === path) ?? {
+          path,
+          change: VERBS[verb] ?? "update",
+          movedTo: null,
+          hunks: [],
+        },
+    ),
+  )
+}
+
+// The files a call has written. One that was stopped does not say, so what it was allowed to write counts.
+const writtenOf = (call: Call, status: "done" | "error" | "stopped", allowed: readonly FileDiff[], cwd: string) =>
+  status === "done" ? diffsOf(call, cwd) : status === "error" ? appliedOf(call.output, allowed) : allowed
+
+// `created`: the files an ask or an update before the end said are new, which the end itself may not say. `allowed`:
+// what the user said yes to, one ask after the other.
 export function endOf(
   call: Call,
   facts: Facts,
   status: "done" | "error" | "stopped",
   cwd: string,
-  created: boolean,
+  { created, allowed }: { created: ReadonlySet<string>; allowed: readonly FileDiff[] },
   outcome: Ended["outcome"],
 ): Omit<Ended, "at"> {
   const exitCode = facts.kind === "shell" && status !== "stopped" ? exitCodeOf(call.output) : null
-  const diffs = WRITES.has(facts.kind) && status === "done" ? diffsOf(call, cwd) : []
-  const files: FileChange[] = diffs.map(({ path, hunks, change }) => ({
+  const diffs = WRITES.has(facts.kind) ? writtenOf(call, status, allowed, cwd) : []
+  const files: FileChange[] = diffs.map(({ path, hunks, change, movedTo }) => ({
     path,
-    change: change === "update" && created ? "create" : change,
-    movedTo: null,
+    change: change === "update" && created.has(path) ? "create" : change,
+    movedTo,
     patch: hunks,
     after: null,
   }))

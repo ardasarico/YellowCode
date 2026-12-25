@@ -1,11 +1,13 @@
 // Codex has two kinds of mode: access (an approval policy with a sandbox, or a permission profile) and collaboration
-// (Default or Plan). They read as one list: Shift+Tab walks Read Only, Default and Plan, Plan keeps the access it had,
-// and Full Access and the user's own profiles are picked from the list.
+// (Default or Plan). They read as one list: Shift+Tab walks Read Only, Default and Plan, and Full Access and the user's
+// own profiles are picked from the list. Codex only tells the model to change nothing in Plan, so YellowCode makes the
+// thread read-only for as long as it plans, and gives back the access it had.
 import type { ModeId } from "../../agent/ids.ts"
 import type { ModeKind, ModeRow } from "../../agent/lists.ts"
 import type { ThreadSettings } from "./wire/settings.ts"
 
 export const PLAN = "plan"
+export const READ_ONLY = "read-only"
 const PROFILE = "profile:"
 
 type Preset = {
@@ -22,7 +24,7 @@ type Preset = {
 
 const PRESETS: Preset[] = [
   {
-    id: "read-only",
+    id: READ_ONLY,
     label: "Read Only",
     description: "Reads files; asks before it edits or goes online",
     kind: "readonly",
@@ -62,7 +64,7 @@ const PRESETS: Preset[] = [
 const PLAN_ROW: ModeRow = {
   id: PLAN,
   label: "Plan",
-  description: "Plans first and changes nothing until you start",
+  description: "Reads and plans; asks before any change until you start",
   kind: "plan",
   cycle: true,
   available: true,
@@ -104,7 +106,15 @@ export const fixedMode = (mode: ModeId): boolean => mode === PLAN || PRESETS.som
 const typeOf = (policy: unknown) =>
   typeof policy === "object" && policy !== null && "type" in policy ? String(policy.type) : ""
 
-// The access a thread runs with, as a mode id; one that is no preset reads as Codex says it.
+const APPROVALS: Record<string, string> = {
+  untrusted: "asks first",
+  "on-request": "asks when needed",
+  never: "never asks",
+}
+const presetFor = (sandbox: unknown) => PRESETS.find((preset) => typeOf(preset.policy) === typeOf(sandbox))
+
+// The access a thread runs with, as a mode id; one that is no preset, such as Codex's own pick for a folder without
+// a yes, says what it is.
 export function accessOf(approval: unknown, sandbox: unknown, profile: string | null): ModeId {
   const preset = PRESETS.find(
     (candidate) =>
@@ -113,7 +123,8 @@ export function accessOf(approval: unknown, sandbox: unknown, profile: string | 
   )
   if (preset) return preset.id
   if (profile !== null && !profile.startsWith(":")) return PROFILE + profile
-  return `${typeof approval === "string" ? approval : "custom"} ${typeOf(sandbox)}`.trim()
+  const asks = typeof approval === "string" ? APPROVALS[approval] : undefined
+  return `${presetFor(sandbox)?.label ?? "Custom"}, ${asks ?? "own approval rules"}`
 }
 
 export type Access = { approval: unknown; sandbox: unknown; profile: string | null }
@@ -122,6 +133,24 @@ export const accessOfSettings = (settings: ThreadSettings): Access => ({
   approval: settings.approvalPolicy,
   sandbox: settings.sandboxPolicy,
   profile: settings.activePermissionProfile?.id ?? null,
+})
+
+// thread/settings/update's fields that give a thread this access again, just as Codex said it.
+export const sameAccess = ({ approval, sandbox, profile }: Access): Record<string, unknown> => ({
+  approvalPolicy: approval,
+  ...(profile === null ? { sandboxPolicy: sandbox } : { permissions: profile }),
+})
+
+// What a thread runs with once it took these fields.
+export const accessAfter = (before: Access, fields: Record<string, unknown>): Access => ({
+  approval: fields["approvalPolicy"] ?? before.approval,
+  sandbox: fields["sandboxPolicy"] ?? before.sandbox,
+  profile:
+    typeof fields["permissions"] === "string"
+      ? fields["permissions"]
+      : "sandboxPolicy" in fields
+        ? null
+        : before.profile,
 })
 
 // thread/start's fields for a mode; Plan starts in the access Codex picks, then switches.

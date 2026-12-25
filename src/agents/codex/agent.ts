@@ -27,6 +27,7 @@ import { detect, findBinary } from "./detect.ts"
 import { historyPage, turnOf } from "./history.ts"
 import { commandRows, findFiles, readMcp, readSkills, STARTUP } from "./lists.ts"
 import {
+  accessAfter,
   accessFields,
   accessOf,
   accessOfSettings,
@@ -34,6 +35,8 @@ import {
   fixedMode,
   modeRows,
   PLAN,
+  READ_ONLY,
+  sameAccess,
   startFields,
   type Access,
 } from "./modes.ts"
@@ -363,9 +366,13 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
   // What the thread runs with, as Codex last said.
   const now = runsWith(opened)
   const access = () => accessOf(now.access.approval, now.access.sandbox, now.access.profile)
-  const mode = () => (now.collaboration === PLAN ? PLAN : access())
-  // A finished plan goes on in the access it was made in.
-  const translator = createTranslator(session, { cwd: opened.cwd, provider: opened.modelProvider, afterPlan: access })
+  const planning = () => now.collaboration === PLAN
+  const mode = () => (planning() ? PLAN : access())
+  // The access Plan gives back when it ends; the thread itself is read-only until then.
+  let held: { mode: ModeId; fields: Record<string, unknown> } | null = null
+  const beneath = () => held?.mode ?? access()
+  // A finished plan goes on in the access the user had before it.
+  const translator = createTranslator(session, { cwd: opened.cwd, provider: opened.modelProvider, afterPlan: beneath })
   const read = createNotificationReader()
   let lastAt = opened.thread.updatedAt * 1000
   let ended = false
@@ -423,6 +430,7 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
   }
 
   function settled(settings: ThreadSettings): AgentEvent[] {
+    const planned = planning()
     Object.assign(now, {
       access: accessOfSettings(settings),
       collaboration: settings.collaborationMode?.mode ?? now.collaboration,
@@ -430,6 +438,7 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
       model: settings.model,
       effort: settings.effort ?? null,
     })
+    if (planned && !planning()) held = null
     return changes()
   }
 
@@ -570,6 +579,7 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
       session = copy.thread.id
       legacy = copy.thread.historyMode === "legacy"
       translator.moved(session)
+      if (planning()) void changing(update(collaboration(PLAN, now.model, now.effort)))
       if (options.ownMemory === false) void markMemoryOff(rpc, session)
       info.id = session
       tell({ type: "info", info: { ...info }, at: lastAt })
@@ -754,22 +764,48 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
     return { ok: true, note: "Finish the login in the browser" }
   }
 
-  // Plan keeps the access; an access switch leaves Plan. The mode itself is told when Codex says it changed.
-  // Entering Plan over another access sets both at once, so leaving it never lands in a wider one.
+  // Codex keeps the access with the thread, so it is held here while the thread plans; one lost with a crash leaves the
+  // thread read-only. `under`: the access to give back in place of the one the thread has.
+  async function startPlan(under?: ModeId): Promise<Outcome> {
+    const profiled = now.access.profile !== null
+    const picked = under === undefined || under === beneath() ? null : accessFields(under, profiled)
+    const before = held
+    if (under !== undefined && picked !== null) held = { mode: under, fields: picked }
+    else held ??= { mode: access(), fields: sameAccess(now.access) }
+    if (planning() && access() === READ_ONLY) return { ok: true, note: null }
+    const done = await switchTo(PLAN, accessFields(READ_ONLY, profiled) ?? {})
+    if (!done.ok) held = before
+    return done
+  }
+
+  // Codex says what changed only after its reply, and the next switch may come before that.
+  async function switchTo(kind: string, fields: Record<string, unknown>): Promise<Outcome> {
+    const changed = kind === now.collaboration ? {} : collaboration(kind, now.model, now.effort)
+    const done = await update({ ...fields, ...changed })
+    if (done.ok) Object.assign(now, { collaboration: kind, access: accessAfter(now.access, fields) })
+    return done
+  }
+
+  // For a thread that opened in Plan.
+  async function goOnPlanning(): Promise<void> {
+    const done = await setMode(PLAN)
+    if (done.ok) return
+    const text = `Plan mode is not read-only here: ${done.problem}`
+    tell({ type: "notice", level: "warning", text, at: lastAt })
+  }
+
+  // An access switch leaves Plan. The mode itself is told when Codex says it changed.
   async function switchMode(id: ModeId, under?: ModeId): Promise<Outcome> {
     if (ended || closed) return { ok: false, problem: DOWN }
     const listed = fixedMode(id) || (modes ?? (await readModes())).some((row) => row.id === id && row.available)
-    const fields = id === PLAN || id === access() ? {} : accessFields(id, now.access.profile !== null)
-    if (!listed || fields === null) return { ok: false, problem: `Codex has no mode ${id}` }
-    const planning = now.collaboration === PLAN
-    if (id === PLAN) {
-      const over = under !== undefined && under !== access() ? accessFields(under, now.access.profile !== null) : null
-      if (planning && !over) return { ok: true, note: null }
-      return update({ ...over, ...collaboration(PLAN, now.model, now.effort) })
-    }
-    const leaving = planning ? collaboration("default", now.model, now.effort) : {}
-    if (Object.keys(fields).length === 0 && !planning) return { ok: true, note: null }
-    return update({ ...fields, ...leaving })
+    if (listed && id === PLAN) return startPlan(under)
+    const fields =
+      id === beneath() ? (held?.fields ?? {}) : listed ? accessFields(id, now.access.profile !== null) : null
+    if (fields === null) return { ok: false, problem: `Codex has no mode ${id}` }
+    if (!planning() && Object.keys(fields).length === 0) return { ok: true, note: null }
+    const done = await switchTo("default", fields)
+    if (done.ok) held = null
+    return done
   }
 
   async function switchModel(choice: ModelRef): Promise<Outcome> {
@@ -794,7 +830,13 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
     return update({ effort: wanted }, true)
   }
 
-  const setMode = (id: ModeId, _asks?: boolean, under?: ModeId) => changing(switchMode(id, under))
+  // One switch at a time: each goes by what the one before left.
+  let switching: Promise<unknown> = Promise.resolve()
+  function setMode(id: ModeId, _asks?: boolean, under?: ModeId): Promise<Outcome> {
+    const next = switching.then(() => switchMode(id, under))
+    switching = Promise.allSettled([next])
+    return changing(next)
+  }
   const setModel = (choice: ModelRef) => changing(switchModel(choice))
   const setEffort = (level: EffortId | null) => changing(switchEffort(level))
 
@@ -807,6 +849,7 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
   }
 
   if (chosen === PLAN || (chosen !== null && options.resume && chosen !== mode())) await setMode(chosen)
+  else if (planning()) await goOnPlanning()
 
   async function send(prompt: Prompt): Promise<Outcome> {
     if (ended || closed) return { ok: false, problem: DOWN }
@@ -975,6 +1018,7 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
       tell({ type: "ready", at: lastAt }, ...changes())
       follow(rpc)
       if (wanted !== mode()) await setMode(wanted)
+      else if (planning()) await goOnPlanning()
       return { ok: true, note: null }
     } catch (error) {
       const problem = errorText(error)
@@ -1007,13 +1051,17 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
     async close() {
       if (closed) return
       closed = true
+      if (held !== null && !ended && planning())
+        await within(rpc.request("thread/settings/update", { threadId: session, ...held.fields }), "Codex", 1000).catch(
+          (error: unknown) => log.warn("codex: the plan's thread stays read-only", errorText(error)),
+        )
       await rpc.close()
       asks.gone()
       tell({ type: "ended", problem: null, at: lastAt })
       out.end()
     },
     setMode,
-    modeBeneath: access,
+    modeBeneath: beneath,
     setModel,
     setEffort,
     setExtraEffort: later("extra effort"),

@@ -8,7 +8,7 @@ import type { AskId } from "../../agent/ids.ts"
 import type { RpcId } from "../shared/json-rpc.ts"
 import { otherFolder } from "../shared/folder.ts"
 import type { Always, Profile } from "./profile.ts"
-import { absolute, type Call, diffsOf, type Facts, givenTo, pathsOf } from "./tools.ts"
+import { absolute, type Call, diffsOf, type Facts, type FileDiff, givenTo, pathsOf } from "./tools.ts"
 import type { Question, TurnedDown } from "./questions.ts"
 import { type Asked, toolId, type Translator } from "./translate.ts"
 import { type PermissionRequest, stringAt } from "./wire.ts"
@@ -36,13 +36,16 @@ const NOT_TOLD = (agent: string) => `a folder ${agent} does not tell`
 const inputOf = ({ input }: Call, { mcp }: Facts) => (mcp ? givenTo(input) : input)
 
 // The band's main line: the whole command, the files, or a call's arguments.
-function targetOf(call: Call, facts: Facts, cwd: string): string {
+function targetOf(call: Call, facts: Facts, cwd: string, changes: readonly FileDiff[]): string {
   if (facts.command !== null) return facts.command
   if (facts.agent) return facts.agent.prompt
   if (facts.mcp) return argumentsOf(inputOf(call, facts)).join("\n")
   const url = stringAt(call.input, "url")
   if (url !== null) return url
-  const paths = pathsOf(call).map((path) => absolute(path, cwd))
+  const paths =
+    changes.length > 0
+      ? changes.map(({ path, movedTo }) => (movedTo === null ? path : `${path} → ${movedTo}`))
+      : pathsOf(call).map((path) => absolute(path, cwd))
   return paths.length > 0 ? paths.join("\n") : argumentsOf(call.input).join("\n") || facts.name
 }
 
@@ -108,12 +111,13 @@ export function createAsks(deps: {
       }
       const runsIn = facts.kind === "shell" ? folderOf(request, agent, asked) : cwd
       const always = ids.always === null ? null : profile.always({ request, call, facts, cwd, folder: runsIn })
+      const changes =
+        facts.kind === "edit" || facts.kind === "write" || facts.kind === "delete" ? diffsOf(call, cwd) : []
       if (always?.key !== undefined && kept.has(always.key)) {
+        translator.allowed(call.id, changes)
         deps.respond(id, selected(yes))
         return events
       }
-      const changes =
-        facts.kind === "edit" || facts.kind === "write" || facts.kind === "delete" ? diffsOf(call, cwd) : []
       const folder = runsIn === null ? NOT_TOLD(profile.shortName) : otherFolder(runsIn, cwd)
       const shown = translator.shows(call.id)
       const ask: Ask = {
@@ -124,7 +128,7 @@ export function createAsks(deps: {
         tool: { name: facts.name, kind: facts.kind, mcp: facts.mcp },
         title: facts.title,
         input: inputOf(call, facts),
-        target: targetOf(call, facts, cwd),
+        target: targetOf(call, facts, cwd, changes),
         ...(folder ? { folder } : {}),
         preview:
           changes.length > 0 ? { type: "diff", files: changes.map(({ path, hunks }) => ({ path, hunks })) } : null,
@@ -138,6 +142,7 @@ export function createAsks(deps: {
       }
       const settle = (reply: AskReply): Settled => {
         const picked = reply.type === "option" ? reply.option : NO
+        if (picked !== NO) translator.allowed(call.id, changes)
         if (picked === YES) return { result: selected(yes), outcome: ALLOWED }
         if (picked === ALWAYS && ids.always !== null) {
           if (always?.key !== undefined) kept.add(always.key)

@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises"
+import { access, readFile } from "node:fs/promises"
 import { join } from "node:path"
 import { z } from "zod"
 import type { Root } from "../env.ts"
@@ -47,7 +47,7 @@ async function done<T extends { ok: true } | { ok: false; problem: string }>(out
   if (!got.ok) throw new Error(got.problem)
 }
 
-// A new thread starts in the saved mode, then walks the modes: Default, Plan (the access stays), Full Access (Plan
+// A new thread starts in the saved mode, then walks the modes: Default, Plan (read-only), Full Access (Plan
 // ends). A resumed thread is switched to the mode asked for.
 export const modes: AgentScenario = {
   name: "modes",
@@ -83,7 +83,7 @@ export const modes: AgentScenario = {
       ["NOVEMBER one", "NOVEMBER two", "NOVEMBER three", "NOVEMBER four"].map((word) => bodies(root, word)),
     )
     const got = [one, two, three, four].map((found) => accessOf(found?.[0]))
-    const want = ["read-only on-request", "workspace-write on-request", "workspace-write on-request"]
+    const want = ["read-only on-request", "workspace-write on-request", "read-only on-request"]
     expect(`the access asked for (${got.join(", ")})`, got.join() === [...want, "danger-full-access never"].join())
     expect("Plan mode's instructions", told(three?.[0], "Plan Mode") && !told(two?.[0], "Plan Mode"))
     expect("Default mode's after Plan", told(four?.[0], "Collaboration Mode: Default"))
@@ -142,12 +142,23 @@ export const models: AgentScenario = {
 
 const PLAN = "<proposed_plan>\n# Greeting\n\n1. Read src/a.ts\n2. Change the greeting\n</proposed_plan>"
 
-// Plan mode gives a finished plan; "Yes, start" goes on in the access the plan was made in, and sends the start.
+const early = {
+  type: "custom" as const,
+  name: "apply_patch",
+  input: `*** Begin Patch
+*** Add File: early.txt
++early
+*** End Patch
+`,
+}
+
+// A model that writes before the plan is approved has to ask. The plan is finished, the session is closed and opened
+// again, and "Yes, start" goes on in the access from before the plan, and sends the start.
 export const plan: AgentScenario = {
   name: "plan",
   script: {
     threads: [
-      { match: "PAPA", steps: [say(`Here is the plan.\n\n${PLAN}`)] },
+      { match: "PAPA", steps: [[early], say(`Here is the plan.\n\n${PLAN}`)] },
       { match: "Implement the plan.", steps: [say("Implemented.")] },
     ],
   },
@@ -155,13 +166,26 @@ export const plan: AgentScenario = {
     await a.start()
     await done(a.setMode("plan"))
     await a.until("mode")
-    await turn(a, "PAPA change the greeting")
+    await done(a.send("PAPA change the greeting"))
+    const { ask } = await a.until("ask.open")
+    await a.answer(ask.id, { type: "option", option: "decline", note: null })
     const finished = await a.until("plan")
     if (finished.next === null) throw new Error("the plan names no mode to go on in")
+    await a.start({ ref: { agent: "codex", id: a.session() }, fork: false, at: null })
     await done(a.setMode(finished.next))
     await a.until("mode")
     await turn(a, "Implement the plan.")
     await a.close()
+  },
+  async verify(root) {
+    const [planned, started] = await Promise.all(["PAPA", "Implement the plan."].map((word) => bodies(root, word)))
+    expect("a read-only plan", accessOf(planned?.[0]) === "read-only on-request")
+    expect("the access back after it", accessOf(started?.[0]) === "workspace-write on-request")
+    const written = await access(join(root.project, "early.txt")).then(
+      () => true,
+      () => false,
+    )
+    if (written) throw new Error("the plan wrote a file")
   },
 }
 

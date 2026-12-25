@@ -1,5 +1,6 @@
 // What a recording does. With Copilot each prompt is a real request on the user's own account: keep them few and short.
 // Grok's answers come from grok-script.ts, which goes by the prompt's words.
+import { writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { pick, text } from "../opencode/driver.ts"
 import { solidPng } from "../record/png.ts"
@@ -59,6 +60,65 @@ export const scenarios: Scenario[] = [
       )
       if ((await run.fileText("notes.txt")) !== undefined) console.log("  notes.txt was written in spite of the no")
       console.log(`  hello.txt after: ${(await run.fileText("hello.txt"))?.trim()}`)
+      await d.close()
+    },
+  },
+  {
+    // One call over several files, asked about file by file: all allowed, then a no to one of them.
+    name: "patch",
+    agent: "copilot",
+    async steps(run) {
+      await writeFile(join(run.project, "other.txt"), "one\nmarmalade\n")
+      const d = await run.open()
+      const id = await newSession(d, run)
+      const task = "With one single patch over all files, not one per file:"
+      await say(
+        d,
+        id,
+        `${task} replace marmalade with quince in hello.txt and in other.txt, and add new.txt with the one line: hi. Then answer: done`,
+      )
+      d.onAsk((_, params) =>
+        text(params, "toolCall", "rawInput", "fileName").endsWith("other.txt") ? "reject_once" : "allow_once",
+      )
+      await say(
+        d,
+        id,
+        `${task} replace quince with plum in hello.txt and in other.txt. If you may not, do not try another way; answer: refused`,
+      )
+      console.log(
+        `  after: ${JSON.stringify(await Promise.all(["hello.txt", "other.txt"].map((file) => run.fileText(file))))}`,
+      )
+      await d.close()
+    },
+  },
+  {
+    // One call that moves a file and deletes another, then one that is stopped at the ask about its second file.
+    name: "patch-moves",
+    agent: "copilot",
+    async steps(run) {
+      await writeFile(join(run.project, "other.txt"), "one\nmarmalade\n")
+      await writeFile(join(run.project, "old.txt"), "old\n")
+      const d = await run.open()
+      const id = await newSession(d, run)
+      const task = "With one single patch over all files, not one per file:"
+      await say(
+        d,
+        id,
+        `${task} rename hello.txt to moved.txt with marmalade replaced by quince in it, and delete old.txt. Then answer: done`,
+      )
+      d.onAsk((_, params) => {
+        if (!text(params, "toolCall", "rawInput", "fileName").endsWith("other.txt")) return "allow_once"
+        d.notify("session/cancel", { sessionId: id })
+        return { result: { outcome: { outcome: "cancelled" } } }
+      })
+      await say(
+        d,
+        id,
+        `${task} replace quince with plum in moved.txt and marmalade with plum in other.txt. Then answer: done`,
+      )
+      await Bun.sleep(1500)
+      const files = ["hello.txt", "moved.txt", "old.txt", "other.txt"]
+      console.log(`  after: ${JSON.stringify(await Promise.all(files.map((file) => run.fileText(file))))}`)
       await d.close()
     },
   },

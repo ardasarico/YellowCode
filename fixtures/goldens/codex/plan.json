@@ -2,7 +2,7 @@
   "events": [
     {
       "type": "ready",
-      "at": 1793258932000
+      "at": 1798230574000
     },
     {
       "type": "info",
@@ -23,7 +23,7 @@
         "plugins": [],
         "authSource": "none"
       },
-      "at": 1793258932000
+      "at": 1798230574000
     },
     {
       "type": "model",
@@ -31,27 +31,27 @@
         "provider": "mock",
         "id": "gpt-5.5"
       },
-      "at": 1793258932000
+      "at": 1798230574000
     },
     {
       "type": "mode",
       "mode": "plan",
-      "at": 1793258932061
+      "at": 1798230574936
     },
     {
       "type": "turn.open",
       "prompts": [],
       "endedTasks": [],
-      "at": 1793258932097
+      "at": 1798230574961
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1793258932097
+      "at": 1798230574961
     },
     {
       "type": "reply",
-      "at": 1793258932097
+      "at": 1798230574961
     },
     {
       "type": "user",
@@ -61,7 +61,188 @@
       "to": null,
       "history": false,
       "cutPoint": true,
-      "at": 1793258932114
+      "at": 1798230574964
+    },
+    {
+      "type": "tool.start",
+      "id": "call_mock0001",
+      "parent": null,
+      "name": "apply_patch",
+      "kind": "write",
+      "title": "write",
+      "mcp": null,
+      "quiet": false,
+      "at": 1798230574976
+    },
+    {
+      "type": "tool.called",
+      "id": "call_mock0001",
+      "kind": "write",
+      "name": "apply_patch",
+      "title": "write",
+      "mcp": null,
+      "input": {
+        "changes": [
+          {
+            "path": "<root>/project/early.txt",
+            "kind": {
+              "type": "add"
+            },
+            "diff": "early\n"
+          }
+        ]
+      },
+      "summary": "<root>/project/early.txt",
+      "detail": null,
+      "command": null,
+      "background": false,
+      "questions": null,
+      "agent": null,
+      "message": null,
+      "todos": null,
+      "at": 1798230574976
+    },
+    {
+      "type": "ask.open",
+      "ask": {
+        "preview": {
+          "type": "diff",
+          "files": [
+            {
+              "path": "<root>/project/early.txt",
+              "hunks": [
+                {
+                  "oldStart": 0,
+                  "oldLines": 0,
+                  "newStart": 1,
+                  "newLines": 1,
+                  "lines": [
+                    "+early"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "writes": [
+          "<root>/project/early.txt"
+        ],
+        "detail": "",
+        "reason": "",
+        "questions": null,
+        "plan": null,
+        "defaultNo": false,
+        "safety": false,
+        "own": null,
+        "id": "codex-1",
+        "kind": "permission",
+        "call": "call_mock0001",
+        "tool": {
+          "name": "apply_patch",
+          "kind": "write",
+          "mcp": null
+        },
+        "title": "write",
+        "input": {
+          "changes": [
+            {
+              "path": "<root>/project/early.txt",
+              "kind": {
+                "type": "add"
+              },
+              "diff": "early\n"
+            }
+          ]
+        },
+        "target": "<root>/project/early.txt",
+        "options": [
+          {
+            "id": "accept",
+            "effect": "allow",
+            "lasts": "once",
+            "label": null,
+            "subject": null,
+            "note": false,
+            "endsTurn": false,
+            "mode": null
+          },
+          {
+            "id": "acceptForSession",
+            "effect": "allow",
+            "lasts": "session",
+            "label": null,
+            "subject": "<root>/project/early.txt",
+            "note": false,
+            "endsTurn": false,
+            "mode": null
+          },
+          {
+            "id": "decline",
+            "effect": "deny",
+            "lasts": "once",
+            "label": null,
+            "subject": null,
+            "note": false,
+            "endsTurn": false,
+            "mode": null
+          }
+        ],
+        "by": null
+      },
+      "at": 1798230574977
+    },
+    {
+      "type": "ask.close",
+      "id": "codex-1",
+      "outcome": {
+        "status": "denied",
+        "said": "",
+        "why": "declined",
+        "note": ""
+      },
+      "at": 1798230574977
+    },
+    {
+      "type": "tool.end",
+      "id": "call_mock0001",
+      "status": "error",
+      "result": "",
+      "images": [],
+      "patch": null,
+      "created": true,
+      "content": "early\n",
+      "unchanged": false,
+      "exitCode": null,
+      "count": null,
+      "outcome": {
+        "status": "denied",
+        "said": "",
+        "why": "declined",
+        "note": ""
+      },
+      "background": false,
+      "task": null,
+      "files": [
+        {
+          "path": "<root>/project/early.txt",
+          "change": "create",
+          "movedTo": null,
+          "patch": null,
+          "before": null,
+          "after": "early\n"
+        }
+      ],
+      "at": 1798230574981
+    },
+    {
+      "type": "context.window",
+      "tokens": 258400,
+      "at": 1798230574982
+    },
+    {
+      "type": "context.used",
+      "tokens": 1380,
+      "at": 1798230574982
     },
     {
       "type": "text.start",
@@ -70,19 +251,19 @@
       "text": "",
       "local": false,
       "quiet": false,
-      "at": 1793258932128
+      "at": 1798230574984
     },
     {
       "type": "text.delta",
       "part": "msg_mock0001",
       "text": "Here is the ",
-      "at": 1793258932128
+      "at": 1798230574984
     },
     {
       "type": "text.delta",
       "part": "msg_mock0001",
       "text": "plan.\n\n",
-      "at": 1793258932131
+      "at": 1798230574989
     },
     {
       "type": "text.start",
@@ -91,69 +272,107 @@
       "text": "# Greeting\n\n1. Read src/a.ts\n2. Change the greeting\n",
       "local": false,
       "quiet": false,
-      "at": 1793258932221
+      "at": 1798230575035
     },
     {
       "type": "text.end",
       "part": "00000000-0000-7000-8000-000000000002-plan",
       "text": null,
-      "at": 1793258932221
+      "at": 1798230575035
     },
     {
       "type": "text.end",
       "part": "msg_mock0001",
       "text": "Here is the plan.\n\n",
-      "at": 1793258932222
-    },
-    {
-      "type": "context.window",
-      "tokens": 258400,
-      "at": 1793258932224
-    },
-    {
-      "type": "context.used",
-      "tokens": 1380,
-      "at": 1793258932224
+      "at": 1798230575035
     },
     {
       "type": "turn.end",
       "error": null,
       "interrupted": false,
       "local": false,
-      "durationMs": 159,
-      "inputTokens": 1200,
-      "outputTokens": 180,
-      "tokens": 1380,
+      "durationMs": 100,
+      "inputTokens": 2400,
+      "outputTokens": 360,
+      "tokens": 2760,
       "sessionCostUsd": null,
       "prompts": [],
-      "at": 1793258932228
+      "at": 1798230575039
     },
     {
       "type": "plan",
       "text": "# Greeting\n\n1. Read src/a.ts\n2. Change the greeting\n",
       "path": null,
       "next": "auto",
-      "at": 1793258932228
+      "at": 1798230575039
+    },
+    {
+      "type": "ended",
+      "problem": null,
+      "at": 1798230575039
+    },
+    {
+      "type": "ready",
+      "at": 1798230575000
+    },
+    {
+      "type": "info",
+      "info": {
+        "id": "00000000-0000-7000-8000-000000000001",
+        "model": {
+          "provider": "mock",
+          "id": "gpt-5.5"
+        },
+        "mode": "plan",
+        "cwd": "<root>/project",
+        "version": "0.165.0",
+        "tools": [],
+        "mcpServers": [],
+        "skills": [],
+        "commands": [],
+        "subagents": [],
+        "plugins": [],
+        "authSource": "none"
+      },
+      "at": 1798230575000
+    },
+    {
+      "type": "model",
+      "model": {
+        "provider": "mock",
+        "id": "gpt-5.5"
+      },
+      "at": 1798230575000
+    },
+    {
+      "type": "context.window",
+      "tokens": 258400,
+      "at": 1798230575164
+    },
+    {
+      "type": "context.used",
+      "tokens": 1380,
+      "at": 1798230575164
     },
     {
       "type": "mode",
       "mode": "auto",
-      "at": 1793258932229
+      "at": 1798230575167
     },
     {
       "type": "turn.open",
       "prompts": [],
       "endedTasks": [],
-      "at": 1793258932232
+      "at": 1798230575170
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1793258932232
+      "at": 1798230575170
     },
     {
       "type": "reply",
-      "at": 1793258932232
+      "at": 1798230575170
     },
     {
       "type": "user",
@@ -163,7 +382,7 @@
       "to": null,
       "history": false,
       "cutPoint": true,
-      "at": 1793258932237
+      "at": 1798230575175
     },
     {
       "type": "text.start",
@@ -172,37 +391,37 @@
       "text": "",
       "local": false,
       "quiet": false,
-      "at": 1793258932242
+      "at": 1798230575180
     },
     {
       "type": "text.delta",
       "part": "msg_mock0002",
       "text": "Implemented.",
-      "at": 1793258932242
+      "at": 1798230575180
     },
     {
       "type": "text.end",
       "part": "msg_mock0002",
       "text": "Implemented.",
-      "at": 1793258932247
+      "at": 1798230575185
     },
     {
       "type": "turn.end",
       "error": null,
       "interrupted": false,
       "local": false,
-      "durationMs": 17,
+      "durationMs": 18,
       "inputTokens": 1200,
       "outputTokens": 180,
       "tokens": 1380,
       "sessionCostUsd": null,
       "prompts": [],
-      "at": 1793258932250
+      "at": 1798230575189
     },
     {
       "type": "ended",
       "problem": null,
-      "at": 1793258932250
+      "at": 1798230575189
     }
   ],
   "outputs": [],
@@ -210,7 +429,7 @@
     "info": {
       "id": "00000000-0000-7000-8000-000000000001",
       "model": "gpt-5.5",
-      "permissionMode": "auto",
+      "permissionMode": "plan",
       "cwd": "<root>/project",
       "cliVersion": "0.165.0",
       "tools": [],
@@ -224,6 +443,8 @@
     "status": "ended",
     "items": [
       "user-1",
+      "call_mock0001",
+      "ask-codex-1",
       "text-2",
       "text-3",
       "turn-4",
@@ -242,6 +463,141 @@
         "queue": null,
         "uuid": "prompt-1"
       },
+      "call_mock0001": {
+        "kind": "tool",
+        "id": "call_mock0001",
+        "name": "apply_patch",
+        "toolKind": "write",
+        "title": "write",
+        "server": null,
+        "inputText": "{\"changes\":[{\"path\":\"<root>/project/early.txt\",\"kind\":{\"type\":\"add\"},\"diff\":\"early\\n\"}]}",
+        "input": {
+          "changes": [
+            {
+              "path": "<root>/project/early.txt",
+              "kind": {
+                "type": "add"
+              },
+              "diff": "early\n"
+            }
+          ]
+        },
+        "summary": "<root>/project/early.txt",
+        "detail": null,
+        "background": false,
+        "status": "error",
+        "result": "",
+        "children": [],
+        "patch": null,
+        "createdFile": true,
+        "content": "early\n",
+        "images": [],
+        "unchanged": false,
+        "count": null,
+        "files": [
+          {
+            "path": "<root>/project/early.txt",
+            "change": "create",
+            "movedTo": null,
+            "patch": null,
+            "after": "early\n"
+          }
+        ],
+        "questions": null,
+        "outcome": {
+          "status": "denied",
+          "said": "",
+          "why": "declined",
+          "note": ""
+        },
+        "agent": null,
+        "taskId": null
+      },
+      "ask-codex-1": {
+        "kind": "ask",
+        "id": "ask-codex-1",
+        "requestId": "codex-1",
+        "toolUseId": "call_mock0001",
+        "toolName": "apply_patch",
+        "toolKind": "write",
+        "server": null,
+        "displayName": "write",
+        "input": {
+          "changes": [
+            {
+              "path": "<root>/project/early.txt",
+              "kind": {
+                "type": "add"
+              },
+              "diff": "early\n"
+            }
+          ]
+        },
+        "target": "<root>/project/early.txt",
+        "writes": [
+          "<root>/project/early.txt"
+        ],
+        "diff": [
+          {
+            "path": "<root>/project/early.txt",
+            "hunks": [
+              {
+                "oldStart": 0,
+                "oldLines": 0,
+                "newStart": 1,
+                "newLines": 1,
+                "lines": [
+                  "+early"
+                ]
+              }
+            ]
+          }
+        ],
+        "description": "",
+        "reason": "",
+        "options": [
+          {
+            "id": "accept",
+            "effect": "allow",
+            "lasts": "once",
+            "label": null,
+            "subject": null,
+            "note": false,
+            "endsTurn": false,
+            "mode": null
+          },
+          {
+            "id": "acceptForSession",
+            "effect": "allow",
+            "lasts": "session",
+            "label": null,
+            "subject": "<root>/project/early.txt",
+            "note": false,
+            "endsTurn": false,
+            "mode": null
+          },
+          {
+            "id": "decline",
+            "effect": "deny",
+            "lasts": "once",
+            "label": null,
+            "subject": null,
+            "note": false,
+            "endsTurn": false,
+            "mode": null
+          }
+        ],
+        "questions": null,
+        "plan": null,
+        "defaultToNo": false,
+        "safetyCheck": false,
+        "status": "denied",
+        "answers": {},
+        "notes": {},
+        "denial": "",
+        "why": "declined",
+        "note": ""
+      },
       "text-2": {
         "kind": "text",
         "id": "text-2",
@@ -259,13 +615,13 @@
         "id": "turn-4",
         "by": "user",
         "costUsd": 0,
-        "durationMs": 159,
-        "inputTokens": 1200,
-        "outputTokens": 180,
+        "durationMs": 100,
+        "inputTokens": 2400,
+        "outputTokens": 360,
         "error": null,
         "retries": 0,
         "interrupted": false,
-        "endedAt": 1793258932228
+        "endedAt": 1798230575039
       },
       "ask-plan-5": {
         "kind": "ask",
@@ -340,13 +696,13 @@
         "id": "turn-8",
         "by": "user",
         "costUsd": 0,
-        "durationMs": 17,
+        "durationMs": 18,
         "inputTokens": 1200,
         "outputTokens": 180,
         "error": null,
         "retries": 0,
         "interrupted": false,
-        "endedAt": 1793258932250
+        "endedAt": 1798230575189
       }
     },
     "tasks": {},
@@ -354,7 +710,7 @@
     "plugins": null,
     "usage": {
       "startedAt": 1800000000000,
-      "tokens": 2760,
+      "tokens": 4140,
       "costUsd": 0,
       "context": {
         "used": 1380,

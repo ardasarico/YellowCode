@@ -269,7 +269,7 @@ const tasksRunning = (store: SessionStore) =>
 
 const gone = ({ state }: Child) => state === "failed" || state === "stopped" || state === "closed"
 
-// Codex's Plan keeps the access the thread has, so a child is made read-only before it goes into it.
+// Codex's Plan gives back the access from before it when it ends, so a child is made read-only before it goes into it.
 const accessBefore = (mode: ModeRow, modes: ModeRow[]) =>
   mode.kind === "plan" ? modes.find((row) => row.kind === "readonly" && row.available && row.group === null) : undefined
 

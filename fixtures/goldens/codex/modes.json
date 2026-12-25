@@ -2,7 +2,7 @@
   "events": [
     {
       "type": "ready",
-      "at": 1793259137000
+      "at": 1798230573000
     },
     {
       "type": "info",
@@ -23,7 +23,7 @@
         "plugins": [],
         "authSource": "none"
       },
-      "at": 1793259137000
+      "at": 1798230573000
     },
     {
       "type": "model",
@@ -31,7 +31,7 @@
         "provider": "mock",
         "id": "gpt-5.5"
       },
-      "at": 1793259137000
+      "at": 1798230573000
     },
     {
       "type": "lists",
@@ -58,7 +58,7 @@
           {
             "id": "plan",
             "label": "Plan",
-            "description": "Plans first and changes nothing until you start",
+            "description": "Reads and plans; asks before any change until you start",
             "kind": "plan",
             "cycle": true,
             "available": true,
@@ -75,27 +75,27 @@
           }
         ]
       },
-      "at": 1793259137487
+      "at": 1798230573552
     },
     {
       "type": "mode",
       "mode": "read-only",
-      "at": 1793259137487
+      "at": 1798230573552
     },
     {
       "type": "turn.open",
       "prompts": [],
       "endedTasks": [],
-      "at": 1793259137557
+      "at": 1798230573583
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1793259137557
+      "at": 1798230573583
     },
     {
       "type": "reply",
-      "at": 1793259137557
+      "at": 1798230573583
     },
     {
       "type": "user",
@@ -105,7 +105,7 @@
       "to": null,
       "history": false,
       "cutPoint": true,
-      "at": 1793259137571
+      "at": 1798230573586
     },
     {
       "type": "text.start",
@@ -114,62 +114,62 @@
       "text": "",
       "local": false,
       "quiet": false,
-      "at": 1793259137584
+      "at": 1798230573591
     },
     {
       "type": "text.delta",
       "part": "msg_mock0001",
       "text": "Read only.",
-      "at": 1793259137584
+      "at": 1798230573591
     },
     {
       "type": "text.end",
       "part": "msg_mock0001",
       "text": "Read only.",
-      "at": 1793259137588
+      "at": 1798230573597
     },
     {
       "type": "context.window",
       "tokens": 258400,
-      "at": 1793259137589
+      "at": 1798230573598
     },
     {
       "type": "context.used",
       "tokens": 1380,
-      "at": 1793259137589
+      "at": 1798230573598
     },
     {
       "type": "turn.end",
       "error": null,
       "interrupted": false,
       "local": false,
-      "durationMs": 69,
+      "durationMs": 40,
       "inputTokens": 1200,
       "outputTokens": 180,
       "tokens": 1380,
       "sessionCostUsd": null,
       "prompts": [],
-      "at": 1793259137594
+      "at": 1798230573600
     },
     {
       "type": "mode",
       "mode": "auto",
-      "at": 1793259137596
+      "at": 1798230573602
     },
     {
       "type": "turn.open",
       "prompts": [],
       "endedTasks": [],
-      "at": 1793259137599
+      "at": 1798230573605
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1793259137599
+      "at": 1798230573605
     },
     {
       "type": "reply",
-      "at": 1793259137599
+      "at": 1798230573605
     },
     {
       "type": "user",
@@ -179,7 +179,7 @@
       "to": null,
       "history": false,
       "cutPoint": true,
-      "at": 1793259137604
+      "at": 1798230573610
     },
     {
       "type": "text.start",
@@ -188,83 +188,19 @@
       "text": "",
       "local": false,
       "quiet": false,
-      "at": 1793259137609
+      "at": 1798230573614
     },
     {
       "type": "text.delta",
       "part": "msg_mock0002",
       "text": "Default.",
-      "at": 1793259137609
+      "at": 1798230573614
     },
     {
       "type": "text.end",
       "part": "msg_mock0002",
       "text": "Default.",
-      "at": 1793259137616
-    },
-    {
-      "type": "turn.end",
-      "error": null,
-      "interrupted": false,
-      "local": false,
-      "durationMs": 19,
-      "inputTokens": 1200,
-      "outputTokens": 180,
-      "tokens": 1380,
-      "sessionCostUsd": null,
-      "prompts": [],
-      "at": 1793259137620
-    },
-    {
-      "type": "mode",
-      "mode": "plan",
-      "at": 1793259137621
-    },
-    {
-      "type": "turn.open",
-      "prompts": [],
-      "endedTasks": [],
-      "at": 1793259137624
-    },
-    {
-      "type": "turn.step",
-      "prompts": [],
-      "at": 1793259137624
-    },
-    {
-      "type": "reply",
-      "at": 1793259137624
-    },
-    {
-      "type": "user",
-      "prompt": "prompt-3",
-      "text": "NOVEMBER three",
-      "images": [],
-      "to": null,
-      "history": false,
-      "cutPoint": true,
-      "at": 1793259137629
-    },
-    {
-      "type": "text.start",
-      "part": "msg_mock0003",
-      "parent": null,
-      "text": "",
-      "local": false,
-      "quiet": false,
-      "at": 1793259137633
-    },
-    {
-      "type": "text.delta",
-      "part": "msg_mock0003",
-      "text": "Planning.",
-      "at": 1793259137634
-    },
-    {
-      "type": "text.end",
-      "part": "msg_mock0003",
-      "text": "Planning.",
-      "at": 1793259137640
+      "at": 1798230573620
     },
     {
       "type": "turn.end",
@@ -277,27 +213,91 @@
       "tokens": 1380,
       "sessionCostUsd": null,
       "prompts": [],
-      "at": 1793259137643
+      "at": 1798230573625
     },
     {
       "type": "mode",
-      "mode": "full-access",
-      "at": 1793259137644
+      "mode": "plan",
+      "at": 1798230573626
     },
     {
       "type": "turn.open",
       "prompts": [],
       "endedTasks": [],
-      "at": 1793259137646
+      "at": 1798230573629
     },
     {
       "type": "turn.step",
       "prompts": [],
-      "at": 1793259137646
+      "at": 1798230573629
     },
     {
       "type": "reply",
-      "at": 1793259137646
+      "at": 1798230573629
+    },
+    {
+      "type": "user",
+      "prompt": "prompt-3",
+      "text": "NOVEMBER three",
+      "images": [],
+      "to": null,
+      "history": false,
+      "cutPoint": true,
+      "at": 1798230573632
+    },
+    {
+      "type": "text.start",
+      "part": "msg_mock0003",
+      "parent": null,
+      "text": "",
+      "local": false,
+      "quiet": false,
+      "at": 1798230573635
+    },
+    {
+      "type": "text.delta",
+      "part": "msg_mock0003",
+      "text": "Planning.",
+      "at": 1798230573635
+    },
+    {
+      "type": "text.end",
+      "part": "msg_mock0003",
+      "text": "Planning.",
+      "at": 1798230573641
+    },
+    {
+      "type": "turn.end",
+      "error": null,
+      "interrupted": false,
+      "local": false,
+      "durationMs": 15,
+      "inputTokens": 1200,
+      "outputTokens": 180,
+      "tokens": 1380,
+      "sessionCostUsd": null,
+      "prompts": [],
+      "at": 1798230573644
+    },
+    {
+      "type": "mode",
+      "mode": "full-access",
+      "at": 1798230573645
+    },
+    {
+      "type": "turn.open",
+      "prompts": [],
+      "endedTasks": [],
+      "at": 1798230573648
+    },
+    {
+      "type": "turn.step",
+      "prompts": [],
+      "at": 1798230573648
+    },
+    {
+      "type": "reply",
+      "at": 1798230573648
     },
     {
       "type": "user",
@@ -307,7 +307,7 @@
       "to": null,
       "history": false,
       "cutPoint": true,
-      "at": 1793259137649
+      "at": 1798230573651
     },
     {
       "type": "text.start",
@@ -316,19 +316,19 @@
       "text": "",
       "local": false,
       "quiet": false,
-      "at": 1793259137652
+      "at": 1798230573653
     },
     {
       "type": "text.delta",
       "part": "msg_mock0004",
       "text": "Full access.",
-      "at": 1793259137652
+      "at": 1798230573653
     },
     {
       "type": "text.end",
       "part": "msg_mock0004",
       "text": "Full access.",
-      "at": 1793259137658
+      "at": 1798230573659
     },
     {
       "type": "turn.end",
@@ -341,16 +341,16 @@
       "tokens": 1380,
       "sessionCostUsd": null,
       "prompts": [],
-      "at": 1793259137662
+      "at": 1798230573663
     },
     {
       "type": "ended",
       "problem": null,
-      "at": 1793259137662
+      "at": 1798230573663
     },
     {
       "type": "ready",
-      "at": 1793259137000
+      "at": 1798230573000
     },
     {
       "type": "info",
@@ -371,7 +371,7 @@
         "plugins": [],
         "authSource": "none"
       },
-      "at": 1793259137000
+      "at": 1798230573000
     },
     {
       "type": "model",
@@ -379,27 +379,27 @@
         "provider": "mock",
         "id": "gpt-5.5"
       },
-      "at": 1793259137000
+      "at": 1798230573000
     },
     {
       "type": "context.window",
       "tokens": 258400,
-      "at": 1793259137774
+      "at": 1798230573771
     },
     {
       "type": "context.used",
       "tokens": 1380,
-      "at": 1793259137774
+      "at": 1798230573771
     },
     {
       "type": "mode",
       "mode": "read-only",
-      "at": 1793259137793
+      "at": 1798230573773
     },
     {
       "type": "ended",
       "problem": null,
-      "at": 1793259137793
+      "at": 1798230573773
     }
   ],
   "outputs": [],
@@ -454,13 +454,13 @@
         "id": "turn-3",
         "by": "user",
         "costUsd": 0,
-        "durationMs": 69,
+        "durationMs": 40,
         "inputTokens": 1200,
         "outputTokens": 180,
         "error": null,
         "retries": 0,
         "interrupted": false,
-        "endedAt": 1793259137594
+        "endedAt": 1798230573600
       },
       "user-4": {
         "kind": "user",
@@ -482,13 +482,13 @@
         "id": "turn-6",
         "by": "user",
         "costUsd": 0,
-        "durationMs": 19,
+        "durationMs": 18,
         "inputTokens": 1200,
         "outputTokens": 180,
         "error": null,
         "retries": 0,
         "interrupted": false,
-        "endedAt": 1793259137620
+        "endedAt": 1798230573625
       },
       "user-7": {
         "kind": "user",
@@ -510,13 +510,13 @@
         "id": "turn-9",
         "by": "user",
         "costUsd": 0,
-        "durationMs": 18,
+        "durationMs": 15,
         "inputTokens": 1200,
         "outputTokens": 180,
         "error": null,
         "retries": 0,
         "interrupted": false,
-        "endedAt": 1793259137643
+        "endedAt": 1798230573644
       },
       "user-10": {
         "kind": "user",
@@ -544,7 +544,7 @@
         "error": null,
         "retries": 0,
         "interrupted": false,
-        "endedAt": 1793259137662
+        "endedAt": 1798230573663
       }
     },
     "tasks": {},
@@ -600,7 +600,7 @@
       {
         "id": "plan",
         "label": "Plan",
-        "description": "Plans first and changes nothing until you start",
+        "description": "Reads and plans; asks before any change until you start",
         "kind": "plan",
         "cycle": true,
         "available": true,

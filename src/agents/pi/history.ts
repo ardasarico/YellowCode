@@ -3,6 +3,7 @@
 import type { AgentEvent, EventDraft } from "../../agent/events.ts"
 import type { PromptId } from "../../agent/ids.ts"
 import type { HistoryPage } from "../../agent/sessions.ts"
+import { plainError } from "./error-text.ts"
 import { calledOf, endOf, imagesOf, labelOf } from "./tools.ts"
 import type { Entry } from "./sessions.ts"
 import { branchOf } from "./sessions.ts"
@@ -87,7 +88,7 @@ export function historyEvents(entries: Entry[], prompts: Map<string, PromptId>, 
         turn.tokens += message.usage.totalTokens
       }
       turn.interrupted = message.stopReason === "aborted"
-      if (message.stopReason === "error") turn.error = message.errorMessage ?? "pi stopped with an error"
+      if (message.stopReason === "error") turn.error = plainError(message.errorMessage || "pi stopped with an error")
       parts.forEach((part, index) => {
         const id = `pi-h-${entry.id}-${index}`
         if (part.type === "text" && part.text)

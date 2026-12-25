@@ -221,7 +221,9 @@ const model = (id: string) => ({
 })
 
 // An app-server whose answers come a tick later, keeping the methods asked in order.
-function server(): Transport & { asked: string[]; say(message: unknown): void } {
+function server(
+  access: object = { approvalPolicy: "on-request", sandbox: { type: "readOnly" } },
+): Transport & { asked: string[]; say(message: unknown): void } {
   const messages = createQueue<unknown>()
   const asked: string[] = []
   const thread = { id: "t1", preview: "", createdAt: 0, updatedAt: 0, status: { type: "idle" }, cwd: "/w", turns: [] }
@@ -233,8 +235,7 @@ function server(): Transport & { asked: string[]; say(message: unknown): void } 
       model: "old",
       modelProvider: "mock",
       cwd: "/w",
-      approvalPolicy: "on-request",
-      sandbox: { type: "readOnly" },
+      ...access,
     },
     "model/list": { data: [model("old"), model("new")], nextCursor: null },
     "turn/start": { turn: { id: "turn-1", items: [], status: "inProgress" } },
@@ -298,8 +299,10 @@ test("a message sent right after a model or effort pick goes out after the chang
   await agent.close()
 })
 
-test("a session put into Plan over another access switches both at once", async () => {
-  const transport = server()
+// Codex keeps the access with the thread, so what Plan takes away has to come back just as it was, and no wider.
+test("Plan reads only and gives back the access from before it, on the way out and on closing", async () => {
+  const roots = { type: "workspaceWrite", writableRoots: ["/more"], networkAccess: false }
+  const transport = server({ approvalPolicy: "untrusted", sandbox: roots })
   const sent: unknown[] = []
   const agent = await startCodex(
     {
@@ -331,13 +334,45 @@ test("a session put into Plan over another access switches both at once", async 
       trusted: () => true,
     },
   )
-  expect(agent.modeBeneath?.()).toBe("read-only")
-  await agent.setMode("plan", undefined, "auto")
-  const update = z.looseObject({ method: z.literal("thread/settings/update"), params: z.looseObject({}) })
-  expect(sent.flatMap((message) => update.safeParse(message).data?.params ?? [])).toMatchObject([
-    { sandboxPolicy: { type: "workspaceWrite" }, collaborationMode: { mode: "plan" } },
+  const change = z.looseObject({
+    method: z.literal("thread/settings/update"),
+    params: z.looseObject({
+      approvalPolicy: z.unknown(),
+      sandboxPolicy: z.looseObject({ type: z.string() }),
+      collaborationMode: z.looseObject({ mode: z.string() }).optional(),
+    }),
+  })
+  const changes = () =>
+    sent.splice(0).flatMap((message) => {
+      const { data } = change.safeParse(message)
+      return data ? [[data.params.collaborationMode?.mode, data.params.approvalPolicy, data.params.sandboxPolicy]] : []
+    })
+  const readOnly = { type: "readOnly", networkAccess: false }
+  const before = agent.modeBeneath?.() ?? ""
+  expect(before).toBe("Default, asks first")
+
+  // The second goes out before Codex has said what the first changed.
+  await Promise.all([agent.setMode("plan"), agent.setMode(before)])
+  expect(changes()).toEqual([
+    ["plan", "on-request", readOnly],
+    ["default", "untrusted", roots],
   ])
+
+  // A copy goes on in Plan over the access of the session it was made from.
+  await agent.setMode("plan", undefined, "read-only")
+  expect(agent.modeBeneath?.()).toBe("read-only")
+  await agent.setMode("plan", undefined, before)
+  await agent.setMode("read-only")
+  expect(changes().map(([mode, , sandbox]) => [mode, sandbox])).toEqual([
+    ["plan", readOnly],
+    ["default", readOnly],
+  ])
+
+  await agent.setMode("auto")
+  await agent.setMode("plan")
+  changes()
   await agent.close()
+  expect(changes()).toMatchObject([[undefined, "on-request", { type: "workspaceWrite", writableRoots: [] }]])
 })
 
 const turnNotice = (method: string, id: string, status: string) => ({

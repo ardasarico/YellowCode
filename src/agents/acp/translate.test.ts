@@ -50,6 +50,59 @@ test.each(BOTH)("%s reads, edits, runs a command and takes a no", (_, profile) =
   expect(run.store.state.status).toBe("idle")
 })
 
+const short = (path: string | null) => (path ?? "").replace("<root>/project/", "")
+
+// How each call that wrote files ended, and what it says it wrote.
+const written = ({ events }: ReturnType<typeof played>) =>
+  events.flatMap((event) => {
+    if (event.type !== "tool.end" || event.files.length === 0) return []
+    const files = event.files.map(({ path, change, movedTo, patch }) => {
+      const lines = (patch ?? []).flatMap((hunk) => hunk.lines.filter((line) => /^[-+]/.test(line)))
+      return [change, short(path), short(movedTo), lines.join()]
+    })
+    return [[event.status, files]]
+  })
+
+// Rewind takes a file no call names for the user's own change.
+test("a patch over several files names every file it wrote, also when it was refused or stopped halfway", () => {
+  const run = played(COPILOT, "patch")
+  expect(written(run)).toEqual([
+    [
+      "done",
+      [
+        ["update", "hello.txt", "", "-the magic word is marmalade,+the magic word is quince"],
+        ["update", "other.txt", "", "-marmalade,+quince"],
+        ["create", "new.txt", "", "+hi"],
+      ],
+    ],
+    // The no came for other.txt.
+    ["error", [["update", "hello.txt", "", "-the magic word is quince,+the magic word is plum"]]],
+  ])
+  expect(run.tools.flatMap(({ toolKind, summary }) => (toolKind === "edit" ? [summary] : []))).toEqual([
+    "hello.txt, other.txt, new.txt",
+    "hello.txt, other.txt",
+  ])
+  // Each ask is about its own file.
+  expect(run.asked.map(({ writes }) => writes.map(short))).toEqual([
+    ["hello.txt"],
+    ["other.txt"],
+    ["new.txt"],
+    ["hello.txt"],
+    ["other.txt"],
+  ])
+  expect(written(played(COPILOT, "patch-moves"))).toEqual([
+    [
+      "done",
+      [
+        ["move", "hello.txt", "moved.txt", "-the magic word is marmalade,+the magic word is quince"],
+        ["delete", "old.txt", "", "-old"],
+      ],
+    ],
+    // Esc at the ask about other.txt.
+    ["stopped", [["update", "moved.txt", "", "-the magic word is quince,+the magic word is plum"]]],
+  ])
+})
+
 test("a lasting yes says what each agent really does with it", () => {
   expect(lasting(COPILOT)).toEqual([
     ["session", "file changes"],
