@@ -84,6 +84,8 @@ export function CodeBlock(props: {
         <code
           ref={(element) => (code = element)}
           content={initialCode}
+          // As a preview, or a block that ends before its first highlight would go blank until that comes.
+          initialStyledText={new StyledText([{ __isChunk: true, text: initialCode }])}
           filetype={infoStringToFiletype(props.lang)}
           conceal={false}
           syntaxStyle={syntaxStyle()}
