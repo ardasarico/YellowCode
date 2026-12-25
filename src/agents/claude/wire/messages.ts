@@ -393,6 +393,9 @@ const controlRequest = z.looseObject({
       matched_ask_rule: z.unknown().optional(),
       auto_mode_unchecked: z.unknown().optional(),
       requires_user_interaction: z.unknown().optional(),
+      // False when a hook or a policy still has a say, which a yes from here would pass over.
+      server_policy_ask_only: z.boolean().optional().catch(false),
+      plan_floor_ask_only: z.boolean().optional().catch(false),
     }),
     // An MCP server's question: a form of `requested_schema`, or a page to open at `url`.
     z.looseObject({

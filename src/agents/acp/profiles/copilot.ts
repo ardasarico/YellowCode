@@ -3,7 +3,7 @@ import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { log } from "../../../log/log.ts"
 import { homePath } from "../../../paths.ts"
-import { folderGate } from "../../../trust/agents.ts"
+import { copilotHooks, folderGate } from "../../../trust/agents.ts"
 import type { LimitWindow } from "../../../agent/events.ts"
 import { identityOf, sameServer } from "../../../mcp/safe-text.ts"
 import { folderTrusted } from "../../../trust/folder.ts"
@@ -250,6 +250,7 @@ export const COPILOT: Profile = {
       const { args, env } = COPILOT.launch(cwd, { ...BARE, ownMemory: false })
       return { args: [...args, ...NO_TOOLS], env, servers: [] }
     },
+    hooks: (cwd) => copilotHooks(cwd) && !folderTrusted(cwd),
   },
   // A person answers its asks, which Copilot otherwise takes for a script.
   capabilities: {

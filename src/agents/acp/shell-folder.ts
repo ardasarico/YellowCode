@@ -9,8 +9,11 @@ const NAME = /(?:^|[\n;&|(){}!]|\b(?:then|do|else|if|while|until|time|builtin|co
 const RUNS = /(?:[$`]|\.\s|(?:eval|source|exec|alias|function|trap|setopt|shopt|z|zi|j)\s)/
 const HIDES = new RegExp(NAME.source + RUNS.source)
 export function mayMove(command: string): boolean {
-  const plain = command.replace(/["'\\]/g, "")
-  return MOVES.test(plain) || HIDES.test(plain) || plain.includes("()")
+  // A word can go on after a line's last backslash; in a comment it does not, so the lines count both ways.
+  return [command, command.replace(/\\\r?\n/g, "")].some((text) => {
+    const plain = text.replace(/["'\\]/g, "")
+    return MOVES.test(plain) || HIDES.test(plain) || plain.includes("()")
+  })
 }
 
 // `at`: where it ran, once it started. `mixed`: another one was open beside it.

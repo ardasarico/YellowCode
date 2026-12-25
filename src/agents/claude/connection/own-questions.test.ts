@@ -65,6 +65,8 @@ test("only YellowCode's own run gives way to its question, never one that only l
     { matched_ask_rule: { source: "userSettings", tool_name: RUN } },
     { auto_mode_unchecked: true },
     { requires_user_interaction: true },
+    { server_policy_ask_only: false },
+    { plan_floor_ask_only: false },
     { input: null },
   ])
     expect([change, take(ask(change))]).toEqual([change, false])

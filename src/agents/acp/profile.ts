@@ -126,8 +126,9 @@ export type Profile = {
   // Read anew for each process, as the user's answer about the folder may have changed.
   launch(cwd: string, wanted: Wanted): Launch
   // The start of a process for one answer outside of the session: no tool runs in it, whatever the user's settings or
-  // an earlier yes let through. `mode`: the session has to be in it before it is asked.
-  oneShot: { launch(cwd: string): Launch; mode?: string }
+  // an earlier yes let through. `mode`: the session has to be in it before it is asked. `hooks`: whether a message in the
+  // folder would run hooks nobody said yes to.
+  oneShot: { launch(cwd: string): Launch; mode?: string; hooks?(cwd: string): boolean }
   capabilities: Record<string, unknown>
   // Goes with a new session, for an agent that takes our instructions there.
   sessionMeta?(wanted: Wanted): Record<string, unknown>

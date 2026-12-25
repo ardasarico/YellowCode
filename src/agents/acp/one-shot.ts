@@ -41,9 +41,7 @@ export type OneShots = {
 function refusal(profile: Profile, cwd: string): string | null {
   const gate = profile.gate(cwd)
   if (gate) return waitsFor(profile, gate)
-  return profile.gate(ownFolder())?.holds === "messages"
-    ? `${profile.shortName} would run hooks in YellowCode's own folder`
-    : null
+  return profile.oneShot.hooks?.(ownFolder()) ? `${profile.shortName} would run hooks in YellowCode's own folder` : null
 }
 
 // Runs one of them in the folder; `stopped` rejects when it has to end.

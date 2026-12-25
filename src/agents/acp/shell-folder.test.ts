@@ -11,6 +11,8 @@ test("a command that may leave the shell elsewhere is seen, also where it hides 
     ". env.sh",
     "f() { :; }",
     "z x",
+    "c\\\nd /other",
+    "# a\\\ncd /other",
   ]
   expect(moves.filter((command) => !mayMove(command))).toEqual([])
   const stays = ["rm -f ./*", 'git -C ../x commit -m "a b"', "docker exec a b", "echo $HOME", "ls | grep cd-rom"]

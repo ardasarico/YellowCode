@@ -832,6 +832,7 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
 
   // One switch at a time: each goes by what the one before left.
   let switching: Promise<unknown> = Promise.resolve()
+  let leaving = false
   function setMode(id: ModeId, _asks?: boolean, under?: ModeId): Promise<Outcome> {
     const next = switching.then(() => switchMode(id, under))
     switching = Promise.allSettled([next])
@@ -1049,9 +1050,15 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
     },
     restart,
     async close() {
-      if (closed) return
+      if (leaving) return
+      leaving = true
+      // A switch on its way decides what access is given back; with no answer in time the thread stays as it is.
+      const settledMode = await within(switching, "Codex", 1000).then(
+        () => true,
+        () => false,
+      )
       closed = true
-      if (held !== null && !ended && planning())
+      if (settledMode && held !== null && !ended && planning())
         await within(rpc.request("thread/settings/update", { threadId: session, ...held.fields }), "Codex", 1000).catch(
           (error: unknown) => log.warn("codex: the plan's thread stays read-only", errorText(error)),
         )

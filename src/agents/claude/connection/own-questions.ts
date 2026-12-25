@@ -22,6 +22,7 @@ function askingTool(request: ToolAsk, tools: readonly ClientTool[]): ClientTool 
   if (server?.source !== "sdk" || !OWN_SERVERS.includes(server.name)) return undefined
   if (reason !== undefined && reason !== "mode") return undefined
   if (request.matched_ask_rule || request.auto_mode_unchecked || request.requires_user_interaction) return undefined
+  if (request.server_policy_ask_only === false || request.plan_floor_ask_only === false) return undefined
   return tools.find(
     (tool) => tool.asks && tool.server === server.name && request.tool_name === `mcp__${tool.server}__${tool.name}`,
   )
