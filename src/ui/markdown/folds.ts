@@ -113,6 +113,19 @@ export function foldNumbers(entries: readonly Entry[]): Map<Entry, number> {
   return numbers
 }
 
+// The folds of a message whose own text passes `test`.
+export function foldsHolding(entries: readonly Entry[], itemId: string, test: (text: string) => boolean): string[] {
+  const ids: string[] = []
+  walkFolds(
+    entries,
+    () => true,
+    (entry, index) => {
+      if (test(entry.raw)) ids.push(foldId(itemId, index))
+    },
+  )
+  return ids
+}
+
 const lexed = new Map<string, Entry[]>()
 
 // A whole message's blocks, kept for keyboard selection, which looks at every message on each key.

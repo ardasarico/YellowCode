@@ -118,6 +118,7 @@ A program found by name can be the project's too: in the project's folder, `npx 
 | Tab                          | Move between the prompt and the chat                                                                   |
 | Enter in the chat            | Open or fold the selected item                                                                         |
 | Enter / x in the chat        | On a message that still waits: edit it in the prompt, or remove it                                     |
+| Ctrl+F                       | Search in the chat. ↑ and ↓ go to the match above and below, Esc closes                                |
 | PageUp / PageDown            | Scroll the chat a page, or the plan you are asked to approve                                           |
 | End                          | Jump to the bottom of the chat                                                                         |
 | Shift+Tab                    | Switch to your agent's next permission mode                                                            |
@@ -133,6 +134,9 @@ A program found by name can be the project's too: in the project's folder, `npx 
 | F4                           | Turn ultracode on or off (Claude Code only)                                                            |
 
 On the welcome screen, ↓ moves into your recent sessions and Enter opens one.
+
+Ctrl+F searches the whole conversation: messages, replies, thoughts and tool output. What is folded opens while the
+search is at a match inside it. A long conversation from `/resume` is read on as far as the search needs.
 
 The sidebar sits beside the chat in a terminal at least 90 columns wide; in a narrower one Ctrl+S lays it over the chat
 instead. Drag its edge with the mouse to resize it. Sidebar in `/settings` set to hidden starts sessions without it.

@@ -8,6 +8,7 @@ type KeyEvent = Parameters<typeof matches>[1]
 const ACTIONS = [
   { id: "palette", label: "Command palette", section: "Anywhere", keys: ["ctrl+p"] },
   { id: "agents", label: "Agent panel", section: "Anywhere", keys: ["ctrl+t"] },
+  { id: "search", label: "Search in the chat", section: "Anywhere", keys: ["ctrl+f"] },
   { id: "background", label: "Send to background", section: "Anywhere", keys: ["ctrl+b"] },
   { id: "sidebar", label: "Toggle sidebar", section: "Anywhere", keys: ["ctrl+s", "f3"] },
   { id: "ultracode", label: "Toggle ultracode", section: "Anywhere", keys: ["f4"] },

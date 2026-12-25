@@ -124,6 +124,8 @@ import type { Submission } from "./completion.ts"
 import { type CodeRef, CodeView } from "./dialog/code-view.tsx"
 import { ImageView } from "./dialog/image-view.tsx"
 import { openFile, openUrl } from "./dialog/open-file.ts"
+import { FindBar } from "./find/find-bar.tsx"
+import { useFind } from "./find/use-find.ts"
 import { modelName, SAVED_NOTICE, windowTitle } from "./format.ts"
 import { hasImage, itemImages, labelId, labelTarget } from "./image-label.tsx"
 import { messageFolds } from "./markdown/folds.ts"
@@ -277,7 +279,8 @@ export type AppProps = {
     detect(): Promise<ProviderChoice[]>
   }
   earlier?: boolean
-  onEarlier?: () => void
+  // Reads the part before what is shown, or that many parts.
+  onEarlier?: (parts?: number) => void
   // False when the message could not go out; the prompt keeps it.
   // `giveBack` is called when an accepted message could not go out after all.
   onSubmit: (message: Message, giveBack: () => void) => boolean
@@ -384,8 +387,9 @@ type DialogName =
   | { name: "choice"; kind: "effort" }
   | { name: "model"; query: string }
   | { name: "context" | "usage" }
-  // The side question's answer shows in the prompt's place; the dialog holds the app's keys meanwhile.
-  | { name: "btw" }
+  // The side question's answer and the chat search show in the prompt's place; the dialog holds the app's keys
+  // meanwhile.
+  | { name: "btw" | "find" }
   // A dialog a mod opened; its request lives in the mod registry.
   | { name: "mod" }
   // Live only: a question of the start.
@@ -789,7 +793,7 @@ export function App(props: AppProps) {
       if (!ask) return
       untrack(modDialog)?.close(null)
       // Enter in the palette would run a row behind the ask.
-      if (untrack(dialog)?.name === "palette") setDialog(null)
+      if (["palette", "find"].includes(untrack(dialog)?.name ?? "")) setDialog(null)
     }),
   )
   createEffect(
@@ -1070,6 +1074,23 @@ export function App(props: AppProps) {
       )
       return own.concat(parts, labels)
     })
+  }
+
+  // Ctrl+F: the search in the chat.
+  let lastInView: (() => string | null) | undefined
+  const findOpen = createMemo(() => dialog()?.name === "find")
+  const find = useFind({
+    open: findOpen,
+    session: () => props.session,
+    rows,
+    expanded,
+    setExpanded: (id, open) => setExpanded(id, open),
+    lastInView: () => lastInView?.() ?? null,
+    onEarlier: () => (props.earlier ? props.onEarlier : undefined),
+  })
+  const openFind = () => {
+    if (pending() || welcome() || dialog() !== null || agentView() !== null) return
+    setDialog({ name: "find" })
   }
 
   // The image a `[Image N]` mention points at: image N of the latest user message before it that has one.
@@ -1927,6 +1948,12 @@ export function App(props: AppProps) {
       return
     }
     if (agentView() !== null) return
+    if (pressed("search", key) && !pending() && !welcome()) {
+      key.preventDefault()
+      key.stopPropagation()
+      openFind()
+      return
+    }
     const row = recent()
     if (row !== null) {
       // ↑ and Esc give the tile its focus back within this event, so no key may go on to it.
@@ -2373,6 +2400,7 @@ export function App(props: AppProps) {
     setDialog({ name: "palette" })
   }
   const paletteActions: Record<ActionId, () => void> = {
+    search: openFind,
     sidebar: toggleSidebar,
     ultracode: switchUltracode,
     agents: toggleAgentView,
@@ -2387,6 +2415,7 @@ export function App(props: AppProps) {
     const names = new Map(groups.map((group) => [group.provider, group.name]))
     const now = pendingModel() ?? currentModel()
     const actions: Record<ActionId, boolean> = {
+      search: !welcome(),
       sidebar: !welcome(),
       ultracode: knobs && !props.readOnly && Boolean(props.caps.extraEffort),
       agents: !welcome(),
@@ -2488,6 +2517,21 @@ export function App(props: AppProps) {
         }
         onAsk={(question) => askNext(question, side() ?? [])}
         onClose={closeSide}
+      />
+    )
+  })
+
+  const findView = createMemo(() => {
+    if (!findOpen()) return undefined
+    return (
+      <FindBar
+        query={find.query()}
+        state={find.state()}
+        width={promptInnerWidth(chatWidth())}
+        onQuery={find.setQuery}
+        onStep={find.step}
+        onPage={(page) => scroll && pageScroll(scroll, page)}
+        onClose={() => setDialog(null)}
       />
     )
   })
@@ -2747,6 +2791,8 @@ export function App(props: AppProps) {
                 onReachTop={() => props.onEarlier?.()}
                 onScrollState={setScrollState}
                 scrollRef={(element) => (scroll = element)}
+                find={find.marks()}
+                lastInViewRef={(read) => (lastInView = read)}
                 onRedo={redo}
               />
             </AgentOfChat.Provider>
@@ -2759,7 +2805,7 @@ export function App(props: AppProps) {
               notice={notice()}
               newLines={newLines()}
               context={props.session.usage.context}
-              ask={askView() ?? sideView()}
+              ask={askView() ?? sideView() ?? findView()}
               history={history}
               onListOpen={setListOpen}
               onFilled={setPromptFilled}

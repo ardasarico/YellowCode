@@ -1,4 +1,5 @@
-import type { Renderable, ScrollBoxRenderable } from "@opentui/core"
+import type { OptimizedBuffer, Renderable, ScrollBoxRenderable } from "@opentui/core"
+import { useRenderer } from "@opentui/solid"
 import {
   type Accessor,
   createEffect,
@@ -8,6 +9,7 @@ import {
   Match,
   on,
   onCleanup,
+  onMount,
   Show,
   Switch,
 } from "solid-js"
@@ -23,6 +25,8 @@ import { AgentRow } from "./agent.tsx"
 import { pendingAsk } from "./ask/ask-surface.tsx"
 import { ConversationHeader } from "./conversation-header.tsx"
 import { invertCells } from "./invert.ts"
+import { drawnMatches, markMatches } from "./find/marks.ts"
+import type { FindMarks } from "./find/use-find.ts"
 import { EDGE_GAP } from "./layout.ts"
 import { Markdown } from "./markdown/markdown.tsx"
 import { refTarget } from "./markdown/refs.ts"
@@ -75,6 +79,9 @@ type ChatViewProps = ChatProps & {
   onScrollState: (state: ScrollState) => void
   scrollRef: (scroll: ScrollBoxRenderable) => void
   onRedo: () => void
+  find?: FindMarks | null
+  // Given a way to ask for the last row in view.
+  lastInViewRef?: (read: () => string | null) => void
 }
 
 function isKind<K extends Item["kind"]>(item: Item, kind: K): item is Extract<Item, { kind: K }> {
@@ -323,6 +330,9 @@ function textBefore(session: Session, ask: Ask): ItemId | null {
   return first
 }
 
+// How long the search waits for a match it opened something for; then its row has to do.
+const MATCH_MS = 400
+
 export function ChatView(props: ChatViewProps) {
   let scroll: ScrollBoxRenderable | undefined
   // The scroll height when the user left the bottom, so growth since then counts as new lines.
@@ -451,8 +461,79 @@ export function ChatView(props: ChatViewProps) {
     ),
   )
 
+  const lastInView = () => {
+    if (!scroll) return null
+    const bottom = scroll.scrollTop + scroll.viewport.height
+    const inView = (id: string) => (boxes.get(id)?.getComputedLayout().top ?? Infinity) < bottom
+    return rowIds().findLast(inView) ?? null
+  }
+  onMount(() => props.lastInViewRef?.(lastInView))
+
+  // The match the search is at. A thought's text is beside the box with its id, so its row is looked in then.
+  const matchAt = () => {
+    const at = props.find?.at
+    const row = at && boxes.get(at.row)
+    if (!at || !row) return undefined
+    const own = row.findDescendantById(at.id)
+    const inside = own ? drawnMatches(own, props.find?.pattern ?? /$^/g) : []
+    const matches = inside.length > 0 ? inside : drawnMatches(row, props.find?.pattern ?? /$^/g)
+    return matches[at.nth] ?? matches.at(-1)
+  }
+  // When the match has to be on the screen; what opened for it is laid out a frame or more later.
+  let showMatchBy: number | null = null
+  let matchFrames = 0
+  createEffect(
+    on(
+      () => props.find?.seq,
+      () => {
+        const at = props.find?.at
+        if (!at || !scroll) return
+        showMatchBy = Date.now() + MATCH_MS
+        matchFrames = 0
+        scroll.content.viewportCulling = false
+        if (frozen().has(at.row)) setFrozen(new Set([...frozen()].filter((id) => id !== at.row)))
+        scroll.requestRender()
+      },
+      { defer: true },
+    ),
+  )
+  function showMatch(box: ScrollBoxRenderable): void {
+    if (showMatchBy === null) return
+    matchFrames++
+    const match = matchFrames > 1 ? matchAt() : undefined
+    if (!match && Date.now() < showMatchBy) return box.requestRender()
+    showMatchBy = null
+    box.content.viewportCulling = true
+    const at = props.find?.at
+    const row = at ? boxes.get(at.row) : undefined
+    const top = match ? match.text.y + (match.cells[0]?.y ?? 0) : row?.y
+    if (top === undefined) return
+    const line = top - box.viewport.y
+    if (line < 1 || line >= box.viewport.height - 1)
+      box.scrollBy({ x: 0, y: line - Math.floor(box.viewport.height / 3) })
+  }
+  function mark(buffer: OptimizedBuffer): void {
+    if (!props.find || !scroll) return
+    const view = scroll.viewport
+    const inView = rowIds().flatMap((id) => {
+      const box = boxes.get(id)
+      return box && !frozen().has(id) && box.y < view.y + view.height && box.y + box.height > view.y ? [box] : []
+    })
+    markMatches(buffer, inView, view, props.find.pattern, matchAt())
+  }
+  const renderer = useRenderer()
+  createEffect(() => {
+    if (!props.find) return
+    renderer.addPostProcessFn(mark)
+    renderer.requestRender()
+    onCleanup(() => {
+      renderer.removePostProcessFn(mark)
+      renderer.requestRender()
+    })
+  })
+
   function freezeFar(box: ScrollBoxRenderable): void {
-    const view = `${box.scrollTop}:${box.scrollHeight}:${box.viewport.height}:${props.selected}:${props.rows().length}`
+    const view = `${box.scrollTop}:${box.scrollHeight}:${box.viewport.height}:${props.selected}:${props.find?.seq}:${props.rows().length}`
     if (view === lastView) return
     lastView = view
     const page = box.viewport.height
@@ -465,7 +546,7 @@ export function ChatView(props: ChatViewProps) {
       if (!element) return
       const isFrozen = before.has(row.id)
       if (!isFrozen) heights.set(row.id, element.height)
-      if (index >= turnStart() || holdsSelection(row, props.selected)) return
+      if (index >= turnStart() || holdsSelection(row, props.selected) || row.id === props.find?.at?.row) return
       // A row draws again a page before it comes into view and stops two pages after it left, so scrolling back and
       // forth does not build it over and over.
       const margin = isFrozen ? page : 2 * page
@@ -544,6 +625,7 @@ export function ChatView(props: ChatViewProps) {
               this.content.viewportCulling = true
             } else this.requestRender()
           }
+          showMatch(this)
           freezeFar(this)
           lookAbove(this)
         }}

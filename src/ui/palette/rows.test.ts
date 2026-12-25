@@ -12,6 +12,7 @@ const rows = paletteRows({
     command("clear", { aliases: ["reset"], builtin: true }),
   ],
   actions: {
+    search: false,
     sidebar: true,
     ultracode: false,
     agents: false,

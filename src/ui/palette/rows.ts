@@ -6,7 +6,15 @@ import type { SessionList } from "../resume/rows.ts"
 import { type KeyAction, keyHint } from "../../keys/keymap.ts"
 import type { SettingDefinition } from "../settings/options.ts"
 
-export type ActionId = "sidebar" | "ultracode" | "agents" | "mode" | "effort-up" | "effort-down" | "background"
+export type ActionId =
+  | "search"
+  | "sidebar"
+  | "ultracode"
+  | "agents"
+  | "mode"
+  | "effort-up"
+  | "effort-down"
+  | "background"
 
 // `fill`: the command needs an argument, so it is written into the prompt instead of run.
 export type PaletteTarget =
@@ -34,6 +42,7 @@ export type RankedRow = { row: PaletteRow; match: { start: number; end: number }
 
 // Each is also the id of the key action that runs it.
 const ACTIONS: { action: ActionId & KeyAction; name: string; description: string }[] = [
+  { action: "search", name: "Search in the chat", description: "Messages, replies and tool output" },
   { action: "sidebar", name: "Toggle sidebar", description: "Show or hide the sidebar" },
   { action: "ultracode", name: "Toggle ultracode", description: "Turn ultracode on or off" },
   { action: "agents", name: "Agent panel", description: "Agents and shells in the background" },

@@ -1902,12 +1902,27 @@ function notEarlier(error: unknown): void {
   setControlProblem({ text: `Cannot read the earlier messages: ${problemOf(error)}` })
 }
 
-async function loadEarlier(shown: View): Promise<void> {
-  const cursor = shown.earlier()
+// One read at a time: the top of the chat and the search in it both ask for what comes before. The search asks for many
+// parts at once, as each addition costs as much as the whole chat is long.
+const readingEarlier = new WeakMap<View, Promise<void>>()
+function loadEarlier(shown: View, parts = 1): Promise<void> {
+  const reading = readingEarlier.get(shown) ?? readEarlier(shown, parts).finally(() => readingEarlier.delete(shown))
+  readingEarlier.set(shown, reading)
+  return reading
+}
+
+async function readEarlier(shown: View, parts: number): Promise<void> {
+  let cursor = shown.earlier()
   if (cursor === null) return
-  const part = await installed.kindOf(shown.entry.ref).history(shown.entry.ref, cursor)
-  shown.session.prepend(part.events)
-  shown.setEarlier(part.earlier)
+  const read: AgentEvent[][] = []
+  while (read.length < parts && cursor !== null) {
+    // oxlint-disable-next-line no-await-in-loop -- each part tells where the next one starts
+    const part = await installed.kindOf(shown.entry.ref).history(shown.entry.ref, cursor)
+    read.push(part.events)
+    cursor = part.earlier
+  }
+  shown.session.prepend(read.toReversed().flat())
+  shown.setEarlier(cursor)
 }
 
 // The agents whose sessions /resume and Recent list: those the last look found usable, or a new look. A replay lists
@@ -1988,9 +2003,9 @@ function Main() {
               sessions={sessions}
               agents={mode.kind === "live" ? agents : undefined}
               earlier={current.resumed ? current.resumed.earlier() !== null : false}
-              onEarlier={() => {
+              onEarlier={(parts) => {
                 if (!current.resumed) return
-                loadEarlier(current.resumed).catch(notEarlier)
+                loadEarlier(current.resumed, parts).catch(notEarlier)
               }}
               onSubmit={(message, giveBack) => {
                 const empty = message.to === null && !message.text.trim() && message.images.length === 0
@@ -2131,8 +2146,8 @@ function Main() {
           provider={readOnlyProvider}
           sessions={sessions}
           earlier={shown.earlier() !== null}
-          onEarlier={() => {
-            loadEarlier(shown).catch(notEarlier)
+          onEarlier={(parts) => {
+            loadEarlier(shown, parts).catch(notEarlier)
           }}
           onSubmit={() => true}
           onAnswer={() => {}}

@@ -110,7 +110,7 @@ export function answerLines(tool: ToolCall, ask: Ask | null): string[] {
 }
 
 // MCP inputs have no known field to summarize, so a single value is shown alone and several as `key: value` pairs.
-function mcpArguments(input: unknown): string {
+export function mcpArguments(input: unknown): string {
   if (typeof input !== "object" || input === null) return ""
   const pairs = Object.entries(input).flatMap(([key, value]) =>
     typeof value === "string" || typeof value === "number" || typeof value === "boolean"

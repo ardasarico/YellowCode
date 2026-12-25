@@ -291,7 +291,7 @@ function magnifierImage(color: RGBA): NativeImage {
 }
 
 // It sits inside a dialog, so it is not one of the tracked images a dialog covers.
-export function SearchMark(props: { color: RGBA; background: RGBA }) {
+export function SearchMark(props: { color: RGBA; background: RGBA | null }) {
   return (
     <image source={onBackground(magnifierImage(props.color), props.background)} width={2} height={1} flexShrink={0} />
   )
