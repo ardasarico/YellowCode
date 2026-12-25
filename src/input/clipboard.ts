@@ -76,8 +76,8 @@ export const readClipboard: ReadClipboard = async () => {
   return { kind: "text", text: content.text }
 }
 
-// Shown in place of the pasted content when no clipboard tool is installed.
-export class ClipboardToolMissing extends Error {}
+// Shown in place of the pasted content when there is no way to read the clipboard.
+export class NoClipboard extends Error {}
 
 type Tool = { list: string[]; read: (type: string) => string[] }
 const WL_PASTE: Tool = {
@@ -90,7 +90,6 @@ const XCLIP: Tool = {
 }
 const TEXT_TYPES = ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "STRING"]
 const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"]
-let toldMissing = false
 
 const inPath = (program: string) => Bun.which(program, { PATH: process.env["PATH"] ?? "" })
 
@@ -111,23 +110,20 @@ async function readOutput(command: string[]): Promise<Uint8Array | null> {
   }
 }
 
+const WAYLAND = () => Boolean(process.env["WAYLAND_DISPLAY"])
+const X11 = () => Boolean(process.env["DISPLAY"])
+
 // Wayland first, then X11, which also reaches the Wayland clipboard through XWayland. Over SSH there is neither.
-function linuxTool(): Tool | null {
-  const wayland = Boolean(process.env["WAYLAND_DISPLAY"])
-  const x11 = Boolean(process.env["DISPLAY"])
-  if (wayland && inPath("wl-paste")) return WL_PASTE
-  if (x11 && inPath("xclip")) return XCLIP
-  if ((wayland || x11) && !toldMissing) {
-    toldMissing = true
-    throw new ClipboardToolMissing(`To paste images, install ${wayland ? "wl-clipboard" : "xclip"}`)
-  }
-  return null
+function linuxTool(): Tool {
+  if (WAYLAND() && inPath("wl-paste")) return WL_PASTE
+  if (X11() && inPath("xclip")) return XCLIP
+  if (WAYLAND() || X11()) throw new NoClipboard(`To paste images, install ${WAYLAND() ? "wl-clipboard" : "xclip"}`)
+  throw new NoClipboard("No clipboard on this machine, use your terminal's own paste")
 }
 
 // The same order as on macOS: copied files, then text unless it is the address beside a copied image, then the image.
 async function readLinuxClipboard(): Promise<Awaited<ReturnType<ReadClipboard>>> {
   const tool = linuxTool()
-  if (!tool) return null
   const listed = await readOutput(tool.list)
   const types = new Set(
     new TextDecoder()
@@ -156,12 +152,41 @@ async function readLinuxClipboard(): Promise<Awaited<ReturnType<ReadClipboard>>>
   return pasted.length > 0 ? { kind: "text", text: pasted } : null
 }
 
-// macOS has pbcopy; elsewhere the terminal takes the text through OSC 52.
-export async function writeClipboard(text: string, osc52: (text: string) => boolean): Promise<boolean> {
-  if (process.platform === "darwin") {
-    const result = await spawnLimited(["pbcopy"], { timeoutMs: 2000, stdin: text })
-    if (result?.code === 0) return true
-    log.warn("pbcopy failed", result?.stderr ?? "timed out")
+// The programs that put text in the clipboard here, the best first. Over SSH a Mac's own clipboard is not the user's.
+function writers(): string[][] {
+  if (process.platform === "darwin") return process.env["SSH_CONNECTION"] ? [] : [["pbcopy"]]
+  return [
+    ...(WAYLAND() ? [["wl-copy"]] : []),
+    ...(X11()
+      ? [
+          ["xclip", "-selection", "clipboard"],
+          ["xsel", "--clipboard", "--input"],
+        ]
+      : []),
+  ].filter(([program = ""]) => inPath(program))
+}
+
+// Their output is not read: on Linux they leave a process behind that keeps the text, and the pipes with it.
+async function runWriter(command: string[], text: string): Promise<boolean> {
+  try {
+    const child = Bun.spawn(command, {
+      env: process.env,
+      stdin: Buffer.from(text),
+      stdout: "ignore",
+      stderr: "ignore",
+      timeout: 2000,
+    })
+    if ((await child.exited) === 0) return true
+    log.warn("clipboard write failed", { command: command[0], code: child.exitCode })
+  } catch (error) {
+    log.warn("clipboard write failed", { command: command[0], error: String(error) })
   }
+  return false
+}
+
+// A program of the system first; without one, as over SSH, the terminal takes the text through OSC 52.
+export async function writeClipboard(text: string, osc52: (text: string) => boolean): Promise<boolean> {
+  // oxlint-disable-next-line no-await-in-loop
+  for (const command of writers()) if (await runWriter(command, text)) return true
   return osc52(text)
 }

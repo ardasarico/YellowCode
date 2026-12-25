@@ -16,7 +16,7 @@ import {
   stringIndexes,
   toBufferOffset,
 } from "../input/draft.ts"
-import { ClipboardToolMissing } from "../input/clipboard.ts"
+import { NoClipboard } from "../input/clipboard.ts"
 import { ImageTooLarge } from "../input/image-file.ts"
 import { pressed } from "../keys/keymap.ts"
 
@@ -37,9 +37,10 @@ const [pasteNotice, setPasteNotice] = createSignal<string | null>(null)
 export { pasteNotice }
 let noticeTimer: ReturnType<typeof setTimeout> | undefined
 
-// A too large image is left out, with a notice; a pasted path then stays as text. A missing clipboard tool gets one too.
+// A too large image is left out, with a notice; a pasted path then stays as text. A clipboard that cannot be read gets
+// one too.
 function noticeFor(error: unknown, suffix = ""): null {
-  if (!(error instanceof ImageTooLarge) && !(error instanceof ClipboardToolMissing)) throw error
+  if (!(error instanceof ImageTooLarge) && !(error instanceof NoClipboard)) throw error
   clearTimeout(noticeTimer)
   setPasteNotice(error.message + suffix)
   noticeTimer = setTimeout(() => setPasteNotice(null), NOTICE_MS)

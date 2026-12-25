@@ -174,7 +174,10 @@ It does not open while the agent waits for your answer or another dialog is open
   idle; Codex, opencode and Pi wait for your message. A command that still runs stops when another session starts.
 - Ctrl+V pastes an image, a file or text. A long paste folds into one line: Ctrl+X unfolds it and Ctrl+Z folds it
   back. On Linux this needs `wl-clipboard` on Wayland or `xclip` on X11; your terminal's own paste works without them,
-  for text.
+  for text. Over SSH it is the only way, as YellowCode cannot read the clipboard of your computer.
+- Text you copy in YellowCode goes to the clipboard through `pbcopy` on macOS and `wl-copy`, `xclip` or `xsel` on Linux.
+  Without them, and over SSH, YellowCode hands it to your terminal (OSC 52). Some terminals ignore that until you allow
+  it, and tmux needs `set -g set-clipboard on`.
 
 ## Commands
 
@@ -219,8 +222,8 @@ can be changed), and Claude Code gets the change as `/config key=value`. `e` on 
 from. With Claude Code, `/config`, `/output-style` and `/autocompact` without a value open their row.
 
 Files open in the app chosen by Open files in, under Session in `/settings`. System default hands the file to `open` on
-macOS and `xdg-open` elsewhere. Zed, VS Code and Cursor are listed when found in `/Applications` or `~/Applications`,
-so only on macOS. `$EDITOR` is not used.
+macOS and `xdg-open` elsewhere. Zed, VS Code and Cursor are listed when found: on macOS in `/Applications` or
+`~/Applications`, elsewhere by their commands `zed` (or `zeditor`), `code` and `cursor`. `$EDITOR` is not used.
 
 `/mcp`, `/skills` and `/permissions` also act, where the provider can: in `/mcp`, `→` opens a server's actions (log in,
 restart or reconnect, turn on or off), `Space` turns one of the provider's own servers on or off and `Ctrl+R`
