@@ -137,7 +137,7 @@ async function app() {
       return promise
     },
     startOptions,
-    startProblem: (_, error) => ({
+    startProblem: (error) => ({
       text: String(error),
       detail: error instanceof Crashed ? error.end.detail : [],
     }),
@@ -285,7 +285,9 @@ test("what is sent right after /clear waits, and goes to the new session once an
     },
     at: 0,
   })
-  await settle()
+  // The `!` command between them runs in a real shell.
+  // oxlint-disable-next-line no-await-in-loop
+  for (let tries = 0; tries < 60 && agents[1]?.sent.length !== 3; tries++) await settle()
   expect(texts()).toEqual([[], ["hello", "/note this", "bye"]])
   expect(agents[1]?.sent[1]?.command).toEqual({ name: "note", args: "this" })
   expect(agents[1]?.sent[2]?.context).toContain("shell-output")
