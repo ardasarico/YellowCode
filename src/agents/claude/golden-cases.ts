@@ -161,6 +161,7 @@ export const outgoingCases: Record<string, string> = {
   "ownAskReply to chat": outgoing.ownAskReply(ASK, 10, outgoing.denyTool("ask-1", QUESTION_TO_CHAT)),
   "ownAskReply unreadable reply": outgoing.ownAskReply(ASK, 11, outgoing.errorResponse("ask-1", "gone")),
   getContextUsageRequest: outgoing.getContextUsageRequest("req-19"),
+  getContextSummaryRequest: outgoing.getContextSummaryRequest("req-19s"),
   getUsageRequest: outgoing.getUsageRequest("req-20"),
   reloadSkillsRequest: outgoing.reloadSkillsRequest("req-21"),
   mcpSetServersRequest: outgoing.mcpSetServersRequest("req-22", {

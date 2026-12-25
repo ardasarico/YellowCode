@@ -257,7 +257,7 @@ export type Usage = {
   startedAt: number | null
   tokens: number
   costUsd: number
-  context: { used: number; window: number | null }
+  context: { used: number; window: number | null; compactWindow?: number | null }
   limits: { fiveHour: Window | null; week: Window | null; models: Record<string, Window> }
   warning: { status: string; type: string; resetsAt: number } | null
 }

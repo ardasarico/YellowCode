@@ -79,8 +79,11 @@ function Spans(props: { spans: Span[]; shrink: number }) {
   )
 }
 
-const knownContext = (context: Usage["context"]) =>
-  context.window !== null && context.used > 0 ? { used: context.used, window: context.window } : null
+// Against the size the agent compacts the chat at, as /context counts it, or else the model's window.
+function knownContext({ used, window, compactWindow }: Usage["context"]) {
+  const size = compactWindow ?? window
+  return size !== null && used > 0 ? { used, window: size } : null
+}
 
 // The ring, a space and `18k/1m`.
 function contextWidth(context: Usage["context"]): number {

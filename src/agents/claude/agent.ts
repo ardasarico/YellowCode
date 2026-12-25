@@ -20,6 +20,7 @@ import { log } from "../../log/log.ts"
 import { projectKey } from "../../project-key.ts"
 import {
   cancelQueuedReply,
+  compactWindowOf,
   contextUsage,
   effectiveSettings,
   reloadSkillsReply,
@@ -259,16 +260,18 @@ function contextReport(reply: unknown): ContextReport {
   const parsed = contextUsage.safeParse(reply)
   if (!parsed.success) throw new Error("unexpected reply")
   const usage = parsed.data
+  const window = usage.autoWindowAhead ?? usage.maxTokens
+  const ahead = usage.maxTokens - window
   return {
     model: usage.model,
     used: usage.totalTokens,
-    window: usage.maxTokens,
+    window,
     categories: usage.categories.map((category) => {
       const id = category.id ?? category.name
       return {
         id,
         name: category.name,
-        tokens: category.tokens,
+        tokens: category.kind === "free" ? Math.max(0, category.tokens - ahead) : category.tokens,
         kind: category.kind === "used" || category.kind === "free" ? category.kind : "other",
         holds: id === "memory_files" ? "files" : id.startsWith("mcp_tools") ? "tools" : null,
       }
@@ -704,7 +707,13 @@ function startClaude(options: StartOptions, store: SessionStore, bridge: Bridge)
       // The app sends the kind's settingMessage as the user's own message instead.
       write: () => Promise.resolve({ ok: false, problem: "Claude Code takes its settings as messages" }),
     },
-    context: () => current.requests.send(getContextUsageRequest).then(contextReport),
+    // The meter takes the size too, so the two agree when another program changed claude's settings.
+    context: () =>
+      current.requests.send(getContextUsageRequest).then((reply) => {
+        const report = contextReport(reply)
+        store.event({ type: "context.compactWindow", tokens: compactWindowOf(reply), at: Date.now() })
+        return report
+      }),
     usage: () => current.requests.send(getUsageRequest).then(usageReport),
     files: (query) => claudeFiles(current.requests, query),
     setClientTools(tools) {

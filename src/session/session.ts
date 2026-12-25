@@ -104,6 +104,7 @@ const STREAMED = new Set<AgentEvent["type"]>([
   "workflow",
   "context.used",
   "context.window",
+  "context.compactWindow",
   "limits",
   "seen",
   "hook",
@@ -662,6 +663,9 @@ export function createSession(options?: { idPrefix?: string; starting?: boolean;
         return endTurn(event)
       case "context.window":
         if (!hiding) setState("usage", "context", "window", event.tokens)
+        return
+      case "context.compactWindow":
+        setState("usage", "context", "compactWindow", event.tokens)
         return
       case "limits":
         return limits(event)

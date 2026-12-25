@@ -495,6 +495,8 @@ export const contextUsage = z.looseObject({
   maxTokens: z.number(),
   percentage: z.number(),
   model: z.string(),
+  // The size claude's next request brings, while `maxTokens` is still the model's window.
+  autoWindowAhead: z.number().optional(),
   memoryFiles: z.array(z.looseObject({ path: z.string(), tokens: z.number() })).default([]),
   mcpTools: z
     .array(
@@ -502,6 +504,14 @@ export const contextUsage = z.looseObject({
     )
     .default([]),
 })
+
+const compactSize = contextUsage.pick({ maxTokens: true, autoWindowAhead: true })
+
+// The size claude compacts the chat at, which is the model's window with auto-compact off; null when it does not say.
+export function compactWindowOf(reply: unknown): number | null {
+  const size = compactSize.safeParse(reply).data
+  return size ? (size.autoWindowAhead ?? size.maxTokens) : null
+}
 
 // get_usage: the session's cost, times, changed lines and tokens per model, and the plan.
 // `utilization` in percent.

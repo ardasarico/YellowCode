@@ -21,6 +21,7 @@ import { type AskServer, createAskServer } from "./ask-server.ts"
 import { claudeArgs, launchOf, type Lean, type Spawn } from "./args.ts"
 import { type Controls, createControls, type Knobs } from "./controls.ts"
 import { createExtensions, type Extensions } from "./extensions.ts"
+import { createCompactWindow } from "./compact-window.ts"
 import { createMcpControls, type McpControls } from "./mcp.ts"
 import { mods } from "../../../mods/mods.ts"
 import { syncModServers } from "./mod-tools.ts"
@@ -221,7 +222,20 @@ export function connect(options: {
     env,
   )
   const requests = createRequests((line) => source.send(line))
-  const controls = createControls({ requests, provider, session, launch, onKnobs, main: !lean?.ephemeral })
+  // A subagent's claude has no meter.
+  const compactWindow = lean?.ephemeral ? null : createCompactWindow({ requests, session })
+  const controls = createControls({
+    requests,
+    provider,
+    session,
+    launch,
+    onKnobs(knobs) {
+      onKnobs?.(knobs)
+      if (knobs.model) compactWindow?.model(knobs.model)
+    },
+    main: !lean?.ephemeral,
+  })
+  if (compactWindow) controls.follow(compactWindow)
   const mcp = createMcpControls({ requests, session })
   controls.follow(mcp)
   const extensions = createExtensions({ requests, provider, session, cwd })
@@ -257,6 +271,7 @@ export function connect(options: {
     asks.close()
     mcp.dispose()
     extensions.dispose()
+    compactWindow?.dispose()
   }
 
   // A `cd` of an earlier call moves claude's shell, which its ask does not say. A claude that keeps no session writes no

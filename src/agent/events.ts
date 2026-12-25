@@ -287,6 +287,9 @@ type Events =
   // System
   | { type: "context.used"; tokens: number }
   | { type: "context.window"; tokens: number }
+  // The size the agent compacts the chat at, which the meter then shows in place of the model's window; null when it
+  // does not say.
+  | { type: "context.compactWindow"; tokens: number | null }
   | { type: "limits"; windows: LimitWindow[]; warning: LimitWarning | null }
   | {
       type: "retry"

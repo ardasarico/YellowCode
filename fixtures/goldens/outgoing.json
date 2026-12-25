@@ -708,6 +708,14 @@
       "subtype": "get_context_usage"
     }
   },
+  "getContextSummaryRequest": {
+    "type": "control_request",
+    "request_id": "req-19s",
+    "request": {
+      "subtype": "get_context_usage",
+      "detail": "summary"
+    }
+  },
   "getUsageRequest": {
     "type": "control_request",
     "request_id": "req-20",

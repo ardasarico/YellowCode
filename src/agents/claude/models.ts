@@ -18,7 +18,7 @@ export const listModels = (cwd: string): Promise<ModelGroup[]> =>
     const models: ModelRow[] = []
     for (const row of modelsOf(listed.data.models)) {
       const window = await ask("set_model", { model: row.ref.id })
-        .then(() => ask("get_context_usage"))
+        .then(() => ask("get_context_usage", { detail: "summary" }))
         .then(
           (answer) => usage.safeParse(answer).data?.maxTokens ?? null,
           () => null,
