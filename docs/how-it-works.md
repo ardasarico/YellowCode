@@ -125,8 +125,9 @@ get and Pi does not. How they start, which providers keep your plugins and how p
   | opencode    | opencode's own text generation on its default model, outside any session                                  |
   | Pi          | `pi --print` on its default model with no tools, extensions, thinking or saved session                    |
 
-- With Claude Code, the `auto` permission mode at start. Codex and opencode start in their own default mode, and Pi has
-  only one. Pick another start mode for each agent in `/settings`.
+- With Claude Code, the `auto` permission mode the first time in a project. Codex and opencode start in their own default
+  mode, and Pi has only one. Later sessions start in the mode you last used there. Pick a start mode for every project in
+  `/settings`.
 - Thinking shown as a summary, or hidden if you set Thinking to hidden in `/settings`. The setting does not apply to
   opencode or Pi, where `/settings` leaves it out.
 - The tool rows of a finished turn folded into one line, three or more in a row, which opens again with Enter or a

@@ -9,7 +9,7 @@ import {
 import { render } from "@opentui/solid"
 import { constants } from "node:os"
 import { basename } from "node:path"
-import { createEffect, createRoot, createSignal, on, Show } from "solid-js"
+import { createEffect, createRoot, createSignal, on, Show, untrack } from "solid-js"
 import {
   SignInNeeded,
   type Agent,
@@ -24,7 +24,7 @@ import type { AskReply } from "./agent/ask.ts"
 import type { Capabilities } from "./agent/capabilities.ts"
 import type { AgentEvent } from "./agent/events.ts"
 import type { AgentKindId, EffortId, ModeId, ModelRef, Outcome } from "./agent/ids.ts"
-import type { ModeKind, ModelGroup, ModelRow, ModeRow } from "./agent/lists.ts"
+import type { EffortRow, ModeKind, ModelGroup, ModelRow, ModeRow } from "./agent/lists.ts"
 import { createRegistry, type SessionKind } from "./agent/registry.ts"
 import type { SessionEntry, SessionRef } from "./agent/sessions.ts"
 import { acpKind } from "./agents/acp/agent.ts"
@@ -87,7 +87,6 @@ import { pickerModel } from "./ui/model-picker.tsx"
 import type { PickerModel } from "./models/picker.ts"
 import {
   controlProblem,
-  defaultModeOf,
   firstReplaced,
   firstWarning,
   initSettings,
@@ -100,6 +99,14 @@ import {
   setSessionSettings,
   settings,
 } from "./session/settings.ts"
+import {
+  keepMode as keepModeHere,
+  keepUsed,
+  lastOpened,
+  lastUsed,
+  startEffortOf,
+  startModeOf,
+} from "./session/project-last.ts"
 import { fallbackAgents, loadSettings, pickAgent } from "./session/settings-file.ts"
 import { commandLine } from "./cli/command-line.ts"
 import { addedIds, KNOWN_AGENTS, lastProvider } from "./cli/known-agents.ts"
@@ -261,6 +268,19 @@ const extensions: Pick<Agent, "mcp" | "skills"> = {
     reload: () => live.agent.skills.reload(),
   },
 }
+// A model named with --model is for that run: later starts open on it only once the user picked a model in the app.
+let flagged = values.model !== null
+function keepModel(provider: AgentKindId, model: ModelRef): void {
+  if (flagged || model.id === "") return
+  keepLastModel(provider, model)
+  keepUsed(cwd, provider, { model: { provider: model.provider, id: model.id } })
+}
+function keepPicked(provider: AgentKindId, model: ModelRef): void {
+  flagged = false
+  keepModel(provider, model)
+}
+// The model a session was started on, for an agent that does not tell its own.
+const startedOn = new WeakMap<Live, ModelRef>()
 // What was picked in a session, for one that takes its place before the first message.
 type Picks = Partial<Pick<StartOptions, "model" | "mode" | "effort" | "extraEffort">>
 const picks = new WeakMap<Live, Picks>()
@@ -292,11 +312,17 @@ const knobs: KnobActions = {
   setModel: (model) => {
     const { id } = live.runner.kind
     return pick("model", { model }, (agent) => agent.setModel(model)).then((done) => {
-      if (done.ok) keepLastModel(id, model)
+      if (done.ok) keepPicked(id, model)
       return done
     })
   },
-  setEffort: (effort) => pick("effort", { effort }, (agent) => agent.setEffort(effort)),
+  setEffort: (effort) => {
+    const { id } = live.runner.kind
+    return pick("effort", { effort }, (agent) => agent.setEffort(effort)).then((done) => {
+      if (done.ok && effort !== null) keepUsed(cwd, id, { effort })
+      return done
+    })
+  },
   setExtraEffort: (ultracode) =>
     pick("extraEffort", { extraEffort: ultracode }, (agent) => agent.setExtraEffort(ultracode)),
   setThinking: (shown) => live.agent.setThinking(shown),
@@ -582,7 +608,7 @@ async function pickFirst(): Promise<{ runner: Runner; model: ModelRef | null; no
     return detection.installed && detection.blocked === null
   })
   const runner = runnerById(first) ?? claudeRunner
-  const model = saved === runner.kind.id ? (stored.lastModel?.ref ?? null) : null
+  const model = saved === runner.kind.id ? (lastOpened(cwd, stored)?.ref ?? null) : null
   // With nothing saved, the first added provider is the one meant to open.
   const meant = saved ?? addedIds(stored)[0]
   const why = meant !== undefined && meant !== runner.kind.id ? found.get(meant) : undefined
@@ -674,6 +700,14 @@ async function warnOfVersion({ kind }: Runner, store: SessionStore): Promise<voi
   tellOnce(store, { type: "notice", level: "warning", text: found.warning, at: Date.now() })
 }
 
+// The levels of the model a session starts on, or of any while that is the provider's own; null when not known.
+function effortsFor(id: AgentKindId, model: ModelRef | null): EffortRow[] | null {
+  const rows = (listedRows(id) ?? []).filter(
+    ({ ref, resolves }) => model === null || (ref.provider === model.provider && [ref.id, resolves].includes(model.id)),
+  )
+  return rows.length > 0 ? rows.flatMap((row) => row.efforts) : null
+}
+
 // Every session the user sees starts here: the first one, and the one of each switch. Something that must hold a start
 // goes here; what the user sends during a switch waits as long.
 async function startLive(runner: Runner, options: StartOptions, store: SessionStore): Promise<Live> {
@@ -684,6 +718,7 @@ async function startLive(runner: Runner, options: StartOptions, store: SessionSt
   const { agent, hooks, goBack } = await runner.start(
     {
       ...options,
+      effort: startEffortOf({ effort: options.effort ?? undefined }, effortsFor(runner.kind.id, options.model)),
       mcpServers: [...options.mcpServers, ...mcp.handover.launches],
       ownMcp: mcp.handover.own,
       ownPlugins: settings.providerPlugins === "on",
@@ -715,6 +750,7 @@ async function startLive(runner: Runner, options: StartOptions, store: SessionSt
     subagents: subagentsOf(runner, store, () => started),
     mcp,
   }
+  if (options.model) startedOn.set(started, options.model)
   if (!folderQuestion.offer(store, trusted)) offerOthers(store, shared)
   return started
 }
@@ -751,14 +787,11 @@ const folderQuestion = createFolderQuestion({
 // A new session of the same agent with what was picked in this one, for one without a message yet.
 async function startAgain(waits: string): Promise<boolean> {
   const old = live
-  const { kind } = old.runner
   const carried = sends.carriedBy(old.store)
   const { model, ...others } = picks.get(old) ?? {}
-  // Claude does not tell its model; the last one used is what it started on.
-  const last = settings.lastModel?.provider === kind.id ? settings.lastModel.ref : null
   const started = await switcher.startNew(old.runner, {
     waits,
-    model: model ?? old.store.state.model ?? last,
+    model: model ?? old.store.state.model ?? startedOn.get(old) ?? null,
     picked: others,
     ready: (next) => {
       const now = picks.get(old)
@@ -976,19 +1009,21 @@ function subagentsOf(runner: Runner, store: SessionStore, owner: () => Live): Su
   return made
 }
 
-// An agent starts with the thinking display and mode saved by now, in any window, and its own model and effort.
+// An agent starts with the thinking display and mode saved by now, in any window. A new session has the effort the
+// project was last used with, and the agent's own model unless the caller names one.
 function startOptions(runner: Runner, resume: StartOptions["resume"]): StartOptions {
   refreshSettings()
   // --model for the session of --continue or --resume, the first time it opens.
   const model = resume && firstAsked.open && sameSession(resume.ref, firstAsked.open.ref) ? firstAsked.model : null
   if (model !== null) firstAsked.model = null
+  const last = lastUsed(cwd, runner.kind.id)
   return {
     cwd,
     resume,
     mode: null,
-    defaultMode: defaultModeOf(runner.kind.id),
+    defaultMode: startModeOf(settings, runner.kind.id, last),
     model,
-    effort: null,
+    effort: resume ? null : (last.effort ?? null),
     extraEffort: false,
     ephemeral: false,
     plain: false,
@@ -1449,6 +1484,24 @@ createRoot(() => {
       { defer: true },
     ),
   )
+  // What a session starts in says nothing about the project; a change during it does.
+  createEffect(
+    on(
+      () => [chat().session, chat().session.state.permissionMode] as const,
+      ([session, now], before) => {
+        if (mode.kind !== "live" || !now || before?.[0] !== session || !before[1] || before[1] === now) return
+        keepModeHere(cwd, live.runner.kind.id, now, session.state.modes ?? live.runner.provider.modes())
+      },
+    ),
+  )
+  // A provider counts as used in the project from the first message to it.
+  createEffect(() => {
+    if (mode.kind !== "live" || flagged || !hasMessage(chat().session.state)) return
+    untrack(() => {
+      const model = live.store.state.model ?? startedOn.get(live)
+      keepUsed(cwd, live.runner.kind.id, model ? { model: { provider: model.provider, id: model.id } } : {})
+    })
+  })
   // Claude clears itself, and its subagents go with the conversation.
   createEffect(
     on(
@@ -1495,7 +1548,7 @@ createRoot(() => {
     on(
       () => chat().session.state.model,
       (model) => {
-        if (mode.kind === "live" && model) keepLastModel(runningKind(), model)
+        if (mode.kind === "live" && model) keepModel(runningKind(), model)
       },
     ),
   )
@@ -1506,7 +1559,7 @@ createRoot(() => {
       () => chat().session.state.info?.model,
       (model) => {
         if (mode.kind === "live" && model && runningKind() === CLAUDE && settings.lastModel?.provider !== CLAUDE)
-          keepLastModel(CLAUDE, { provider: null, id: model })
+          if (!flagged) keepLastModel(CLAUDE, { provider: null, id: model })
       },
     ),
   )
@@ -1701,6 +1754,7 @@ const modelSource: ModelSource = {
         first,
         inherit: (next) => keepMode(old, next),
         ready: ({ store }) => {
+          keepPicked(id, model)
           if (!carried) return
           sends.carry({ store, handoff: carried })
           store.event({ type: "notice", level: "info", text: said, at: Date.now() })

@@ -7,7 +7,6 @@ import { CLAUDE_MODES } from "../agents/claude/lists.ts"
 import { homePath } from "../paths.ts"
 import {
   addProvider,
-  defaultModeOf,
   firstReplaced,
   initSettings,
   modelChoices,
@@ -16,6 +15,7 @@ import {
   refreshSettings,
   removeProvider,
   resetDefaultMode,
+  savedModeOf,
   setDefaultMode,
   setDisabledMods,
   setSetting,
@@ -112,16 +112,16 @@ test("a start mode from another window is for new sessions, only one picked here
     createEffect(on(pickedMode, (picked) => switched.push(picked?.mode), { defer: true }))
     return done
   })
-  expect(defaultModeOf("claude")).toBe("auto")
+  expect(savedModeOf("claude")).toBeNull()
   refreshSettings()
-  expect(defaultModeOf("claude")).toBe("bypassPermissions")
+  expect(savedModeOf("claude")).toBe("bypassPermissions")
   firstReplaced("claude", "gh")
   expect(switched).toEqual([])
 
   setDefaultMode("claude", "plan")
   setDefaultMode("claude", "plan")
   resetDefaultMode("claude")
-  expect(switched).toEqual(["plan", "auto"])
+  expect(switched).toEqual(["plan"])
   expect(loadSettings().settings.agents).toEqual({ claude: { replacedTold: ["gh"] } })
   dispose()
 })

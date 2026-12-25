@@ -3,9 +3,9 @@ import type { AgentKindId } from "../../agent/ids.ts"
 import type { ModeRow } from "../../agent/lists.ts"
 import {
   DEFAULT_SESSION_SETTINGS,
-  defaultModeOf,
   resetDefaultMode,
   resetSetting,
+  savedModeOf,
   type SessionSettings,
   setDefaultMode,
   setSessionSettings,
@@ -77,18 +77,25 @@ export const THEME = stored({
   },
 })
 
+// No mode's id is empty.
+const LAST_MODE = ""
+
 // The mode the agent's new sessions start in, kept for that agent.
 const defaultMode = (agent: AgentKindId, modes: ModeRow[]): SettingDefinition => ({
   key: "permissionMode",
   section: "Session",
   label: "Permission mode",
-  options: modes.map(({ id, label, description }) => ({
-    value: id,
-    label: /^[a-z]+([A-Z][a-z]+)*$/.test(label) ? capital(label) : label,
-    note: description || undefined,
-  })),
-  value: () => defaultModeOf(agent) ?? "",
+  options: [
+    { value: LAST_MODE, label: "Last used here", note: "The one this project was last used in, except bypass." },
+    ...modes.map(({ id, label, description }) => ({
+      value: id,
+      label: /^[a-z]+([A-Z][a-z]+)*$/.test(label) ? capital(label) : label,
+      note: description || undefined,
+    })),
+  ],
+  value: () => savedModeOf(agent) ?? LAST_MODE,
   set(value) {
+    if (value === LAST_MODE) return resetDefaultMode(agent)
     if (modes.some((mode) => mode.id === value)) setDefaultMode(agent, value)
   },
   reset: () => resetDefaultMode(agent),

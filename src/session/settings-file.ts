@@ -47,6 +47,9 @@ export const modelKey = (provider: AgentKindId, ref: ModelRef): string =>
 
 const joinKey = (provider: AgentKindId, model: string) => `${provider}:${model}`
 
+// A provider and its model, null for the provider's own.
+export type LastModel = { provider: AgentKindId; ref: ModelRef | null }
+
 export type StoredSettings = {
   theme: string
   sidebar: SidebarSetting
@@ -64,7 +67,7 @@ export type StoredSettings = {
   // Unset until the user picks them.
   providers?: AgentKindId[]
   models: ModelMarks
-  // The model the last session used, which a start opens.
+  // The model the last session used, which a start opens in a project not used before (src/session/project-last.ts).
   lastModel?: { provider: AgentKindId; ref: ModelRef }
   agents: Record<AgentKindId, AgentPrefs>
   // How many subagents run at once; the others wait.

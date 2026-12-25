@@ -10,7 +10,7 @@ import type { Detection } from "./agent/agent.ts"
 import type { AgentKindId } from "./agent/ids.ts"
 import type { ModeRow } from "./agent/lists.ts"
 import { modeLabel } from "./session/settings.ts"
-import { startModeIn, type StoredSettings } from "./session/settings-file.ts"
+import { defaultModeIn, type StoredSettings } from "./session/settings-file.ts"
 import type { SharedSession } from "./mcp/handover.ts"
 import type { SharedList } from "./mcp/trust.ts"
 import { type FolderTrust, folderTrust } from "./trust/folder.ts"
@@ -114,7 +114,7 @@ export function settingsFacts(
 ): Row[] {
   const named = (id: string | undefined) => names.find((agent) => agent.id === id)?.name ?? id
   const others = Object.keys(settings.agents).filter((id) => id !== running.id)
-  const mode = startModeIn(settings, running.id)
+  const mode = defaultModeIn(settings, running.id)
   return [
     ["Theme", settings.theme],
     ["Sidebar", settings.sidebar],
@@ -123,7 +123,7 @@ export function settingsFacts(
     ["Motion", settings.motion],
     ["Session title", settings.sessionTitle],
     ["Providers", settings.providers?.map(named).join(", ")],
-    [`${running.name} mode`, mode === null ? null : modeLabel(running.modes, mode)],
+    [`${running.name} mode`, mode === null ? "last used in the project" : modeLabel(running.modes, mode)],
     ...others.map((id): Row => [`${named(id)} mode`, settings.agents[id]?.defaultMode]),
     ["Editor", settings.editor],
     ["Notifications", settings.notifications],

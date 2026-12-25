@@ -14,8 +14,12 @@
 
 ## Starting
 
-Run `yellowcode` in the folder you want to work in. The agent starts there too. YellowCode opens on the model you
-used last, and so on its provider.
+Run `yellowcode` in the folder you want to work in. The agent starts there too. YellowCode opens with the provider,
+model, effort and permission mode you last used in that project. A project you open for the first time gets the model
+you used last anywhere.
+
+A mode that asks nothing, such as Claude Code's bypassPermissions, is never remembered. A Permission mode you choose in
+`/settings` is for every project and wins over the remembered one; Last used here goes back to it.
 
 ```text
 yellowcode [options] ["message"]
@@ -43,6 +47,7 @@ yellowcode mcp <command>
 - Piped input goes with the message, under it: `bun test 2>&1 | yellowcode "fix this"`. Without a message it waits in
   the prompt, unsent. YellowCode reads it to its end before it starts, and keeps the first 30 KB and the last 70 KB of a
   longer one.
+- `--model` is for that start: the next one opens on your last model again, unless you pick another in the app.
 - `--model` with a name no model has, or several have, ends with the close ones. With `--continue` or `--resume <id>`
   it has to be a model of the session's provider.
 - `--report` has versions, the terminal, YellowCode settings and the last lines of the log. `/report` inside the app
@@ -484,6 +489,7 @@ somewhere else.
 | `settings.json`                            | Your settings from `/settings`, your providers and each one's start mode, favorite and hidden models, the model you used last, the mods you turned off and your keys. `settings.json.bak` is the backup of a settings file YellowCode could not read; later ones are numbered.                                               |
 | `state.json`                               | Screen state, such as the sidebar width.                                                                                                                                                                                                                                                                                     |
 | `mcp.json`                                 | Your [shared MCP servers](#shared-mcp-servers). A project's own are in its `.mcp.json`.                                                                                                                                                                                                                                      |
+| `projects/`                                | The provider, model, effort and permission mode each project was last used with.                                                                                                                                                                                                                                             |
 | `trust.json`                               | The [folders](#trusting-a-folder) you said yes or no to.                                                                                                                                                                                                                                                                     |
 | `mcp-trust.json`                           | Your yes or no to each project's `.mcp.json`, with a fingerprint of the servers it held then.                                                                                                                                                                                                                                |
 | `themes/`, `mods/`, `mod-data/`, `agents/` | Your themes, mods, mod data and agent files.                                                                                                                                                                                                                                                                                 |

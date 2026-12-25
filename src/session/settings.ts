@@ -9,9 +9,9 @@ import {
   type ModelMarks,
   modelKey,
   saveChange,
+  defaultModeIn,
   saveFailed,
   settingsNow,
-  startModeIn,
   type StoredSettings,
 } from "./settings-file.ts"
 
@@ -166,16 +166,16 @@ export function setActionKeys(action: string, keys: string[] | null): void {
   })
 }
 
-export const defaultModeOf = (agent: AgentKindId): ModeId | null => startModeIn(settings, agent)
+// The start mode of /settings; null leaves it to what the project was last used with.
+export const savedModeOf = (agent: AgentKindId): ModeId | null => defaultModeIn(settings, agent)
 
 const changePrefs = (agent: AgentKindId, update: (prefs: AgentPrefs) => AgentPrefs): void =>
   change("agents", (saved) => ({ ...saved, [agent]: update(saved[agent] ?? {}) }))
 
-// The mode the agent already has changes nothing, so the running session is not switched again; null drops the saved one.
-export function setDefaultMode(agent: AgentKindId, mode: ModeId | null): void {
-  const next = mode ?? startModeIn(DEFAULT_SETTINGS, agent)
-  if (defaultModeOf(agent) !== next) setPickedMode({ agent, mode: next })
-  changePrefs(agent, (prefs) => ({ ...prefs, defaultMode: mode ?? undefined }))
+// The mode the agent already has changes nothing, so the running session is not switched again.
+export function setDefaultMode(agent: AgentKindId, mode: ModeId): void {
+  if (savedModeOf(agent) !== mode) setPickedMode({ agent, mode })
+  changePrefs(agent, (prefs) => ({ ...prefs, defaultMode: mode }))
 }
 
 // Whether the agent's one-time warning is still to show; asking marks it shown.
@@ -195,7 +195,9 @@ export function firstReplaced(agent: AgentKindId, name: string): boolean {
   return true
 }
 
-export const resetDefaultMode = (agent: AgentKindId): void => setDefaultMode(agent, null)
+// Back to the project's last mode, for new sessions; the running one keeps its own.
+export const resetDefaultMode = (agent: AgentKindId): void =>
+  changePrefs(agent, (prefs) => ({ ...prefs, defaultMode: undefined }))
 
 // A pick says what changed, so only a change goes to the agent; null when nothing did.
 export function pickModel(id: string): string | null {

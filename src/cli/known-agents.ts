@@ -12,6 +12,7 @@ import { OPENCODE, OPENCODE_NAME } from "../agents/opencode/caps.ts"
 import { detect as detectOpencode } from "../agents/opencode/detect.ts"
 import { PI, PI_NAME } from "../agents/pi/caps.ts"
 import { detect as detectPi } from "../agents/pi/detect.ts"
+import { lastOpened } from "../session/project-last.ts"
 import { pickAgent, type StoredSettings } from "../session/settings-file.ts"
 
 export const KNOWN_AGENTS: { id: AgentKindId; name: string; detect: () => Promise<Detection> }[] = [
@@ -29,9 +30,9 @@ export function addedIds(saved: StoredSettings): AgentKindId[] {
   return providers === undefined ? ids : ids.filter((id) => providers.includes(id))
 }
 
-// The provider of the last used model, while it is added.
+// The provider last used in the project, or anywhere for a new one, while it is added.
 export function lastProvider(saved: StoredSettings): AgentKindId | undefined {
-  const last = saved.lastModel?.provider
+  const last = lastOpened(process.cwd(), saved)?.provider
   return last !== undefined && addedIds(saved).includes(last) ? last : undefined
 }
 
