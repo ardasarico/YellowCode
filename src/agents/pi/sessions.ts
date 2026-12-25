@@ -242,6 +242,7 @@ export const findSession = (id: string, env: Record<string, string | undefined> 
 // Pi has no command or RPC that deletes a session. Its own session list does it like this: the file goes to the `trash`
 // command, and is deleted when there is none or it fails.
 export async function removeSession(path: string, trash = Bun.which("trash")): Promise<void> {
-  if (trash) await Bun.spawn([trash, path], { stdin: "ignore", stdout: "ignore", stderr: "ignore" }).exited
+  if (trash)
+    await Bun.spawn([trash, path], { env: process.env, stdin: "ignore", stdout: "ignore", stderr: "ignore" }).exited
   if (existsSync(path)) await rm(path)
 }

@@ -14,6 +14,7 @@ export function runShell(command: string, cwd: string, onOutput: (output: string
   const shell = process.env.SHELL || "/bin/sh"
   const proc = Bun.spawn([shell, "-c", `exec 2>&1\n${command}`], {
     cwd,
+    env: process.env,
     stdin: "ignore",
     stdout: "pipe",
     stderr: "ignore",

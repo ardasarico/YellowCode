@@ -289,6 +289,9 @@ except those of prompts a copy still has. Your project's files are not touched.
 - Pi has no command either. As its own list does, YellowCode hands the file to the `trash` command, or deletes it where
   there is none.
 
+A terminal with the Program Resume Protocol (OSC 7577), such as Rex, can open your session again after it restarts.
+Quitting YellowCode yourself ends that.
+
 A session that is open in another YellowCode window cannot be deleted, nor one open in Claude Code or Codex itself.
 opencode tells only of a session it is working in, and Pi of none, so close it there first.
 

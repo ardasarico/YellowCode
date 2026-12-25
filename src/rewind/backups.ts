@@ -74,6 +74,7 @@ export function createBackups({ root, days, limit = BACKUP_LIMIT, open = openSes
     const sizes = new Map<string, number>()
     if (names.length === 0) return sizes
     const du = Bun.spawn(["nice", "-n", "19", "du", "-sk", "--", ...names], {
+      env: process.env,
       cwd: root,
       stdin: "ignore",
       stdout: "pipe",

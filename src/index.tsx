@@ -1,9 +1,10 @@
+import { reportResume, takesResume } from "./program-resume.ts"
 import { appVersion } from "./build-info.ts"
 import { addDefaultParsers, CliRenderEvents, createCliRenderer, destroyTreeSitterClient } from "@opentui/core"
 import { render } from "@opentui/solid"
 import { constants } from "node:os"
 import { basename } from "node:path"
-import { createEffect, createRoot, createSignal, on, Show, untrack } from "solid-js"
+import { createEffect, createMemo, createRoot, createSignal, on, Show, untrack } from "solid-js"
 import {
   SignInNeeded,
   type Agent,
@@ -1381,6 +1382,7 @@ const renderer = await createCliRenderer({
 console.error = (...parts: unknown[]) => log.error("console", parts.map(String).join(" "))
 console.warn = (...parts: unknown[]) => log.warn("console", parts.map(String).join(" "))
 /* oxlint-enable no-console */
+takesResume(renderer)
 watchFocus(renderer)
 watchImages(renderer)
 setEditorHost(renderer)
@@ -1452,6 +1454,8 @@ const HIGHLIGHTER_WAIT_MS = 1000
 async function quit(code = 0): Promise<void> {
   if (quitting) return
   quitting = true
+  // One ended by a signal stays, so the terminal can bring it back.
+  if (code === 0) reportResume(renderer, null, cwd)
   setTimeout(() => process.exit(code), QUIT_WAIT_MS)
   const switched = switcher.quit()
   mods.unloadAll()
@@ -1599,6 +1603,16 @@ createRoot(() => {
       model: state.info?.model ?? "",
       status: state.status === "idle" ? "idle" : "busy",
     })
+  })
+  // The session the terminal brings back after a restart; one without a message is in no list to resume from.
+  const resumable = createMemo(() => {
+    const { state } = chat().session
+    if (mode.kind !== "live" || !live.agent.caps.restart || !hasMessage(state)) return null
+    return state.info?.id || live.agent.session.id || null
+  })
+  createEffect(() => {
+    const id = resumable()
+    if (!quitting) reportResume(renderer, id, cwd)
   })
   createEffect(
     on(
