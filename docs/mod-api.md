@@ -121,6 +121,27 @@ Then put this `tsconfig.json` next to it and run `bunx tsc`:
 }
 ```
 
+### Changes in OpenTUI 0.9
+
+YellowCode up to 0.8 ran OpenTUI 0.6, now it runs 0.9. A mod written before needs a change when it:
+
+- uses `content`, `viewport` or the scrollbars of a `<scrollbox>` as renderables. They still have a place, a size and
+  colors, but no children: the rows are children of the scrollbox itself, so compare a row's `parent` with that.
+- shows a one-row header above a `<scrollbox>` that grows. A box the layout squeezes to zero rows is no longer drawn;
+  `flexShrink={0}` on the header keeps it.
+- gives a child of a `<scrollbox>` a height in percent. It counts from the content now, not from what is in view.
+- lays siblings with the same `zIndex` over each other. The later child is on top, whichever was added last; a higher
+  `zIndex` keeps one on top.
+- checks in a setter of its own renderable whether a removed prop is `null`. It is `undefined` now.
+- draws `<markdown>` with `renderNode` or `internalBlockMode`. `renderBlock` takes their place and gets a block, with a
+  `kind`, instead of a token.
+- builds views with `Box()`, `Text()`, `h()` or `vstyles`. They are gone; use JSX or `new BoxRenderable()`.
+- sets a hook such as `renderSelf` or `onUpdate` on one renderable after it was made. That works only after
+  `refreshHooks()`; a method of the class works as before.
+
+A `<text>` without selection colors of its own takes the theme's. The
+[OpenTUI releases](https://github.com/anomalyco/opentui/releases) list everything else.
+
 ## What a mod can add
 
 | API                                                    | What it adds                                                          |
