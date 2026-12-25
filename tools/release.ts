@@ -5,14 +5,20 @@
 // points the beta channel at it. stable: rebuilds the last beta's commit under the stable version,
 // checks that it holds the same code, and publishes it with its "## <version>" section of CHANGELOG.md as the notes.
 // --from <branch> releases a stable hotfix from that branch.
+// The workflow runs this twice: --build-only builds and packs into dist/ and publishes nothing, then each binary is
+// started on its own platform, and --built publishes those same files.
+// The order is tag, GitHub release, npm, Homebrew, and channels.json last: the updaters read it, so it names a version
+// only once everything they download is there.
 // A release that stopped after its tag was pushed is finished by running the same command with the same --version:
 // each step that is already done is skipped, and the tag is never moved.
 import { createHash } from "node:crypto"
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { join, resolve } from "node:path"
+import { join, relative, resolve } from "node:path"
 import { parseArgs } from "node:util"
+import { z } from "zod"
 import packageJson from "../package.json"
-import { type Channels, parseChannels, type Platform, type Release } from "../src/update/channels.ts"
+import { parseJson } from "../src/json.ts"
+import { CHANNELS_FORMAT, type Channels, parseChannels, type Platform, type Release } from "../src/update/channels.ts"
 import { build, bundleHash, DIST, PLATFORMS } from "./build.ts"
 import { thirdPartyLicenses } from "./licenses.ts"
 import { formula, writeNpmPackages } from "./packages.ts"
@@ -33,6 +39,8 @@ const GITHUB = "ardasarico/YellowCode"
 const TAP = "ardasarico/homebrew-tap"
 const CHANNELS_FILE = "release/channels.json"
 const LICENSES = "THIRD_PARTY_LICENSES.txt"
+// What --build-only hands to --built, beside the tarballs and npm packages.
+const BUILT = join(DIST, "built")
 
 function git(...args: string[]): string {
   return run(["git", ...args], REPO)
@@ -135,6 +143,8 @@ function ask(question: string, fallback: string): string {
 function readChannels(): Channels {
   const result = parseChannels(readFileSync(join(REPO, CHANNELS_FILE), "utf8"))
   if (!result.ok) fail(result.problem)
+  // The app reads around a broken entry; writing the file back would lose it.
+  if (result.problems[0]) fail(result.problems[0])
   return result.channels
 }
 
@@ -156,12 +166,10 @@ function checkout(commit: string): string {
   return folder
 }
 
-async function pack(
-  version: string,
-  channel: string,
-  source: string,
-): Promise<{ folder: string; assets: Release["assets"] }> {
-  const folder = join(DIST, "release", `v${version}`)
+const releaseFolder = (version: string) => join(DIST, "release", `v${version}`)
+
+async function pack(version: string, channel: string, source: string): Promise<Release["assets"]> {
+  const folder = releaseFolder(version)
   rmSync(folder, { recursive: true, force: true })
   mkdirSync(folder, { recursive: true })
   await Promise.all(PLATFORMS.map((platform) => build(platform, { version, channel, source })))
@@ -208,7 +216,24 @@ async function pack(
     "linux-x64": asset("linux-x64"),
     "linux-arm64": asset("linux-arm64"),
   }
-  return { folder, assets }
+  return assets
+}
+
+const Asset = z.object({ url: z.string(), sha256: z.string() })
+const Built = z.object({
+  channel: z.string(),
+  version: z.string(),
+  commit: z.string(),
+  bundle: z.string(),
+  assets: z.object({ "darwin-arm64": Asset, "darwin-x64": Asset, "linux-x64": Asset, "linux-arm64": Asset }),
+  npm: z.array(z.object({ name: z.string(), folder: z.string() })),
+})
+
+function readBuilt(): z.output<typeof Built> {
+  const file = join(BUILT, "release.json")
+  if (!existsSync(file)) fail("--built needs the dist/ that --build-only wrote")
+  const json = parseJson(readFileSync(file, "utf8"))
+  return Built.parse(json.ok ? json.value : null)
 }
 
 // The version a release gets when none is given, so the workflow's run shows it in its name.
@@ -295,6 +320,8 @@ const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     "dry-run": { type: "boolean", default: false },
+    "build-only": { type: "boolean", default: false },
+    built: { type: "boolean", default: false },
     from: { type: "string" },
     version: { type: "string" },
   },
@@ -304,29 +331,35 @@ if (channel !== "beta" && channel !== "stable")
   fail("usage: bun run release beta|stable [--version <version>] [--from <branch>] [--dry-run]")
 if (values.from && channel !== "stable") fail("--from is for a stable hotfix")
 const dryRun = values["dry-run"]
+const buildOnly = values["build-only"]
 const branch = values.from ?? "main"
 const onGitHub = process.env["GITHUB_ACTIONS"] === "true"
 const chosen = (question: string, fallback: string) => values.version || (onGitHub ? fallback : ask(question, fallback))
 
-if (!dryRun && !onGitHub) await startWorkflow()
+if (!dryRun && !buildOnly && !onGitHub) await startWorkflow()
 
 checkRepo(branch, dryRun)
 const channels = readChannels()
 checkStableVersion(channels)
+const saved = values.built ? readBuilt() : null
 const steps: string[] = []
 let version: string
 if (channel === "beta") {
-  version = chosen("Beta version", suggested(channels))
+  version = saved?.version ?? chosen("Beta version", suggested(channels))
   if (!/^\d+\.\d+\.\d+-beta\.\d+$/.test(version)) fail(`${version} is not like 1.2.3-beta.4`)
 } else if (values.from) {
   if (!channels.stable) fail("there is no stable release to fix")
-  version = chosen("Hotfix version", suggested(channels))
+  version = saved?.version ?? chosen("Hotfix version", suggested(channels))
 } else if (values.version && values.version === channels.stable?.version) {
   version = values.version
 } else {
   if (!channels.beta) fail("there is no beta to make stable")
   version = base(channels.beta.version)
 }
+// Versions up to 0.8 drop the whole of channels.json over a name in another form.
+if (channel === "stable" && !/^\d+\.\d+\.\d+$/.test(version)) fail(`${version} is not like 1.2.3`)
+if (saved && (saved.channel !== channel || saved.version !== version || (values.version || version) !== version))
+  fail(`dist/ holds a ${saved.channel} build of ${saved.version}, not ${channel} ${values.version ?? version}`)
 const tag = `v${version}`
 
 // A rerun of a release that stopped halfway: origin has its tag already, and the channel may point at it too.
@@ -336,21 +369,36 @@ const tagged = taggedCommit(tag)
 if (pointed && !recorded && !newer(version, pointed.version)) fail(`${version} is not newer than ${pointed.version}`)
 if (recorded && !tagged) fail(`${CHANNELS_FILE} points ${channel} at ${tag}, but origin has no such tag`)
 
-// Only a new beta has no commit yet: the release makes it.
+if (channel === "beta" && !tagged && taggedCommit(`v${base(version)}`))
+  fail(`v${base(version)} is tagged already; finish that stable release first, or pick a higher version`)
+
+// A rerun takes the commit its tag is on: channels.json names it only once everything else is published. Only a new
+// beta has no commit yet: the release makes it, or the build before it did.
+if (saved) git("fetch", "-q", join(BUILT, "commit.bundle"), "HEAD")
 const known =
   recorded?.commit ??
+  tagged ??
   (channel === "beta"
-    ? tagged
+    ? (saved?.commit ?? null)
     : values.from
       ? git("rev-parse", `origin/${branch}`)
       : (channels.beta?.commit ?? fail("there is no beta to make stable")))
+if (saved && known !== saved.commit)
+  fail(`dist/ was built from ${saved.commit.slice(0, 7)}, not from this release's commit; run the release again`)
+if (saved && channel === "beta" && !tagged && git("rev-parse", `${saved.commit}^`) !== git("rev-parse", "HEAD"))
+  fail("main moved since the build; run the release again")
 let commit: string
 let source: string
 if (known) {
-  const onMain = () => attempt(["git", "merge-base", "--is-ancestor", known, "origin/main"]).ok
-  const problem =
-    tagProblem(tag, tagged, known) ??
-    (channel === "beta" && !recorded ? betaTagProblem(tag, git("log", "-1", "--format=%s", known), onMain()) : null)
+  const isOn = (ref: string) => attempt(["git", "merge-base", "--is-ancestor", known, ref]).ok
+  let problem = tagProblem(tag, tagged, known)
+  if (!problem && tagged && !recorded)
+    problem =
+      channel === "beta"
+        ? betaTagProblem(tag, git("log", "-1", "--format=%s", known), isOn("origin/main"))
+        : isOn(`origin/${branch}`)
+          ? null
+          : `${tag} is on a commit that is not on origin/${branch}; release a new version`
   if (problem) fail(problem)
   commit = known
   source = checkout(commit)
@@ -364,8 +412,8 @@ if (known) {
   writeFileSync(manifest, bumped)
   run(["git", "commit", "-q", "-m", `release: v${version}`, "package.json"], source)
   commit = run(["git", "rev-parse", "HEAD"], source)
-  steps.push(`fast-forward main to ${commit.slice(0, 7)} (release: v${version})`)
 }
+if (channel === "beta" && !tagged) steps.push(`fast-forward main to ${commit.slice(0, 7)} (release: v${version})`)
 
 const previous = [channels.beta, channels.stable]
   .filter((release) => release !== null)
@@ -379,11 +427,29 @@ const notes =
       : "Pre-release."
 if (!notes) fail(`CHANGELOG.md has no "## ${version}" section; write the notes first`)
 
-const bundle = await bundleHash(source)
-if (!recorded && channel === "stable" && !values.from && bundle !== channels.beta?.bundle)
-  fail(`the rebuild of ${commit.slice(0, 7)} differs from the beta's code; nothing was published`)
-const { folder, assets: built } = await pack(version, channel, source)
 const uploaded = releasedFiles(tag)
+const bundle = saved?.bundle ?? (await bundleHash(source))
+// A GitHub release of the tag means an earlier run passed this check, even if a newer beta is out by now.
+if (!recorded && !uploaded && channel === "stable" && !values.from && bundle !== channels.beta?.bundle)
+  fail(`the rebuild of ${commit.slice(0, 7)} differs from the beta's code; nothing was published`)
+const folder = releaseFolder(version)
+const built = saved?.assets ?? (await pack(version, channel, source))
+const npmPackages =
+  saved?.npm.map(({ name, folder: path }) => ({ name, folder: join(REPO, path) })) ?? writeNpmPackages(version, source)
+if (buildOnly) {
+  rmSync(BUILT, { recursive: true, force: true })
+  mkdirSync(BUILT, { recursive: true })
+  // The commit of a new beta is nowhere else yet.
+  run(["git", "bundle", "create", join(BUILT, "commit.bundle"), "HEAD~1..HEAD"], source)
+  const npm = npmPackages.map((entry) => ({ name: entry.name, folder: relative(REPO, entry.folder) }))
+  const state = { channel, version, commit, bundle, assets: built, npm }
+  writeFileSync(join(BUILT, "release.json"), `${JSON.stringify(state, null, 2)}\n`)
+}
+git("worktree", "remove", "--force", source)
+if (buildOnly) {
+  console.log(`Built ${tag} from ${commit.slice(0, 7)}; nothing was pushed or published.`)
+  process.exit(0)
+}
 const plan = assetPlan(tag, built, uploaded ?? {})
 if ("problem" in plan) fail(plan.problem)
 const release: Release = { version, commit, bundle, assets: plan.assets }
@@ -393,8 +459,6 @@ const sums = PLATFORMS.map((platform) => `${release.assets[platform].sha256}  ${
 writeFileSync(join(folder, SUMS), `${sums.join("\n")}\n`)
 const files = [...PLATFORMS.map(tarball), SUMS].map((name) => join(folder, name))
 const missing = plan.upload.map((name) => join(folder, name))
-const next: Channels = { ...channels, [channel]: release }
-const npmPackages = writeNpmPackages(version, source)
 const formulaFile = join(DIST, "brew", "yellowcode.rb")
 mkdirSync(join(DIST, "brew"), { recursive: true })
 writeFileSync(formulaFile, formula(release))
@@ -416,7 +480,6 @@ steps.push(
   uploaded && missing.length > 0
     ? `${githubStep}: only ${plan.upload.join(", ")} are missing`
     : done(githubStep, uploaded !== null),
-  done(`point ${channel} at ${tag} in ${CHANNELS_FILE}, commit and push it`, recorded !== null),
   !isPublic
     ? `skip npm: the repo is private (packages are in dist/npm)`
     : unpublished.length > 0 && unpublished.length < npmPackages.length
@@ -431,6 +494,7 @@ steps.push(
             : "skip Homebrew: the repo is private",
       ]
     : []),
+  done(`point ${channel} at ${tag} in ${CHANNELS_FILE}, commit and push it`, recorded !== null),
 )
 const unpushed = git("log", "--oneline", `origin/main..${channel === "beta" ? commit : "HEAD"}`)
 console.log(`\n${channel} ${tag} from ${commit.slice(0, 7)}${tagged ? ", a rerun: finished steps are skipped" : ""}`)
@@ -439,7 +503,6 @@ for (const platform of PLATFORMS) console.log(`  ${release.assets[platform].sha2
 if (unpushed) console.log(`\nThese commits on main reach origin too:\n${unpushed}`)
 console.log(`\nSteps:\n${steps.map((step, index) => `  ${index + 1}. ${step}`).join("\n")}\n`)
 
-git("worktree", "remove", "--force", source)
 if (dryRun) {
   console.log("Dry run: nothing was pushed or published.")
   process.exit(0)
@@ -456,11 +519,6 @@ if (!uploaded) {
 } else if (missing.length > 0) {
   run(["gh", "release", "upload", tag, ...missing, "--repo", GITHUB], REPO)
 }
-if (!recorded) {
-  writeFileSync(join(REPO, CHANNELS_FILE), `${JSON.stringify(next, null, 2)}\n`)
-  git("commit", "-q", "-m", `release: point ${channel} at ${tag}`, CHANNELS_FILE)
-  git("push", "origin", "main")
-}
 // The platform packages go first, so the main package never points at a version that is not there yet.
 // npm signs in through the workflow's identity (trusted publishing) and adds provenance.
 for (const { name, folder: cwd } of unpublished) {
@@ -468,7 +526,8 @@ for (const { name, folder: cwd } of unpublished) {
     cwd,
     stdio: ["inherit", "inherit", "inherit"],
   })
-  if (publish.exitCode !== 0)
+  // The registry can take a moment to show what an earlier run published, so a refusal is checked again.
+  if (publish.exitCode !== 0 && !onNpm(name, version))
     fail(`npm publish of ${name} failed; run the release again with --version ${version} to publish the rest`)
 }
 if (toTap) {
@@ -480,5 +539,13 @@ if (toTap) {
   run(["git", "add", "Formula/yellowcode.rb"], tap)
   run(["git", "commit", "-q", "-m", `yellowcode ${version}`], tap)
   run(["git", "push", "-q", "origin", "HEAD"], tap)
+}
+if (!recorded) {
+  // main may have moved while the packages were uploading.
+  git("pull", "--ff-only", "-q", "origin", "main")
+  const next = { format: CHANNELS_FORMAT, ...readChannels(), [channel]: release }
+  writeFileSync(join(REPO, CHANNELS_FILE), `${JSON.stringify(next, null, 2)}\n`)
+  git("commit", "-q", "-m", `release: point ${channel} at ${tag}`, CHANNELS_FILE)
+  git("push", "origin", "main")
 }
 console.log(`Published ${tag}.`)

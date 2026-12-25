@@ -2,6 +2,8 @@
 # Installs YellowCode: curl -fsSL https://raw.githubusercontent.com/ardasarico/YellowCode/main/install.sh | bash -s [stable|beta|<version>]
 set -eu
 
+# Nothing runs until the last line, so a download that was cut off does nothing.
+
 REPO="ardasarico/YellowCode"
 CHANNELS_URL="${YELLOWCODE_CHANNELS:-https://raw.githubusercontent.com/$REPO/main/release/channels.json}"
 DOWNLOADS_URL="${YELLOWCODE_DOWNLOADS:-https://github.com/$REPO/releases/download}"
@@ -11,7 +13,6 @@ case "${YELLOWCODE_HOME:-}" in
   *) HOME_DIR="$HOME/.yellowcode" ;;
 esac
 BIN_DIR="$HOME/.local/bin"
-want="${1:-stable}"
 
 # The terminal's own colors, and only when the output is a terminal.
 if [ -t 1 ] && [ -z "${NO_COLOR:-}" ] && [ "${TERM:-dumb}" != dumb ]; then
@@ -70,14 +71,26 @@ sha256() {
   fi
 }
 
-# 1 when $1 is a newer version than $2; a beta is older than the release it leads to.
+# 1 when $1 is a newer version than $2, in semver's order: 1.0.0-beta.2, 1.0.0-beta.10, 1.0.0-rc.1, 1.0.0.
 newer() {
-  awk -v a="$1" -v b="$2" 'function part(v, i, n) { split(v, n, /[.-]/); return n[i] + 0 }
+  LC_ALL=C awk -v a="$1" -v b="$2" '
+    function core(v) { sub(/-.*/, "", v); return v }
+    function pre(v) { return index(v, "-") ? substr(v, index(v, "-") + 1) : "" }
     BEGIN {
-      for (i = 1; i <= 3; i++) if (part(a, i) != part(b, i)) { print (part(a, i) > part(b, i)); exit }
-      ab = index(a, "-beta."); bb = index(b, "-beta.")
-      if (!ab || !bb) { print (!ab && bb ? 1 : 0); exit }
-      print (substr(a, ab + 6) + 0 > substr(b, bb + 6) + 0)
+      split(core(a), x, "."); split(core(b), y, ".")
+      for (i = 1; i <= 3; i++) if (x[i] + 0 != y[i] + 0) { print (x[i] + 0 > y[i] + 0); exit }
+      p = pre(a); q = pre(b)
+      if (p == "" || q == "") { print (p == "" && q != "" ? 1 : 0); exit }
+      n = split(p, x, "."); m = split(q, y, ".")
+      for (i = 1; i <= n && i <= m; i++) {
+        if (x[i] "" == y[i] "") continue
+        xn = x[i] ~ /^[0-9]+$/; yn = y[i] ~ /^[0-9]+$/
+        if (xn && yn) print (x[i] + 0 > y[i] + 0)
+        else if (xn || yn) print (yn ? 1 : 0)
+        else print (x[i] "" > y[i] "")
+        exit
+      }
+      print (n > m ? 1 : 0)
     }'
 }
 
@@ -100,88 +113,114 @@ asset() {
   ' "$4"
 }
 
-case "$(uname -s)" in
-  Darwin) os=darwin system=macOS ;;
-  Linux) os=linux system=Linux ;;
-  *) fail "YellowCode runs on macOS and Linux; on Windows, install it in WSL" ;;
-esac
-case "$(uname -m)" in
-  arm64 | aarch64) cpu=arm64 ;;
-  x86_64 | amd64) cpu=x64 ;;
-  *) fail "no build for $(uname -m)" ;;
-esac
-# A shell running under Rosetta reports x86_64 on an Apple silicon Mac.
-if [ "$os" = darwin ] && [ "$cpu" = x64 ] && [ "$(sysctl -n sysctl.proc_translated 2>/dev/null)" = 1 ]; then
-  cpu=arm64
-fi
-if [ "$os" = linux ] && ldd --version 2>&1 | grep -qi musl; then
-  fail "musl-based Linux (like Alpine) is not supported yet"
-fi
-platform="$os-$cpu"
-file="yellowcode-$platform.tar.gz"
-
-command -v curl >/dev/null 2>&1 || fail "needs curl"
-mkdir -p "$HOME_DIR/versions" "$BIN_DIR"
-work=$(mktemp -d "$HOME_DIR/.install-XXXXXX")
-trap 'rm -rf "$work"' EXIT
-
-case "$want" in
-  stable | beta)
-    channel="$want"
-    fetch "$CHANNELS_URL" "$work/channels.json"
-    pick=stable
-    stable=$(field stable version "$work/channels.json")
-    if [ "$want" = beta ]; then
-      beta=$(field beta version "$work/channels.json")
-      if [ -n "$beta" ] && { [ -z "$stable" ] || [ "$(newer "$beta" "$stable")" = 1 ]; }; then pick=beta; fi
+# The channel whose release $1 gets: beta also takes stable, so it never trails it.
+newest() {
+  if [ "$1" = beta ]; then
+    stable=$(field stable version "$2")
+    beta=$(field beta version "$2")
+    if [ -n "$beta" ] && { [ -z "$stable" ] || [ "$(newer "$beta" "$stable")" = 1 ]; }; then
+      echo beta
+      return
     fi
-    version=$(field "$pick" version "$work/channels.json")
-    [ -n "$version" ] || fail "there is no $want release yet"
-    url=$(asset "$pick" "$platform" url "$work/channels.json")
-    expected=$(asset "$pick" "$platform" sha256 "$work/channels.json")
-    ;;
-  *)
-    version="${want#v}"
-    case "$version" in *-beta.*) channel=beta ;; *) channel=stable ;; esac
-    url="$DOWNLOADS_URL/v$version/$file"
-    fetch "$DOWNLOADS_URL/v$version/SHA256SUMS" "$work/SHA256SUMS"
-    expected=$(awk -v name="$file" '$2 == name { print $1 }' "$work/SHA256SUMS")
-    ;;
-esac
-[ -n "$expected" ] || fail "no checksum for $file in $version"
+  fi
+  echo stable
+}
 
-echo
-echo "  ${accent}●${plain} ${bold}YellowCode $version${plain}  ${dim}$system $cpu · $channel${plain}"
-echo
-download "$url" "$work/$file"
-step Downloaded "$(megabytes "$(wc -c <"$work/$file")") MB"
-[ "$(sha256 "$work/$file")" = "$expected" ] || fail "$file does not match its checksum; nothing was installed"
-mkdir "$work/unpacked"
-tar -xzf "$work/$file" -C "$work/unpacked"
-[ -f "$work/unpacked/yellowcode" ] || fail "$file holds no yellowcode binary"
-chmod +x "$work/unpacked/yellowcode"
-step Verified sha256
+main() {
+  want="${1:-stable}"
 
-target="$HOME_DIR/versions/$version"
-rm -rf "$target"
-mv "$work/unpacked" "$target"
-ln -s "$target/yellowcode" "$work/link"
-mv -f "$work/link" "$BIN_DIR/yellowcode"
-printf '{ "method": "script", "channel": "%s" }\n' "$channel" >"$HOME_DIR/install.json"
+  case "$(uname -s)" in
+    Darwin) os=darwin system=macOS ;;
+    Linux) os=linux system=Linux ;;
+    *) fail "YellowCode runs on macOS and Linux; on Windows, install it in WSL" ;;
+  esac
+  case "$(uname -m)" in
+    arm64 | aarch64) cpu=arm64 ;;
+    x86_64 | amd64) cpu=x64 ;;
+    *) fail "no build for $(uname -m)" ;;
+  esac
+  # A shell running under Rosetta reports x86_64 on an Apple silicon Mac.
+  if [ "$os" = darwin ] && [ "$cpu" = x64 ] && [ "$(sysctl -n sysctl.proc_translated 2>/dev/null)" = 1 ]; then
+    cpu=arm64
+  fi
+  if [ "$os" = linux ] && ldd --version 2>&1 | grep -qi musl; then
+    fail "musl-based Linux (like Alpine) is not supported yet"
+  fi
+  platform="$os-$cpu"
+  file="yellowcode-$platform.tar.gz"
 
-step Installed "~${BIN_DIR#"$HOME"}/yellowcode"
-echo
-case ":$PATH:" in
-  *":$BIN_DIR:"*) echo "  Run ${accent}yellowcode${plain} to start." ;;
-  *)
-    case "$(basename "${SHELL:-sh}")" in
-      zsh) hint="echo 'export PATH=\"\$HOME/.local/bin:\$PATH\"' >> ~/.zshrc" ;;
-      bash) hint="echo 'export PATH=\"\$HOME/.local/bin:\$PATH\"' >> ~/.bashrc" ;;
-      fish) hint="fish_add_path ~/.local/bin" ;;
-      *) hint="add $BIN_DIR to PATH in your shell's startup file" ;;
-    esac
-    echo "  ${accent}⚠${plain} ~${BIN_DIR#"$HOME"} is not on your PATH. To add it:"
-    echo "    ${accent}$hint${plain}"
-    ;;
-esac
-echo
+  command -v curl >/dev/null 2>&1 || fail "needs curl"
+  mkdir -p "$HOME_DIR/versions" "$BIN_DIR"
+  work=$(mktemp -d "$HOME_DIR/.install-XXXXXX")
+  trap 'rm -rf "$work"' EXIT
+
+  hold=""
+  case "$want" in
+    stable | beta)
+      channel="$want"
+      fetch "$CHANNELS_URL" "$work/channels.json"
+      pick=$(newest "$channel" "$work/channels.json")
+      version=$(field "$pick" version "$work/channels.json")
+      [ -n "$version" ] || fail "there is no $want release yet"
+      url=$(asset "$pick" "$platform" url "$work/channels.json")
+      expected=$(asset "$pick" "$platform" sha256 "$work/channels.json")
+      ;;
+    *)
+      version="${want#v}"
+      case "$version" in *-*) channel=beta ;; *) channel=stable ;; esac
+      url="$DOWNLOADS_URL/v$version/$file"
+      fetch "$DOWNLOADS_URL/v$version/SHA256SUMS" "$work/SHA256SUMS"
+      expected=$(awk -v name="$file" '$2 == name { print $1 }' "$work/SHA256SUMS")
+      # As after "yellowcode update <version>", the updater must not go straight back: it waits for a release newer than
+      # the channel's newest and than the version left behind (holdBelow in src/update/apply.ts).
+      fetch "$CHANNELS_URL" "$work/channels.json"
+      left=$(readlink "$BIN_DIR/yellowcode" 2>/dev/null | sed -n 's|.*/versions/\([^/]*\)/yellowcode$|\1|p')
+      for other in "$(field "$(newest "$channel" "$work/channels.json")" version "$work/channels.json")" "$left"; do
+        if [ -n "$other" ] && [ "$(newer "$other" "${hold:-$version}")" = 1 ]; then hold="$other"; fi
+      done
+      ;;
+  esac
+  [ -n "$expected" ] || fail "no checksum for $file in $version"
+
+  echo
+  echo "  ${accent}●${plain} ${bold}YellowCode $version${plain}  ${dim}$system $cpu · $channel${plain}"
+  echo
+  download "$url" "$work/$file"
+  step Downloaded "$(megabytes "$(wc -c <"$work/$file")") MB"
+  [ "$(sha256 "$work/$file")" = "$expected" ] || fail "$file does not match its checksum; nothing was installed"
+  mkdir "$work/unpacked"
+  tar -xzf "$work/$file" -C "$work/unpacked"
+  [ -f "$work/unpacked/yellowcode" ] || fail "$file holds no yellowcode binary"
+  chmod +x "$work/unpacked/yellowcode"
+  step Verified sha256
+
+  target="$HOME_DIR/versions/$version"
+  rm -rf "$target"
+  mv "$work/unpacked" "$target"
+  ln -s "$target/yellowcode" "$work/link"
+  mv -f "$work/link" "$BIN_DIR/yellowcode"
+  printf '{ "method": "script", "channel": "%s" }\n' "$channel" >"$HOME_DIR/install.json"
+  # What the app saved about an update it had ready no longer holds either.
+  rm -f "$HOME_DIR/update-hold.json" "$HOME_DIR/update-state.json"
+  if [ -n "$hold" ]; then printf '{"version":"%s"}' "$hold" >"$HOME_DIR/update-hold.json"; fi
+
+  step Installed "~${BIN_DIR#"$HOME"}/yellowcode"
+  echo
+  case ":$PATH:" in
+    *":$BIN_DIR:"*) echo "  Run ${accent}yellowcode${plain} to start." ;;
+    *)
+      case "$(basename "${SHELL:-sh}")" in
+        zsh) hint="echo 'export PATH=\"\$HOME/.local/bin:\$PATH\"' >> ~/.zshrc" ;;
+        bash) hint="echo 'export PATH=\"\$HOME/.local/bin:\$PATH\"' >> ~/.bashrc" ;;
+        fish) hint="fish_add_path ~/.local/bin" ;;
+        *) hint="add $BIN_DIR to PATH in your shell's startup file" ;;
+      esac
+      echo "  ${accent}⚠${plain} ~${BIN_DIR#"$HOME"} is not on your PATH. To add it:"
+      echo "    ${accent}$hint${plain}"
+      ;;
+  esac
+  echo
+}
+
+# The braces make a cut line a syntax error instead of a run without its arguments.
+{ main "$@"; }

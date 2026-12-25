@@ -7,6 +7,7 @@ import { parseArgs } from "node:util"
 import solid from "@opentui/solid/bun-plugin"
 import packageJson from "../package.json"
 import { skillFiles } from "../src/skills/embed.ts"
+import { thirdPartyLicenses } from "./licenses.ts"
 
 const TARGETS = {
   "darwin-arm64": "bun-darwin-arm64",
@@ -61,6 +62,12 @@ function stage(platform: Platform, source: string, folderName: string = platform
     ],
     folder,
   )
+  // Bun installs both libc builds of a Linux package. Only the glibc one is used: install.sh turns musl away.
+  if (os === "linux") {
+    const modules = join(folder, "node_modules")
+    for (const name of new Bun.Glob("@*/*-musl").scanSync({ cwd: modules, onlyFiles: false }))
+      rmSync(join(modules, name), { recursive: true })
+  }
   return folder
 }
 
@@ -82,6 +89,8 @@ function defines({ version, channel, source = REPO }: BuildOptions): Record<stri
 
 export async function build(platform: Platform, options: BuildOptions): Promise<string> {
   const folder = stage(platform, options.source ?? REPO)
+  // Fails the build when a parser it would embed has no licence.
+  thirdPartyLicenses(folder)
   const outfile = join(DIST, `yellowcode-${platform}`)
   const result = await Bun.build({
     entrypoints: [join(folder, "src/index.tsx")],
@@ -93,6 +102,8 @@ export async function build(platform: Platform, options: BuildOptions): Promise<
       autoloadDotenv: false,
     },
     define: defines(options),
+    // The musl libraries stage() took out: their imports stay, on a path a glibc system never takes.
+    external: ["*-musl"],
     plugins: [solid],
   })
   if (!result.success) throw new AggregateError(result.logs, `build for ${platform} failed`)

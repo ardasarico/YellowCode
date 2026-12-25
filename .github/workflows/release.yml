@@ -35,30 +35,117 @@ jobs:
     with:
       ref: ${{ inputs.from || 'main' }}
 
-  release:
+  # Builds and packs once. The next job starts these binaries, and the release publishes these same files.
+  build:
     needs: check
     runs-on: macos-latest
-    permissions:
-      contents: write
-      id-token: write
+    outputs:
+      version: ${{ steps.build.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: main
           fetch-depth: 0
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.3
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      # Trusted publishing needs npm 11.5.1 or later.
-      - run: npm install -g npm@latest
       - run: |
           git config --global user.name "github-actions[bot]"
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
       - run: bun install --frozen-lockfile
-      - run: bun tools/release.ts "$CHANNEL" ${VERSION:+--version "$VERSION"} ${FROM:+--from "$FROM"} ${DRY_RUN:+--dry-run}
+      - id: build
+        run: |
+          bun tools/release.ts "$CHANNEL" --build-only ${VERSION:+--version "$VERSION"} ${FROM:+--from "$FROM"} ${DRY_RUN:+--dry-run}
+          echo "version=$(jq -r .version dist/built/release.json)" >> "$GITHUB_OUTPUT"
+          # A tar keeps the binaries in the npm packages executable.
+          tar -cf built.tar dist/built dist/npm
+        env:
+          CHANNEL: ${{ inputs.channel }}
+          VERSION: ${{ inputs.version }}
+          FROM: ${{ inputs.from }}
+          DRY_RUN: ${{ inputs.dry_run && 'yes' || '' }}
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: tarballs
+          path: dist/release
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: built
+          path: built.tar
+          if-no-files-found: error
+
+  start:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            platform: darwin-arm64
+          - os: macos-15-intel
+            platform: darwin-x64
+          - os: ubuntu-latest
+            platform: linux-x64
+          - os: ubuntu-24.04-arm
+            platform: linux-arm64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: main
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.3
+      - run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: tarballs
+          path: tarballs
+      - run: |
+          mkdir unpacked
+          tar -xzf "tarballs/v$VERSION/yellowcode-$PLATFORM.tar.gz" -C unpacked
+          bun tools/build-check.ts --binary unpacked/yellowcode --version "$VERSION"
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          VERSION: ${{ needs.build.outputs.version }}
+
+  release:
+    needs: [build, start]
+    runs-on: macos-latest
+    # Where an approval can be asked for before publishing, once the environment has required reviewers.
+    environment: release
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.3
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      # Trusted publishing needs npm 11.5.1 or later. Pinned, as this job can publish.
+      - run: npm install -g npm@11.21.3
+      - run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: tarballs
+          path: dist/release
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: built
+      - run: tar -xf built.tar && rm built.tar
+      - run: bun tools/release.ts "$CHANNEL" --built ${VERSION:+--version "$VERSION"} ${FROM:+--from "$FROM"} ${DRY_RUN:+--dry-run}
         env:
           CHANNEL: ${{ inputs.channel }}
           VERSION: ${{ inputs.version }}

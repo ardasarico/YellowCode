@@ -1,9 +1,14 @@
-// Builds the binary for this machine and checks that a mod loads with YellowCode's own Solid: bun run build:check
+// Builds the binary for this machine and checks that it starts and that a mod loads with YellowCode's own Solid:
+// bun run build:check [--binary <path> --version <version>]. With --binary it checks that one and builds nothing.
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
+import { parseArgs } from "node:util"
 import packageJson from "../package.json"
 import { build, PLATFORMS } from "./build.ts"
+
+const { values } = parseArgs({ options: { binary: { type: "string" }, version: { type: "string" } } })
+const version = values.version ?? packageJson.version
 
 const host = PLATFORMS.find((platform) => platform === `${process.platform}-${process.arch}`)
 if (!host) throw new Error(`no build target for ${process.platform}-${process.arch}`)
@@ -59,7 +64,17 @@ write(
 )
 write(join(mod, "node_modules/solid-js/index.js"), "export function createSignal() {}\n")
 
-const binary = await build(host, { version: packageJson.version, channel: "stable" })
+const binary = values.binary ? resolve(values.binary) : await build(host, { version, channel: "stable" })
+const asked = Bun.spawnSync([binary, "--version"], {
+  env: { ...process.env, YELLOWCODE_HOME: home },
+  stdout: "pipe",
+  stderr: "pipe",
+  timeout: 30_000,
+})
+if (asked.exitCode !== 0 || !asked.stdout.toString().startsWith(`yellowcode ${version} `)) {
+  console.error(`--version of ${binary} is not ${version}:\n${asked.stdout.toString()}${asked.stderr.toString()}`)
+  process.exit(1)
+}
 const replay = resolve(import.meta.dir, "../fixtures/sessions/chat.jsonl")
 const command = [binary, "--replay", replay, "--speed", "instant", "--skip-terminal-check"]
 // The app needs a terminal; script gives it one.

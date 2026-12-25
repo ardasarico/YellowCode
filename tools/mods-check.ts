@@ -21,6 +21,8 @@ function load(text: string, from: string): ModList {
   if (!json.ok) throw new Error(`${from}mods.json is not valid JSON`)
   const parsed = parseList(json.value)
   if (!parsed.ok) throw new Error(`${from}${parsed.problem}`)
+  // The app reads around a broken entry; a change to the list may not add one.
+  if (parsed.problems.length > 0) throw new Error(parsed.problems.map((problem) => `${from}${problem}`).join("\n"))
   return parsed.list
 }
 
