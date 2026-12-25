@@ -1,18 +1,11 @@
 import { expect, test } from "bun:test"
 import type { AskOption } from "../../agent/ask.ts"
-import { OWN_ASK, ownAskResult, type PermissionUpdate } from "./wire/messages.ts"
-import {
-  allowAnswers,
-  allowTool,
-  answerQuestions,
-  DECLINED_WITH_NOTE,
-  denyTool,
-  ownAskReply,
-  QUESTION_TO_CHAT,
-  TOOL_DECLINED,
-} from "./wire/outgoing.ts"
+import { ownAskResult, type PermissionUpdate } from "./wire/messages.ts"
+import { OWN_ASK } from "../../own-tools/names.ts"
+import { allowAnswers, allowTool, answerQuestions, denyTool, ownAskReply } from "./wire/outgoing.ts"
+import { DECLINED_WITH_NOTE, QUESTION_TO_CHAT, TOOL_DECLINED, ownAskKeys } from "../../own-tools/ask-answer.ts"
 import { parse } from "./wire/parse.ts"
-import { answersInResult, askKeys } from "./ask-input.ts"
+import { answersInResult } from "../../own-tools/ask-result.ts"
 import type { Ask } from "../../session/types.ts"
 import { answerLine } from "./answers.ts"
 
@@ -84,7 +77,7 @@ const sendOwn = (input: object, answers: Record<string, string>, notes: Record<s
   const line = parse(ownAskReply({ requestId: "r", input }, 7, allowAnswers("r", input, answers, notes)))
   const reply = line.kind === "message" && line.message.type === "control_response" ? line.message.response : null
   const text = ownAskResult.parse(reply?.response).mcp_response.result.content[0]?.text ?? ""
-  expect(answersInResult(text, askKeys(input))).toEqual({ answers, notes })
+  expect(answersInResult(text, ownAskKeys(input))).toEqual({ answers, notes })
   return text
 }
 

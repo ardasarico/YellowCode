@@ -1,7 +1,7 @@
 import { z } from "zod"
 import { log } from "../../../log/log.ts"
 import { rowsOf } from "../../../json.ts"
-import { isOwnAskServer, mcpServerRows, mcpServerStatus, type ProtocolMessage } from "../wire/messages.ts"
+import { mcpServerRows, mcpServerStatus, type ProtocolMessage } from "../wire/messages.ts"
 import { mcpReconnectRequest, mcpStatusRequest, mcpToggleRequest } from "../wire/outgoing.ts"
 import type { SessionStore } from "../../../session/session.ts"
 import type { McpServer } from "../../../session/types.ts"
@@ -10,6 +10,7 @@ import { shortName, showServers } from "../mcp-rows.ts"
 import { type Requests, RequestTimeout } from "./requests.ts"
 import { configOf, errorAbout } from "../../../mcp/safe-text.ts"
 import { errorText } from "../../../errors.ts"
+import { isOwnServer } from "../../../own-tools/names.ts"
 
 // Live only: the server list from mcp_status, which init does not have before the first message, nor errors, tools
 // or configs at all, and the actions of the MCP tab.
@@ -36,7 +37,7 @@ const CHANGE_TIMEOUT_MS = 60_000
 export function mcpServers(rows: unknown[]): McpServer[] {
   const parsed = rowsOf(mcpServerStatus, rows)
   const servers = parsed.rows.flatMap((row): McpServer[] => {
-    if (isOwnAskServer(row)) return []
+    if (isOwnServer(row)) return []
     const { name, status, error, scope, source, serverInfo, config, tools } = row
     return [
       {
@@ -163,7 +164,7 @@ export function createMcpControls(options: { requests: Requests; session: Sessio
     onMessage(message) {
       if (message.type !== "system" || message.subtype !== "init") return
       const servers = session.state.mcpServers
-      const rows = message.mcp_servers.filter((row) => !isOwnAskServer(row))
+      const rows = message.mcp_servers.filter((row) => !isOwnServer(row))
       const same =
         servers !== null &&
         servers.length === rows.length &&

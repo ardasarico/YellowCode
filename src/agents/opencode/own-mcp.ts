@@ -11,11 +11,9 @@ import type { AgentEvent } from "../../agent/events.ts"
 import type { AskId } from "../../agent/ids.ts"
 import { log } from "../../log/log.ts"
 import { callClientTool, mcpToolEntry } from "../../own-tools/mcp-tools.ts"
-import { OWN_ASK, ownAskMatrix, ownAskPages } from "../claude/wire/messages.ts"
-import { NOT_SHOWN, QUESTION_TO_CHAT, SUBAGENT_ASK, TOOL_DECLINED } from "../claude/wire/outgoing.ts"
-import { ownAskAnswered } from "../../own-tools/ask-answer.ts"
+import { ownAskMatrix, ownAskPages, ownAskProblem, ownAskQuestions } from "../../own-tools/ask-input.ts"
+import { NOT_SHOWN, SUBAGENT_ASK, replyToOwnAsk } from "../../own-tools/ask-answer.ts"
 import { OWN_ASK_DESCRIPTION, OWN_ASK_SCHEMA } from "../../own-tools/ask-tool.ts"
-import { ownAskProblem, questionsOf } from "../claude/ask-input.ts"
 import type { Clock } from "./sse.ts"
 import type { Socket, Transport } from "./transport.ts"
 
@@ -79,7 +77,7 @@ function ownAsk(id: AskId, handle: RpcId, input: unknown): Ask {
     detail: "",
     reason: "",
     options: [],
-    questions: questionsOf(OWN_ASK, input),
+    questions: ownAskQuestions(input),
     plan: null,
     defaultNo: false,
     safety: false,
@@ -313,7 +311,7 @@ export function startOwnMcp(deps: OwnMcpDeps): OwnMcp {
     const parsed = callOf.safeParse(params).data
     if (parsed?.name !== ASK_TOOL.name) return Promise.resolve(failure(-32602, `Unknown tool: ${parsed?.name}`))
     const input = parsed.arguments
-    const problem = ownAskProblem({ toolName: OWN_ASK, input })
+    const problem = ownAskProblem(input)
     if (problem !== null) return Promise.resolve(text(`${NOT_SHOWN}${problem}.`, true))
     // The model asked again, so a late ask is of no use any more.
     for (const [old, known] of open) if (known.late) settle(old, { status: "cancelled" })
@@ -373,17 +371,10 @@ export function startOwnMcp(deps: OwnMcpDeps): OwnMcp {
     answer(id, reply) {
       const known = open.get(id)
       if (!known) return false
-      if (reply.type === "answers") {
-        const { said, answers, notes } = ownAskAnswered(known.input, reply.answers)
-        if (known.late) deps.late(said, id)
-        else known.reply(text(said))
-        settle(id, { status: "answered", answers, notes })
-        return true
-      }
-      const chat = reply.type === "declined" && reply.chat
-      const said = chat ? QUESTION_TO_CHAT : TOOL_DECLINED
-      known.reply(text(said, true))
-      settle(id, { status: "denied", said, why: chat ? "chat" : "declined", note: "" })
+      const { said, refused, outcome } = replyToOwnAsk(known.input, reply)
+      if (known.late && !refused) deps.late(said, id)
+      else known.reply(text(said, refused))
+      settle(id, outcome)
       return true
     },
     setTools(tools) {

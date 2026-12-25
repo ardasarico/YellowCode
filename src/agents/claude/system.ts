@@ -1,11 +1,12 @@
 import type { LimitWindow, SessionInfo } from "../../agent/events.ts"
 import type { McpServerRow } from "../../agent/lists.ts"
 import { log } from "../../log/log.ts"
-import { isOwnAskServer, type ProtocolMessage } from "./wire/messages.ts"
+import { type ProtocolMessage } from "./wire/messages.ts"
 import { type Draft, textOf } from "./draft.ts"
 import { LOGIN_HINT, needsLogin } from "./login.ts"
 import { placeOf, shortName, stateOf, toolServer } from "./mcp-rows.ts"
 import { mcpOf } from "./tools.ts"
+import { isOwnServer } from "../../own-tools/names.ts"
 
 type Of<T extends ProtocolMessage["type"]> = Extract<ProtocolMessage, { type: T }>
 type System<S extends Of<"system">["subtype"]> = Extract<Of<"system">, { subtype: S }>
@@ -32,7 +33,7 @@ export function initInfo(message: System<"init">): SessionInfo {
     version: message.claude_code_version,
     tools: message.tools.map((name) => ({ name, mcp: mcpOf(name) })),
     mcpServers: message.mcp_servers
-      .filter((server) => !isOwnAskServer(server))
+      .filter((server) => !isOwnServer(server))
       .map((server): McpServerRow => ({
         name: server.name,
         label: shortName(server.name),

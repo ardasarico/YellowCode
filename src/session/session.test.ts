@@ -8,10 +8,10 @@ import {
   answerQuestions,
   denyTool,
   interruptRequest,
-  QUESTION_TO_CHAT,
   shellContext,
   userMessage,
 } from "../agents/claude/wire/outgoing.ts"
+import { QUESTION_TO_CHAT } from "../own-tools/ask-answer.ts"
 import { subagentMessage } from "../peers/envelope.ts"
 import { parse } from "../agents/claude/wire/parse.ts"
 import { parseRecording } from "../agents/claude/connection/recording.ts"

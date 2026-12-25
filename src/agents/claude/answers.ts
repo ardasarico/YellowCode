@@ -1,23 +1,9 @@
 import type { AskReply } from "../../agent/ask.ts"
 import { log } from "../../log/log.ts"
-import {
-  askUserQuestionInput,
-  type ElicitationResult,
-  ownAskMatrix,
-  ownAskPages,
-  type PermissionUpdate,
-} from "./wire/messages.ts"
-import {
-  allowAnswers,
-  allowTool,
-  answerElicitation,
-  answerQuestions,
-  DECLINED_WITH_NOTE,
-  denyTool,
-  ownAskReply,
-  QUESTION_TO_CHAT,
-  TOOL_DECLINED,
-} from "./wire/outgoing.ts"
+import { askUserQuestionInput, type ElicitationResult, type PermissionUpdate } from "./wire/messages.ts"
+import { ownAskMatrix, ownAskPages } from "../../own-tools/ask-input.ts"
+import { allowAnswers, allowTool, answerElicitation, answerQuestions, denyTool, ownAskReply } from "./wire/outgoing.ts"
+import { DECLINED_WITH_NOTE, QUESTION_TO_CHAT, TOOL_DECLINED } from "../../own-tools/ask-answer.ts"
 import type { SessionStore } from "../../session/session.ts"
 import type { Ask } from "../../session/types.ts"
 import { ELICITATION } from "./asks.ts"

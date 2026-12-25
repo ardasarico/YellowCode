@@ -3,37 +3,38 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { AskReply } from "../../agent/ask.ts"
-import { OWN_ASK } from "./wire/messages.ts"
-import { answerElicitation, mcpToolError, NOT_SHOWN } from "./wire/outgoing.ts"
+import { OWN_ASK } from "../../own-tools/names.ts"
+import { answerElicitation, mcpToolError } from "./wire/outgoing.ts"
+import { NOT_SHOWN } from "../../own-tools/ask-answer.ts"
 import { parse } from "./wire/parse.ts"
 import { createSession } from "../../session/session.ts"
 import { recordFolder, trustRoot } from "../../trust/folder.ts"
 import type { Ask } from "../../session/types.ts"
-import { ownAskProblem } from "./ask-input.ts"
+import { ownAskProblem } from "../../own-tools/ask-input.ts"
 import { answerLine } from "./answers.ts"
 import { createAsks, subjectOf } from "./asks.ts"
-import { resultOutcome } from "./outcome.ts"
+import { resultOutcome } from "../../own-tools/ask-result.ts"
 import { createRelay } from "./relay.ts"
 import { createTools } from "./tools.ts"
 import { feed } from "./translate.ts"
 
 const numbered = (count: number) => Array.from({ length: count }, (_, i) => ({ label: `Option ${i + 1}` }))
-const problem = (input: unknown, toolName = OWN_ASK) => ownAskProblem({ toolName, input })
 
-test("our own ask goes back to Claude with what to fix; stock asks are left alone", () => {
+test("our own ask goes back to Claude with what to fix", () => {
   const five = { questions: [{ question: "Which?", header: "Pick", options: numbered(5) }] }
-  expect(problem(five)).toBe("at most 4 options per question")
-  expect(problem(five, "AskUserQuestion")).toBeNull()
+  expect(ownAskProblem(five)).toBe("at most 4 options per question")
   const twice = { questions: [0, 1].map(() => ({ question: "Same?", header: "Pick", options: numbered(2) })) }
-  expect(problem(twice)).toBe("questions must be unique")
+  expect(ownAskProblem(twice)).toBe("questions must be unique")
   const rows = [{ label: "A" }, { label: "A" }]
   const matrix = { matrix: { question: "Keep?", header: "File", rows, scale: ["Yes", "No"] } }
-  expect(problem(matrix)).toBe("row labels must be unique")
+  expect(ownAskProblem(matrix)).toBe("row labels must be unique")
   const fine = { questions: [{ question: "Which?", header: "Pick", options: numbered(4) }] }
-  expect(problem(fine)).toBeNull()
-  expect(problem({})).toBe("give exactly one of questions or matrix")
-  expect(problem({ ...fine, ...matrix })).toBe("give exactly one of questions or matrix")
-  expect(problem({ questions: [{ question: "Which?", options: numbered(2) }] })).toStartWith("questions.0.header:")
+  expect(ownAskProblem(fine)).toBeNull()
+  expect(ownAskProblem({})).toBe("give exactly one of questions or matrix")
+  expect(ownAskProblem({ ...fine, ...matrix })).toBe("give exactly one of questions or matrix")
+  expect(ownAskProblem({ questions: [{ question: "Which?", options: numbered(2) }] })).toStartWith(
+    "questions.0.header:",
+  )
 })
 
 test("a broken own ask never opens", () => {

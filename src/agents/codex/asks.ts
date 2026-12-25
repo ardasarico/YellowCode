@@ -6,10 +6,8 @@ import type { AgentEvent } from "../../agent/events.ts"
 import type { AskId, TaskId } from "../../agent/ids.ts"
 import type { FileChange, Hunk, ToolKind } from "../../agent/tools.ts"
 import { log } from "../../log/log.ts"
-import { OWN_ASK } from "../claude/wire/messages.ts"
-import { NOT_SHOWN, QUESTION_TO_CHAT, SUBAGENT_ASK, TOOL_DECLINED } from "../claude/wire/outgoing.ts"
-import { ownAskAnswered } from "../../own-tools/ask-answer.ts"
-import { ownAskProblem, questionsOf } from "../claude/ask-input.ts"
+import { NOT_SHOWN, SUBAGENT_ASK, replyToOwnAsk } from "../../own-tools/ask-answer.ts"
+import { ownAskProblem, ownAskQuestions } from "../../own-tools/ask-input.ts"
 import { summarizeToolInput } from "../claude/summary.ts"
 import { otherFolder } from "../shared/folder.ts"
 import { linkField, schemaFields, secretNotice } from "../shared/elicitation.ts"
@@ -290,7 +288,7 @@ const said = (text: string, success: boolean) => ({ contentItems: [{ type: "inpu
 function ownAsk(params: Request<"item/tool/call">, rpcId: RpcId, context: Context): Opened {
   if (params.threadId !== context.thread) return { now: said(SUBAGENT_ASK, false), events: [] }
   const input = params.arguments
-  const problem = ownAskProblem({ toolName: OWN_ASK, input })
+  const problem = ownAskProblem(input)
   if (problem !== null) return { now: said(`${NOT_SHOWN}${problem}.`, false), events: [] }
   return {
     ask: {
@@ -303,21 +301,13 @@ function ownAsk(params: Request<"item/tool/call">, rpcId: RpcId, context: Contex
       input,
       target: summarizeToolInput(input),
       options: [],
-      questions: questionsOf(OWN_ASK, input),
+      questions: ownAskQuestions(input),
       by: null,
       own: { handle: rpcId },
     },
     settle(reply) {
-      if (reply.type === "answers") {
-        const { said: text, answers, notes } = ownAskAnswered(input, reply.answers)
-        return { result: said(text, true), outcome: { status: "answered", answers, notes } }
-      }
-      const chat = reply.type === "declined" && reply.chat
-      const text = chat ? QUESTION_TO_CHAT : TOOL_DECLINED
-      return {
-        result: said(text, false),
-        outcome: { status: "denied", said: text, why: chat ? "chat" : "declined", note: "" },
-      }
+      const { said: text, refused, outcome } = replyToOwnAsk(input, reply)
+      return { result: said(text, !refused), outcome }
     },
   }
 }

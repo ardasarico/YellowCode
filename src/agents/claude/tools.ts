@@ -3,11 +3,12 @@ import { basename, join } from "node:path"
 import { z } from "zod"
 import type { TaskId, ToolId } from "../../agent/ids.ts"
 import type { FileChange, Image, SubagentCall, ToolKind } from "../../agent/tools.ts"
-import { OWN_ASK, OWN_SESSIONS, type ProtocolMessage, type UserBlock } from "./wire/messages.ts"
+import { type ProtocolMessage, type UserBlock, INTERRUPTED_CALL } from "./wire/messages.ts"
+import { OWN_ASK, OWN_SESSIONS } from "../../own-tools/names.ts"
 import { oneLine } from "../../text.ts"
-import { questionsOf } from "./ask-input.ts"
+import { questionsOf } from "./questions.ts"
 import { type Draft, imagesOf } from "./draft.ts"
-import { resultOutcome } from "./outcome.ts"
+import { resultOutcome } from "../../own-tools/ask-result.ts"
 import { summarizeToolInput, writtenContent } from "./summary.ts"
 import type { Relay } from "./relay.ts"
 
@@ -258,7 +259,10 @@ export function createTools(relay: Relay) {
         unchanged: fileResult?.type === "file_unchanged",
         exitCode: null,
         count: status === "done" ? countOf(call?.name, result) : null,
-        outcome: call?.kind === "question" ? resultOutcome(call.input, status, result) : null,
+        outcome:
+          call?.kind === "question"
+            ? resultOutcome(call.input, result.startsWith(INTERRUPTED_CALL) ? "stopped" : status, result)
+            : null,
         background: fileResult?.isAsync === true,
         task: call?.kind === "agent" ? (fileResult?.agentId ?? null) : null,
         files,

@@ -37,10 +37,10 @@ import { type OwnTools, serveOwnTools } from "./own-mcp.ts"
 import type { Launch, Profile, Wanted } from "./profile.ts"
 import type { AcpClient, Handlers, Reply } from "./rpc.ts"
 import { listModels, listSessions, readHistory, readLimits, removeSession, searchSessions } from "./sessions.ts"
-import { OWN_SERVERS } from "./tools.ts"
 import { createTranslator } from "./translate.ts"
 import { metaOf, opened, permissionRequest, promptEnd, sessionUpdate, type SessionUpdate } from "./wire.ts"
 import { errorText } from "../../errors.ts"
+import { OWN_SERVERS } from "../../own-tools/names.ts"
 
 const now = () => Date.now()
 

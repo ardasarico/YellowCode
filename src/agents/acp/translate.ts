@@ -18,7 +18,6 @@ import {
   type Named,
   namedBy,
   newCall,
-  OWN_SERVERS,
   started,
   textOf,
 } from "./tools.ts"
@@ -31,6 +30,7 @@ import {
   type ToolUpdate,
   type Update,
 } from "./wire.ts"
+import { OWN_SERVERS } from "../../own-tools/names.ts"
 
 // Events without their time; the translator stamps them.
 type Bare = AgentEvent extends infer E ? (E extends AgentEvent ? Omit<E, "at"> : never) : never

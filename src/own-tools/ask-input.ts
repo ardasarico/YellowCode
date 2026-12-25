@@ -1,7 +1,28 @@
-import type { z } from "zod"
-import type { QuestionPage, Questions } from "../../agent/ask.ts"
-import { askUserQuestionInput, OWN_ASK, ownAskMatrix, ownAskPages } from "./wire/messages.ts"
-import type { Ask } from "../../session/types.ts"
+// The input of our own ask, as a model gives it.
+import { z } from "zod"
+import type { QuestionPage, Questions } from "../agent/ask.ts"
+
+const askPage = z.looseObject({
+  question: z.string(),
+  header: z.string(),
+  multiSelect: z.boolean().optional(),
+  gallery: z.boolean().optional(),
+  options: z.array(
+    z.looseObject({ label: z.string(), description: z.string().optional(), image: z.string().optional() }),
+  ),
+})
+
+// Our own ask tool takes either question pages, in the shape of Claude's AskUserQuestion plus pictures, or one matrix.
+// Counts and repeats are checked by ownAskProblem, so the model learns what to fix.
+export const ownAskPages = z.looseObject({ questions: z.array(askPage) })
+export const ownAskMatrix = z.looseObject({
+  matrix: z.looseObject({
+    question: z.string(),
+    header: z.string(),
+    rows: z.array(z.looseObject({ label: z.string() })),
+    scale: z.array(z.string()),
+  }),
+})
 
 const MOST_CHOICES = 4
 
@@ -12,10 +33,9 @@ const firstIssue = (error: z.ZodError) => {
   return issue ? `${issue.path.join(".")}: ${issue.message}` : "the input does not match the schema"
 }
 
-// What our own ask breaks, in words for Claude; null when it can be shown, and for any other tool.
-export function ownAskProblem(ask: Pick<Ask, "toolName" | "input">): string | null {
-  if (ask.toolName !== OWN_ASK) return null
-  const input: object = typeof ask.input === "object" && ask.input !== null ? ask.input : {}
+// What the input breaks, in words for the model; null when it can be shown.
+export function ownAskProblem(given: unknown): string | null {
+  const input: object = typeof given === "object" && given !== null ? given : {}
   if (Object.hasOwn(input, "questions") === Object.hasOwn(input, "matrix"))
     return "give exactly one of questions or matrix"
   if (Object.hasOwn(input, "questions")) {
@@ -51,8 +71,8 @@ type Page = {
   options: { label: string; description?: string; preview?: string; image?: string }[]
 }
 
-// Each page is filed under its question; only our own ask's pages carry pictures.
-function pagesOf(pages: Page[]): Questions {
+// Each page is filed under its question. Only our own ask's pages carry pictures, and only AskUserQuestion's previews.
+export function pagesOf(pages: Page[]): Questions {
   return {
     pages: pages.map((page): QuestionPage => ({
       key: page.question,
@@ -71,15 +91,10 @@ function pagesOf(pages: Page[]): Questions {
   }
 }
 
-// AskUserQuestion's pages, or our own ask's pages or matrix; null for input the views cannot show.
-export function questionsOf(name: string, input: unknown): Questions | null {
-  if (name === "AskUserQuestion") {
-    const stock = askUserQuestionInput.safeParse(input).data
-    return stock ? pagesOf(stock.questions) : null
-  }
-  if (name !== OWN_ASK) return null
+// The pages or the matrix; null for input the views cannot show.
+export function ownAskQuestions(input: unknown): Questions | null {
   // A call that gets rejected is asked again, so only one that can be shown brings its context.
-  const said = ownAskProblem({ toolName: name, input }) === null ? textOf(Reflect.get(Object(input), "context")) : null
+  const said = ownAskProblem(input) === null ? textOf(Reflect.get(Object(input), "context")) : null
   const context = said?.trim() ? { context: said.trim() } : {}
   const pages = ownAskPages.safeParse(input).data
   if (pages) return { ...pagesOf(pages.questions), ...context }
@@ -87,40 +102,4 @@ export function questionsOf(name: string, input: unknown): Questions | null {
   if (!matrix) return null
   const rows = matrix.rows.map((row) => row.label)
   return { matrix: { header: matrix.header, question: matrix.question, rows, scale: matrix.scale }, ...context }
-}
-
-// `"<question>"="<answer>" notes: <note>` pairs, in stock's wording and ours; a matrix keys each pair by its row.
-// The asked keys mark where each pair starts, so quotes, ". " and ", " may sit inside keys, answers and notes.
-const CLOSING = /\. (?:You can now continue|Read the answers carefully)/g
-
-export function answersInResult(
-  text: string,
-  keys: string[],
-): { answers: Record<string, string>; notes: Record<string, string> } {
-  const answers: Record<string, string> = {}
-  const notes: Record<string, string> = {}
-  const found = keys
-    .map((key) => ({ key, from: text.indexOf(`"${key}"="`) }))
-    .filter((entry) => entry.from >= 0)
-    .toSorted((a, b) => a.from - b.from)
-  found.forEach(({ key, from }, index) => {
-    const start = from + key.length + 4
-    const next = found[index + 1]
-    let segment = next ? text.slice(start, next.from).replace(/, $/, "") : text.slice(start)
-    if (!next) {
-      const closing = [...segment.matchAll(CLOSING)].at(-1)
-      segment = closing ? segment.slice(0, closing.index) : segment.replace(/\.$/, "")
-    }
-    const split = segment.indexOf('" notes: ')
-    const answer = split >= 0 ? segment.slice(0, split) : segment.replace(/"$/, "")
-    answers[key] = answer
-    if (split >= 0 && split + 9 < segment.length) notes[key] = segment.slice(split + 9)
-  })
-  return { answers, notes }
-}
-
-export function askKeys(input: unknown): string[] {
-  const matrix = ownAskMatrix.safeParse(input).data?.matrix
-  if (matrix) return matrix.rows.map((row) => row.label)
-  return (askUserQuestionInput.safeParse(input).data?.questions ?? []).map((page) => page.question)
 }

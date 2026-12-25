@@ -7,13 +7,12 @@ import type { Questions } from "../../agent/ask.ts"
 import type { AgentEvent } from "../../agent/events.ts"
 import type { ToolId } from "../../agent/ids.ts"
 import type { FileChange, SubagentCall, ToolKind } from "../../agent/tools.ts"
-import { OWN_ASK } from "../claude/wire/messages.ts"
 import { SUMMARY_LENGTH } from "../../session/tool-summary.ts"
 import { oneLine } from "../../text.ts"
-import { questionsOf } from "../claude/ask-input.ts"
 import { summarizeToolInput } from "../claude/summary.ts"
 import { hunksOf } from "../shared/hunks.ts"
 import { OWN_SERVER } from "./own-mcp.ts"
+import { ownAskQuestions } from "../../own-tools/ask-input.ts"
 
 const KINDS: Record<string, ToolKind> = {
   shell: "shell",
@@ -197,7 +196,7 @@ export function innerCall(id: ToolId, metadata: unknown): Called | null {
     detail: null,
     command: null,
     background: false,
-    questions: ask ? questionsOf(OWN_ASK, input) : null,
+    questions: ask ? ownAskQuestions(input) : null,
     agent: null,
     message: null,
     todos: null,

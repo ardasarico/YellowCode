@@ -9,8 +9,6 @@ import {
   type ElicitationResult,
   elicitationResult,
   mcpCancelled,
-  OWN_ASK,
-  OWN_ASK_SERVER,
   ownAskCall,
   ownAskResult,
   type PermissionUpdate,
@@ -18,12 +16,15 @@ import {
   type ProtocolMessage,
   questionAnswers,
 } from "./wire/messages.ts"
+import { OWN_ASK, OWN_ASK_SERVER } from "../../own-tools/names.ts"
 import { type Change, changeOf } from "./ask-change.ts"
-import { answersInResult, askKeys, ownAskProblem, questionsOf } from "./ask-input.ts"
+import { ownAskProblem, ownAskQuestions } from "../../own-tools/ask-input.ts"
+import { questionsOf } from "./questions.ts"
+import { answersInResult, denied } from "../../own-tools/ask-result.ts"
 import { summarizeToolInput, wholeToolInput } from "./summary.ts"
 import type { Draft } from "./draft.ts"
-import { denied } from "./outcome.ts"
 import { field, inputFile, kindOf, mcpOf, shownMcp, text, type Tools } from "./tools.ts"
+import { ownAskKeys } from "../../own-tools/ask-answer.ts"
 
 type Of<T extends ProtocolMessage["type"]> = Extract<ProtocolMessage, { type: T }>
 type CanUseTool = Extract<Of<"control_request">["request"], { subtype: "can_use_tool" }>
@@ -193,7 +194,7 @@ function ownAsk(id: AskId, handle: string | number, call: ToolId, input: unknown
     detail: "",
     reason: "",
     options: [],
-    questions: questionsOf(OWN_ASK, input),
+    questions: ownAskQuestions(input),
     plan: null,
     defaultNo: false,
     safety: false,
@@ -223,7 +224,7 @@ function ownReply(ask: Ask, payload: unknown): Draft[] {
   if (!result) return []
   const said = result.content.map((block) => block.text ?? "").join("")
   if (result.isError) return [close(ask.id, denied(said))]
-  return [close(ask.id, { status: "answered", ...answersInResult(said, askKeys(ask.input)) })]
+  return [close(ask.id, { status: "answered", ...answersInResult(said, ownAskKeys(ask.input)) })]
 }
 
 // Permission asks, AskUserQuestion and our own ask tool. An ask settles from the reply that goes out for it.
@@ -266,7 +267,7 @@ export function createAsks(tools: Tools, folder: () => string | null) {
       const call = ownAskCall.safeParse(params).data
       if (method !== "tools/call" || rpcId === undefined || call?.name !== "ask") return []
       // The ask server turns down a call it cannot show, so it never opens.
-      if (ownAskProblem({ toolName: OWN_ASK, input: call.input }) !== null) return []
+      if (ownAskProblem(call.input) !== null) return []
       const ask = ownAsk(message.request_id, rpcId, call.toolUseId, call.input)
       // Only the main agent's call opens. Its tool_use line came first; any other call waits for the ask server to
       // place it (`openHeld`) or turn it down.

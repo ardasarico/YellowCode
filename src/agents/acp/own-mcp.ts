@@ -11,11 +11,10 @@ import type { AskId, ToolId } from "../../agent/ids.ts"
 import { appVersion } from "../../build-info.ts"
 import { log } from "../../log/log.ts"
 import { callClientTool, mcpToolEntry } from "../../own-tools/mcp-tools.ts"
-import { OWN_ASK, OWN_ASK_SERVER } from "../claude/wire/messages.ts"
-import { NOT_SHOWN, QUESTION_TO_CHAT, SUBAGENT_ASK, TOOL_DECLINED } from "../claude/wire/outgoing.ts"
-import { ownAskAnswered, ownAskKeys } from "../../own-tools/ask-answer.ts"
+import { OWN_ASK_SERVER } from "../../own-tools/names.ts"
+import { NOT_SHOWN, SUBAGENT_ASK, TOOL_DECLINED, ownAskKeys, replyToOwnAsk } from "../../own-tools/ask-answer.ts"
 import { OWN_ASK_DESCRIPTION, OWN_ASK_SCHEMA, OWN_ASK_TOOL } from "../../own-tools/ask-tool.ts"
-import { ownAskProblem, questionsOf } from "../claude/ask-input.ts"
+import { ownAskProblem, ownAskQuestions } from "../../own-tools/ask-input.ts"
 import { ASK } from "./tools.ts"
 import { at, stringAt } from "./wire.ts"
 
@@ -69,7 +68,7 @@ export function serveOwnTools(deps: {
   function openAsk(input: unknown, call: string | undefined, signal: AbortSignal): Promise<Result> {
     const caller = deps.caller(input, call)
     if (caller?.by === "subagent") return Promise.resolve(text(SUBAGENT_ASK, true))
-    const problem = ownAskProblem({ toolName: OWN_ASK, input: input ?? null })
+    const problem = ownAskProblem(input)
     if (problem !== null) return Promise.resolve(text(`${NOT_SHOWN}${problem}.`, true))
     const id = `own-ask-${++asked}`
     const ask: Ask = {
@@ -85,7 +84,7 @@ export function serveOwnTools(deps: {
       detail: "",
       reason: "",
       options: [],
-      questions: questionsOf(OWN_ASK, input),
+      questions: ownAskQuestions(input),
       plan: null,
       defaultNo: false,
       safety: false,
@@ -203,14 +202,8 @@ export function serveOwnTools(deps: {
     answer(id: AskId, reply: AskReply): boolean {
       const known = open.get(id)
       if (!known) return false
-      if (reply.type === "answers") {
-        const { said, answers, notes } = ownAskAnswered(known.input, reply.answers)
-        settle(id, text(said), { status: "answered", answers, notes })
-        return true
-      }
-      const chat = reply.type === "declined" && reply.chat
-      const said = chat ? QUESTION_TO_CHAT : TOOL_DECLINED
-      settle(id, text(said, true), { status: "denied", said, why: chat ? "chat" : "declined", note: "" })
+      const { said, refused, outcome } = replyToOwnAsk(known.input, reply)
+      settle(id, text(said, refused), outcome)
       return true
     },
     // The turn is over or stopped, so nobody waits for these any more.

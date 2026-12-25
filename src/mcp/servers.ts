@@ -4,15 +4,10 @@ import { z } from "zod"
 import { homePath } from "../paths.ts"
 import { parseJson } from "../json.ts"
 import { projectOf } from "../peers/project.ts"
-import {
-  OWN_AGENTS_SERVER,
-  OWN_ASK_SERVER,
-  OWN_MEMORY_SERVER,
-  OWN_SESSIONS_SERVER,
-} from "../agents/claude/wire/messages.ts"
 import { MOD_SERVER_PREFIX } from "../mods/host.ts"
 import { saveFile } from "../files.ts"
 import { errorText } from "../errors.ts"
+import { OWN_SERVERS } from "../own-tools/names.ts"
 
 // YellowCode's one list of MCP servers, which it hands to whichever provider runs: mcp.json in its config folder and
 // the project's .mcp.json, both in the mcpServers shape of Claude Code's .mcp.json.
@@ -53,15 +48,13 @@ export const PROJECT_FILE = ".mcp.json"
 export const globalFile = () => homePath(GLOBAL_FILE)
 
 const NAME = /^[A-Za-z0-9_-]{1,32}$/
-// opencode serves the ask under OWN_ASK_SERVER too.
-const OWN_NAMES = new Set([OWN_ASK_SERVER, OWN_SESSIONS_SERVER, OWN_AGENTS_SERVER, OWN_MEMORY_SERVER])
 
 // Every provider makes tool names from the server name, each changes other characters its own way, and a tool name
 // has at most 64 characters.
 export function nameRule(name: string): string | null {
   if (!NAME.test(name)) return "a name has 1 to 32 letters, digits, - or _"
   const lower = name.toLowerCase()
-  if (OWN_NAMES.has(lower) || lower.startsWith(MOD_SERVER_PREFIX))
+  if (OWN_SERVERS.includes(lower) || lower.startsWith(MOD_SERVER_PREFIX))
     return "YellowCode uses that name for its own servers"
   return null
 }

@@ -1,7 +1,7 @@
 /* oxlint-disable no-await-in-loop */
 import { createSignal, type Accessor } from "solid-js"
-import { ownAskProblem } from "../ask-input.ts"
-import { OWN_ASK, ownAskCall } from "../wire/messages.ts"
+import { ownAskProblem } from "../../../own-tools/ask-input.ts"
+import { ownAskCall } from "../wire/messages.ts"
 import { parse } from "../wire/parse.ts"
 import type { Recording, RecordingEntry } from "./recording.ts"
 import type { Source, SourceEvent } from "./source.ts"
@@ -41,7 +41,7 @@ export function createReplaySource(recording: Recording, speed: Speed): ReplaySo
       message.request.message.method === "tools/call"
     ) {
       const call = ownAskCall.safeParse(message.request.message.params).data
-      if (call && mainCalls.has(call.toolUseId) && ownAskProblem({ toolName: OWN_ASK, input: call.input }) === null)
+      if (call && mainCalls.has(call.toolUseId) && ownAskProblem(call.input) === null)
         permissionRequests.add(message.request_id)
     }
     if (entry.dir !== "out") return null

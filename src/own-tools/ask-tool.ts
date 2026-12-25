@@ -1,4 +1,4 @@
-import { OWN_ASK_SERVER } from "../agents/claude/wire/messages.ts"
+import { OWN_ASK_SERVER } from "./names.ts"
 
 // claude's own limit on a call to our server. The user may take as long as they like over an ask.
 export const OWN_ASK_TIMEOUT_MS = 1e12

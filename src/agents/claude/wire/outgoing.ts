@@ -1,5 +1,5 @@
 import { permissionReply, type PermissionUpdate, questionAnswers, type ElicitationResult } from "./messages.ts"
-import { ownAskAnswerText, withAdditionalNote } from "../../../own-tools/ask-answer.ts"
+import { ownAskAnswerText, withAdditionalNote, TOOL_DECLINED } from "../../../own-tools/ask-answer.ts"
 import { parse } from "./parse.ts"
 
 export type OutgoingImage = {
@@ -48,17 +48,6 @@ export function shellContext(command: string, output: string): string {
   const kept = cut > 0 ? `[${cut} earlier characters left out]\n${output.slice(cut)}` : output
   return `<bash-input>${command}</bash-input>\n<bash-stdout>${kept}</bash-stdout><bash-stderr></bash-stderr>`
 }
-
-export const TOOL_DECLINED = "The user declined this tool call."
-// A note on its own reads like the tool's output, so it goes out as what the user said.
-export const DECLINED_WITH_NOTE = "The user declined this tool call and said:\n"
-export const QUESTION_TO_CHAT =
-  "The user wants to talk this over in the chat instead of answering. Stop and wait for their message."
-// Our own ask turns these calls down unseen; the problem or the reason follows.
-export const NOT_SHOWN = "Not shown to the user. Fix this and ask again: "
-export const SUBAGENT_ASK =
-  "Only the main agent can ask the user. Do not ask again: finish your task and put this question in your final " +
-  "report, so the main agent can ask it."
 
 export function errorResponse(requestId: string, message: string): string {
   return JSON.stringify({

@@ -1,6 +1,17 @@
-// Our own ask's answer text, as every agent that hosts the ask gives it to the model.
-import type { Answers } from "../agent/ask.ts"
-import { ownAskMatrix, ownAskPages } from "../agents/claude/wire/messages.ts"
+// What our own ask gives the model back, the same from every agent that hosts it: the answers, or the words of a no.
+import type { Answers, AskOutcome, AskReply } from "../agent/ask.ts"
+import { ownAskMatrix, ownAskPages } from "./ask-input.ts"
+
+export const TOOL_DECLINED = "The user declined this tool call."
+// A note on its own reads like the tool's output, so it goes out as what the user said.
+export const DECLINED_WITH_NOTE = "The user declined this tool call and said:\n"
+export const QUESTION_TO_CHAT =
+  "The user wants to talk this over in the chat instead of answering. Stop and wait for their message."
+// Our own ask turns these calls down unseen; the problem or the reason follows.
+export const NOT_SHOWN = "Not shown to the user. Fix this and ask again: "
+export const SUBAGENT_ASK =
+  "Only the main agent can ask the user. Do not ask again: finish your task and put this question in your final " +
+  "report, so the main agent can ask it."
 
 // The model sees notes only under a question's own key, so an additional note joins the last question's notes.
 export function withAdditionalNote(
@@ -36,7 +47,7 @@ export function ownAskAnswerText(
 }
 
 // The answers as an adapter gives them for our own ask. A page's extra note joins the last question's notes.
-export function ownAskAnswered(
+function ownAskAnswered(
   input: unknown,
   given: Answers,
 ): { said: string; answers: Record<string, string>; notes: Record<string, string> } {
@@ -51,4 +62,18 @@ export function ownAskAnswered(
     answers,
     notes: Object.fromEntries(answered.flatMap((key) => (notes[key] ? [[key, notes[key]]] : []))),
   }
+}
+
+// What a reply to our own ask gives the model as its call's result, and what the chat keeps of it.
+export function replyToOwnAsk(
+  input: unknown,
+  reply: AskReply,
+): { said: string; refused: boolean; outcome: AskOutcome } {
+  if (reply.type === "answers") {
+    const { said, answers, notes } = ownAskAnswered(input, reply.answers)
+    return { said, refused: false, outcome: { status: "answered", answers, notes } }
+  }
+  const chat = reply.type === "declined" && reply.chat
+  const said = chat ? QUESTION_TO_CHAT : TOOL_DECLINED
+  return { said, refused: true, outcome: { status: "denied", said, why: chat ? "chat" : "declined", note: "" } }
 }

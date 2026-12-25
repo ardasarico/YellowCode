@@ -3,7 +3,15 @@ import { endSession, interruptFailed, openHeldAsk, restartSession, showEarly } f
 import { appVersion } from "../../build-info.ts"
 import { CLAUDE_MODES } from "./lists.ts"
 import { liveProvider } from "./provider.ts"
-import { OWN_ASK, type McpMessage } from "./wire/messages.ts"
+import { type McpMessage } from "./wire/messages.ts"
+import { OWN_ASK } from "../../own-tools/names.ts"
+import {
+  DECLINED_WITH_NOTE,
+  NOT_SHOWN,
+  QUESTION_TO_CHAT,
+  SUBAGENT_ASK,
+  TOOL_DECLINED,
+} from "../../own-tools/ask-answer.ts"
 import * as outgoing from "./wire/outgoing.ts"
 import { createAskServer } from "./connection/ask-server.ts"
 import { claudeArgs, type Launch, launchOf, type Spawn } from "./connection/args.ts"
@@ -88,11 +96,11 @@ export const outgoingCases: Record<string, string> = {
   "agentMessage name cleaned": agentMessage("task-2", ' the "lint"\n\t agent ', "Line one\nLine two"),
   shellContext: SHELL,
   "shellContext no output": outgoing.shellContext("true", ""),
-  TOOL_DECLINED: outgoing.TOOL_DECLINED,
-  DECLINED_WITH_NOTE: outgoing.DECLINED_WITH_NOTE,
-  QUESTION_TO_CHAT: outgoing.QUESTION_TO_CHAT,
-  NOT_SHOWN: outgoing.NOT_SHOWN,
-  SUBAGENT_ASK: outgoing.SUBAGENT_ASK,
+  TOOL_DECLINED: TOOL_DECLINED,
+  DECLINED_WITH_NOTE: DECLINED_WITH_NOTE,
+  QUESTION_TO_CHAT: QUESTION_TO_CHAT,
+  NOT_SHOWN: NOT_SHOWN,
+  SUBAGENT_ASK: SUBAGENT_ASK,
   errorResponse: outgoing.errorResponse("req-1", "YellowCode does not support elicitation"),
   answerElicitation: outgoing.answerElicitation("req-9", { action: "accept", content: { port: 8080 } }),
   allowTool: outgoing.allowTool("req-2", { command: "ls" }),
@@ -107,8 +115,8 @@ export const outgoingCases: Record<string, string> = {
   "allowTool setMode": outgoing.allowTool("req-4", { file_path: "notes.md" }, [
     { type: "setMode", mode: "acceptEdits", destination: "session" },
   ]),
-  denyTool: outgoing.denyTool("req-5", outgoing.TOOL_DECLINED),
-  "denyTool note": outgoing.denyTool("req-6", `${outgoing.DECLINED_WITH_NOTE}use rg instead`),
+  denyTool: outgoing.denyTool("req-5", TOOL_DECLINED),
+  "denyTool note": outgoing.denyTool("req-6", `${DECLINED_WITH_NOTE}use rg instead`),
   answerQuestions: outgoing.answerQuestions("req-7", PAGES, PAGE_ANSWERS, {}),
   "answerQuestions notes": outgoing.answerQuestions("req-8", PAGES, PAGE_ANSWERS, {
     "Storage?": "keep it local",
@@ -156,13 +164,9 @@ export const outgoingCases: Record<string, string> = {
     "rpc-2",
     outgoing.allowAnswers("ask-2", MATRIX, { "Tests pass": "Yes", "Docs updated": "Unsure" }, { "Docs updated": "x" }),
   ),
-  "ownAskReply declined": outgoing.ownAskReply(ASK, 8, outgoing.denyTool("ask-1", outgoing.TOOL_DECLINED)),
-  "ownAskReply declined note": outgoing.ownAskReply(
-    ASK,
-    9,
-    outgoing.denyTool("ask-1", `${outgoing.DECLINED_WITH_NOTE}not now`),
-  ),
-  "ownAskReply to chat": outgoing.ownAskReply(ASK, 10, outgoing.denyTool("ask-1", outgoing.QUESTION_TO_CHAT)),
+  "ownAskReply declined": outgoing.ownAskReply(ASK, 8, outgoing.denyTool("ask-1", TOOL_DECLINED)),
+  "ownAskReply declined note": outgoing.ownAskReply(ASK, 9, outgoing.denyTool("ask-1", `${DECLINED_WITH_NOTE}not now`)),
+  "ownAskReply to chat": outgoing.ownAskReply(ASK, 10, outgoing.denyTool("ask-1", QUESTION_TO_CHAT)),
   "ownAskReply unreadable reply": outgoing.ownAskReply(ASK, 11, outgoing.errorResponse("ask-1", "gone")),
   getContextUsageRequest: outgoing.getContextUsageRequest("req-19"),
   getUsageRequest: outgoing.getUsageRequest("req-20"),
@@ -511,7 +515,7 @@ export function scriptedSessions(): Record<string, { steps: Step[]; emitted: unk
         decision_reason_type: "safetyCheck",
       }),
     ),
-    sent(outgoing.denyTool("req-perm-2", `${outgoing.DECLINED_WITH_NOTE}not now`)),
+    sent(outgoing.denyTool("req-perm-2", `${DECLINED_WITH_NOTE}not now`)),
     recv(
       reply("msg-2", [text("Not logged in · Please run /login")], {
         is_api_error_message: true,
@@ -584,7 +588,7 @@ export function scriptedSessions(): Record<string, { steps: Step[]; emitted: unk
       outgoing.ownAskReply(
         { requestId: "req-a1", input: PAGES },
         1,
-        outgoing.denyTool("req-a1", `${outgoing.DECLINED_WITH_NOTE}not now`),
+        outgoing.denyTool("req-a1", `${DECLINED_WITH_NOTE}not now`),
       ),
     ),
     recv(reply("msg-2", [toolUse("toolu-a2", OWN_ASK, MATRIX)])),
@@ -604,7 +608,7 @@ export function scriptedSessions(): Record<string, { steps: Step[]; emitted: unk
       request: mcpRequest(undefined, "notifications/cancelled", { requestId: 3 }),
     }),
     recv(ownAskCall("req-a4", 4, "toolu-a4", PAGES)),
-    sent(outgoing.mcpToolError("req-a4", 4, outgoing.SUBAGENT_ASK)),
+    sent(outgoing.mcpToolError("req-a4", 4, SUBAGENT_ASK)),
     call('openHeldAsk("toolu-a4")', (session) => openHeldAsk(session, "toolu-a4")),
     recv({
       type: "control_request",

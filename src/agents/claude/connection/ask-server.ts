@@ -1,18 +1,12 @@
 import { appVersion } from "../../../build-info.ts"
 import { z } from "zod"
 import type { ClientTool } from "../../../agent/agent.ts"
-import { ownAskProblem } from "../ask-input.ts"
+import { ownAskProblem } from "../../../own-tools/ask-input.ts"
 import { log } from "../../../log/log.ts"
-import { type McpMessage, OWN_ASK, OWN_ASK_SERVER, ownAskCall, type ProtocolMessage } from "../wire/messages.ts"
-import {
-  errorResponse,
-  mcpAck,
-  mcpError,
-  mcpResponse,
-  mcpToolError,
-  NOT_SHOWN,
-  SUBAGENT_ASK,
-} from "../wire/outgoing.ts"
+import { type McpMessage, ownAskCall, type ProtocolMessage } from "../wire/messages.ts"
+import { OWN_ASK, OWN_ASK_SERVER } from "../../../own-tools/names.ts"
+import { errorResponse, mcpAck, mcpError, mcpResponse, mcpToolError } from "../wire/outgoing.ts"
+import { NOT_SHOWN, SUBAGENT_ASK } from "../../../own-tools/ask-answer.ts"
 import { isModServer, serveModTools } from "./mod-tools.ts"
 import { OWN_ASK_TOOL } from "../../../own-tools/ask-tool.ts"
 
@@ -48,7 +42,7 @@ export function createAskServer(
     const parsed = ownAskCall.safeParse(params).data
     if (parsed?.name !== OWN_ASK_TOOL.name)
       return send(mcpError(requestId, rpcId, INVALID_PARAMS, `Unknown tool: ${parsed?.name}`))
-    const problem = ownAskProblem({ toolName: OWN_ASK, input: parsed.input })
+    const problem = ownAskProblem(parsed.input)
     if (problem !== null) return send(mcpToolError(requestId, rpcId, `${NOT_SHOWN}${problem}.`))
     const refuse = () => send(mcpToolError(requestId, rpcId, SUBAGENT_ASK))
     const parent = parents.get(parsed.toolUseId)

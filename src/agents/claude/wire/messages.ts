@@ -340,47 +340,6 @@ export const askUserQuestionInput = z.looseObject({
 // claude's result for a call the user interrupted.
 export const INTERRUPTED_CALL = "The user doesn't want to proceed with this tool use."
 
-// Our own ask reaches the agent as the one tool of an MCP server that YellowCode serves; claude's is an SDK server
-// over stdio.
-export const OWN_ASK_SERVER = "yellowcode"
-export const OWN_ASK = `mcp__${OWN_ASK_SERVER}__ask`
-// The tools for the other open sessions come as client tools of their own SDK server. Listing them never asks.
-export const OWN_SESSIONS_SERVER = "yellowcode-sessions"
-export const OWN_SESSIONS = `mcp__${OWN_SESSIONS_SERVER}__list`
-// The subagent tools likewise; listing the agents never asks.
-export const OWN_AGENTS_SERVER = "yellowcode-agents"
-export const OWN_AGENTS = `mcp__${OWN_AGENTS_SERVER}__agents`
-// The memory tools likewise; none of them asks, and the chat shows what was saved.
-export const OWN_MEMORY_SERVER = "yellowcode-memory"
-export const OWN_MEMORY = `mcp__${OWN_MEMORY_SERVER}`
-
-// Those servers are how the tools get to claude, not the user's servers, so no server list shows them.
-export const isOwnAskServer = (server: { name: string; source?: string | null }) =>
-  [OWN_ASK_SERVER, OWN_SESSIONS_SERVER, OWN_AGENTS_SERVER, OWN_MEMORY_SERVER].includes(server.name) &&
-  server.source === "sdk"
-
-const askPage = z.looseObject({
-  question: z.string(),
-  header: z.string(),
-  multiSelect: z.boolean().optional(),
-  gallery: z.boolean().optional(),
-  options: z.array(
-    z.looseObject({ label: z.string(), description: z.string().optional(), image: z.string().optional() }),
-  ),
-})
-
-// Our own ask tool takes either question pages, in stock's shape plus pictures, or one matrix. Counts and repeats
-// are checked by ownAskProblem, so the model learns what to fix.
-export const ownAskPages = z.looseObject({ questions: z.array(askPage) })
-export const ownAskMatrix = z.looseObject({
-  matrix: z.looseObject({
-    question: z.string(),
-    header: z.string(),
-    rows: z.array(z.looseObject({ label: z.string() })),
-    scale: z.array(z.string()),
-  }),
-})
-
 const rpcId = z.union([z.string(), z.number()])
 
 // The params of a `tools/call` for our server; claude names the model's tool_use in `_meta`.

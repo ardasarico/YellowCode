@@ -4,24 +4,15 @@ import { isAbsolute, join } from "node:path"
 import type { AgentEvent } from "../../agent/events.ts"
 import type { ToolId } from "../../agent/ids.ts"
 import type { FileChange, Hunk, Image, SubagentCall, ToolKind } from "../../agent/tools.ts"
-import {
-  OWN_AGENTS_SERVER,
-  OWN_ASK,
-  OWN_ASK_SERVER,
-  OWN_MEMORY_SERVER,
-  OWN_SESSIONS_SERVER,
-} from "../claude/wire/messages.ts"
+import { OWN_ASK_SERVER } from "../../own-tools/names.ts"
 import { SUMMARY_LENGTH } from "../../session/tool-summary.ts"
 import { oneLine } from "../../text.ts"
-import { questionsOf } from "../claude/ask-input.ts"
 import { diffText, hunksOf, wholeFile } from "../shared/hunks.ts"
 import type { Profile } from "./profile.ts"
 import { at, listAt, metaOf, numberAt, stringAt, type ToolContent, type ToolUpdate } from "./wire.ts"
 import { isRecord } from "../../json.ts"
+import { ownAskQuestions } from "../../own-tools/ask-input.ts"
 
-// YellowCode's own servers, whose tools never ask: the ask is a question itself, and the others tell the chat what
-// they did. The mods' ask, as any server's do.
-export const OWN_SERVERS = [OWN_ASK_SERVER, OWN_SESSIONS_SERVER, OWN_AGENTS_SERVER, OWN_MEMORY_SERVER]
 // The ask's name, on its row too.
 export const ASK = "ask"
 
@@ -228,7 +219,7 @@ export const called = (
   detail: facts.detail,
   command: facts.command,
   background: false,
-  questions: facts.own ? questionsOf(OWN_ASK, givenTo(input)) : null,
+  questions: facts.own ? ownAskQuestions(givenTo(input)) : null,
   agent: facts.agent,
   message: null,
   todos: null,

@@ -4,14 +4,13 @@ import { basename, extname, isAbsolute, join } from "node:path"
 import type { AgentEvent } from "../../agent/events.ts"
 import type { ToolId } from "../../agent/ids.ts"
 import type { FileChange, Image, SubagentCall, ToolKind } from "../../agent/tools.ts"
-import { OWN_ASK } from "../claude/wire/messages.ts"
 import { SUMMARY_LENGTH } from "../../session/tool-summary.ts"
 import { oneLine } from "../../text.ts"
-import { questionsOf } from "../claude/ask-input.ts"
 import { summarizeToolInput } from "../claude/summary.ts"
-import { resultOutcome } from "../claude/outcome.ts"
+import { resultOutcome } from "../../own-tools/ask-result.ts"
 import { hunksOf } from "../shared/hunks.ts"
 import type { ThreadItem } from "./wire/items.ts"
+import { ownAskQuestions } from "../../own-tools/ask-input.ts"
 
 type Called = Extract<AgentEvent, { type: "tool.called" }>
 type Ended = Extract<AgentEvent, { type: "tool.end" }>
@@ -275,7 +274,7 @@ export function calledOf(id: ToolId, call: Call): Called {
     detail: null,
     command: call.command,
     background: false,
-    questions: call.kind === "question" ? questionsOf(OWN_ASK, call.input) : null,
+    questions: call.kind === "question" ? ownAskQuestions(call.input) : null,
     agent: call.agent,
     message: call.message,
     todos: null,
