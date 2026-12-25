@@ -59,6 +59,8 @@ export type CompletionOptions = {
   loadImage: LoadImage
   history?: Accessor<Draft[]>
   onListOpen?: (open: boolean) => void
+  // Whether the prompt holds text.
+  onFilled?: (filled: boolean) => void
   // Called by ↓ on an empty prompt that is not browsing the history.
   onLeaveDown?: () => void
   // Each new `seq` replaces the prompt with `draft`. A `/` typed right after it starts a command in its place.
@@ -196,6 +198,7 @@ export function useCompletion(options: CompletionOptions) {
     // Only typing and pasting add text; an undo that brings a "/ " back must not have its quote closed again.
     const grew = text.length > seen.length
     seen = text
+    options.onFilled?.(text !== "")
     if (grew && text === "!" && options.onBang?.()) {
       edit({ text: "", cursor: 0 })
       return

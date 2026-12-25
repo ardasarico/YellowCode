@@ -282,3 +282,83 @@ test("a typed /clear on an agent with none of its own starts a new session and s
   expect(sent).toEqual([])
   setup.renderer.destroy()
 })
+
+const userSaid = (prompt: string) => ({
+  type: "user" as const,
+  prompt,
+  text: `message ${prompt}`,
+  images: [],
+  to: null,
+  history: false,
+  cutPoint: true,
+  at: 0,
+})
+
+test("any waiting message can be edited or removed, and an edit never replaces what the prompt holds", async () => {
+  const store = createSession()
+  for (const prompt of ["one", "two", "three", "four"]) store.event(userSaid(prompt))
+  const withdrawn: string[] = []
+  const [themed, setThemed] = createSignal(false)
+  const setup = await testRender(
+    () => (
+      <Show when={themed()}>
+        <App
+          session={store.state}
+          lists={store.lists}
+          agent={memoryKind().kind}
+          caps={memoryCaps}
+          model={() => null}
+          workspace={{ cwd: "~/work", branch: null, version: "0.0.0" }}
+          replay={null}
+          settingsProblem={null}
+          provider={provider}
+          sessions={{ list: () => Promise.resolve({ entries: [], names: null }), open: () => {} }}
+          onSubmit={() => true}
+          onWithdraw={(prompt) => {
+            withdrawn.push(prompt)
+            store.event({ type: "user.withdrawn", prompt, at: 0 })
+            return Promise.resolve(true)
+          }}
+          onAnswer={() => {}}
+          onQuit={() => {}}
+        />
+      </Show>
+    ),
+    { width: 100, height: 40 },
+  )
+  startTheme(setup.renderer.nativeScene, "terminal")
+  setThemed(true)
+  const screen = async () => {
+    await settle()
+    await setup.renderOnce()
+    return setup.captureCharFrame()
+  }
+  const press = async (...keys: string[]) => {
+    for (const key of keys) setup.mockInput.pressKey(key)
+    return screen()
+  }
+  expect(await screen()).toContain("message four  queued · ↑ edit")
+  setup.mockInput.pressTab()
+  setup.mockInput.pressArrow("up")
+  expect(await screen()).toContain("message three  queued · enter edit · x remove")
+  expect(await press("x")).not.toContain("message three")
+  expect(withdrawn).toEqual(["three"])
+  setup.mockInput.pressTab()
+  await screen()
+  await setup.mockInput.typeText("a draft")
+  await screen()
+  setup.mockInput.pressTab()
+  setup.mockInput.pressEnter()
+  expect(await screen()).toContain("Send or clear what the prompt holds first")
+  expect(withdrawn).toEqual(["three"])
+  setup.mockInput.pressTab()
+  await screen()
+  for (const _ of "a draft") setup.mockInput.pressBackspace()
+  await screen()
+  setup.mockInput.pressTab()
+  setup.mockInput.pressArrow("up")
+  setup.mockInput.pressEnter()
+  expect(await screen()).toContain("❯ message two")
+  expect(withdrawn).toEqual(["three", "two"])
+  setup.renderer.destroy()
+})

@@ -67,6 +67,8 @@ export type UserMessageRowProps = {
   commands: Command[]
   // A message that only changes a setting shows as a ⚙ row.
   settingChange?: (text: string) => SettingChange | null
+  // Shown after "queued".
+  hint?: string | null
   selected: boolean
   expanded: boolean
   selection?: string | null
@@ -89,6 +91,7 @@ function UserMessageRowBase(props: UserMessageRowProps) {
   onCleanup(() => text?.off("line-info-change", update))
   createEffect(() => props.onOverflow(props.item.id, overflowing()))
 
+  const queued = () => (props.item.queue ? `  ${[props.item.queue, props.hint].filter(Boolean).join(" · ")}` : "")
   const change = () => (props.item.images.length === 0 ? (props.settingChange?.(props.item.text.trim()) ?? null) : null)
 
   return (
@@ -101,7 +104,7 @@ function UserMessageRowBase(props: UserMessageRowProps) {
           paddingLeft={2}
         >
           <text fg={theme.muted} wrapMode="none">
-            {`⚙ ${change()?.label} → ${change()?.value}${props.item.queue ? `  ${props.item.queue}` : ""}`}
+            {`⚙ ${change()?.label} → ${change()?.value}${queued()}`}
           </text>
         </box>
       }
@@ -162,7 +165,7 @@ function UserMessageRowBase(props: UserMessageRowProps) {
               </>
             )}
           </Show>
-          <span style={{ fg: theme.muted }}>{props.item.queue ? `  ${props.item.queue}` : ""}</span>
+          <span style={{ fg: theme.muted }}>{queued()}</span>
         </text>
         <Show when={props.item.delivery}>
           {(delivery) => (

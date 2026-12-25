@@ -60,6 +60,8 @@ type ChatProps = {
   onOpenRef: (id: string) => void
   // Whether a running agent or workflow shows its progress in the agent panel instead of its chat row.
   docked: (id: string) => boolean
+  // The keys for a message still waiting for the agent.
+  waitingHint?: (id: string) => string | null
   // See `imagesBefore` in markdown/refs.ts.
   imagesBefore: (id: string) => number
 }
@@ -147,6 +149,7 @@ function RowView(props: RowProps) {
                 item={user()}
                 commands={props.commands}
                 settingChange={props.settingChange}
+                hint={props.waitingHint?.(user().id)}
                 selected={props.selected === user().id}
                 expanded={props.expanded[user().id] === true}
                 selection={props.selected}

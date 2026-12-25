@@ -44,6 +44,7 @@ export type PromptBarProps = InputBlockProps & {
   ask?: JSX.Element
   history: Accessor<Draft[]>
   onListOpen?: (open: boolean) => void
+  onFilled?: (filled: boolean) => void
   agents?: boolean
   shells?: Shells
   newLines?: NewLines
@@ -122,6 +123,7 @@ function PromptInput(
     provider: InputProvider
     history: Accessor<Draft[]>
     onListOpen?: (open: boolean) => void
+    onFilled?: (filled: boolean) => void
     onLeaveDown?: () => void
     onUnfoldable: (unfoldable: boolean) => void
     hint?: string
@@ -150,6 +152,7 @@ function PromptInput(
     loadImage,
     history: () => props.history(),
     onListOpen: (open) => props.onListOpen?.(open),
+    onFilled: (filled) => props.onFilled?.(filled),
     onLeaveDown: () => props.onLeaveDown?.(),
     onQuit: () => props.onQuit?.(),
     onEscape: () => props.onEscape?.(),
@@ -437,6 +440,7 @@ function PromptBarBase(props: PromptBarProps) {
             provider={props.provider}
             history={props.history}
             onListOpen={props.onListOpen}
+            onFilled={props.onFilled}
             onLeaveDown={props.onLeaveDown}
             onQuit={props.onQuit}
             onEscape={props.onEscape}

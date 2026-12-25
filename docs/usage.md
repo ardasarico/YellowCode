@@ -117,6 +117,7 @@ A program found by name can be the project's too: in the project's folder, `npx 
 | ↓ on an empty prompt         | Your later messages, then the running shells and the agents below the prompt. Enter opens, Esc returns |
 | Tab                          | Move between the prompt and the chat                                                                   |
 | Enter in the chat            | Open or fold the selected item                                                                         |
+| Enter / x in the chat        | On a message that still waits: edit it in the prompt, or remove it                                     |
 | PageUp / PageDown            | Scroll the chat a page, or the plan you are asked to approve                                           |
 | End                          | Jump to the bottom of the chat                                                                         |
 | Shift+Tab                    | Switch to your agent's next permission mode                                                            |

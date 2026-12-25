@@ -574,6 +574,7 @@ export function App(props: AppProps) {
   // The welcome screen goes when the first item arrives, and the prompt bar takes over what its input held. A mod
   // wrapping the prompt rebuilds it, and it comes back the same way. Read as a member, so each new input gets the latest.
   const heldDraft = untrack(() => props.draft) ?? { current: undefined }
+  const [promptFilled, setPromptFilled] = createSignal(false)
   // The next session has no agent this one's prompt wrote to, and starts out of shell mode.
   onCleanup(() => {
     const draft = heldDraft.current
@@ -877,28 +878,65 @@ export function App(props: AppProps) {
   // A message sent after a /clear and still waiting is in both; the history skips repeats in a row.
   const history = () => [...cleared(), ...chatHistory()]
 
+  // The user's own messages the agent has not taken in yet, `index` among all user messages.
+  type WaitingMessage = { id: string; prompt: PromptId; index: number; draft: Draft }
+  const waitingMessages = (): WaitingMessage[] =>
+    userItems().flatMap((item, index) =>
+      item.queue !== "queued" || !item.uuid || item.from || item.to
+        ? []
+        : [{ id: item.id, prompt: item.uuid, index, draft: userDraft(item, index) }],
+    )
   // ↑ asks for each waiting message once; one the agent has taken in by then leaves ↑ to the history.
   const withdrawTried = new Set<PromptId>()
-  const lastWaiting = () => {
-    let index = -1
-    let found: { prompt: PromptId; draft: Draft } | null = null
-    for (const id of props.session.items) {
-      const item = props.session.byId[id]
-      if (item?.kind !== "user") continue
-      index++
-      if (item.queue !== "queued" || !item.uuid || item.from || item.to || withdrawTried.has(item.uuid)) continue
-      found = { prompt: item.uuid, draft: userDraft(item, index) }
-    }
-    return found
+  const lastWaiting = () => waitingMessages().findLast(({ prompt }) => !withdrawTried.has(prompt)) ?? null
+  const takeBack = async (message: WaitingMessage): Promise<boolean> => {
+    withdrawTried.add(message.prompt)
+    if (!(await props.onWithdraw?.(message.prompt))) return false
+    const later = [...drafts].filter(([index]) => index > message.index)
+    drafts.delete(message.index)
+    for (const [index] of later) drafts.delete(index)
+    for (const [index, draft] of later) drafts.set(index - 1, draft)
+    return true
+  }
+  const editWaiting = async (message: WaitingMessage) => {
+    const taken = await takeBack(message)
+    if (taken) setFill((previous) => ({ draft: message.draft, seq: (previous?.seq ?? 0) + 1 }))
+    return taken
   }
   const withdrawLast = () => {
     const waiting = props.onWithdraw && lastWaiting()
     if (!waiting) return false
-    withdrawTried.add(waiting.prompt)
-    void props.onWithdraw?.(waiting.prompt).then((gone) => {
-      if (gone) setFill((previous) => ({ draft: waiting.draft, seq: (previous?.seq ?? 0) + 1 }))
-    })
+    void editWaiting(waiting)
     return true
+  }
+  const selectedWaiting = () =>
+    props.onWithdraw ? waitingMessages().find((message) => message.id === selected()) : undefined
+  // Enter and x on a waiting message of the chat.
+  const changeWaiting = async (message: WaitingMessage, change: "edit" | "remove") => {
+    if (change === "edit" && promptFilled()) return waitNotice("Send or clear what the prompt holds first")
+    const all = waitingMessages()
+    const at = all.findIndex(({ id }) => id === message.id)
+    const next = all[at + 1] ?? all[at - 1]
+    if (change === "edit") {
+      setMessageTo(null)
+      setShellMode(false)
+      setFocus("input")
+    }
+    if (!(await (change === "edit" ? editWaiting(message) : takeBack(message))))
+      return waitNotice(`${called()} already has that message`)
+    if (change === "edit" || focus() !== "chat") return
+    if (next) setSelected(next.id)
+    else setFocus("input")
+  }
+  // What can be done with a waiting message, after its "queued".
+  const waitingHint = (id: string): string | null => {
+    const item = props.session.byId[id]
+    if (!props.onWithdraw || item?.kind !== "user" || item.queue !== "queued") return null
+    const all = waitingMessages()
+    if (!all.some((message) => message.id === id)) return null
+    if (focus() === "chat") return selected() === id ? "enter edit · x remove" : null
+    if (all.at(-1)?.id !== id || promptFilled()) return null
+    return ["↑ edit", ...(all.length > 1 ? hinted("focus", "select") : [])].join(" · ")
   }
 
   const lastUser = createMemo(() => {
@@ -1011,12 +1049,16 @@ export function App(props: AppProps) {
       if (row.kind === "group") return [row.id].concat(expanded[row.id] === true ? row.members : [])
       return row.kind === "end" || row.kind === "rewound" ? [] : [row.id]
     })
-  const selectableIds = () =>
-    rowItems().flatMap((id) => {
+  const selectableIds = () => {
+    const messages = new Set(props.onWithdraw ? waitingMessages().map((message) => message.id) : [])
+    return rowItems().flatMap((id) => {
       if (id.endsWith("/group") || id.endsWith("/run")) return [id]
       const item = props.session.byId[id]
       const own =
-        item?.kind === "tool" || (item?.kind === "thinking" && hasThinkingText(item)) || overflowing[id] === true
+        item?.kind === "tool" ||
+        (item?.kind === "thinking" && hasThinkingText(item)) ||
+        overflowing[id] === true ||
+        messages.has(id)
           ? [id]
           : []
       const parts = item?.kind === "text" ? partsOf(id, item.markdown) : []
@@ -1025,6 +1067,7 @@ export function App(props: AppProps) {
       )
       return own.concat(parts, labels)
     })
+  }
 
   // The image a `[Image N]` mention points at: image N of the latest user message before it that has one.
   const mentionedImages = (itemId: string, n: number) => {
@@ -2037,9 +2080,14 @@ export function App(props: AppProps) {
     }
     if (key.name === "up") moveSelection(-1)
     else if (key.name === "down") moveSelection(1)
-    else if (key.name === "return") {
+    else if ((key.name === "x" || key.name === "delete") && !key.ctrl && !key.meta && !key.shift) {
+      const message = selectedWaiting()
+      if (message) void changeWaiting(message, "remove")
+    } else if (key.name === "return") {
       const id = selected()
-      if (id && labelTarget(id)) openImage(id)
+      const message = selectedWaiting()
+      if (message) void changeWaiting(message, "edit")
+      else if (id && labelTarget(id)) openImage(id)
       else if (id && refTarget(id)) openRef(id)
       else if (id && isAgentRow(id)) setAgentView(id)
       else if (id && isTodoRow(id)) setDialog({ name: "tasks" })
@@ -2690,6 +2738,7 @@ export function App(props: AppProps) {
                 onOpenImage={openImage}
                 onOpenRef={openRef}
                 docked={(id) => docked().has(id)}
+                waitingHint={waitingHint}
                 imagesBefore={imagesOf}
                 earlier={props.earlier ?? false}
                 onReachTop={() => props.onEarlier?.()}
@@ -2710,6 +2759,7 @@ export function App(props: AppProps) {
               ask={askView() ?? sideView()}
               history={history}
               onListOpen={setListOpen}
+              onFilled={setPromptFilled}
               onLeaveDown={() => (shellCount() > 0 ? setFocus("shells") : enterPanel())}
               agents={panel().length > 0}
               shells={{ count: shellCount(), selected: focus() === "shells", onOpen: openShells }}
