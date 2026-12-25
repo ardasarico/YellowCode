@@ -41,7 +41,7 @@ function ThinkingLine() {
   const purr = PURRS[Math.floor(Math.random() * PURRS.length)]
   return (
     <box flexDirection="row">
-      <PawMark running />
+      <PawMark />
       <text fg={theme.muted}>{` ${purr}… ${seconds()}s`}</text>
     </box>
   )

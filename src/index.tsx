@@ -155,6 +155,7 @@ import { noteKey } from "./ui/ask/typing.ts"
 import { invertQueued } from "./ui/invert.ts"
 import { deletedText } from "./ui/rewind/start-ask-dialog.tsx"
 import { firstCapabilities, TerminalCheck, terminalProblem } from "./ui/terminal-check.tsx"
+import { watchImages } from "./ui/images.ts"
 import { builtInSkills } from "./skills/skills.ts"
 
 function fail(message: string): never {
@@ -1294,6 +1295,7 @@ console.warn = (...parts: unknown[]) => log.warn("console", parts.map(String).jo
 watchFocus(renderer)
 const capabilities = firstCapabilities(renderer)
 renderer.addPostProcessFn(invertQueued)
+watchImages(renderer)
 renderer.keyInput.on("keypress", noteKey)
 
 // The renderer's own handlers and Node's warning printer write to the terminal, so ours replace them.

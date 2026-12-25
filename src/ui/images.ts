@@ -1,6 +1,28 @@
-import { type ImageRenderable, NativeImage, type Renderable, RGBA } from "@opentui/core"
+import {
+  CliRenderEvents,
+  type CliRenderer,
+  type ImageRenderable,
+  NativeImage,
+  type Renderable,
+  resolveImageRenderProtocol,
+  RGBA,
+  type TerminalCapabilities,
+} from "@opentui/core"
 import { createMemo, createSignal, onCleanup } from "solid-js"
 import { theme } from "../theme/theme.ts"
+
+// Where the terminal has no way to draw an image, OpenTUI fills its cells with blocks. A picture can still be made out
+// then; a mark of a cell or two cannot, so it is drawn as text.
+export const canDraw = (capabilities: TerminalCapabilities | null) =>
+  resolveImageRenderProtocol("auto", capabilities, true) !== "blocks"
+
+const [drawsImages, setDrawsImages] = createSignal(false)
+export { drawsImages }
+export function watchImages(renderer: CliRenderer): void {
+  const read = () => setDrawsImages(canDraw(renderer.capabilities))
+  read()
+  renderer.on(CliRenderEvents.CAPABILITIES, read)
+}
 
 // A dialog's layers wipe the images under them, so while one is open it draws the tracked images again, dimmed, above
 // its scrim. Without a scrim (no known colors) an image gives way to an empty box of its size instead.

@@ -50,7 +50,7 @@ export function WorkingRow(props: { session: Session; width: number }) {
   return (
     <Show when={text() !== null}>
       <box flexDirection="row" marginTop={1} flexShrink={0}>
-        <PawMark running />
+        <PawMark />
         <text fg={theme.muted} wrapMode="none">
           {` ${line()}`}
         </text>

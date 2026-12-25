@@ -1,9 +1,9 @@
 import { NativeImage, RGBA } from "@opentui/core"
-import { createEffect, createSignal, onCleanup, Show } from "solid-js"
+import { createSignal, onCleanup, Show, untrack } from "solid-js"
 import type { Agent } from "../session/types.ts"
 import { yellow } from "../theme/brand.ts"
 import { theme } from "../theme/theme.ts"
-import { blank, onBackground, trackImage } from "./images.ts"
+import { blank, drawsImages, onBackground, trackImage } from "./images.ts"
 
 // Digits 1-4 are the toes from left to right, X is the pad.
 const PAW = [
@@ -46,6 +46,11 @@ const SCALE = 10
 const TOE_MS = 140
 // Alpha of a toe by how many steps ago it lit up.
 const TRAIL = [255, 140, 70, 70]
+
+// The marks as text, one cell wide.
+const SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
+const ENDED = { completed: "✓", failed: "✗", stopped: "■" }
+const FILLED = ["○", "◔", "◑", "◕", "●"]
 
 type Size = "small" | "medium" | undefined
 
@@ -128,6 +133,14 @@ function Mark(props: { source: NativeImage; size: Size; background: RGBA | null 
   )
 }
 
+function TextMark(props: { text: string; color: RGBA }) {
+  return (
+    <text fg={props.color} flexShrink={0} wrapMode="none">
+      {props.text}
+    </text>
+  )
+}
+
 // Every running paw steps with one clock, which runs only while some paw does.
 const [toeStep, setToeStep] = createSignal(0)
 let runningPaws = 0
@@ -135,45 +148,59 @@ let clock: ReturnType<typeof setInterval> | undefined
 
 function stepWithClock(): void {
   runningPaws += 1
-  if (runningPaws === 1) clock = setInterval(() => setToeStep((value) => (value + 1) % 4), TOE_MS)
+  if (runningPaws === 1) clock = setInterval(() => setToeStep((value) => value + 1), TOE_MS)
   onCleanup(() => {
     runningPaws -= 1
     if (runningPaws === 0) clearInterval(clock)
   })
 }
 
-function Paw(props: { color: RGBA; running: boolean; size?: Size; background?: RGBA | null }) {
+function RunningPaw(props: { color: RGBA; size?: Size; background?: RGBA | null }) {
   // Each paw starts on its first toe, as if it had a clock of its own.
-  const start = toeStep()
-  createEffect(() => {
-    if (props.running) stepWithClock()
-  })
+  const start = untrack(toeStep)
+  stepWithClock()
+  const step = () => toeStep() - start
   return (
-    <Mark
-      source={pawFrame(props.color, props.running ? (toeStep() - start + 4) % 4 : null, props.size)}
-      size={props.size}
-      background={props.background ?? theme.background}
-    />
+    <Show
+      when={drawsImages()}
+      fallback={<TextMark text={SPINNER[step() % SPINNER.length] ?? ""} color={props.color} />}
+    >
+      <Mark
+        source={pawFrame(props.color, step() % 4, props.size)}
+        size={props.size}
+        background={props.background ?? theme.background}
+      />
+    </Show>
   )
 }
 
 export function AgentMark(props: { color: RGBA; state: Agent["state"]; size?: Size; background?: RGBA | null }) {
   const background = () => props.background ?? theme.background
+  const color = () => {
+    if (props.state === "completed") return theme.muted
+    return props.state === "failed" ? theme.error : props.color
+  }
   const still = () => {
-    if (props.state === "completed") return checkImage(theme.muted, props.size)
-    if (props.state === "failed") return crossImage(theme.error, props.size)
-    if (props.state === "stopped") return stoppedImage(props.color, props.size)
+    if (props.state === "completed") return checkImage(color(), props.size)
+    if (props.state === "failed") return crossImage(color(), props.size)
+    if (props.state === "stopped") return stoppedImage(color(), props.size)
     return null
   }
+  const text = () => (props.state === "running" ? "" : ENDED[props.state])
   return (
-    <Show when={still()} fallback={<Paw color={props.color} running size={props.size} background={background()} />}>
-      {(source) => <Mark source={source()} size={props.size} background={background()} />}
+    <Show
+      when={props.state !== "running"}
+      fallback={<RunningPaw color={props.color} size={props.size} background={background()} />}
+    >
+      <Show when={drawsImages() ? still() : null} fallback={<TextMark text={text()} color={color()} />}>
+        {(source) => <Mark source={source()} size={props.size} background={background()} />}
+      </Show>
     </Show>
   )
 }
 
-export function PawMark(props: { running: boolean }) {
-  return <Paw color={yellow(true)} running={props.running} />
+export function PawMark() {
+  return <RunningPaw color={yellow(drawsImages() || theme.rgb)} />
 }
 
 const LENS_CENTER = 27
@@ -227,15 +254,18 @@ function ringImage(color: RGBA, track: RGBA, step: number): NativeImage {
 
 export function ContextRing(props: { fraction: number; color: RGBA; background: RGBA | null }) {
   const step = () => Math.min(RING_STEPS, Math.max(0, Math.round(props.fraction * RING_STEPS)))
+  const quarter = () => FILLED[Math.min(4, Math.max(0, Math.round(props.fraction * 4)))] ?? ""
   return (
-    <Show when={!blank()} fallback={<box width={2} height={1} flexShrink={0} />}>
-      <image
-        ref={trackImage}
-        source={onBackground(ringImage(props.color, theme.frame, step()), props.background)}
-        width={2}
-        height={1}
-        flexShrink={0}
-      />
+    <Show when={drawsImages()} fallback={<TextMark text={quarter()} color={props.color} />}>
+      <Show when={!blank()} fallback={<box width={2} height={1} flexShrink={0} />}>
+        <image
+          ref={trackImage}
+          source={onBackground(ringImage(props.color, theme.frame, step()), props.background)}
+          width={2}
+          height={1}
+          flexShrink={0}
+        />
+      </Show>
     </Show>
   )
 }

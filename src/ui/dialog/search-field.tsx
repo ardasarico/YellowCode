@@ -1,18 +1,17 @@
-import { useRenderer } from "@opentui/solid"
 import { Show } from "solid-js"
 import { theme } from "../../theme/theme.ts"
 import { SearchMark } from "../figures.tsx"
 import { cut, cutStart } from "../format.ts"
+import { drawsImages } from "../images.ts"
 import { fill, PAD_X } from "./list-view.tsx"
+
+// The mark and the space after it.
+const lead = () => (drawsImages() ? 3 : 2)
 
 // The two rows of a magnifier and the query over an underline, which take the accent while the field has the focus.
 // A long query shows its end. A terminal without images gets "/" for the magnifier.
 export function SearchField(props: { query: string; placeholder: string; focused: boolean; width: number }) {
-  const renderer = useRenderer()
-  const drawn = () => renderer.capabilities?.kitty_graphics === true
   const color = () => (props.focused ? theme.accent : theme.frame)
-  // The mark and the space after it.
-  const lead = () => (drawn() ? 3 : 2)
   const room = () => Math.max(0, props.width - lead() - 1)
   const placeholder = () => cut(props.placeholder, props.width - lead())
 
@@ -20,7 +19,7 @@ export function SearchField(props: { query: string; placeholder: string; focused
     <box flexDirection="column" paddingLeft={PAD_X}>
       <box height={1} flexDirection="row">
         <Show
-          when={drawn()}
+          when={drawsImages()}
           fallback={
             <text fg={color()} wrapMode="none" flexShrink={0}>
               /
