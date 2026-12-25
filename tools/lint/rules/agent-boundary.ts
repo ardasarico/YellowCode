@@ -1,8 +1,17 @@
 import type { ESTree, Rule } from "@oxlint/plugins"
 import { dirname, relative, resolve, sep } from "node:path"
 
-// Code only the adapters may use.
+// Each folder in src/agents/ is one agent's adapter, for nobody else; shared/ is for all of them. The rest of the app
+// reaches an agent through src/agent/.
 const ADAPTERS = "src/agents/"
+const SHARED = "shared"
+
+// The adapter a file is part of: undefined outside of src/agents/, "" for a file right in it.
+function adapterOf(file: string): string | undefined {
+  if (!file.startsWith(ADAPTERS)) return undefined
+  const [folder = "", ...inside] = file.slice(ADAPTERS.length).split("/")
+  return inside.length > 0 ? folder : ""
+}
 
 function allowedFiles(options: readonly unknown[]): string[] {
   const first: unknown = options[0]
@@ -15,6 +24,7 @@ export const agentBoundary: Rule = {
     type: "problem",
     messages: {
       adapter: "{{module}} belongs to an agent's adapter; reach the agent through src/agent/ instead.",
+      sibling: "{{module}} belongs to another agent's adapter; what several adapters use goes in src/agents/shared/.",
     },
     schema: [
       {
@@ -26,13 +36,16 @@ export const agentBoundary: Rule = {
   },
   create(context) {
     const allow = allowedFiles(context.options)
+    const inRepo = (path: string) => relative(context.cwd, path).split(sep).join("/")
+    const own = adapterOf(inRepo(context.filename))
     function check(source: ESTree.StringLiteral): void {
       if (!source.value.startsWith(".")) return
-      const module = relative(context.cwd, resolve(dirname(context.filename), source.value))
-        .split(sep)
-        .join("/")
-      if (allow.includes(module)) return
-      if (module.startsWith(ADAPTERS)) context.report({ node: source, messageId: "adapter", data: { module } })
+      const module = inRepo(resolve(dirname(context.filename), source.value))
+      const adapter = adapterOf(module)
+      if (adapter === undefined || allow.includes(module)) return
+      if (own === undefined) context.report({ node: source, messageId: "adapter", data: { module } })
+      else if (adapter !== own && adapter !== SHARED)
+        context.report({ node: source, messageId: "sibling", data: { module } })
     }
 
     return {

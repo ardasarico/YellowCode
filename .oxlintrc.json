@@ -45,11 +45,42 @@
       "rules": { "yellowcode/no-raw-json-parse": "off" }
     },
     {
-      "files": ["src/agent/**", "src/ui/**", "src/session/**", "src/rewind/**", "src/project-key.ts"],
+      "files": ["src/**"],
       "rules": { "yellowcode/agent-boundary": "error" }
     },
     {
-      "files": ["src/ui/**/*.test.ts", "src/ui/**/*.test.tsx", "src/session/**/*.test.ts", "src/rewind/**/*.test.ts"],
+      "files": ["src/live/**"],
+      "rules": {
+        "yellowcode/agent-boundary": [
+          "error",
+          {
+            "allow": [
+              "src/agents/providers.ts",
+              "src/agents/claude/agent.ts",
+              "src/agents/claude/caps.ts",
+              "src/agents/shared/stdio.ts"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/memory/import.ts"],
+      "rules": { "yellowcode/agent-boundary": ["error", { "allow": ["src/agents/claude/projects.ts"] }] }
+    },
+    {
+      "files": ["src/agents/acp/profiles/own-servers.ts"],
+      "rules": { "yellowcode/agent-boundary": ["error", { "allow": ["src/agents/claude/own-mcp.ts"] }] }
+    },
+    {
+      "files": [
+        "src/**/*.test.ts",
+        "src/**/*.test.tsx",
+        "src/index.tsx",
+        "src/cli/command-line.ts",
+        "src/cli/known-agents.ts",
+        "src/agents/providers.ts"
+      ],
       "rules": { "yellowcode/agent-boundary": "off" }
     }
   ],
