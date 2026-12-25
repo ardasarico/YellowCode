@@ -127,6 +127,7 @@ import { openFile, openUrl } from "./dialog/open-file.ts"
 import { FindBar } from "./find/find-bar.tsx"
 import { useFind } from "./find/use-find.ts"
 import { modelName, SAVED_NOTICE, windowTitle } from "./format.ts"
+import { HelpDialog } from "./help/help-dialog.tsx"
 import { hasImage, itemImages, labelId, labelTarget } from "./image-label.tsx"
 import { messageFolds } from "./markdown/folds.ts"
 import { imagesBefore, isImagePath, messageRefs, messageTargets, refId, refsEpoch, refTarget } from "./markdown/refs.ts"
@@ -378,7 +379,7 @@ export type Message = Pick<Prompt, "text" | "images" | "to"> & { now?: boolean }
 type Focus = "input" | "chat" | "panel" | "shells"
 type DialogName =
   | { name: "settings"; tab: SettingsTab; row?: string }
-  | { name: "resume" | "theme" | "export" | "tasks" | "providers" | "palette" }
+  | { name: "resume" | "theme" | "export" | "tasks" | "providers" | "palette" | "help" }
   // `back`: opened from the Status tab of /settings, where Esc returns to.
   | { name: StatusList; back?: boolean }
   | { name: "rewind"; extras: RewindExtras | null; late: Promise<RewindExtras | null> | null }
@@ -2321,6 +2322,7 @@ export function App(props: AppProps) {
       return false
     }
     if (command === "/report") void copyReport()
+    else if (command === "/help") setDialog({ name: "help" })
     else if (command === "/settings") setDialog({ name: "settings", tab: "config" })
     else if (command === "/resume") setDialog({ name: "resume" })
     else if (command === "/providers") setDialog({ name: "providers" })
@@ -3007,6 +3009,23 @@ export function App(props: AppProps) {
       </Show>
       <Show when={dialog()?.name === "palette"}>
         <PaletteDialog rows={paletteSource()} onRun={runPalette} onClose={() => setDialog(null)} />
+      </Show>
+      <Show when={dialog()?.name === "help"}>
+        <HelpDialog
+          commands={props.provider.commands()}
+          rewinds={props.rewind !== undefined}
+          onRun={(name) => {
+            setDialog(null)
+            setMessageTo(null)
+            setShellMode(false)
+            submit({ text: `/${name}`, images: [], draft: { text: `/${name}`, chips: [] } })
+          }}
+          onOpen={(url) => {
+            setDialog(null)
+            void openUrl(url)
+          }}
+          onClose={() => setDialog(null)}
+        />
       </Show>
       <Show when={dialog()?.name === "memory" && props.memoryFolder}>
         {(folder) => (

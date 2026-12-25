@@ -135,6 +135,8 @@ A program found by name can be the project's too: in the project's folder, `npx 
 
 On the welcome screen, ↓ moves into your recent sessions and Enter opens one.
 
+`/help` shows the keys and commands you need most, with your own keys in place of the defaults.
+
 Ctrl+F searches the whole conversation: messages, replies, thoughts and tool output. What is folded opens while the
 search is at a match inside it. A long conversation from `/resume` is read on as far as the search needs.
 
@@ -191,6 +193,7 @@ It does not open while the agent waits for your answer or another dialog is open
 
 | Command        | What it does                                                                    |
 | -------------- | ------------------------------------------------------------------------------- |
+| `/help`        | The main keys and commands, on one screen                                       |
 | `/rewind`      | Open the timeline of the session to go back to before a prompt, with your files |
 | `/redo`        | Bring back what the last rewind undid, until your next message                  |
 | `/resume`      | Open an earlier session from this project                                       |
