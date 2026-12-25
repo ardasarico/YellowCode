@@ -80,7 +80,7 @@ export type McpState = "connected" | "connecting" | "failed" | "needs-login" | "
 // Only what is safe to show: env, headers and full arguments can hold credentials.
 export type McpConfig = { command: string; package: string | null } | { url: string }
 
-// Where a server is set up. `account`: it comes with the user's account (feature accountConnectors).
+// Where a server is set up. `account`: it comes with the user's account at the agent's vendor.
 export type McpPlace = "project-shared" | "project-private" | "everywhere" | "account" | "builtin" | "managed" | "other"
 
 // `status` and `origin` are the agent's own words for its state and where it comes from, as the dialog shows them; the
@@ -130,8 +130,6 @@ export type Lists = {
   skills: SkillRow[]
   // The servers as the session has them now; they win over the ones in SessionInfo.
   mcp: McpServerRow[]
-  // The plugins the session has loaded now; null: as SessionInfo says.
-  loaded: LoadedPlugin[] | null
   subagents: SubagentRow[]
   rules: RuleRow[]
 }

@@ -77,8 +77,6 @@ export function todoChanges(session: Session): Map<ItemId, TodoChange> {
   return changes
 }
 
-export const todoChange = (session: Session, id: ItemId): TodoChange | null => todoChanges(session).get(id) ?? null
-
 function changeOf(
   call: ToolCall,
   before: Todo[],

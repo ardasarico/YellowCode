@@ -115,7 +115,6 @@ test("an agent with providers lists its models by provider/model, and a pick and
   const grouped: InputProvider = {
     ...provider,
     models: () => (store.state.models ?? []).flatMap((group) => group.models),
-    modelGroups: () => store.state.models ?? [],
   }
   const [themed, setThemed] = createSignal(false)
   const setup = await testRender(

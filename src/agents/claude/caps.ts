@@ -6,15 +6,11 @@ export const CLAUDE_NAME = "Claude Code"
 export const CLAUDE_SHORT_NAME = "Claude"
 
 // Not "rules": claude keeps them in its settings files, which a typed /permissions names.
-const LISTS: ListName[] = ["commands", "models", "modes", "skills", "mcp", "loaded", "subagents"]
+const LISTS: ListName[] = ["commands", "models", "modes", "skills", "mcp", "subagents"]
 
 export const CLAUDE_CAPS: Capabilities = {
-  steer: true,
   queue: false,
-  images: true,
-  fileSuggestions: true,
   askNote: true,
-  ownQuestions: true,
   clientTools: "live",
   mcpServers: "live",
   ownMcpOff: true,
@@ -25,10 +21,8 @@ export const CLAUDE_CAPS: Capabilities = {
   fork: true,
   restart: true,
   subagents: true,
-  backgroundTasks: true,
   backgroundNow: true,
   stopTask: true,
-  taskOutput: true,
   effort: true,
   extraEffort: "ultracode",
   thinking: true,
@@ -39,10 +33,8 @@ export const CLAUDE_CAPS: Capabilities = {
   usageReport: true,
   limits: true,
   cost: true,
-  heldElsewhere: { atOpen: true, live: false },
   lists: LISTS,
   mcp: { toggle: true, reconnect: true, login: true, reach: null, failNotice: false },
   skills: { toggle: true, reload: true },
-  settings: true,
   features: FEATURES,
 }

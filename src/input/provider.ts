@@ -1,5 +1,5 @@
 import type { Accessor } from "solid-js"
-import type { Knob, ModelGroup, ModelRow, ModeRow, SkillRow } from "../agent/lists.ts"
+import type { Knob, ModelRow, ModeRow, SkillRow } from "../agent/lists.ts"
 import type { Command } from "./commands.ts"
 
 // `name` is the text a pick writes after the @.
@@ -17,8 +17,6 @@ export type InputProvider = {
   // The knob a command of the agent's own sets (CommandRow.knob), whether or not the agent has listed it yet.
   knob(name: string): Knob | null
   models: Accessor<ModelRow[]>
-  // For an agent with several providers, `models` by provider; without it, /model shows one list.
-  modelGroups?: Accessor<ModelGroup[]>
   modes: Accessor<ModeRow[]>
   // Null while the agent has not listed them.
   skills: Accessor<SkillRow[] | null>

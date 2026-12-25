@@ -43,8 +43,6 @@ export const model = z.looseObject({
   isDefault: z.boolean(),
 })
 
-export const turnSettingsResult = z.looseObject({ status: z.string() })
-
 export type ThreadSettings = z.output<typeof threadSettings>
 export type CodexModel = z.output<typeof model>
 

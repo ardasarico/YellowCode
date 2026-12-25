@@ -61,7 +61,6 @@ export const listedProvider = (
   setting: () => null,
   knob: () => null,
   models: () => (store().state.models ?? []).flatMap((group) => group.models),
-  modelGroups: () => store().state.models ?? [],
   modes: () => store().state.modes ?? [],
   skills: () => store().lists().skills ?? null,
   settingSources: () => [],

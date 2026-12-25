@@ -6,11 +6,9 @@ export type SettingControl =
   | { type: "number"; min: number | null; max: number | null; step: number; unit: string | null }
   | { type: "text" }
 
-// Rows every agent that has the setting shows in the same place, under these ids.
-export const SHARED_SETTINGS = ["compaction.auto", "compaction.threshold", "web-search"] as const
-
 // One of the agent's own settings in /settings, read through the adapter's allowlist.
 export type SettingRow = {
+  // A setting several agents have goes by the same id in each: compaction.auto, compaction.threshold, web-search.
   id: string
   label: string
   // Rows with the same section sit under one heading inside the agent's group; "" puts the row right under the

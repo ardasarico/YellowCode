@@ -47,8 +47,6 @@ const CACHED = 100
 type Side = TreeEntry | null | undefined
 type Path = { before: Side; after: Side; mixed: boolean }
 
-export type TurnReader = ReturnType<typeof createTurnReader>
-
 export function createTurnReader(snapshots: Snapshots, capture: Capture) {
   const compared = new Map<string, ReturnType<Snapshots["compare"]>>()
 

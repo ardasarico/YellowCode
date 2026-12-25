@@ -5,12 +5,8 @@ export const OPENCODE_NAME = "opencode"
 
 // Each stage turns on only what it built, so the UI never offers what is not there yet.
 export const OPENCODE_CAPS: Capabilities = {
-  steer: true,
   queue: true,
-  images: true,
-  fileSuggestions: true,
   askNote: true,
-  ownQuestions: true,
   clientTools: "live",
   mcpServers: "start",
   ownMcpOff: true,
@@ -24,10 +20,8 @@ export const OPENCODE_CAPS: Capabilities = {
   restart: true,
   subagents: true,
   switchesAsks: true,
-  backgroundTasks: true,
   backgroundNow: true,
   stopTask: true,
-  taskOutput: true,
   effort: true,
   extraEffort: null,
   thinking: false,
@@ -37,7 +31,6 @@ export const OPENCODE_CAPS: Capabilities = {
   usageReport: false,
   limits: true,
   cost: true,
-  heldElsewhere: { atOpen: false, live: false },
   lists: ["rules", "modes", "models", "commands", "skills", "mcp"],
   mcp: {
     toggle: true,
@@ -47,6 +40,5 @@ export const OPENCODE_CAPS: Capabilities = {
     failNotice: true,
   },
   skills: { toggle: false, reload: false },
-  settings: true,
   features: [],
 }

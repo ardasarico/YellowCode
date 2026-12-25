@@ -5,7 +5,7 @@ import { feed } from "../agents/claude/translate.ts"
 import { parse } from "../protocol/parse.ts"
 import { parseRecording } from "../source/recording.ts"
 import { createSession } from "./session.ts"
-import { todoChange, todoList } from "./todos.ts"
+import { todoChanges, todoList } from "./todos.ts"
 
 test("follows Claude's task list and says what each call changed", () => {
   const session = createSession()
@@ -16,8 +16,8 @@ test("follows Claude's task list and says what each call changed", () => {
     "1 done Write the parser",
     "2 active Add tests",
   ])
-  const changes = ["toolu_mock0000", "toolu_mock0001", "toolu_mock0002", "toolu_mock0003", "toolu_mock0004"].map((id) =>
-    todoChange(session.state, id),
+  const changes = ["toolu_mock0000", "toolu_mock0001", "toolu_mock0002", "toolu_mock0003", "toolu_mock0004"].map(
+    (id) => todoChanges(session.state).get(id) ?? null,
   )
   expect(changes).toEqual([
     null,

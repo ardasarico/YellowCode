@@ -127,8 +127,6 @@ export function safeText(text: string, command?: string): string {
   })
 }
 
-export const commandOf = (config: unknown) => stdioConfig.safeParse(unwrapped(config)).data?.command
-
 // Flags that take no value, so the package still comes right after them.
 const BARE_FLAGS = new Set(["-y", "--yes", "-q", "--quiet"])
 const PACKAGE_NAME = /^(@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]*(@[\w.^~<>=*-]+)?$/i

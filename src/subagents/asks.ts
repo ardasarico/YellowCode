@@ -96,8 +96,6 @@ export function childAsks(parent: Sink, free: () => boolean = () => false) {
   }
 }
 
-export type ChildAsks = ReturnType<typeof childAsks>
-
 // YellowCode's own asks on a child's behalf, built like peerAsk.
 const OWN = "subagent-"
 const DONT = "dont"

@@ -196,6 +196,7 @@ export type AgentKind = {
   // An earlier session's events, the latest page first; null starts from the end. Refs here and in `heldElsewhere`
   // and `fileHistory` come from `sessions()`.
   history(ref: SessionRef, cursor: HistoryCursor | null): Promise<HistoryPage>
+  // Another program has the session open. Absent: the agent cannot tell before it opens one.
   heldElsewhere?(ref: SessionRef): Promise<boolean>
   // Deletes a saved session the way the agent does it itself; absent where it has no way.
   remove?: Remove
@@ -216,9 +217,6 @@ export type AgentKind = {
   // For the same agents: the message that writes a setting, which YellowCode sends as the user's own in place of
   // `settings.write`; null for a setting the agent does not have.
   settingMessage?(id: string, value: SettingValue): string | null
-  // A recording of this agent's own wire, played back as a session. `send` and `answer` release the next recorded
-  // message or reply; other intents do nothing.
-  replay?(path: string): Promise<Agent>
 }
 
 // A running session. Each intent the agent takes shows up as events too, so the store learns of it one way.

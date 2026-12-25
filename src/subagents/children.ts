@@ -875,5 +875,3 @@ export function createChildren(options: ChildrenOptions) {
     get: (id: string) => entryOf(id)?.child,
   }
 }
-
-export type Children = ReturnType<typeof createChildren>

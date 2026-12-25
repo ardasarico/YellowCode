@@ -645,7 +645,7 @@ function startClaude(options: StartOptions, store: SessionStore, bridge: Bridge)
     // claude pushes its commands, models, modes and subagents itself.
     refresh(list) {
       if (list === "mcp") current.mcp.refresh()
-      else if (list === "skills" || list === "loaded") current.extensions.refresh()
+      else if (list === "skills") current.extensions.refresh()
     },
     tasks: {
       stop: (id) => outcome(current.tasks.stop(id)),

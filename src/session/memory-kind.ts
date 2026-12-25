@@ -5,12 +5,8 @@ import type { AgentEvent } from "../agent/events.ts"
 
 const at = 1000
 export const memoryCaps: Capabilities = {
-  steer: false,
   queue: false,
-  images: false,
-  fileSuggestions: false,
   askNote: false,
-  ownQuestions: false,
   clientTools: "none",
   mcpServers: "none",
   ownMcpOff: false,
@@ -21,10 +17,8 @@ export const memoryCaps: Capabilities = {
   fork: false,
   restart: false,
   subagents: false,
-  backgroundTasks: false,
   backgroundNow: false,
   stopTask: false,
-  taskOutput: false,
   effort: false,
   extraEffort: null,
   thinking: false,
@@ -34,11 +28,9 @@ export const memoryCaps: Capabilities = {
   usageReport: false,
   limits: false,
   cost: false,
-  heldElsewhere: { atOpen: false, live: false },
   lists: [],
   mcp: { toggle: false, reconnect: false, login: false, reach: null, failNotice: false },
   skills: { toggle: false, reload: false },
-  settings: false,
   features: [],
 }
 const refused = () => Promise.resolve({ ok: false as const, problem: "not in memory" })

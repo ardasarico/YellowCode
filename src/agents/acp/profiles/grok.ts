@@ -109,14 +109,10 @@ function accountOf(usage: unknown): AccountLimits {
 }
 
 function limitsOf(usage: unknown): Told[] {
-  const { plan, windows } = accountOf(usage)
-  const timed = windows.flatMap((window) =>
+  const timed = accountOf(usage).windows.flatMap((window) =>
     window.resetsAt === null ? [] : [{ ...window, resetsAt: window.resetsAt }],
   )
-  return [
-    ...(plan ? [event({ type: "account", plan })] : []),
-    ...(timed.length > 0 ? [event({ type: "limits", windows: timed, warning: null })] : []),
-  ]
+  return timed.length > 0 ? [event({ type: "limits", windows: timed, warning: null })] : []
 }
 
 const USAGE = "_x.ai/account/usage"

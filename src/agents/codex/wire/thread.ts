@@ -119,7 +119,6 @@ export const page = z.looseObject({ data: z.array(z.unknown()), nextCursor: z.st
 
 export type Thread = z.output<typeof thread>
 export type Turn = z.output<typeof turn>
-export type TurnError = z.output<typeof turnError>
 
 export type Result<T> = { kind: "ok"; value: T } | { kind: "unreadable"; what: string }
 
@@ -128,8 +127,6 @@ export function resultOf<T extends z.ZodType>(value: unknown, schema: T, what: s
   const parsed = schema.safeParse(value)
   return parsed.success ? { kind: "ok", value: parsed.data } : { kind: "unreadable", what }
 }
-
-export const turnSteerResult = z.looseObject({ turnId: z.string() })
 
 // thread/queue/list: what waits to run after the turn, oldest first.
 export const queuePage = z.looseObject({

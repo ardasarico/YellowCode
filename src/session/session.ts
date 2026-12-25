@@ -720,12 +720,6 @@ export function createSession(options?: { idPrefix?: string; starting?: boolean;
       case "todos":
         if (!hiding) setState("todos", structuredClone(event.items))
         return
-      // Not handled yet: nothing sends them yet, or a later stage handles them.
-      case "held":
-      case "extraEffort":
-      case "account":
-      case "workflow.draft":
-        return
       case "cut":
         return cutElsewhere(event.before)
       case "cut.undone":

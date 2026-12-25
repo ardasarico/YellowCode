@@ -2,28 +2,19 @@ import type { ListName } from "./lists.ts"
 
 // Features only some agents have, each named by what it does.
 export const FEATURES = [
-  // Multi-agent runs with phases, reported as one task.
-  "workflows",
   // The user writes to a running subagent (Prompt.to).
   "agentMessages",
-  // MCP servers that come with the user's account at the agent's vendor.
-  "accountConnectors",
   // The agent keeps file backups of its own that rewind can import.
   "fileHistory",
 ] as const
 
 export type Feature = (typeof FEATURES)[number]
 
-// A missing feature is off, never emulated; a method behind an off capability is never called.
+// A missing feature is off, never emulated.
 export type Capabilities = {
-  // While a turn runs, a prompt can go into it at the next step (`steer`) or wait for it to end (`queue`).
-  steer: boolean
+  // A prompt sent while a turn runs can wait for it to end; else it goes into the turn at the next step.
   queue: boolean
-  images: boolean
-  fileSuggestions: boolean
   askNote: boolean
-  // Our own ask tool stands in for the agent's question tool.
-  ownQuestions: boolean
   // Tools and MCP servers YellowCode hands over: only when the session starts, or at any time.
   clientTools: "none" | "start" | "live"
   mcpServers: "none" | "start" | "live"
@@ -45,11 +36,9 @@ export type Capabilities = {
   subagents: boolean
   // An open session can start or stop asking before every edit and shell command.
   switchesAsks?: boolean
-  backgroundTasks: boolean
   // Ctrl+B: what runs in the foreground goes on in the background.
   backgroundNow: boolean
   stopTask: boolean
-  taskOutput: boolean
   effort: boolean
   // A switch beyond the effort levels, under the agent's own name for it; null when there is none.
   extraEffort: string | null
@@ -67,14 +56,11 @@ export type Capabilities = {
   // False: a limit of its own lasts too long to wait for, such as a month's.
   limitWait?: boolean
   cost: boolean
-  // The agent can tell that another program has the session: before it opens, and while it runs.
-  heldElsewhere: { atOpen: boolean; live: boolean }
   // The lists the agent fills; the UI hides the rest.
   lists: readonly ListName[]
   // `reach`: who else the server actions reach, said under them; null when it is this session alone.
   // `failNotice`: a server that turns failed in the MCP list raises a notice while the sidebar is hidden.
   mcp: { toggle: boolean; reconnect: boolean; login: boolean; reach: string | null; failNotice: boolean }
   skills: { toggle: boolean; reload: boolean }
-  settings: boolean
   features: readonly Feature[]
 }

@@ -99,14 +99,6 @@ export type AskLine = { text: string; warn: boolean; group?: number; whenCut?: b
 export type AskPreview =
   | { type: "diff"; files: { path: string; hunks: Hunk[] }[] }
   | { type: "lines"; lines: AskLine[] }
-  // A multi-agent run's plan (feature workflows); `source` is what "view the script" shows.
-  | {
-      type: "phases"
-      name: string
-      source: string
-      phases: { title: string; detail: string; agents: { label: string; prompt: string }[] }[]
-      loose: { label: string; prompt: string }[]
-    }
 
 export type Ask = {
   id: AskId

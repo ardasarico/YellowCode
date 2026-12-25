@@ -92,19 +92,13 @@ type Events =
   // `problem` is null when it went away because YellowCode closed it. `final`: the session itself is gone (deleted
   // elsewhere), so a restart has nothing to go back to.
   | { type: "ended"; problem: { text: string; detail: string[] } | null; final?: true }
-  // Another program opened this session, or let it go, while it runs.
-  | { type: "held"; elsewhere: boolean }
 
   // Session
   | { type: "info"; info: SessionInfo }
   | { type: "mode"; mode: ModeId }
   | { type: "model"; model: ModelRef | null }
   | { type: "effort"; effort: EffortId | null }
-  // `asked`: the switch is on, though the model may not have it.
-  | { type: "extraEffort"; on: boolean; asked: boolean }
   | { type: "title"; title: string }
-  // The plan the account is on, such as "Pro".
-  | { type: "account"; plan: string | null }
   | { type: "lists"; lists: Partial<Lists> }
   // The agent started the conversation over (a /clear).
   | { type: "reset" }
@@ -316,9 +310,8 @@ type Events =
   | { type: "cut.undone" }
   | { type: "cut.committed" }
 
-  // Only from agents with the matching feature
-  // workflows: a workflow call while its input still streams.
-  | { type: "workflow.draft"; call: ToolId; name: string | null; script: string }
+  // Only from some agents
+  // Where a task of kind "workflow" stands.
   | { type: "workflow"; task: TaskId; progress: WorkflowProgress }
   // agentMessages: a message reached its subagent, or woke it up again.
   | { type: "delivered"; prompt: PromptId; how: "sent" | "resumed" }

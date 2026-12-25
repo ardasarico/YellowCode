@@ -21,7 +21,6 @@ const rowsOf = <T extends z.ZodType>(row: T) =>
     .catch(undefined)
 
 const block = z.looseObject({ type: z.string(), text, data: text, mimeType: text })
-export type Block = z.output<typeof block>
 
 // A part of what a tool call shows: a block, or a file's old and new text.
 const toolContent = z.union([
@@ -108,7 +107,6 @@ export function sessionUpdate(params: unknown): SessionUpdate | null {
 }
 
 const permissionOption = z.looseObject({ optionId: z.string(), name: text, kind: text })
-export type PermissionOption = z.output<typeof permissionOption>
 
 export const permissionRequest = z.looseObject({
   sessionId: z.string(),
