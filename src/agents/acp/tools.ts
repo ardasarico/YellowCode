@@ -10,7 +10,7 @@ import {
   OWN_ASK_SERVER,
   OWN_MEMORY_SERVER,
   OWN_SESSIONS_SERVER,
-} from "../../protocol/messages.ts"
+} from "../claude/wire/messages.ts"
 import { SUMMARY_LENGTH } from "../../session/tool-summary.ts"
 import { oneLine } from "../../text.ts"
 import { questionsOf } from "../claude/ask-input.ts"

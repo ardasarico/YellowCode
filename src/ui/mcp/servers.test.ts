@@ -3,10 +3,10 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { mcpRows } from "../../agents/claude/mcp-rows.ts"
 import { feed } from "../../agents/claude/translate.ts"
-import { parse } from "../../protocol/parse.ts"
+import { parse } from "../../agents/claude/wire/parse.ts"
 import { createSession } from "../../session/session.ts"
 import type { McpServer } from "../../session/types.ts"
-import { parseRecording } from "../../source/recording.ts"
+import { parseRecording } from "../../agents/claude/connection/recording.ts"
 import { mcpEntries } from "./servers.ts"
 
 test("servers group by where they come from, problems first, with short names and their own tools", () => {

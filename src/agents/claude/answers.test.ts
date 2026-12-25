@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import type { AskOption } from "../../agent/ask.ts"
-import { OWN_ASK, ownAskResult, type PermissionUpdate } from "../../protocol/messages.ts"
+import { OWN_ASK, ownAskResult, type PermissionUpdate } from "./wire/messages.ts"
 import {
   allowAnswers,
   allowTool,
@@ -10,8 +10,8 @@ import {
   ownAskReply,
   QUESTION_TO_CHAT,
   TOOL_DECLINED,
-} from "../../protocol/outgoing.ts"
-import { parse } from "../../protocol/parse.ts"
+} from "./wire/outgoing.ts"
+import { parse } from "./wire/parse.ts"
 import { answersInResult, askKeys } from "./ask-input.ts"
 import type { Ask } from "../../session/types.ts"
 import { answerLine } from "./answers.ts"

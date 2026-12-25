@@ -1,14 +1,14 @@
 import { z } from "zod"
-import type { LiveProvider } from "../agents/claude/provider.ts"
-import { log } from "../log/log.ts"
-import { parseJson, rowsOf } from "../json.ts"
-import { type ProtocolMessage, settingsSources, skillRow, skillsDialog } from "../protocol/messages.ts"
-import { getSettingsRequest, getSkillsDialogRequest } from "../protocol/outgoing.ts"
-import type { SessionStore } from "../session/session.ts"
-import { printable } from "../text.ts"
-import { type CliResult, runClaude } from "./claude-cli.ts"
+import type { LiveProvider } from "../provider.ts"
+import { log } from "../../../log/log.ts"
+import { parseJson, rowsOf } from "../../../json.ts"
+import { type ProtocolMessage, settingsSources, skillRow, skillsDialog } from "../wire/messages.ts"
+import { getSettingsRequest, getSkillsDialogRequest } from "../wire/outgoing.ts"
+import type { SessionStore } from "../../../session/session.ts"
+import { printable } from "../../../text.ts"
+import { type CliResult, runClaude } from "./cli.ts"
 import { type Requests, RequestTimeout } from "./requests.ts"
-import { errorText } from "../errors.ts"
+import { errorText } from "../../../errors.ts"
 
 // Live only: the skills and setting sources claude reports (the dialogs' lists), and skill on/off through claude's
 // own settings editor.

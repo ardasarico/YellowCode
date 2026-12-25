@@ -1,7 +1,7 @@
 import { z } from "zod"
-import { log } from "../log/log.ts"
-import { parseJson } from "../json.ts"
-import { errorResponse } from "../protocol/outgoing.ts"
+import { log } from "../../../log/log.ts"
+import { parseJson } from "../../../json.ts"
+import { errorResponse } from "../wire/outgoing.ts"
 
 export class RequestError extends Error {}
 export class RequestTimeout extends RequestError {}

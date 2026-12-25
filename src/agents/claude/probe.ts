@@ -3,7 +3,7 @@
 // The settings' env and apiKeyHelper still count: what it reads goes to the API address they name, a project's too once
 // its folder is trusted.
 import { z } from "zod"
-import { hostEnv, projectArgs } from "../../source/claude-cli.ts"
+import { hostEnv, projectArgs } from "./connection/cli.ts"
 import { stdioTransport } from "../codex/transport.ts"
 
 const ARGS = [

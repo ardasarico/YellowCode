@@ -1,9 +1,9 @@
-import { appVersion } from "../build-info.ts"
+import { appVersion } from "../../../build-info.ts"
 import { z } from "zod"
-import type { ClientTool } from "../agent/agent.ts"
-import { ownAskProblem } from "../agents/claude/ask-input.ts"
-import { log } from "../log/log.ts"
-import { type McpMessage, OWN_ASK, OWN_ASK_SERVER, ownAskCall, type ProtocolMessage } from "../protocol/messages.ts"
+import type { ClientTool } from "../../../agent/agent.ts"
+import { ownAskProblem } from "../ask-input.ts"
+import { log } from "../../../log/log.ts"
+import { type McpMessage, OWN_ASK, OWN_ASK_SERVER, ownAskCall, type ProtocolMessage } from "../wire/messages.ts"
 import {
   errorResponse,
   mcpAck,
@@ -12,9 +12,9 @@ import {
   mcpToolError,
   NOT_SHOWN,
   SUBAGENT_ASK,
-} from "../protocol/outgoing.ts"
+} from "../wire/outgoing.ts"
 import { isModServer, serveModTools } from "./mod-tools.ts"
-import { OWN_ASK_TOOL } from "../own-tools/ask-tool.ts"
+import { OWN_ASK_TOOL } from "../../../own-tools/ask-tool.ts"
 
 const initializeParams = z.looseObject({ protocolVersion: z.string() })
 

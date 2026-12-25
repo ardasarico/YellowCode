@@ -4,7 +4,7 @@ import { agentCommands, withModCommands } from "../../input/commands.ts"
 import { suggestFiles } from "../../input/files.ts"
 import type { InputProvider } from "../../input/provider.ts"
 import { log } from "../../log/log.ts"
-import type { SettingsSource, SkillRow } from "../../protocol/messages.ts"
+import type { SettingsSource, SkillRow } from "./wire/messages.ts"
 import {
   type Recording,
   recordedCommands,
@@ -12,7 +12,7 @@ import {
   recordedModels,
   recordedSettingsSources,
   recordedSkillRows,
-} from "../../source/recording.ts"
+} from "./connection/recording.ts"
 import { MODELS } from "../../session/settings.ts"
 import { BLOCKED_COMMANDS, CLAUDE_EFFORTS, CLAUDE_MODES, knobOf, settingOf } from "./lists.ts"
 import { type InitLists, skillList } from "./skills.ts"

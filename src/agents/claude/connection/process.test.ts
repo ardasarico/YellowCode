@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { createClaudeSource } from "./claude.ts"
+import { createClaudeSource } from "./process.ts"
 
 const ECHO = `
 for await (const line of console) {

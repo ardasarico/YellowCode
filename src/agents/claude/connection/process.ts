@@ -1,11 +1,11 @@
 /* oxlint-disable no-await-in-loop */
 import { constants } from "node:os"
-import { log } from "../log/log.ts"
-import type { SessionEnd } from "../session/types.ts"
-import { printable } from "../text.ts"
-import { KILL_AFTER_MS } from "../spawn.ts"
-import { hostEnv } from "./claude-cli.ts"
-import { LineTooLong, splitLines } from "../agents/shared/lines.ts"
+import { log } from "../../../log/log.ts"
+import type { SessionEnd } from "../../../session/types.ts"
+import { printable } from "../../../text.ts"
+import { KILL_AFTER_MS } from "../../../spawn.ts"
+import { hostEnv } from "./cli.ts"
+import { LineTooLong, splitLines } from "../../shared/lines.ts"
 import type { Source, SourceEvent } from "./source.ts"
 
 // `closed` is true when the process ended after close() was called.

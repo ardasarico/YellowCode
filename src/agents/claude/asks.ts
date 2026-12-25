@@ -17,7 +17,7 @@ import {
   permissionReply,
   type ProtocolMessage,
   questionAnswers,
-} from "../../protocol/messages.ts"
+} from "./wire/messages.ts"
 import { type Change, changeOf } from "./ask-change.ts"
 import { answersInResult, askKeys, ownAskProblem, questionsOf } from "./ask-input.ts"
 import { summarizeToolInput, wholeToolInput } from "./summary.ts"
@@ -141,7 +141,7 @@ function permissionAsk(id: AskId, request: CanUseTool, folder: string | null): A
   }
 }
 
-// An MCP server's question. One with a secret field opens no ask (`source/live.ts` declines it).
+// An MCP server's question. One with a secret field opens no ask (`connection/live.ts` declines it).
 function elicitationAsk(id: AskId, request: Elicit): Ask | null {
   const server = request.mcp_server_name
   const url = request.mode === "url" ? (request.url ?? "") : null

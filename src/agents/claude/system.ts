@@ -1,7 +1,7 @@
 import type { LimitWindow, SessionInfo } from "../../agent/events.ts"
 import type { McpServerRow } from "../../agent/lists.ts"
 import { log } from "../../log/log.ts"
-import { isOwnAskServer, type ProtocolMessage } from "../../protocol/messages.ts"
+import { isOwnAskServer, type ProtocolMessage } from "./wire/messages.ts"
 import { type Draft, textOf } from "./draft.ts"
 import { LOGIN_HINT, needsLogin } from "./login.ts"
 import { placeOf, shortName, stateOf, toolServer } from "./mcp-rows.ts"

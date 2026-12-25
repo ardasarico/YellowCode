@@ -1,8 +1,8 @@
 import { z } from "zod"
-import type { CommandRow, ModelRow } from "../agent/lists.ts"
-import { toCommandRows, toModelRows } from "../agents/claude/lists.ts"
-import { initInfo } from "../agents/claude/system.ts"
-import { parseJson, rowsOf } from "../json.ts"
+import type { CommandRow, ModelRow } from "../../../agent/lists.ts"
+import { toCommandRows, toModelRows } from "../lists.ts"
+import { initInfo } from "../system.ts"
+import { parseJson, rowsOf } from "../../../json.ts"
 import {
   initializeModels,
   initializeResponse,
@@ -12,10 +12,10 @@ import {
   type SkillRow,
   skillsDialog,
   type SlashCommand,
-} from "../protocol/messages.ts"
-import { parse } from "../protocol/parse.ts"
-import { sessionInfo } from "../session/session.ts"
-import type { SessionInfo } from "../session/types.ts"
+} from "../wire/messages.ts"
+import { parse } from "../wire/parse.ts"
+import { sessionInfo } from "../../../session/session.ts"
+import type { SessionInfo } from "../../../session/types.ts"
 
 const headerSchema = z.object({ cliVersion: z.string(), scenario: z.string(), recordedAt: z.string() })
 const entrySchema = z.object({ t: z.number(), dir: z.enum(["in", "out"]), line: z.string() })

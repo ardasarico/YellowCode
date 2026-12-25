@@ -1,8 +1,8 @@
-import type { OwnMcp } from "../agent/agent.ts"
-import type { ModeId } from "../agent/ids.ts"
-import type { StoredSettings } from "../session/settings-file.ts"
-import { OWN_AGENTS, OWN_ASK, OWN_MEMORY, OWN_SESSIONS } from "../protocol/messages.ts"
-import { instructionsFor } from "../agent/yellowcode-prompt.ts"
+import type { OwnMcp } from "../../../agent/agent.ts"
+import type { ModeId } from "../../../agent/ids.ts"
+import type { StoredSettings } from "../../../session/settings-file.ts"
+import { OWN_AGENTS, OWN_ASK, OWN_MEMORY, OWN_SESSIONS } from "../wire/messages.ts"
+import { instructionsFor } from "../../../agent/yellowcode-prompt.ts"
 
 export const CLAUDE_STREAM_ARGS = [
   "-p",
@@ -87,8 +87,8 @@ function settingsArgs(
 }
 
 // How YellowCode starts claude: the saved thinking display, in the launch's mode. `pluginsOff`: the ids of the
-// installed plugins this run leaves off (agents/claude/plugins.ts); without it they load. `denied`: the names of MCP
-// servers it leaves off (agents/claude/own-mcp.ts).
+// installed plugins this run leaves off (plugins.ts); without it they load. `denied`: the names of MCP
+// servers it leaves off (own-mcp.ts).
 export function claudeArgs(
   stored: Pick<StoredSettings, "thinking">,
   launch: Launch,

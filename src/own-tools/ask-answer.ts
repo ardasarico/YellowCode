@@ -1,6 +1,6 @@
 // Our own ask's answer text, as every agent that hosts the ask gives it to the model.
 import type { Answers } from "../agent/ask.ts"
-import { ownAskMatrix, ownAskPages } from "../protocol/messages.ts"
+import { ownAskMatrix, ownAskPages } from "../agents/claude/wire/messages.ts"
 
 // The model sees notes only under a question's own key, so an additional note joins the last question's notes.
 export function withAdditionalNote(

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { allowTool, userMessage } from "../protocol/outgoing.ts"
+import { allowTool, userMessage } from "../wire/outgoing.ts"
 import { createReplaySource } from "./replay.ts"
 
 const header = { cliVersion: "2.1.293", scenario: "test", recordedAt: "2026-10-07T00:00:00.000Z" }

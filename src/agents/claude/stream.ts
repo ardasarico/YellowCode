@@ -1,5 +1,5 @@
 import type { PartId, ToolId } from "../../agent/ids.ts"
-import type { ProtocolMessage } from "../../protocol/messages.ts"
+import type { ProtocolMessage } from "./wire/messages.ts"
 import { type Draft, textOf } from "./draft.ts"
 import type { Relay } from "./relay.ts"
 import type { Tasks } from "./tasks.ts"

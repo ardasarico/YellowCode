@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { interruptRequest } from "../protocol/outgoing.ts"
+import { interruptRequest } from "../wire/outgoing.ts"
 import { createRequests, RequestError } from "./requests.ts"
 
 const rejection = (reply: Promise<unknown>) =>

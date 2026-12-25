@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
-import type { SettingsSource, SkillRow } from "../../protocol/messages.ts"
-import { loadRecording, recordedInitLists, recordedSettingsSources, recordedSkillRows } from "../../source/recording.ts"
+import type { SettingsSource, SkillRow } from "./wire/messages.ts"
+import { loadRecording, recordedInitLists, recordedSettingsSources, recordedSkillRows } from "./connection/recording.ts"
 import { skillList } from "./skills.ts"
 
 const row = (name: string, source: string, extra: Partial<SkillRow> = {}): SkillRow => ({

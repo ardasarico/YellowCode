@@ -11,10 +11,10 @@ import {
   QUESTION_TO_CHAT,
   shellContext,
   userMessage,
-} from "../protocol/outgoing.ts"
+} from "../agents/claude/wire/outgoing.ts"
 import { subagentMessage } from "../peers/envelope.ts"
-import { parse } from "../protocol/parse.ts"
-import { parseRecording } from "../source/recording.ts"
+import { parse } from "../agents/claude/wire/parse.ts"
+import { parseRecording } from "../agents/claude/connection/recording.ts"
 import { agentMessage } from "./agent-message.ts"
 import { LOGIN_HINT } from "../agents/claude/login.ts"
 import { createSession, withoutOpenMarkers } from "./session.ts"

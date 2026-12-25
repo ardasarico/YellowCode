@@ -1,6 +1,6 @@
 // The account's plan and limits out of a get_usage answer, claude's own words for them in its /usage.
 import type { AccountLimits, AccountWindow } from "../../agent/agent.ts"
-import { usageReply } from "../../protocol/messages.ts"
+import { usageReply } from "./wire/messages.ts"
 import type { z } from "zod"
 import { probing } from "./probe.ts"
 

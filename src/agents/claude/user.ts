@@ -1,4 +1,4 @@
-import type { ProtocolMessage } from "../../protocol/messages.ts"
+import type { ProtocolMessage } from "./wire/messages.ts"
 import { readAgentMessage } from "../../session/agent-message.ts"
 import { type Draft, imagesOf, textOf } from "./draft.ts"
 

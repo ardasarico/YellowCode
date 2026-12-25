@@ -1,6 +1,6 @@
-import { log } from "../log/log.ts"
-import { spawnLimited } from "../spawn.ts"
-import { folderTrusted } from "../trust/folder.ts"
+import { log } from "../../../log/log.ts"
+import { spawnLimited } from "../../../spawn.ts"
+import { folderTrusted } from "../../../trust/folder.ts"
 
 // `code` is null when claude did not end in time and was stopped.
 export type CliResult = { code: number | null; stdout: string; stderr: string }

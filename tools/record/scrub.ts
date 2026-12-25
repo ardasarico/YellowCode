@@ -3,7 +3,12 @@ import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { z } from "zod"
 import { parseJson } from "../../src/json.ts"
-import { HOOKS_ID, parseRecording, SETTINGS_ID, SKILLS_DIALOG_ID } from "../../src/source/recording.ts"
+import {
+  HOOKS_ID,
+  parseRecording,
+  SETTINGS_ID,
+  SKILLS_DIALOG_ID,
+} from "../../src/agents/claude/connection/recording.ts"
 
 const EMAIL = /[\w.+-]+@[\w-]+(\.[\w-]+)+/g
 const initLine = z.looseObject({

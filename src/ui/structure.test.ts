@@ -2,10 +2,10 @@ import { expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { feed } from "../agents/claude/translate.ts"
-import { interruptRequest, userMessage } from "../protocol/outgoing.ts"
-import { parse } from "../protocol/parse.ts"
+import { interruptRequest, userMessage } from "../agents/claude/wire/outgoing.ts"
+import { parse } from "../agents/claude/wire/parse.ts"
 import { createSession } from "../session/session.ts"
-import { parseRecording } from "../source/recording.ts"
+import { parseRecording } from "../agents/claude/connection/recording.ts"
 import { buildRows, foldRuns, groupLabel, runLabel } from "./structure.ts"
 
 function rowsOf(name: string) {

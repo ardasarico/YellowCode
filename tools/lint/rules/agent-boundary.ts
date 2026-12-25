@@ -1,8 +1,8 @@
 import type { ESTree, Rule } from "@oxlint/plugins"
 import { dirname, relative, resolve, sep } from "node:path"
 
-// Code only an agent's adapter may use: Claude's wire and connection.
-const ADAPTER_ONLY = ["src/agents/", "src/protocol/", "src/source/"]
+// Code only the adapters may use.
+const ADAPTERS = "src/agents/"
 
 function allowedFiles(options: readonly unknown[]): string[] {
   const first: unknown = options[0]
@@ -32,8 +32,7 @@ export const agentBoundary: Rule = {
         .split(sep)
         .join("/")
       if (allow.includes(module)) return
-      if (ADAPTER_ONLY.some((path) => (path.endsWith("/") ? module.startsWith(path) : module === path)))
-        context.report({ node: source, messageId: "adapter", data: { module } })
+      if (module.startsWith(ADAPTERS)) context.report({ node: source, messageId: "adapter", data: { module } })
     }
 
     return {

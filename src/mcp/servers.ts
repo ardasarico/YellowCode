@@ -4,7 +4,12 @@ import { z } from "zod"
 import { homePath } from "../paths.ts"
 import { parseJson } from "../json.ts"
 import { projectOf } from "../peers/project.ts"
-import { OWN_AGENTS_SERVER, OWN_ASK_SERVER, OWN_MEMORY_SERVER, OWN_SESSIONS_SERVER } from "../protocol/messages.ts"
+import {
+  OWN_AGENTS_SERVER,
+  OWN_ASK_SERVER,
+  OWN_MEMORY_SERVER,
+  OWN_SESSIONS_SERVER,
+} from "../agents/claude/wire/messages.ts"
 import { MOD_SERVER_PREFIX } from "../mods/host.ts"
 import { saveFile } from "../files.ts"
 import { errorText } from "../errors.ts"

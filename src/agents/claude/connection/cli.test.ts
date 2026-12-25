@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { hostEnv, runClaude } from "./claude-cli.ts"
+import { hostEnv, runClaude } from "./cli.ts"
 
 test("claude's editors run without the marks of a Claude Code session, and with the user's own setup", () => {
   const env = hostEnv({

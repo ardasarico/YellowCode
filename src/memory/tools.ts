@@ -1,6 +1,6 @@
 import { z } from "zod"
 import type { ClientTool } from "../agent/agent.ts"
-import { OWN_MEMORY_SERVER } from "../protocol/messages.ts"
+import { OWN_MEMORY_SERVER } from "../agents/claude/wire/messages.ts"
 import { memoryList } from "./prompt.ts"
 import { forgetMemory, listMemories, MEMORY_TYPES, readMemory, saveMemory } from "./store.ts"
 

@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises"
 import { join } from "node:path"
-import { loadRecording, type RecordingEntry, serializeRecording } from "../../src/source/recording.ts"
+import { loadRecording, type RecordingEntry, serializeRecording } from "../../src/agents/claude/connection/recording.ts"
 import { loadRewindExtras } from "../../src/session/rewind.ts"
 
 const sessionsDir = join(import.meta.dir, "..", "..", "fixtures", "sessions")

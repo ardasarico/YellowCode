@@ -1,5 +1,5 @@
 import type { SkillRow } from "../../agent/lists.ts"
-import type { SettingsSource, SkillRow as ClaudeSkillRow } from "../../protocol/messages.ts"
+import type { SettingsSource, SkillRow as ClaudeSkillRow } from "./wire/messages.ts"
 import { compareSkills } from "../../session/skills.ts"
 
 export type InitLists = { skills: string[]; slashCommands: string[] }

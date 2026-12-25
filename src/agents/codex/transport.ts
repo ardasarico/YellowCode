@@ -6,7 +6,7 @@ import { parseJson } from "../../json.ts"
 import { log } from "../../log/log.ts"
 import { holdsSecret } from "../../memory/store.ts"
 import type { SessionEnd } from "../../session/types.ts"
-import { describeExit } from "../../source/claude.ts"
+import { describeExit } from "../claude/connection/process.ts"
 import { LINE_LIMIT, splitLines } from "../shared/lines.ts"
 import { printable } from "../../text.ts"
 

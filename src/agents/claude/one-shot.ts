@@ -2,7 +2,7 @@ import { z } from "zod"
 import type { OneShotOptions } from "../../agent/agent.ts"
 import { parseJson } from "../../json.ts"
 import { log } from "../../log/log.ts"
-import { hostEnv, projectArgs } from "../../source/claude-cli.ts"
+import { hostEnv, projectArgs } from "./connection/cli.ts"
 import { spawnLimited } from "../../spawn.ts"
 
 const ONE_SHOT_TIMEOUT_MS = 30_000

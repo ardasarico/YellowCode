@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
-import { CLAUDE_MODES } from "../agents/claude/lists.ts"
-import { claudeArgs, launchOf, type Spawn, thinkingArg } from "./claude-args.ts"
+import { CLAUDE_MODES } from "../lists.ts"
+import { claudeArgs, launchOf, type Spawn, thinkingArg } from "./args.ts"
 
 const modeOf = (args: string[]) => args[args.indexOf("--permission-mode") + 1]
 

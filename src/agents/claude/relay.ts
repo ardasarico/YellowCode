@@ -1,5 +1,5 @@
 import type { PartId, PromptId, ToolId } from "../../agent/ids.ts"
-import type { ProtocolMessage } from "../../protocol/messages.ts"
+import type { ProtocolMessage } from "./wire/messages.ts"
 import { readAgentMessage } from "../../session/agent-message.ts"
 import { type Draft, textOf } from "./draft.ts"
 import { stripShellContext } from "./user.ts"

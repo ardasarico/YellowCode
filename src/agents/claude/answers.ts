@@ -6,7 +6,7 @@ import {
   ownAskMatrix,
   ownAskPages,
   type PermissionUpdate,
-} from "../../protocol/messages.ts"
+} from "./wire/messages.ts"
 import {
   allowAnswers,
   allowTool,
@@ -17,7 +17,7 @@ import {
   ownAskReply,
   QUESTION_TO_CHAT,
   TOOL_DECLINED,
-} from "../../protocol/outgoing.ts"
+} from "./wire/outgoing.ts"
 import type { SessionStore } from "../../session/session.ts"
 import type { Ask } from "../../session/types.ts"
 import { ELICITATION } from "./asks.ts"

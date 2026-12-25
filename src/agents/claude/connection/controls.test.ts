@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test"
-import { liveProvider } from "../agents/claude/provider.ts"
-import { createSession } from "../session/session.ts"
-import { controlProblem, pickModel, setKnobs, settings } from "../session/settings.ts"
-import { DEFAULT_MODE } from "../session/settings-file.ts"
+import { liveProvider } from "../provider.ts"
+import { createSession } from "../../../session/session.ts"
+import { controlProblem, pickModel, setKnobs, settings } from "../../../session/settings.ts"
+import { DEFAULT_MODE } from "../../../session/settings-file.ts"
 import { createControls, SEND_DELAY_MS } from "./controls.ts"
 import type { Requests } from "./requests.ts"
 

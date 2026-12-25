@@ -3,7 +3,7 @@
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises"
 import { homedir, userInfo } from "node:os"
 import { dirname, join } from "node:path"
-import { askUserQuestionInput, type AskUserQuestionInput } from "../../src/protocol/messages.ts"
+import { askUserQuestionInput, type AskUserQuestionInput } from "../../src/agents/claude/wire/messages.ts"
 import {
   allowTool,
   answerQuestions,
@@ -15,9 +15,9 @@ import {
   interruptRequest,
   stopTaskRequest,
   userMessage,
-} from "../../src/protocol/outgoing.ts"
-import { parse, type ParseResult } from "../../src/protocol/parse.ts"
-import { CLAUDE_STREAM_ARGS } from "../../src/source/claude-args.ts"
+} from "../../src/agents/claude/wire/outgoing.ts"
+import { parse, type ParseResult } from "../../src/agents/claude/wire/parse.ts"
+import { CLAUDE_STREAM_ARGS } from "../../src/agents/claude/connection/args.ts"
 import { splitLines } from "../../src/agents/shared/lines.ts"
 import {
   HOOKS_ID,
@@ -25,7 +25,7 @@ import {
   SETTINGS_ID,
   SKILLS_DIALOG_ID,
   type RecordingEntry,
-} from "../../src/source/recording.ts"
+} from "../../src/agents/claude/connection/recording.ts"
 import { solidPng } from "./png.ts"
 import { scenarios, type Scenario } from "./scenarios.ts"
 import { bundledNames, createNames, keptNames, learnSkills, scrub, scrubPaths, scrubStreams } from "./scrub.ts"

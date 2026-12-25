@@ -2,7 +2,7 @@ import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promi
 import { copyFileSync, readFileSync, rmSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { dirname, join } from "node:path"
-import { allowTool, answerQuestions, mcpAck, mcpResponse } from "../../../src/protocol/outgoing.ts"
+import { allowTool, answerQuestions, mcpAck, mcpResponse } from "../../../src/agents/claude/wire/outgoing.ts"
 
 type Message = Record<string, any>
 type Step =

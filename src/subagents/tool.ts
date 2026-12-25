@@ -1,4 +1,4 @@
-import { OWN_AGENTS_SERVER } from "../protocol/messages.ts"
+import { OWN_AGENTS_SERVER } from "../agents/claude/wire/messages.ts"
 import { z } from "zod"
 import type { Agent, ClientTool, StartOptions } from "../agent/agent.ts"
 import type { Ask, AskReply } from "../agent/ask.ts"

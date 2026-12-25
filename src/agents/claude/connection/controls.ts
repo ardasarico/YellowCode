@@ -1,8 +1,8 @@
-import type { ModeId } from "../agent/ids.ts"
-import type { ModelRow } from "../agent/lists.ts"
-import { CLAUDE_MODES, commandsOf, EFFORT_LEVELS, type EffortLevel, modelsOf } from "../agents/claude/lists.ts"
-import type { LiveProvider } from "../agents/claude/provider.ts"
-import { log } from "../log/log.ts"
+import type { ModeId } from "../../../agent/ids.ts"
+import type { ModelRow } from "../../../agent/lists.ts"
+import { CLAUDE_MODES, commandsOf, EFFORT_LEVELS, type EffortLevel, modelsOf } from "../lists.ts"
+import type { LiveProvider } from "../provider.ts"
+import { log } from "../../../log/log.ts"
 import {
   appliedSettings,
   commandRows,
@@ -11,7 +11,7 @@ import {
   initializeMode,
   permissionModeReply,
   type ProtocolMessage,
-} from "../protocol/messages.ts"
+} from "../wire/messages.ts"
 import {
   applyFlagSettingsRequest,
   fileSuggestionsRequest,
@@ -19,8 +19,8 @@ import {
   setModelRequest,
   setPermissionModeRequest,
   thinkingDisplayRequest,
-} from "../protocol/outgoing.ts"
-import type { SessionStore } from "../session/session.ts"
+} from "../wire/outgoing.ts"
+import type { SessionStore } from "../../../session/session.ts"
 import {
   controlProblem,
   modeLabel,
@@ -28,10 +28,10 @@ import {
   setControlProblem,
   setKnobs,
   setModelChoices,
-} from "../session/settings.ts"
-import type { Launch } from "./claude-args.ts"
+} from "../../../session/settings.ts"
+import type { Launch } from "./args.ts"
 import type { Requests } from "./requests.ts"
-import { errorText } from "../errors.ts"
+import { errorText } from "../../../errors.ts"
 
 // What the user chose for the conversation, or what claude said it uses. `model` is the id a model row stands for.
 export type Knobs = { model: string | null; effort: EffortLevel | null; ultracode: boolean }

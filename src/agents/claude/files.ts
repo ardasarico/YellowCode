@@ -1,8 +1,8 @@
 import { suggestFiles } from "../../input/files.ts"
 import { log } from "../../log/log.ts"
-import { fileSuggestions } from "../../protocol/messages.ts"
-import { fileSuggestionsRequest } from "../../protocol/outgoing.ts"
-import type { Requests } from "../../source/requests.ts"
+import { fileSuggestions } from "./wire/messages.ts"
+import { fileSuggestionsRequest } from "./wire/outgoing.ts"
+import type { Requests } from "./connection/requests.ts"
 
 const FILES_TIMEOUT_MS = 5000
 const FILE_ROWS = 15

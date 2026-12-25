@@ -1,6 +1,6 @@
 import type { AgentEvent } from "../../agent/events.ts"
 import type { Image } from "../../agent/tools.ts"
-import type { ContentBlock, UserBlock } from "../../protocol/messages.ts"
+import type { ContentBlock, UserBlock } from "./wire/messages.ts"
 
 type Untimed<E> = E extends unknown ? Omit<E, "at"> : never
 

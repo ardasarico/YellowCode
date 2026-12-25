@@ -1,8 +1,8 @@
 /* oxlint-disable no-await-in-loop */
 import { createSignal, type Accessor } from "solid-js"
-import { ownAskProblem } from "../agents/claude/ask-input.ts"
-import { OWN_ASK, ownAskCall } from "../protocol/messages.ts"
-import { parse } from "../protocol/parse.ts"
+import { ownAskProblem } from "../ask-input.ts"
+import { OWN_ASK, ownAskCall } from "../wire/messages.ts"
+import { parse } from "../wire/parse.ts"
 import type { Recording, RecordingEntry } from "./recording.ts"
 import type { Source, SourceEvent } from "./source.ts"
 

@@ -1,7 +1,7 @@
 import type { ModeId } from "../../agent/ids.ts"
 import type { CommandRow, EffortRow, Knob, ModelRow, ModeRow } from "../../agent/lists.ts"
 import { rowsOf } from "../../json.ts"
-import { modelInfo, type ModelInfo, slashCommand, type SlashCommand } from "../../protocol/messages.ts"
+import { modelInfo, type ModelInfo, slashCommand, type SlashCommand } from "./wire/messages.ts"
 
 export type EffortLevel = "low" | "medium" | "high" | "xhigh" | "max"
 

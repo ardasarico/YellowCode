@@ -1,6 +1,6 @@
 import type { TaskId, ToolId } from "../../agent/ids.ts"
 import type { TaskKind, WorkflowProgress } from "../../agent/events.ts"
-import { taskOutput, type ProtocolMessage } from "../../protocol/messages.ts"
+import { taskOutput, type ProtocolMessage } from "./wire/messages.ts"
 import type { Draft } from "./draft.ts"
 import type { Tools } from "./tools.ts"
 

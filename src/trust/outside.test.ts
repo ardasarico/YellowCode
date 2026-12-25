@@ -9,7 +9,7 @@ import { piMcp } from "../agents/pi/mcp.ts"
 import { parseJson } from "../json.ts"
 import { handover } from "../mcp/handover.ts"
 import { loadShared } from "../mcp/trust.ts"
-import { claudeArgs } from "../source/claude-args.ts"
+import { claudeArgs } from "../agents/claude/connection/args.ts"
 import { placeOf, safePath } from "./outside.ts"
 
 function valueOf(text: string): unknown {

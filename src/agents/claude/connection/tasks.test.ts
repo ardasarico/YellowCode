@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test"
-import { feed } from "../agents/claude/translate.ts"
-import { getTaskOutputRequest } from "../protocol/outgoing.ts"
-import { parse } from "../protocol/parse.ts"
-import { createSession } from "../session/session.ts"
+import { feed } from "../translate.ts"
+import { getTaskOutputRequest } from "../wire/outgoing.ts"
+import { parse } from "../wire/parse.ts"
+import { createSession } from "../../../session/session.ts"
 import type { Requests } from "./requests.ts"
 import { createTaskControls } from "./tasks.ts"
 

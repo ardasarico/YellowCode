@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
-import { parse } from "../../protocol/parse.ts"
-import { parseRecording } from "../../source/recording.ts"
+import { parse } from "../../agents/claude/wire/parse.ts"
+import { parseRecording } from "../../agents/claude/connection/recording.ts"
 import { splitBlocks, type Block } from "./blocks.ts"
 import { fitColumns, wrapText } from "./layout.ts"
 

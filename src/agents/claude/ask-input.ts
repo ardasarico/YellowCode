@@ -1,6 +1,6 @@
 import type { z } from "zod"
 import type { QuestionPage, Questions } from "../../agent/ask.ts"
-import { askUserQuestionInput, OWN_ASK, ownAskMatrix, ownAskPages } from "../../protocol/messages.ts"
+import { askUserQuestionInput, OWN_ASK, ownAskMatrix, ownAskPages } from "./wire/messages.ts"
 import type { Ask } from "../../session/types.ts"
 
 const MOST_CHOICES = 4

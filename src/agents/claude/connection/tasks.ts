@@ -1,7 +1,7 @@
-import { log } from "../log/log.ts"
-import { getTaskOutputRequest, stopTaskRequest } from "../protocol/outgoing.ts"
-import type { SessionStore } from "../session/session.ts"
-import { isShell } from "../session/shells.ts"
+import { log } from "../../../log/log.ts"
+import { getTaskOutputRequest, stopTaskRequest } from "../wire/outgoing.ts"
+import type { SessionStore } from "../../../session/session.ts"
+import { isShell } from "../../../session/shells.ts"
 import { RequestError, type Requests, RequestTimeout, RequestUnsent } from "./requests.ts"
 
 const OUTPUT_EVERY_MS = 1000

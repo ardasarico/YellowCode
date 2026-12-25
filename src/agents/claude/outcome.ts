@@ -1,12 +1,6 @@
 import type { AskOutcome } from "../../agent/ask.ts"
-import { INTERRUPTED_CALL } from "../../protocol/messages.ts"
-import {
-  DECLINED_WITH_NOTE,
-  NOT_SHOWN,
-  QUESTION_TO_CHAT,
-  SUBAGENT_ASK,
-  TOOL_DECLINED,
-} from "../../protocol/outgoing.ts"
+import { INTERRUPTED_CALL } from "./wire/messages.ts"
+import { DECLINED_WITH_NOTE, NOT_SHOWN, QUESTION_TO_CHAT, SUBAGENT_ASK, TOOL_DECLINED } from "./wire/outgoing.ts"
 import { answersInResult, askKeys } from "./ask-input.ts"
 
 // The words a no reached claude with, read back into why and the user's note.

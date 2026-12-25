@@ -1,5 +1,5 @@
 import { permissionReply, type PermissionUpdate, questionAnswers, type ElicitationResult } from "./messages.ts"
-import { ownAskAnswerText, withAdditionalNote } from "../own-tools/ask-answer.ts"
+import { ownAskAnswerText, withAdditionalNote } from "../../../own-tools/ask-answer.ts"
 import { parse } from "./parse.ts"
 
 export type OutgoingImage = {

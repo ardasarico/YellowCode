@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { z } from "zod"
-import { scenarios } from "../../tools/record/scenarios.ts"
+import { scenarios } from "../../../../tools/record/scenarios.ts"
 import {
   BUILTIN_AGENTS,
   bundledNames,
@@ -11,14 +11,14 @@ import {
   learnSkills,
   rewrite,
   SAMPLE_SERVER,
-} from "../../tools/record/scrub.ts"
-import { parseRecording } from "../source/recording.ts"
-import { parseJson } from "../json.ts"
+} from "../../../../tools/record/scrub.ts"
+import { parseRecording } from "../connection/recording.ts"
+import { parseJson } from "../../../json.ts"
 import { parse } from "./parse.ts"
 
-const dir = join(import.meta.dir, "..", "..", "fixtures", "sessions")
+const dir = join(import.meta.dir, "..", "..", "..", "..", "fixtures", "sessions")
 const files = readdirSync(dir).filter((file) => file.endsWith(".jsonl"))
-const transcriptsDir = join(import.meta.dir, "..", "..", "fixtures", "transcripts")
+const transcriptsDir = join(import.meta.dir, "..", "..", "..", "..", "fixtures", "transcripts")
 const transcripts = readdirSync(transcriptsDir, { recursive: true, withFileTypes: true }).filter((entry) =>
   entry.isFile(),
 )

@@ -25,7 +25,7 @@ import {
   reloadSkillsReply,
   rewindConversationReply,
   usageReply,
-} from "../../protocol/messages.ts"
+} from "./wire/messages.ts"
 import {
   backgroundTasksRequest,
   cancelQueuedRequest,
@@ -40,16 +40,16 @@ import {
   rewindConversationRequest,
   shellContext,
   userMessage,
-} from "../../protocol/outgoing.ts"
+} from "./wire/outgoing.ts"
 import { agentMessage } from "../../session/agent-message.ts"
 import { hiddenPrompts, rewoundTasks } from "../../session/rewind.ts"
 import type { SessionStore } from "../../session/session.ts"
 import type { Ask } from "../../session/types.ts"
-import type { Spawn } from "../../source/claude-args.ts"
-import type { Recording } from "../../source/recording.ts"
-import type { Speed } from "../../source/replay.ts"
-import { isEffort, type Knobs, modelIdOf } from "../../source/controls.ts"
-import { accepts, connect, type Connection } from "../../source/live.ts"
+import type { Spawn } from "./connection/args.ts"
+import type { Recording } from "./connection/recording.ts"
+import type { Speed } from "./connection/replay.ts"
+import { isEffort, type Knobs, modelIdOf } from "./connection/controls.ts"
+import { accepts, connect, type Connection } from "./connection/live.ts"
 import { searchFiles } from "../shared/find-text.ts"
 import { answerAsk } from "./answers.ts"
 import { CLAUDE, CLAUDE_CAPS, CLAUDE_NAME, CLAUDE_SHORT_NAME } from "./caps.ts"
