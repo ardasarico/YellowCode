@@ -7,26 +7,36 @@ import { parseJson } from "../json.ts"
 import { SIDEBAR_MIN_WIDTH } from "./layout.ts"
 
 const DEFAULT_SIDEBAR_WIDTH = 40
-const State = z.object({ sidebarWidth: z.number().int().min(SIDEBAR_MIN_WIDTH) })
+// `terminals`: the ones whose check screen was answered with Continue.
+const State = z.object({
+  sidebarWidth: z.number().int().min(SIDEBAR_MIN_WIDTH).optional().catch(undefined),
+  terminals: z.array(z.string()).optional().catch(undefined),
+})
+type State = z.output<typeof State>
 
-export function loadSidebarWidth(): number {
+function load(): State {
   let text: string
   try {
     text = readFileSync(homePath("state.json"), "utf8")
   } catch {
-    return DEFAULT_SIDEBAR_WIDTH
+    return {}
   }
   const json = parseJson(text)
-  const state = json.ok ? State.safeParse(json.value) : null
-  return state?.success ? state.data.sidebarWidth : DEFAULT_SIDEBAR_WIDTH
+  return (json.ok && State.safeParse(json.value).data) || {}
 }
 
-export function saveSidebarWidth(width: number): void {
+function save(change: State): void {
   const path = homePath("state.json")
   try {
     mkdirSync(dirname(path), { recursive: true })
-    writeFileSync(path, `${JSON.stringify({ sidebarWidth: width })}\n`)
+    writeFileSync(path, `${JSON.stringify({ ...load(), ...change })}\n`)
   } catch (error) {
-    log.warn("cannot save the sidebar width", error)
+    log.warn("cannot save state.json", error)
   }
 }
+
+export const loadSidebarWidth = () => load().sidebarWidth ?? DEFAULT_SIDEBAR_WIDTH
+export const saveSidebarWidth = (width: number) => save({ sidebarWidth: width })
+
+export const terminalKnown = (name: string) => load().terminals?.includes(name) ?? false
+export const rememberTerminal = (name: string) => save({ terminals: [...(load().terminals ?? []), name] })

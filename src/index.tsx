@@ -154,8 +154,9 @@ import { forgetRefs } from "./ui/markdown/refs.ts"
 import { noteKey } from "./ui/ask/typing.ts"
 import { invertQueued } from "./ui/invert.ts"
 import { deletedText } from "./ui/rewind/start-ask-dialog.tsx"
-import { firstCapabilities, TerminalCheck, terminalProblem } from "./ui/terminal-check.tsx"
 import { watchImages } from "./ui/images.ts"
+import { firstCapabilities, TerminalCheck, terminalProblem } from "./ui/terminal-check.tsx"
+import { rememberTerminal, terminalKnown } from "./ui/ui-state.ts"
 import { builtInSkills } from "./skills/skills.ts"
 
 function fail(message: string): never {
@@ -1293,9 +1294,9 @@ console.error = (...parts: unknown[]) => log.error("console", parts.map(String).
 console.warn = (...parts: unknown[]) => log.warn("console", parts.map(String).join(" "))
 /* oxlint-enable no-console */
 watchFocus(renderer)
+watchImages(renderer)
 const capabilities = firstCapabilities(renderer)
 renderer.addPostProcessFn(invertQueued)
-watchImages(renderer)
 renderer.keyInput.on("keypress", noteKey)
 
 // The renderer's own handlers and Node's warning printer write to the terminal, so ours replace them.
@@ -1935,8 +1936,9 @@ const sessions = {
   },
 }
 
-const terminal = values["skip-terminal-check"] ? null : terminalProblem(await capabilities)
-if (terminal) log.info("terminal problem", terminal)
+const found = values["skip-terminal-check"] ? null : terminalProblem(await capabilities)
+const terminal = found && !terminalKnown(found.name) ? found : null
+if (terminal) log.info("terminal without images", terminal.name)
 const [checking, setChecking] = createSignal(terminal !== null)
 if (terminal === null) start()
 
@@ -2146,10 +2148,11 @@ themeTextSelection()
 await render(
   () => (
     <Show when={checking() ? terminal : null} fallback={<Main />}>
-      {(found) => (
+      {(shown) => (
         <TerminalCheck
-          problem={found()}
+          problem={shown()}
           onContinue={() => {
+            rememberTerminal(shown().name)
             setChecking(false)
             start()
             tellPicked()

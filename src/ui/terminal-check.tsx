@@ -1,44 +1,63 @@
-import { CliRenderEvents, type CliRenderer, type TerminalCapabilities, TextAttributes } from "@opentui/core"
-import { useKeyboard, useTerminalDimensions } from "@opentui/solid"
-import { createSignal, Index, Show } from "solid-js"
+import { CliRenderEvents, type CliRenderer, type TerminalCapabilities } from "@opentui/core"
+import { useKeyboard, useRenderer, useTerminalDimensions } from "@opentui/solid"
+import { createSignal, Index, type JSX, onCleanup, Show, untrack } from "solid-js"
 import { theme } from "../theme/theme.ts"
+import { canDraw } from "./images.ts"
 import { PixelArt } from "./pixel-art.tsx"
 import { barChars } from "./user-message.tsx"
 import { wordmarkPalette } from "./welcome.tsx"
 import { wordmark } from "./wordmark.ts"
 
-export type TerminalProblem = { kind: "tmux" } | { kind: "no-graphics"; terminal: string }
+// `name` is what the screen calls it and what is remembered: the multiplexer, which hides the terminal around it, else
+// the terminal.
+export type TerminalProblem = { name: string; multiplexer: boolean; capabilities: TerminalCapabilities }
 
 const ANSWER_MS = 500
+const STEP_MS = 20
 const WORDMARK = wordmark()
 const WORDMARK_ROWS = 26
+const PANEL_WIDTH = 76
+const LABEL_WIDTH = 15
 const NAMES: Record<string, string> = { Apple_Terminal: "Terminal.app" }
-const BREAKS = ["images and screenshots your agent shows", "previews of images you paste", "the cat"]
-const CHOICES = ["Continue anyway", "Quit"]
+const GOOD = [
+  { name: "Ghostty", url: "ghostty.org" },
+  { name: "kitty", url: "sw.kovidgoyal.net/kitty" },
+]
 const HINTS: [string, string][] = [
   ["↑↓", "select"],
   ["enter", "confirm"],
   ["esc", "quit"],
 ]
 
-// What the renderer knows before the terminal answers is a guess from the environment, so only the first answer
-// counts. A terminal that never answers is taken as supported.
-export function firstCapabilities(renderer: CliRenderer): Promise<TerminalCapabilities | null> {
-  return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve(null), ANSWER_MS)
-    renderer.once(CliRenderEvents.CAPABILITIES, (capabilities: TerminalCapabilities) => {
-      clearTimeout(timer)
-      resolve(capabilities)
-    })
-  })
+// What the renderer knows before the terminal answers is a guess from the environment, so an answer is waited for. After
+// a busy start it can be there already, and then only the terminal's name tells.
+export async function firstCapabilities(renderer: CliRenderer): Promise<TerminalCapabilities | null> {
+  let waiting = !renderer.capabilities?.terminal.from_xtversion
+  const answered = () => (waiting = false)
+  renderer.once(CliRenderEvents.CAPABILITIES, answered)
+  // In steps: one long timer can end before the answer is read when something kept the process busy.
+  // oxlint-disable-next-line no-await-in-loop, no-unmodified-loop-condition
+  for (let waited = 0; waited < ANSWER_MS && waiting; waited += STEP_MS) await Bun.sleep(STEP_MS)
+  renderer.off(CliRenderEvents.CAPABILITIES, answered)
+  return renderer.capabilities
 }
 
 export function terminalProblem(capabilities: TerminalCapabilities | null): TerminalProblem | null {
-  if (!capabilities) return null
-  if (capabilities.multiplexer !== "none") return { kind: "tmux" }
-  if (capabilities.kitty_graphics) return null
-  const name = capabilities.terminal.name
-  return { kind: "no-graphics", terminal: NAMES[name] ?? (name || "unknown terminal") }
+  if (!capabilities || canDraw(capabilities)) return null
+  const { multiplexer, terminal } = capabilities
+  if (multiplexer !== "none" && multiplexer !== "unknown") return { name: multiplexer, multiplexer: true, capabilities }
+  return { name: NAMES[terminal.name] ?? (terminal.name || "this terminal"), multiplexer: false, capabilities }
+}
+
+// What works differently in it, as "what" and "how".
+function differences({ kitty_keyboard, notifications, rgb }: TerminalCapabilities): [string, string][] {
+  const rows: [string, string][] = [
+    ["Images", "Drawn as coarse blocks. Open one in the chat to see it in your image app."],
+  ]
+  if (!kitty_keyboard) rows.push(["New line", "Ctrl+J. Shift+Enter may send the message instead."])
+  if (!notifications) rows.push(["Notifications", "The terminal's bell rings instead."])
+  if (!rgb) rows.push(["Colors", "Close to the theme's, not exact."])
+  return rows
 }
 
 function Hints() {
@@ -56,12 +75,32 @@ function Hints() {
   )
 }
 
+function Row(props: { label: string; children: JSX.Element }) {
+  return (
+    <box flexDirection="row">
+      <text width={LABEL_WIDTH} flexShrink={0} fg={theme.muted}>
+        {props.label}
+      </text>
+      <text flexGrow={1} flexShrink={1} fg={theme.text} wrapMode="word">
+        {props.children}
+      </text>
+    </box>
+  )
+}
+
 export function TerminalCheck(props: { problem: TerminalProblem; onContinue: () => void; onQuit: () => void }) {
+  const renderer = useRenderer()
   const dimensions = useTerminalDimensions()
   const [cursor, setCursor] = createSignal(0)
-  const choose = (index: number) => (index === 0 ? props.onContinue() : props.onQuit())
-  const tmux = () => props.problem.kind === "tmux"
-  const detected = () => (props.problem.kind === "tmux" ? "tmux" : props.problem.terminal)
+  // Some answers come after the first one, which opened the screen.
+  const [capabilities, setCapabilities] = createSignal(untrack(() => props.problem.capabilities))
+  renderer.on(CliRenderEvents.CAPABILITIES, setCapabilities)
+  onCleanup(() => renderer.off(CliRenderEvents.CAPABILITIES, setCapabilities))
+  const choices = () => [
+    { label: "Continue", note: `not asked again in ${props.problem.name}`, run: props.onContinue },
+    { label: "Quit", note: "", run: props.onQuit },
+  ]
+  const width = () => Math.min(PANEL_WIDTH, dimensions().width - 4)
   const showWordmark = () =>
     dimensions().height >= WORDMARK_ROWS && dimensions().width >= (WORDMARK[0]?.length ?? 0) + 4
 
@@ -70,10 +109,8 @@ export function TerminalCheck(props: { problem: TerminalProblem; onContinue: () 
     key.preventDefault()
     if (key.name === "escape" || (key.ctrl && key.name === "c")) props.onQuit()
     else if (key.name === "up") setCursor(0)
-    else if (key.name === "down") setCursor(CHOICES.length - 1)
-    else if (key.name === "return") choose(cursor())
-    else if (key.name === "1") choose(0)
-    else if (key.name === "2") choose(1)
+    else if (key.name === "down") setCursor(1)
+    else if (key.name === "return") choices()[cursor()]?.run()
   })
 
   return (
@@ -84,72 +121,46 @@ export function TerminalCheck(props: { problem: TerminalProblem; onContinue: () 
       </Show>
       <box
         flexDirection="column"
-        maxWidth={Math.max(0, dimensions().width - 4)}
+        width={width()}
         flexShrink={0}
         paddingX={2}
         paddingY={1}
         backgroundColor={theme.tile ?? theme.band ?? undefined}
         border={["left"]}
-        borderColor={theme.warning}
+        borderColor={theme.accent}
         customBorderChars={barChars}
       >
-        <text fg={theme.warning} attributes={TextAttributes.BOLD} wrapMode="word">
-          {tmux() ? "⚠  tmux doesn't pass images through" : "⚠  This terminal can't show images"}
-        </text>
-        <text fg={theme.muted} wrapMode="word">{`Detected: ${detected()}`}</text>
-        <box height={1} />
         <text fg={theme.text} wrapMode="word">
-          {tmux()
-            ? "YellowCode draws images with the kitty graphics protocol,\nwhich tmux does not forward."
-            : "YellowCode draws images with the kitty graphics protocol."}
+          <span style={{ bold: true }}>{`No images in ${props.problem.name}`}</span>
         </text>
-        <text fg={theme.text} wrapMode="word">
-          In this terminal these look broken or don't show:
+        <text fg={theme.muted} wrapMode="word">
+          YellowCode works here, with these differences:
         </text>
         <box height={1} />
-        <Index each={BREAKS}>
-          {(item) => (
-            <text wrapMode="word">
-              <span style={{ fg: theme.muted }}>· </span>
-              <span style={{ fg: theme.text }}>{item()}</span>
-            </text>
+        <Index each={differences(capabilities())}>{(row) => <Row label={row()[0]}>{row()[1]}</Row>}</Index>
+        <box height={1} />
+        <text fg={theme.text} wrapMode="word">
+          {`To have it all, run YellowCode ${props.problem.multiplexer ? `outside ${props.problem.name}, ` : ""}in one of these:`}
+        </text>
+        <Index each={GOOD}>
+          {(terminal) => (
+            <Row label={terminal().name}>
+              <a href={`https://${terminal().url}`} style={{ fg: theme.accent, underline: true }}>
+                {terminal().url}
+              </a>
+            </Row>
           )}
         </Index>
         <box height={1} />
-        <Show
-          when={!tmux()}
-          fallback={
-            <text fg={theme.text} wrapMode="word">
-              Recommended: run YellowCode outside tmux
+        <Index each={choices()}>
+          {(choice, index) => (
+            <text wrapMode="none" onMouseDown={() => choice().run()}>
+              <span style={{ fg: cursor() === index ? theme.accent : theme.text }}>
+                {`${cursor() === index ? "❯" : " "} ${choice().label}`}
+              </span>
+              <span style={{ fg: theme.muted }}>{choice().note ? `  ${choice().note}` : ""}</span>
             </text>
-          }
-        >
-          <text fg={theme.text} wrapMode="word">
-            {"Recommended: "}
-            <span style={{ bold: true }}>Ghostty</span>
-            {"  "}
-            <a href="https://ghostty.org" style={{ fg: theme.accent, underline: true }}>
-              ghostty.org
-            </a>
-            {"  or "}
-            <span style={{ bold: true }}>kitty</span>
-            {"  "}
-            <a href="https://sw.kovidgoyal.net/kitty/" style={{ fg: theme.accent, underline: true }}>
-              sw.kovidgoyal.net/kitty
-            </a>
-          </text>
-        </Show>
-        <box height={1} />
-        <Index each={CHOICES}>
-          {(choice, index) => {
-            const color = () => (cursor() === index ? theme.accent : theme.text)
-            return (
-              <text onMouseDown={() => choose(index)}>
-                <span style={{ fg: color() }}>{cursor() === index ? "❯ " : "  "}</span>
-                <span style={{ fg: color() }}>{`${index + 1}. ${choice()}`}</span>
-              </text>
-            )
-          }}
+          )}
         </Index>
       </box>
       <box marginTop={1} flexShrink={0}>

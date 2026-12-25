@@ -9,8 +9,8 @@
 - YellowCode is tested with Claude Code 2.1.293, Codex 0.165.0, opencode 2.2.0, Pi 1.4.0 and newer. An older one still
   opens, with a line in the chat saying how to update it. opencode 1 does not open.
 - For images, a terminal that can draw them, such as [Ghostty](https://ghostty.org) or
-  [kitty](https://sw.kovidgoyal.net/kitty/). Other terminals and tmux work without images. YellowCode says so when it
-  starts, and `--skip-terminal-check` skips that screen.
+  [kitty](https://sw.kovidgoyal.net/kitty/). Other terminals and tmux work with images drawn as coarse blocks.
+  YellowCode says what else differs the first time it starts in one, and `--skip-terminal-check` skips that screen.
 
 ## Starting
 
