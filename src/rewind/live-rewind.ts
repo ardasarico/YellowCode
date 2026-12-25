@@ -1,18 +1,31 @@
 import { randomUUID } from "node:crypto"
-import { constants, readFileSync } from "node:fs"
+import { constants, lstatSync, readFileSync, type Stats } from "node:fs"
 import { type FileHandle, lstat, open as openFile } from "node:fs/promises"
-import { join } from "node:path"
+import { isAbsolute, join } from "node:path"
 import { createEffect, createRoot, on } from "solid-js"
 import { z } from "zod"
 import type { PromptId } from "../agent/ids.ts"
 import type { FileBackup } from "../agent/sessions.ts"
+import type { FileChange, ToolKind } from "../agent/tools.ts"
 import { log } from "../log/log.ts"
 import { parseJson } from "../json.ts"
-import type { SessionStore } from "../session/session.ts"
+import type { SessionStore, ToolEvent } from "../session/session.ts"
 import { isShell } from "../session/shells.ts"
 import type { ItemId, Session, ToolCall, UserMessage } from "../session/types.ts"
+import {
+  bytesKey,
+  decoded,
+  type FileCall,
+  type Held,
+  otherHand,
+  SLACK_MS,
+  type Span,
+  textKey,
+  undoWork,
+  type Work,
+} from "./authors.ts"
 import type { Write } from "./restore.ts"
-import { blobId, inRoot, within, writeManifest } from "./common.ts"
+import { blobId, covers, inRoot, within, writeJson, writeManifest } from "./common.ts"
 import { importBackups } from "./import.ts"
 import { fileHash, keepBytes } from "./outside.ts"
 import { type Change, openSnapshots, type Snapshots, type Taken } from "./snapshots.ts"
@@ -24,8 +37,12 @@ const OUTSIDE_LIMIT = 2 * 1024 * 1024
 const STOP_WAIT_MS = 1000
 // Each start takes this one again, so warm-ups leave a single ref behind.
 const WARM_UP = "warm-up"
+// Beside a window's index: the prompts of its session, whose backups no window prunes.
+export const OPEN_FILE = "open.json"
 
-export type Point = Taken & { id: string }
+export type Point = Omit<Taken, "modes" | "big"> & { id: string }
+// A point as it was taken.
+export type Shot = Taken & { id: string }
 
 // One stretch of the agent's work for a prompt: from `before` to `after`. A "turn" is the prompt's own turn or one the
 // agent started by itself after it; an "agent" segment holds the file writes of a background agent the prompt started
@@ -51,11 +68,20 @@ export type Segment = {
   outside: Outside[]
   // Files outside the root the segment changed that cannot be put back: a subagent's call, or no original read.
   outsideKept: string[]
+  // Permissions the changed paths had at `before`, where they are not the usual ones.
+  modes?: Record<string, number>
+  // Paths (absolute outside the root) something other than the agent changed during the segment, and ones that changed
+  // while a command ran, so that it may have been either.
+  yours?: string[]
+  unsure?: string[]
+  // Paths that changed in a way the snapshots do not hold: the content of a file too big for them, or permissions only.
+  unheld?: string[]
   // Imported only: the blob each path held after the prompt's last call that wrote it, where that is known.
   left?: Record<string, string>
 }
 
-export type Outside = { path: string; before: string | null; after: string | null }
+// `mode`: the permissions the file had before the first call.
+export type Outside = { path: string; before: string | null; after: string | null; mode?: number }
 
 // One per prompt, at <store>/prompts/<uuid>.json. Paths are relative to the snapshots' root.
 export type Manifest = {
@@ -80,17 +106,19 @@ export type Capture = {
   // The prompt did not go out after all.
   drop(uuid: string): void
   // Closes the session's prompts as its turns end. The function returned stops that, closing the agent segments still
-  // open first.
-  follow(session: SessionStore): () => void
+  // open first. `source` is the session it goes on from, whose id its older prompts carry when it is a copy.
+  follow(session: SessionStore, source?: string): () => void
   // Closes the background agents' open segments with a snapshot taken now; resolves once their manifests are written.
   settle(): Promise<void>
   // At quit: no take starts any more, and the snapshots no manifest names are dropped once the takes still running end.
   stop(): Promise<void>
   // A snapshot of the files now that no prompt is waiting for, for a rewind and its /redo. Later agent segments start
   // from it like from any other take. Nothing drops it before release().
-  snapshot(): Promise<Point | null>
+  snapshot(): Promise<Shot | null>
   // The snapshot is not needed any more; its ref goes unless a manifest names it.
   release(point: Promise<Point | null>): void
+  // Snapshots a saved /redo names, which stay when the app quits.
+  keep(ids: readonly string[]): void
   // A session made elsewhere opens: the agent's own backups of its prompts that have no manifest are imported once.
   adopt(sessionId: string, backups: (wanted: (prompt: PromptId) => boolean) => Promise<FileBackup[]>): void
   // Called as the agent's request to run a tool is allowed: each file outside the root the call will write gets its
@@ -100,7 +128,7 @@ export type Capture = {
 
 // The turn being recorded. `own` marks a before taken for it alone, which goes when the segment does. `base` is the
 // snapshot before a turn the agent started by itself.
-type Current = { before: Promise<Point | null>; beforeAt: number; from: ItemId | null; own: boolean; base?: Take }
+type Current = { before: Promise<Shot | null>; beforeAt: number; from: ItemId | null; own: boolean; base?: Take }
 
 type Prompt = {
   uuid: string
@@ -114,15 +142,55 @@ type Prompt = {
   shells: Set<string>
   // The before blob of each file outside the root the prompt changed, kept once per prompt: null when the file did
   // not exist, false when it cannot be put back.
-  outsideBefore: Map<string, string | null | false>
+  outsideBefore: Map<string, { blob: string | null; mode?: number } | false>
   // Segments work out their files outside the root one after another.
   outsideDone: Promise<unknown>
 }
 
 // What a file outside the root held before a call: null bytes when there was no file.
-type Before = { bytes: Uint8Array | null }
+type Before = { bytes: Uint8Array | null; mode?: number }
 
-type Take = { point: Promise<Point | null>; at: number; base?: Take }
+type Take = { point: Promise<Shot | null>; at: number; base?: Take }
+
+// What a turn's changes are held against to tell the agent's from others.
+type Turn = {
+  before: Point
+  end: Point
+  since: number
+  changes: Change[]
+  spans: Spans
+  calls: Map<string, Touch[]>
+}
+type Spans = { commands: Span[]; hooks: Span[] }
+type OutsideTurn = Pick<Turn, "since" | "spans" | "calls">
+
+// A call as its events came: `to` is null while it runs. `seen` holds the files earlier calls wrote that something else
+// had written since, as they were when this one started.
+type Ran = { from: number; to: number | null; kind: ToolKind; called: boolean; seen: Map<string, Disk> }
+type Disk = { key: Held; at: number }
+
+// The calls that wrote a file, as authors.ts takes them. `told` holds when the agent itself said what was found.
+type Touch = FileCall & { ids: string[]; told: boolean; work: Work[]; stat: string }
+
+const WRITING = new Set<ToolKind>(["edit", "write", "delete", "move"])
+// Calls that change no file but the ones they name.
+const NAMING = new Set<ToolKind>([
+  "read",
+  "search",
+  "edit",
+  "write",
+  "delete",
+  "move",
+  "fetch",
+  "websearch",
+  "message",
+  "question",
+  "plan",
+  "mode",
+  "think",
+  "skill",
+  "todo",
+])
 
 const beforeKey = (call: string, file: string) => `${call}\0${file}`
 
@@ -189,6 +257,64 @@ function runningShells(session: Session, start: number): string[] {
   return found
 }
 
+// When the session's calls and background tasks ran that may write files without naming them. A subagent whose calls
+// are in the chat is told by those. A shell that runs on in the background, such as a dev server, does not count: what
+// changes only while it runs is taken for the user's.
+function commandSpans(session: Session, ran: ReadonlyMap<string, Ran>): Span[] {
+  const now = Date.now()
+  const told = (id: string | null) => {
+    const item = id === null ? undefined : session.byId[id]
+    return item?.kind === "tool" && item.children.length > 0
+  }
+  const calls = [...ran].flatMap(([id, call]) =>
+    NAMING.has(call.kind) || (call.kind === "agent" && told(id)) ? [] : [{ from: call.from, to: call.to ?? now }],
+  )
+  const tasks = Object.values(session.tasks).flatMap((task) =>
+    isShell(task) ||
+    (task.kind === "agent" && told(task.toolUseId)) ||
+    (task.state !== "running" && task.endedAt === null)
+      ? []
+      : [{ from: task.startedAt ?? 0, to: task.state === "running" ? now : (task.endedAt ?? now) }],
+  )
+  return [...calls, ...tasks]
+}
+
+const bare = ({ id, tree, unknown }: Point): Point => ({ id, tree, unknown })
+
+// What a file holds now, read at once so what follows cannot change it first.
+function readNow(file: string): { bytes: Uint8Array | null | undefined; stat: Stats | undefined } {
+  try {
+    const stat = lstatSync(file, { throwIfNoEntry: false })
+    if (!stat) return { bytes: null, stat }
+    return { bytes: stat.isFile() && stat.size <= OUTSIDE_LIMIT ? readFileSync(file) : undefined, stat }
+  } catch {
+    return { bytes: undefined, stat: undefined }
+  }
+}
+
+const keyOf = (bytes: Uint8Array | null | undefined): Held => bytes && bytesKey(bytes)
+const statKey = (stat: Stats | undefined) => (stat ? `${stat.ino} ${stat.size} ${stat.mtimeMs}` : "")
+
+// When a file's content was last written: a move or a copy may keep an older time, and then the change of its entry
+// counts. Null when there is no file.
+function writtenAt(file: string, since: number): number | null {
+  const stat = lstatSync(file, { throwIfNoEntry: false })
+  if (!stat || stat.isDirectory()) return null
+  return stat.mtimeMs >= since ? stat.mtimeMs : stat.ctimeMs
+}
+
+// Files in both points whose size or time, or only whose permissions, changed between them.
+function changedUnheld(before: Shot, end: Shot, changes: Change[]): string[] {
+  const big = [...(before.big ?? [])].flatMap(([path, was]) => {
+    const is = end.big?.get(path)
+    return is !== undefined && is !== was ? [path] : []
+  })
+  const changed = new Set(changes.map((change) => change.path))
+  const modes = new Set([...(before.modes?.keys() ?? []), ...(end.modes?.keys() ?? [])])
+  const only = [...modes].filter((path) => !changed.has(path) && before.modes?.get(path) !== end.modes?.get(path))
+  return [...big, ...only]
+}
+
 // Where each prompt sent with a uuid sits in the chat.
 function promptsAt(session: Session): Map<string, number> {
   const at = new Map<string, number>()
@@ -224,9 +350,20 @@ const manifestFile = z.object({
         .nullable()
         .default(null),
       outside: z
-        .array(z.object({ path: z.string(), before: z.string().nullable(), after: z.string().nullable() }))
+        .array(
+          z.object({
+            path: z.string(),
+            before: z.string().nullable(),
+            after: z.string().nullable(),
+            mode: z.number().optional(),
+          }),
+        )
         .default([]),
       outsideKept: z.array(z.string()).default([]),
+      modes: z.record(z.string(), z.number()).optional(),
+      yours: z.array(z.string()).optional(),
+      unsure: z.array(z.string()).optional(),
+      unheld: z.array(z.string()).optional(),
       left: z.record(z.string(), z.string()).optional(),
     }),
   ),
@@ -249,7 +386,7 @@ async function readBefore(file: string): Promise<Before | null> {
   try {
     const stat = await handle.stat()
     if (!stat.isFile() || stat.size > OUTSIDE_LIMIT) return null
-    return { bytes: await handle.readFile() }
+    return { bytes: await handle.readFile(), mode: stat.mode & 0o777 }
   } catch {
     return null
   } finally {
@@ -302,6 +439,10 @@ export function createCapture(cwd: string): Capture {
   // The blob ids of what main-thread calls found in the files they wrote, by tool call and file, sha1 and sha256: null
   // when there was none.
   const originals = new Map<string, { sha1: string; sha256: string } | null>()
+  // The calls and hooks of the turns not yet recorded, by id, and the calls that wrote each file, by its full path.
+  const ran = new Map<string, Ran>()
+  const hooks = new Map<string, { from: number; to: number | null }>()
+  const touches = new Map<string, Touch[]>()
   let root: string | null = null
   void opened.then((snapshots) => {
     root = snapshots?.root ?? null
@@ -323,7 +464,11 @@ export function createCapture(cwd: string): Capture {
   let stopped = false
   const dropNow = (point: Promise<Point | null>) =>
     void Promise.all([point, opened])
-      .then(([taken, snapshots]) => (taken && !kept.has(point) ? snapshots?.drop(taken.id) : undefined))
+      .then(async ([taken, snapshots]) => {
+        if (!taken || kept.has(point)) return
+        await snapshots?.drop(taken.id)
+        ids.delete(taken.id)
+      })
       .catch((error: unknown) => log.warn("snapshot not dropped", String(error)))
   // A snapshot no manifest will name: its ref goes as soon as it is taken. The latest one waits until the next take,
   // as an agent segment may still start from it.
@@ -335,13 +480,14 @@ export function createCapture(cwd: string): Capture {
 
   // A take nobody waits for any more is skipped, so it leaves no ref behind. Every take first closes the agent
   // segments found since the one before.
-  const take = (unwanted = () => false): Promise<Point | null> => {
+  const take = (unwanted = () => false): Promise<Shot | null> => {
     const point = (async () => {
       const snapshots = await opened
       if (!snapshots) return null
       const id = randomUUID()
       const taken = await snapshots.take(id, () => unwanted() || stopped)
       if (taken) ids.add(id)
+      noteOpen()
       return taken && { id, ...taken }
     })().catch((error: unknown) => {
       log.warn("snapshot not taken", String(error))
@@ -358,21 +504,152 @@ export function createCapture(cwd: string): Capture {
     return point
   }
 
+  // The files earlier calls wrote that something has written since.
+  const changedSince = (): Map<string, Disk> => {
+    const found = new Map<string, Disk>()
+    for (const [path, list] of touches) {
+      const stat = lstatSync(path, { throwIfNoEntry: false })
+      if (stat && statKey(stat) !== list.at(-1)?.stat)
+        found.set(path, { key: keyOf(readNow(path).bytes), at: stat.mtimeMs })
+    }
+    return found
+  }
+
+  const wrote = (id: string, call: Ran, path: string, now: number, file: FileChange) => {
+    const { bytes, stat } = readNow(path)
+    const list = touches.get(path) ?? []
+    const last = list.at(-1)
+    const previous = last && call.from - last.to <= SLACK_MS ? last : undefined
+    const left = [file.after === null ? undefined : textKey(file.after), keyOf(bytes)]
+    // Moved here: what it held there is not what this path held.
+    const work = [...(previous?.work ?? []), path === file.path ? file : { change: file.change, patch: null }]
+    // Claude Code gives null for some files that were there.
+    const told = path === file.path && file.before ? textKey(file.before) : undefined
+    const said = previous ? (previous.told ? previous.found : undefined) : told
+    const seen = previous ? undefined : call.seen.get(path)
+    let found: Held = said
+    if (found === undefined) {
+      const text = bytes ? decoded(bytes) : null
+      const before = text === null ? undefined : undoWork(text, work)
+      found = typeof before === "string" ? textKey(before) : before
+    }
+    // What was read as the call started stands in, unless the call had run by then.
+    if (found === undefined && seen && !left.includes(seen.key)) found = seen.key
+    const touch: Touch = {
+      ids: [...(previous?.ids ?? []), id],
+      from: previous?.from ?? call.from,
+      to: now,
+      found,
+      told: said !== undefined,
+      left,
+      work: work.map(({ change, patch, edits }) => ({ change, patch, edits })),
+      stat: statKey(stat),
+      changedAt: previous ? previous.changedAt : seen?.at,
+    }
+    touches.set(path, previous ? [...list.slice(0, -1), touch] : [...list, touch])
+  }
+
+  const toolRan = (event: ToolEvent) => {
+    const now = Date.now()
+    if (event.type === "hook") {
+      const hook = hooks.get(event.id)
+      if (event.running) hooks.set(event.id, { from: now, to: null })
+      else if (hook) hook.to = now
+      return
+    }
+    if (event.type === "tool.start") {
+      const seen = WRITING.has(event.kind) ? changedSince() : new Map<string, Disk>()
+      ran.set(event.id, { from: now, to: null, kind: event.kind, called: false, seen })
+      return
+    }
+    const call = ran.get(event.id)
+    if (!call) return
+    if (event.type === "tool.called") {
+      if (event.kind !== null) call.kind = event.kind
+      // Sent again, it only updates the call.
+      if (!call.called) call.from = now
+      call.called = true
+      return
+    }
+    call.to = now
+    for (const file of event.files)
+      for (const path of file.movedTo === null ? [file.path] : [file.path, file.movedTo])
+        if (isAbsolute(path)) wrote(event.id, call, path, now, file)
+  }
+
+  // What the prune must leave alone for this window: the prompts of its session, the sessions they were sent in, and
+  // the snapshots no manifest names yet.
+  const followed = new Map<SessionStore, string | undefined>()
+  const noteOpen = () =>
+    void opened
+      .then((snapshots) => {
+        if (!snapshots || stopped) return
+        const prompts: string[] = []
+        for (const session of followed.keys()) prompts.push(...promptsAt(session.state).keys())
+        writeJson(join(snapshots.store, `index-${process.pid}`, OPEN_FILE), {
+          prompts,
+          sessions: [...followed.values()].filter((source) => source !== undefined),
+          snapshots: [...ids].filter((id) => !named.has(id)),
+        })
+      })
+      .catch((error: unknown) => log.warn("open session not noted for pruning", String(error)))
+
   const abandon = (prompt: Prompt) => {
     open.delete(prompt.uuid)
     if (prompt.current.own) discard(prompt.current.before)
   }
 
+  // The calls that wrote each file from `since` on, in order: by path inside the root, else by full path.
+  const callsByFile = (snapshots: Snapshots, since: number): Map<string, Touch[]> =>
+    new Map(
+      [...touches].map(([path, list]) => [
+        inRoot(snapshots.root, path) ?? path,
+        list.filter((touch) => touch.to >= since),
+      ]),
+    )
+
+  // The changed paths something other than the agent changed during the turn, or may have.
+  const otherHands = async (snapshots: Snapshots, { before, end, since, changes, spans, calls }: Turn) => {
+    const yours: string[] = []
+    const unsure: string[] = []
+    const there = changes.filter((change) => change.status !== "D").map((change) => change.path)
+    const written = there.filter((path) => calls.has(path))
+    const [was, is] = await Promise.all([snapshots.entries(before.tree, written), snapshots.entries(end.tree, written)])
+    const blobs = await snapshots.blobs([...was.values(), ...is.values()].map((entry) => entry.sha))
+    const held = (point: Point, entries: typeof was, path: string) => {
+      const entry = entries.get(path)
+      const bytes = entry && blobs.get(entry.sha)
+      return bytes ? bytesKey(bytes) : entry || covers(point.unknown, path) ? undefined : null
+    }
+    for (const path of there) {
+      const at = writtenAt(join(snapshots.root, path), since)
+      if (at === null) continue
+      const verdict = otherHand({
+        calls: calls.get(path) ?? [],
+        ...spans,
+        start: since,
+        before: held(before, was, path),
+        after: held(end, is, path),
+        at,
+      })
+      if (verdict === "yours") yours.push(path)
+      else if (verdict === "unsure") unsure.push(path)
+    }
+    return { yours, unsure }
+  }
+
   // Files outside the root: the prompt's first before of each, and the hash the segment left.
-  const outsideOf = async (prompt: Prompt, snapshots: Snapshots, writes: FileWrite[]) => {
+  const outsideOf = async (prompt: Prompt, snapshots: Snapshots, writes: FileWrite[], turn: OutsideTurn) => {
     const outside: Outside[] = []
     const outsideKept: string[] = []
+    const yours: string[] = []
+    const unsure: string[] = []
     const calls = Map.groupBy(
       writes.filter((write) => inRoot(snapshots.root, write.file) === null),
       (write) => write.file,
     )
     for (const [file, group] of calls) {
-      const found = group.map((call) => befores.get(beforeKey(call.id, file)))
+      const found = new Map(group.map((call) => [call.id, befores.get(beforeKey(call.id, file))]))
       for (const call of group) befores.delete(beforeKey(call.id, file))
       if (group.some((call) => !call.main)) {
         outsideKept.push(file)
@@ -380,31 +657,56 @@ export function createCapture(cwd: string): Capture {
       }
       let before = prompt.outsideBefore.get(file)
       if (before === undefined) {
-        const first = found[0]
+        const first = found.get(group[0]?.id ?? "")
         // oxlint-disable-next-line no-await-in-loop -- a few files, each a git call
         const blob = first?.bytes ? await keepBytes(snapshots.store, first.bytes) : null
-        before = !first ? false : first.bytes === null ? null : (blob ?? false)
+        before = first && (first.bytes === null || blob !== null) ? { blob, mode: first.mode } : false
         prompt.outsideBefore.set(file, before)
       }
       // oxlint-disable-next-line no-await-in-loop
       const now = await fileHash(snapshots.store, file)
-      if (before === false || now === undefined) outsideKept.push(file)
-      else outside.push({ path: file, before, after: now })
+      if (before === false || now === undefined) {
+        outsideKept.push(file)
+        continue
+      }
+      outside.push({ path: file, before: before.blob, after: now, mode: before.mode })
+      const at = writtenAt(file, turn.since)
+      if (at === null) continue
+      // The bytes read as a call was allowed say what it found.
+      const told = (turn.calls.get(file) ?? []).map(({ from, to, left, changedAt, ...touch }): FileCall => {
+        const read = found.get(touch.ids[0] ?? "")
+        return { from, to, left, changedAt, found: read ? keyOf(read.bytes) : touch.found }
+      })
+      const verdict = otherHand({
+        calls: told,
+        ...turn.spans,
+        start: turn.since,
+        before: undefined,
+        after: keyOf(readNow(file).bytes),
+        at,
+      })
+      if (verdict === "yours") yours.push(file)
+      else if (verdict === "unsure") unsure.push(file)
     }
-    return { outside, outsideKept }
+    return { outside, outsideKept, yours, unsure }
   }
 
   const segment = async (
     prompt: Prompt,
     kind: Segment["kind"],
     from: Take,
-    after: Promise<Point | null>,
+    after: Promise<Shot | null>,
     writes: FileWrite[],
+    spans: Spans,
   ): Promise<Segment> => {
+    const since = from.base?.at ?? from.at
+    const calling = opened.then((snapshots) => (snapshots ? callsByFile(snapshots, since) : new Map<string, Touch[]>()))
     // After the segment's end, and after the prompt's segments before it.
     const outsideFiles = prompt.outsideDone.then(async () => {
-      const [snapshots] = await Promise.all([opened, after])
-      return snapshots ? outsideOf(prompt, snapshots, writes) : { outside: [], outsideKept: [] }
+      const [snapshots, calls] = await Promise.all([opened, calling, after])
+      return snapshots
+        ? outsideOf(prompt, snapshots, writes, { since, spans, calls })
+        : { outside: [], outsideKept: [], yours: [], unsure: [] }
     })
     prompt.outsideDone = outsideFiles.catch(() => {})
     const [snapshots, before, end, files] = await Promise.all([opened, from.point, after, outsideFiles])
@@ -440,10 +742,35 @@ export function createCapture(cwd: string): Capture {
           ...changes.filter((change) => !moved.has(change.path)),
           ...fromBase.filter((change) => moved.has(change.path)),
         ]
-        base = { before: earlier, beforeAt: from.base.at, paths: [...moved] }
+        base = { before: bare(earlier), beforeAt: from.base.at, paths: [...moved] }
       }
     }
-    return { kind, before, beforeAt: from.at, after: end, changes, writes: paths, base, ...files }
+    // An agent segment holds only what its calls wrote; the preview holds those against the calls.
+    const hands =
+      kind === "turn" && snapshots && before && end
+        ? await otherHands(snapshots, { before, end, since, changes, spans, calls: await calling })
+        : { yours: [], unsure: [] }
+    const modes: Record<string, number> = {}
+    for (const { path } of changes) {
+      const mode = (base?.paths.includes(path) ? earlier : before)?.modes?.get(path)
+      if (mode !== undefined) modes[path] = mode
+    }
+    const unheld = kind === "turn" && before && end ? changedUnheld(before, end, changes) : []
+    return {
+      kind,
+      before: before && bare(before),
+      beforeAt: from.at,
+      after: end && bare(end),
+      changes,
+      writes: paths,
+      base,
+      outside: files.outside,
+      outsideKept: files.outsideKept,
+      modes,
+      yours: [...hands.yours, ...files.yours],
+      unsure: [...hands.unsure, ...files.unsure],
+      unheld,
+    }
   }
 
   const record = (prompt: Prompt) => {
@@ -489,7 +816,7 @@ export function createCapture(cwd: string): Capture {
     async before(uuid, sessionId, session) {
       const beforeAt = Date.now()
       // The check runs once the take starts, after `taking` and `prompt` are set.
-      const taking: Promise<Point | null> = take(() => prompt.current.before !== taking || !open.has(uuid))
+      const taking: Promise<Shot | null> = take(() => prompt.current.before !== taking || !open.has(uuid))
       const prompt: Prompt = {
         uuid,
         sessionId,
@@ -527,18 +854,21 @@ export function createCapture(cwd: string): Capture {
       if (prompt) abandon(prompt)
     },
 
-    async asked(call, writes) {
+    async asked(id, writes) {
       await Promise.all(
         writes.map(async (file) => {
           // The answer does not wait for the store to open; a file found inside the root afterwards is let go.
           if (root !== null && inRoot(root, file) !== null) return
-          const key = beforeKey(call, file)
+          const key = beforeKey(id, file)
           befores.set(key, await readBefore(file))
           void opened.then((snapshots) => {
             if (!snapshots || inRoot(snapshots.root, file) !== null) befores.delete(key)
           })
         }),
       )
+      // It runs from now on, not from when it was asked for.
+      const call = ran.get(id)
+      if (call) call.from = Date.now()
     },
 
     async stop() {
@@ -568,7 +898,11 @@ export function createCapture(cwd: string): Capture {
 
     release: discard,
 
-    follow(session) {
+    keep(names) {
+      for (const id of names) named.add(id)
+    },
+
+    follow(session, source) {
       const state = session.state
       session.onFileOriginal((toolUseId, path, original) => {
         const bytes = original === null ? null : Buffer.from(original)
@@ -577,6 +911,9 @@ export function createCapture(cwd: string): Capture {
           bytes && { sha1: blobId(bytes, ""), sha256: blobId(bytes, "0".repeat(64)) },
         )
       })
+      session.onTool((event) => toolRan(event))
+      followed.set(session, source)
+      noteOpen()
       // Prompts whose first turn ended, and the latest of them, which a turn the agent starts by itself goes on.
       const closed = new Map<string, Prompt>()
       let last: Prompt | null = null
@@ -606,6 +943,7 @@ export function createCapture(cwd: string): Capture {
               from,
               after.point,
               calls.map((call) => call.write),
+              { commands: [], hooks: [] },
             ),
           )
           record(prompt)
@@ -616,6 +954,7 @@ export function createCapture(cwd: string): Capture {
       followers.push(follower)
 
       const turnEnded = () => {
+        noteOpen()
         for (const call of agentWrites(state)) seen.add(call.id)
         const at = promptsAt(state)
         const closing: Prompt[] = []
@@ -630,6 +969,11 @@ export function createCapture(cwd: string): Capture {
           else closing.push(prompt)
         }
         if (closing.length === 0 && waiting.length === 0) return
+        const now = Date.now()
+        const spans: Spans = {
+          commands: commandSpans(state, ran),
+          hooks: [...hooks.values()].map(({ from, to }) => ({ from, to: to ?? now })),
+        }
         const after = take()
         // A message that waited through this turn runs next, from the files as this turn left them.
         for (const prompt of waiting) {
@@ -646,15 +990,24 @@ export function createCapture(cwd: string): Capture {
           const writes = writesFrom(state, from + 1)
           for (const shell of runningShells(state, start + 1)) prompt.shells.add(shell)
           const begin: Take = { point: current.before, at: current.beforeAt, base: current.base }
-          prompt.segments.push(segment(prompt, "turn", begin, after, writes))
+          prompt.segments.push(segment(prompt, "turn", begin, after, writes, spans))
           record(prompt)
         }
         // A call that was denied or failed never reaches a segment, so what was kept for it goes with the turn.
         const staleBefores = [...befores.keys()]
         const staleOriginals = [...originals.keys()]
+        const staleCalls = [...ran].flatMap(([id, call]) => (call.to === null ? [] : [id]))
+        const staleHooks = [...hooks.keys()]
         void Promise.allSettled(closing.flatMap((prompt) => prompt.segments)).then(() => {
           for (const id of staleBefores) befores.delete(id)
           for (const id of staleOriginals) originals.delete(id)
+          for (const id of staleCalls) ran.delete(id)
+          for (const id of staleHooks) hooks.delete(id)
+          for (const [path, list] of touches) {
+            const later = list.filter((touch) => touch.to > now)
+            if (later.length > 0) touches.set(path, later)
+            else touches.delete(path)
+          }
         })
       }
 
@@ -684,10 +1037,14 @@ export function createCapture(cwd: string): Capture {
             { defer: true },
           ),
         )
+        // An earlier part of the conversation was read back.
+        createEffect(on(() => state.items[0], noteOpen, { defer: true }))
         return () => {
           if (follower.waiting()) void take()
           const index = followers.indexOf(follower)
           if (index !== -1) followers.splice(index, 1)
+          followed.delete(session)
+          noteOpen()
           dispose()
         }
       })

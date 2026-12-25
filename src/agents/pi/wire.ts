@@ -16,6 +16,9 @@ const part = z.looseObject({
   type: z.string(),
   text: z.string().optional(),
   thinking: z.string().optional(),
+  // An image's.
+  data: z.string().optional(),
+  mimeType: z.string().optional(),
   id: z.string().optional(),
   name: z.string().optional(),
   arguments: z.unknown().optional(),
@@ -86,7 +89,11 @@ export const event = z.discriminatedUnion("type", [
   }),
   z.looseObject({ type: z.literal("auto_retry_end") }),
   z.looseObject({ type: z.literal("compaction_start") }),
-  z.looseObject({ type: z.literal("compaction_end"), aborted: z.boolean().optional() }),
+  z.looseObject({
+    type: z.literal("compaction_end"),
+    aborted: z.boolean().optional(),
+    errorMessage: z.string().optional(),
+  }),
   z.looseObject({ type: z.literal("session_info_changed"), name: z.string().optional() }),
   z.looseObject({ type: z.literal("thinking_level_changed"), level: z.string() }),
   z.looseObject({

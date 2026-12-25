@@ -104,6 +104,38 @@ test("what the file has that this version cannot read stays through other saves,
   expect(parseJson(readFileSync(path, "utf8"))).toMatchObject({ value: { theme: "default-dark", extra: 1 } })
 })
 
+test("saves keep what an agent's entry and the models hold that this version cannot read, and so does a repair", () => {
+  const file = {
+    agents: {
+      claude: { defaultMode: "someNewMode", replacedTold: ["gh"], extra: 1 },
+      codex: { defaultMode: "x", newKey: 5 },
+    },
+    models: { favorites: ["claude:a"], hidden: [], order: ["z"] },
+    future: { a: 1 },
+    theme: "mod-theme",
+  }
+  const path = fileWith(JSON.stringify(file))
+  const { settings } = loadSettings(path)
+  expect(settings.agents["claude"]).toEqual({ replacedTold: ["gh"] })
+  saveChange("sidebar", { ...settings, sidebar: "hidden" }, path)
+  expect(parseJson(readFileSync(path, "utf8"))).toEqual({ ok: true, value: { ...file, sidebar: "hidden" } })
+
+  // Codex's mode is reset, and a model is hidden.
+  saveChange("agents", { ...settings, agents: { ...settings.agents, codex: { warned: true } } }, path)
+  saveChange("models", { ...settings, models: { favorites: [], hidden: ["claude:a"] } }, path)
+  const saved = {
+    ...file,
+    sidebar: "hidden",
+    agents: { claude: file.agents.claude, codex: { newKey: 5, warned: true } },
+    models: { favorites: [], hidden: ["claude:a"], order: ["z"] },
+  }
+  expect(parseJson(readFileSync(path, "utf8"))).toEqual({ ok: true, value: saved })
+
+  const broken = fileWith(`${JSON.stringify(file).slice(0, -1)}, // mine\n}`)
+  expect(loadSettings(broken).problem).toBe("settings.json repaired")
+  expect(parseJson(readFileSync(broken, "utf8"))).toEqual({ ok: true, value: file })
+})
+
 test("a save writes only its own setting over the file, so what another window saved since stays", () => {
   const path = fileWith('{"sidebar":"hidden"}')
   const first = loadSettings(path).settings
@@ -121,12 +153,23 @@ test("a file that cannot be read is reported and never saved over", () => {
   expect(statSync(path).isDirectory()).toBe(true)
 })
 
-test("a second repair keeps the first backup", () => {
+test("each repair backs up the broken file it found, over no earlier backup", () => {
   const path = fileWith(TRUNCATED)
   loadSettings(path)
   writeFileSync(path, '{"sidebar": "hidden",')
-  loadSettings(path)
+  expect(loadSettings(path).backup).toBe(`${path}.bak.2`)
   expect(readFileSync(`${path}.bak`, "utf8")).toBe(TRUNCATED)
+  expect(readFileSync(`${path}.bak.2`, "utf8")).toBe('{"sidebar": "hidden",')
+})
+
+test("a save over a file broken by hand while the app runs keeps what it says and backs it up", () => {
+  const path = fileWith('{"theme":"dusk"}')
+  const { settings } = loadSettings(path)
+  const typo = '{\n  // fewer at once\n  "theme": "dusk",\n  "maxSubagents": 3,\n  "keys": {"quit": ["ctrl+q"]},\n}'
+  writeFileSync(path, typo)
+  expect(saveChange("sidebar", { ...settings, sidebar: "hidden" }, path)).toBe(true)
+  expect(loadSettings(path).settings).toMatchObject({ sidebar: "hidden", maxSubagents: 3, keys: { quit: ["ctrl+q"] } })
+  expect(readFileSync(`${path}.bak`, "utf8")).toBe(typo)
 })
 
 const KNOWN = ["claude", "opencode", "codex", "pi"]

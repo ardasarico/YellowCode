@@ -72,6 +72,20 @@ export function inputFile(input: unknown): string | null {
   return file?.startsWith("~/") ? join(homedir(), file.slice(2)) : file
 }
 
+const replacement = z.looseObject({
+  old_string: z.string(),
+  new_string: z.string(),
+  replace_all: z.boolean().optional(),
+})
+const multiEdit = z.looseObject({ edits: z.array(replacement) })
+
+// What an Edit or MultiEdit replaces, in order; none for one of another shape.
+function replacements(input: unknown): NonNullable<FileChange["edits"]> {
+  const one = replacement.safeParse(input)
+  const found = one.success ? [one.data] : (multiEdit.safeParse(input).data?.edits ?? [])
+  return found.map((edit) => ({ from: edit.old_string, to: edit.new_string, all: edit.replace_all === true }))
+}
+
 const agentFields = z.looseObject({
   name: z.string().optional(),
   subagent_type: z.string().optional(),
@@ -229,6 +243,8 @@ export function createTools(relay: Relay) {
           patch,
           ...(before === undefined ? {} : { before }),
           after: written,
+          // A subagent's lines carry no patch, only what it asked for.
+          ...(patch === null && call?.kind === "edit" ? { edits: replacements(call.input) } : {}),
         })
       out.push({
         type: "tool.end",

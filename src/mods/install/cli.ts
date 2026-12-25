@@ -192,7 +192,7 @@ async function listMods(mods: string): Promise<number> {
 }
 
 function finish(id: string, result: InstallResult, from?: string): number {
-  if (!result.ok) return fail(result.problem)
+  if (!result.ok) return fail(`${id}: ${result.problem}`)
   const { record } = result
   const what = from
     ? `Updated ${bold(id)} ${dim(`${from} →`)} ${record.version}`

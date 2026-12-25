@@ -12,6 +12,7 @@ import { hiddenSpan, type Rewound } from "./rewind.ts"
 import { messageSummary } from "./tool-summary.ts"
 import type {
   Agent,
+  ChatImage,
   Item,
   ItemId,
   Session,
@@ -43,6 +44,10 @@ export type SessionStore = {
   showEarly(prompt: UserPrompt): void
   // A message shown early never went out.
   notSent(prompt: PromptId): void
+  // A message typed while another session starts shows as waiting and starts no turn.
+  hold(prompt: PromptId, text: string, images: ChatImage[]): void
+  // It goes out by itself now, or never does.
+  unhold(prompt: PromptId, next: "goes" | "not sent"): void
   stopRunning(): void
   // Writes streamed text that is still held back.
   flush(): void
@@ -66,7 +71,12 @@ export type SessionStore = {
   // Called with what a call found in a file it wrote, when the agent reports it (null: no file), for whoever needs to
   // check it now; nothing keeps the text.
   onFileOriginal(listener: (toolUseId: string, path: string, original: string | null) => void): void
+  // Called as a call starts, as its input is known and as it ends, and as a hook starts and ends, for whoever needs to
+  // know when they ran.
+  onTool(listener: (event: ToolEvent) => void): void
 }
+
+export type ToolEvent = Extract<AgentEvent, { type: "tool.start" | "tool.called" | "tool.end" | "hook" }>
 
 // The plan band's two answers. With no ask to answer, its no takes no note.
 const planOption = (id: string, effect: "allow" | "deny"): AskOption => ({
@@ -245,6 +255,7 @@ export function createSession(options?: { idPrefix?: string; starting?: boolean;
   // Text and thinking parts by the agent's id; `main` is false for a subagent's.
   const parts = new Map<PartId, { id: ItemId; main: boolean }>()
   const originalListeners: ((toolUseId: string, path: string, original: string | null) => void)[] = []
+  const toolListeners: ((event: ToolEvent) => void)[] = []
   const invalid = new Map<string, { id: ItemId; count: number }>()
   let counter = 0
   let prepends = 0
@@ -638,7 +649,18 @@ export function createSession(options?: { idPrefix?: string; starting?: boolean;
       case "compacted":
         return compacted(event)
       case "notice":
-        if (!hiding) add({ kind: "system", id: newId("system"), text: event.text, level: event.level }, null)
+        if (!hiding)
+          add(
+            {
+              kind: "system",
+              id: newId("system"),
+              text: event.text,
+              level: event.level,
+              detail: event.detail,
+              ...(event.brief === undefined ? {} : { brief: event.brief }),
+            },
+            null,
+          )
         return
       case "user":
         return addUser(event, false)
@@ -652,6 +674,7 @@ export function createSession(options?: { idPrefix?: string; starting?: boolean;
         if (event.final) setState("final", true)
         return end(event.problem)
       case "seen":
+      case "hook":
         return
       case "lists": {
         const { modes, models, ...rest } = event.lists
@@ -734,6 +757,7 @@ export function createSession(options?: { idPrefix?: string; starting?: boolean;
         displayName: ask.title,
         input: ask.input,
         target: ask.target,
+        ...(ask.folder ? { folder: ask.folder } : {}),
         writes: [...ask.writes],
         ...(ask.preview?.type === "diff" ? { diff: structuredClone(ask.preview.files) } : {}),
         ...(ask.preview?.type === "lines" ? { lines: structuredClone(ask.preview.lines) } : {}),
@@ -1494,6 +1518,13 @@ export function createSession(options?: { idPrefix?: string; starting?: boolean;
       // A start or end of the agent alone keeps the clock of the last event and does not start the session's.
       if (event.type !== "starting" && event.type !== "ended") tick(event.at)
       if (event.type !== "text.delta" && event.type !== "thinking.delta") flushText()
+      if (
+        event.type === "tool.start" ||
+        event.type === "tool.called" ||
+        event.type === "tool.end" ||
+        event.type === "hook"
+      )
+        for (const listener of toolListeners) listener(event)
       onEvent(event)
     },
     flush: flushText,
@@ -1507,6 +1538,9 @@ export function createSession(options?: { idPrefix?: string; starting?: boolean;
       earlier.stopRunning()
       setState("byId", earlier.state.byId)
       setState("items", (ids) => [...earlier.state.items, ...ids])
+      // The agent holds the conversation cut back to a prompt of this part.
+      const { rewound } = earlier.state
+      if (rewound && state.rewound === null) setState("rewound", { ...rewound })
     },
     startShell(command, told) {
       const id = newId("shell")
@@ -1565,6 +1599,9 @@ export function createSession(options?: { idPrefix?: string; starting?: boolean;
     onFileOriginal(listener) {
       originalListeners.push(listener)
     },
+    onTool(listener) {
+      toolListeners.push(listener)
+    },
     hideTurnsOf(taskIds, onStart) {
       for (const id of taskIds) hideFor.add(id)
       onHiddenStart = onStart
@@ -1587,6 +1624,31 @@ export function createSession(options?: { idPrefix?: string; starting?: boolean;
         setState("turnFrom", undefined)
         setState("status", "idle")
       }
+    },
+    hold(prompt, text, images) {
+      const id = newId("user")
+      prompts.set(prompt, id)
+      add(
+        {
+          kind: "user",
+          id,
+          text,
+          images,
+          to: null,
+          queue: "queued",
+          held: true,
+          uuid: prompt,
+        },
+        null,
+      )
+    },
+    unhold(prompt, next) {
+      const id = prompts.get(prompt)
+      if (!id) return
+      if (next === "goes") return drop([id])
+      update(id, (item) => {
+        if (item.kind === "user") item.queue = "not sent"
+      })
     },
     // For a stored transcript: work with no recorded outcome will never finish.
     stopRunning,

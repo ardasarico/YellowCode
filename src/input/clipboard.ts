@@ -92,9 +92,17 @@ const TEXT_TYPES = ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "ST
 const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"]
 let toldMissing = false
 
+const inPath = (program: string) => Bun.which(program, { PATH: process.env["PATH"] ?? "" })
+
 async function readOutput(command: string[]): Promise<Uint8Array | null> {
   try {
-    const child = Bun.spawn(command, { stdin: "ignore", stdout: "pipe", stderr: "ignore", timeout: 5000 })
+    const child = Bun.spawn(command, {
+      env: process.env,
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "ignore",
+      timeout: 5000,
+    })
     const [bytes, code] = await Promise.all([new Response(child.stdout).bytes(), child.exited])
     return code === 0 ? bytes : null
   } catch (error) {
@@ -107,8 +115,8 @@ async function readOutput(command: string[]): Promise<Uint8Array | null> {
 function linuxTool(): Tool | null {
   const wayland = Boolean(process.env["WAYLAND_DISPLAY"])
   const x11 = Boolean(process.env["DISPLAY"])
-  if (wayland && Bun.which("wl-paste")) return WL_PASTE
-  if (x11 && Bun.which("xclip")) return XCLIP
+  if (wayland && inPath("wl-paste")) return WL_PASTE
+  if (x11 && inPath("xclip")) return XCLIP
   if ((wayland || x11) && !toldMissing) {
     toldMissing = true
     throw new ClipboardToolMissing(`To paste images, install ${wayland ? "wl-clipboard" : "xclip"}`)

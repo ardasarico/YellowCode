@@ -83,6 +83,8 @@ type Events =
   // Lifecycle
   // Each wire line gives at least one event; a line that gives nothing else, in or out, gives this one.
   | { type: "seen" }
+  // A hook of the user's started or ended. It may write files, such as a formatter.
+  | { type: "hook"; id: string; running: boolean }
   // The agent is started again on the same session; `ready` follows.
   | { type: "starting" }
   // The agent answered for the first time since it started.
@@ -302,7 +304,9 @@ type Events =
     }
   | { type: "compaction"; running: boolean }
   | { type: "compacted"; before: number | null; after: number | null }
-  | { type: "notice"; level: "info" | "warning" | "error"; text: string }
+  // `brief` marks what a question at the start left behind: the same in few words, for the welcome screen, which such a
+  // notice does not end.
+  | { type: "notice"; level: "info" | "warning" | "error"; text: string; detail?: string[]; brief?: string }
   // A line to or from the agent could not be read; `what` names its kind.
   | { type: "unreadable"; what: string }
   // Another client cut the conversation back to before `before`, took its cut back, or made the cut final (the hidden

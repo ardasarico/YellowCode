@@ -81,9 +81,6 @@ export type ClaudeHooks = {
   accepts(): boolean
   // `restart` with the outcome at once when nothing had to wait, for App.onRestart's synchronous answer.
   restartNow(options: RestartOptions): Outcome | Promise<Outcome>
-  // How many days claude keeps sessions (its cleanupPeriodDays), asked once the first claude is initialized; null
-  // when it does not say. Never settles for a claude that does not initialize.
-  sessionDays(): Promise<number | null>
   // Takes the cut now, so the chat shows the next prompt only once the conversation went back. Not ok: nothing went
   // out; `problem` is null when there is nothing to tell (claude did not start again, or the agent is no longer used).
   // `options` is read only when claude has to start again.
@@ -297,6 +294,8 @@ function carryOf(options: StartOptions, models: ModelRow[]): Knobs | undefined {
   return { model: model === null ? null : modelIdOf(models, model.id), effort, ultracode: extraEffort }
 }
 
+const OFF_WITH_OWN = "off with Claude Code's own of this name, as you have not trusted this folder"
+
 // Spawns claude for the store; nothing is read until `begin`. claude takes the mods' manifest servers by itself, so
 // `mcpServers` holds only the shared ones.
 function startClaude(options: StartOptions, store: SessionStore, bridge: Bridge): ClaudeAgent {
@@ -315,6 +314,10 @@ function startClaude(options: StartOptions, store: SessionStore, bridge: Bridge)
   let { ownMcp } = options
   // Read at every spawn, so a plugin installed meanwhile is off in a claude started again.
   const pluginsOff = () => (options.ownPlugins === false ? installedPlugins(cwd) : undefined)
+  const left = (name: string) => {
+    options.mcpHeld?.(name, OFF_WITH_OWN)
+    options.mcpOff?.(name)
+  }
   const carried = carryOf(options, provider.models())
   // What the knobs show: what was picked last, or what claude said it uses. A claude started again gets them.
   const knobs: Knobs = { model: null, effort: null, ultracode: false, ...carried }
@@ -333,10 +336,9 @@ function startClaude(options: StartOptions, store: SessionStore, bridge: Bridge)
     ownMcp,
     pluginsOff: pluginsOff(),
     replaced: (name, different) => options.mcpReplaced?.(name, different),
+    left,
     lean,
   })
-  const initialized = Promise.withResolvers<void>()
-  current.controls.follow({ initialized: () => initialized.resolve(), onMessage: () => {} })
   const closed = Promise.withResolvers<void>()
   let shut = false
   // What the last /reload-skills of this conversation reported; claude's other lists hold a different set, so only a
@@ -397,6 +399,7 @@ function startClaude(options: StartOptions, store: SessionStore, bridge: Bridge)
         ownMcp,
         pluginsOff: pluginsOff(),
         replaced: (name, different) => options.mcpReplaced?.(name, different),
+        left,
         lean,
       })
     } catch (error) {
@@ -472,13 +475,6 @@ function startClaude(options: StartOptions, store: SessionStore, bridge: Bridge)
     },
     begin: () => current.start(),
     accepts: () => accepts(current),
-    sessionDays: () =>
-      initialized.promise
-        .then(() => current.requests.send(getSettingsRequest))
-        .then((reply) => {
-          const days = effectiveSettings.safeParse(reply).data?.effective.cleanupPeriodDays
-          return typeof days === "number" && days > 0 ? days : null
-        }),
     goBack,
     // The pending cut is `goBack`'s: index.tsx takes it before the prompt shows, so the send leaves it alone.
     send(prompt) {

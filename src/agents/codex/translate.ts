@@ -184,8 +184,8 @@ export type Translator = {
   item(id: ToolId): ToolItem | null
   // The subagent a thread is, null for the main thread or one not known.
   subagent(thread: string): TaskId | null
-  // The newest MCP call of `server` in `thread` that has not ended.
-  mcpCall(thread: string, server: string): ToolId | null
+  // The newest MCP call of `server` in `thread` that has not ended; of `tool` when one is named.
+  mcpCall(thread: string, server: string, tool?: string): ToolId | null
 }
 
 // `cwd`: the session's folder, for paths Codex gives relative. `provider`: the session's, for a model Codex moves to.
@@ -632,6 +632,8 @@ export function createTranslator(
       case "deprecationNotice": {
         const { summary, details } = notification.params
         const text = details ? `${summary} ${details}` : summary
+        // YellowCode said so itself (trust.ts), and asks the user in its own words.
+        if (text.includes("marked as untrusted in the effective configuration")) return []
         const level = notification.method === "configWarning" ? "warning" : "info"
         return [{ type: "notice", level, text, at: 0 }]
       }
@@ -830,10 +832,14 @@ export function createTranslator(
     },
     item: (id) => tools.get(id)?.item ?? null,
     subagent: (other) => children.get(other)?.thread ?? null,
-    mcpCall(other, server) {
+    mcpCall(other, server, tool) {
       const open = [...tools].filter(
         ([, known]) =>
-          known.thread === other && !known.ended && known.item.type === "mcpToolCall" && known.item.server === server,
+          known.thread === other &&
+          !known.ended &&
+          known.item.type === "mcpToolCall" &&
+          known.item.server === server &&
+          (tool === undefined || known.item.tool === tool),
       )
       return open.at(-1)?.[0] ?? null
     },

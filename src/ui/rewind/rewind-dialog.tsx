@@ -7,10 +7,12 @@ import { Dialog } from "../dialog/dialog.tsx"
 import { PAD_X } from "../dialog/list-view.tsx"
 import type { DialogText } from "../dialog/list.ts"
 import { cut, printable } from "../format.ts"
+import { blank, enterGuard, type Guard, fileLines, muted, named, plural } from "./parts.ts"
 
 const WIDTH = 72
+// Files listed by name before a rewind that loses them; the rest are counted.
+const MAX_LOST = 8
 
-const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`
 const flat = (text: string) => printable(text).replace(/\s+/g, " ").trim()
 
 export type RewindLook = {
@@ -23,15 +25,16 @@ const restoresOf = (points: RewindPoint[]) =>
   new Map(points.flatMap((point, at) => (point.restores ? [[at, point.restores] as const] : [])))
 
 // The timeline: the prompts newest first, and the chat follows the selected one. Under them, one line on what rewinding
-// to it undoes, notes on what it cannot undo or will stop, and one for files changed after the agent. Enter opens what
-// can be done with the prompt; `r` rewinds the code and the conversation at once, `c` only the conversation.
+// to it undoes, notes on what it deletes, cannot undo or will stop, and one for work of the user's it loses. Enter opens
+// what can be done with the prompt; `r` rewinds the code and the conversation at once, `c` only the conversation. A
+// rewind that loses work asks first.
 export function RewindDialog(
   props: RewindLook & {
     // What the chat calls the agent in short texts.
     agent: string
     // What the snapshots know, when it came too late for the dialog to open with it.
     late?: Promise<RewindLook | null>
-    // Resolves once the rewind is done, or with what changed since the dialog showed its ⚠; then it stays open.
+    // Resolves once the rewind is done, or with what it would do when it loses work not in `seen`; then it stays open.
     onRewind: (rewound: Rewound, seen: string[]) => Promise<RewindRecheck | null>
     // The chat shows the selected prompt; Go here leaves it there.
     onFocus: (userId: string) => void
@@ -53,8 +56,10 @@ export function RewindDialog(
   // Prompts whose dry run has run; until then a live dialog shows no ⚠ for the prompt.
   const [done, setDone] = createSignal(new Set(untrack(restores).keys()))
   let dryRun = untrack(() => props.dryRun)
-  // ⚠ paths Enter found for a prompt that the dialog had not shown.
-  const [atEnter, setAtEnter] = createSignal(new Map<number, string[]>())
+  // The files the question names, while it is open: the go-ahead covers only these.
+  const [losing, setLosing] = createSignal<{ paths: string[]; asked: number; early: Guard } | null>(null)
+  let asked = 0
+  const ask = (paths: string[]) => setLosing({ paths, asked: asked++, early: enterGuard() })
   const files = createMemo(() => (index() < 0 ? [] : undone(points(), index(), restores().get(index())?.paths ?? null)))
 
   const work = { closed: false }
@@ -114,12 +119,12 @@ export function RewindDialog(
     runAll()
   })
 
-  // Only paths the restore would change; without a dry run's result yet, none.
-  const conflictFiles = () => {
+  // Files with work of the user's that the rewind would lose; without a dry run's result yet, none.
+  const conflicts = (): string[] => {
     const at = index()
     if (at < 0 || (dryRun && !done().has(at))) return []
-    const own = new Set([...(restores().get(at)?.edited ?? []), ...(atEnter().get(at) ?? [])])
-    return files().filter((file) => file.conflict || own.has(file.path))
+    const changed = files().flatMap((file) => (file.conflict ? [file.path] : []))
+    return [...new Set([...changed, ...(restores().get(at)?.edited ?? [])])]
   }
 
   const summary = (): DialogText[] => {
@@ -135,8 +140,10 @@ export function RewindDialog(
       },
     ]
     const later = points().slice(at)
-    const note = (id: string, text: string) =>
-      lines.push({ id, spans: [{ text: cut(text, inner()), fg: theme.panelMuted }] })
+    const note = (id: string, text: string) => lines.push(muted(id, cut(text, inner())))
+    const dry = restores().get(at)
+    if (dry && dry.deletes.length > 0)
+      note("deletes", named(`Deletes ${plural(dry.deletes.length, "file")}`, dry.deletes, inner()))
     if (later.some((point) => point.untracked)) {
       const why = later.find((point) => point.untrackedWhy)?.untrackedWhy
       note("untracked", why ? `Files not tracked: ${why}` : "Files not tracked here")
@@ -148,17 +155,19 @@ export function RewindDialog(
     if (shells.length > 0)
       note("shells", `Keeps later changes from ${plural(shells.length, "background shell")}: ${shells.join(", ")}`)
     const outside = [...new Set(later.flatMap((point) => point.outside))]
-    if (outside.length > 0)
+    if (dry && dry.stays.length > 0)
+      note("stays", named(`Cannot bring back ${plural(dry.stays.length, "file")}`, dry.stays, inner()))
+    else if (!dry && outside.length > 0)
       note("outside", `Keeps ${plural(outside.length, "file")} outside the project: ${outside.join(", ")}`)
-    const conflicts = conflictFiles()
-    const [only] = conflicts
-    if (conflicts.length > 0) {
-      const text =
-        conflicts.length === 1 && only
-          ? `⚠ ${only.path} changed after ${props.agent}`
-          : `⚠ ${conflicts.length} files changed after ${props.agent}: ${conflicts.map((file) => file.path).join(", ")}`
-      lines.push({ id: "conflicts", spans: [{ text: cut(text, inner()), fg: theme.warning }] })
-    }
+    if (dry && dry.unsure.length > 0) note("unsure", named("Changed while a command ran", dry.unsure, inner()))
+    const lost = conflicts()
+    if (lost.length > 0)
+      lines.push({
+        id: "conflicts",
+        spans: [
+          { text: named(`⚠ Loses your changes in ${plural(lost.length, "file")}`, lost, inner()), fg: theme.warning },
+        ],
+      })
     if (unchecked().has(at)) {
       const text = "Could not check the files · Enter checks them again"
       lines.push({ id: "unchecked", spans: [{ text: cut(text, inner()), fg: theme.warning }] })
@@ -174,31 +183,30 @@ export function RewindDialog(
     return { userId: point.userId, prompts: points().length - at, files: files(), keptFiles }
   }
 
-  // Enter waits for what the dialog does not know yet: a late preview, the selected prompt's dry run, and the files as
-  // they are at Enter. A ⚠ that shows up meanwhile needs a second Enter.
+  // Waits for what the dialog does not know yet: a late preview, the selected prompt's dry run, and the files as they
+  // are now. `agreed` are the files the user agreed to lose; any other stops it with the question.
   let entering = false
-  const enter = async () => {
+  const enter = async (agreed: string[] = []) => {
     if (entering) return
     entering = true
     const at = index()
     try {
-      const seen = new Set(conflictFiles().map((file) => file.path))
       setWaiting(true)
       await late
       if (dryRun && !untrack(done).has(at)) await runDry(at)
       setWaiting(false)
       if (work.closed || index() !== at) return
-      const shownNow = conflictFiles().map((file) => file.path)
-      if (shownNow.some((path) => !seen.has(path))) return
-      const asked = rewound(false)
-      if (!asked) return
-      const answer = await props.onRewind(asked, shownNow)
+      const lost = conflicts()
+      if (lost.some((path) => !agreed.includes(path))) return void ask(lost)
+      const going = rewound(false)
+      if (!going) return
+      const answer = await props.onRewind(going, agreed)
       if (work.closed) return
       if (!answer) return props.onClose()
       // Enter checked the files itself.
       setUnchecked((previous) => new Set([...previous].filter((prompt) => prompt !== at)))
-      setRestores((previous) => new Map(previous).set(at, { paths: answer.paths, edited: [] }))
-      setAtEnter((previous) => new Map(previous).set(at, answer.conflicts))
+      setRestores((previous) => new Map(previous).set(at, answer))
+      ask(answer.edited)
     } finally {
       setWaiting(false)
       entering = false
@@ -206,9 +214,9 @@ export function RewindDialog(
   }
 
   const keep = () => {
-    const asked = rewound(true)
-    if (!asked) return
-    props.onRewind(asked, []).catch((error: unknown) => log.warn("rewind failed", String(error)))
+    const going = rewound(true)
+    if (!going) return
+    props.onRewind(going, []).catch((error: unknown) => log.warn("rewind failed", String(error)))
     props.onClose()
   }
 
@@ -216,8 +224,23 @@ export function RewindDialog(
   const [acting, setActing] = createSignal(false)
   const promptText = () => flat(points()[index()]?.text ?? "") || "(image)"
   const fileCount = () => (files().length > 0 ? plural(files().length, "file") : "no files")
-  const sections = () =>
-    acting()
+  const sections = () => {
+    const lost = losing()
+    if (lost)
+      return [
+        {
+          title: "",
+          rows: [
+            muted("who", `These hold changes ${props.agent} did not make:`),
+            ...fileLines(lost.paths, MAX_LOST, inner()),
+            blank("gap"),
+            { id: "cancel", label: "Cancel" },
+            { id: "keep", label: "Rewind, keep files", value: "conversation only" },
+            { id: "lose", label: "Rewind and lose them", value: "/redo until your next message" },
+          ],
+        },
+      ]
+    return acting()
       ? [
           {
             title: "",
@@ -237,47 +260,62 @@ export function RewindDialog(
               .map((point) => ({ id: point.userId, label: cut(flat(point.text) || "(image)", inner() - 2) })),
           },
         ]
+  }
 
   const act = (id: string) => {
     const userId = selected()
     if (id === "rewind") void enter()
+    else if (id === "cancel") setLosing(null)
+    else if (id === "lose") void enter(losing()?.paths)
     else if (id === "keep") {
       if (!entering) keep()
     } else if (id === "go" && userId) props.onGo()
     else if (id === "copy") props.onCopy(points()[index()]?.text ?? "")
   }
 
+  // Asked again, the question starts over on Cancel.
+  const view = () => (losing() ? `losing-${losing()?.asked}` : acting() ? "actions" : "list")
+  const back = () => {
+    if (losing()) setLosing(null)
+    else if (acting()) setActing(false)
+    else props.onClose()
+  }
+
   return (
     <Dialog
-      title={acting() ? cut(`Timeline › ${promptText()}`, inner()) : "Timeline"}
+      title={
+        losing() ? "Rewind loses your changes" : acting() ? cut(`Timeline › ${promptText()}`, inner()) : "Timeline"
+      }
       width={WIDTH}
       sections={sections()}
-      pinned={summary()}
+      pinned={losing() ? (waiting() ? [muted("waiting", "Checking files…")] : []) : summary()}
       footer={
-        acting()
+        view() === "list"
           ? [
-              { action: "select", key: "↑↓" },
-              { action: "run", key: "enter", needsRow: true },
-              { action: "back", key: "esc" },
-            ]
-          : [
               { action: "actions", key: "enter", needsRow: true },
               { action: "rewind", key: "r", needsRow: true },
               { action: "keep files", key: "c", needsRow: true },
               { action: "close", key: "esc" },
             ]
+          : [
+              { action: "select", key: "↑↓" },
+              { action: "run", key: "enter", needsRow: true },
+              { action: "back", key: "esc" },
+            ]
       }
       footerStyle="keys"
-      view={acting() ? "actions" : "list"}
-      initialSelected={acting() ? "rewind" : selected()}
+      view={view()}
+      initialSelected={losing() ? "cancel" : acting() ? "rewind" : selected()}
       search={false}
       onSelect={(row) => {
-        if (acting()) return
+        if (view() !== "list") return
         setSelected(row.id)
         props.onFocus(row.id)
       }}
-      onEnter={(row) => (acting() ? act(row.id) : setActing(true))}
+      onEnter={(row) => (view() === "list" ? setActing(true) : act(row.id))}
       onKey={(key) => {
+        const lost = losing()
+        if (lost) return lost.early(key)
         if (acting() || key.ctrl || key.meta) return false
         if (key.name === "r") void enter()
         else if (key.name === "c") {
@@ -285,7 +323,7 @@ export function RewindDialog(
         } else return false
         return true
       }}
-      onEscape={() => (acting() ? setActing(false) : props.onClose())}
+      onEscape={back}
       empty={() => "No prompts yet."}
     />
   )

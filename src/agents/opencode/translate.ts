@@ -3,7 +3,7 @@
 // is told under the call that started it.
 import { normalize } from "node:path"
 import type { Prompt } from "../../agent/agent.ts"
-import type { AskOutcome } from "../../agent/ask.ts"
+import type { Ask, AskOutcome } from "../../agent/ask.ts"
 import type { AskId, EffortId, ModeId, PartId, PromptId, TaskId, ToolId } from "../../agent/ids.ts"
 import type { AgentEvent } from "../../agent/events.ts"
 import type { ModelGroup } from "../../agent/lists.ts"
@@ -26,6 +26,7 @@ import {
   questionOutcome,
   resumes,
   succeeded,
+  taskSession,
 } from "./tools.ts"
 import { modelKey, retryReason, type Windows } from "./usage.ts"
 import type { Form, PermissionRequest } from "./wire/asks.ts"
@@ -145,14 +146,18 @@ export function createTranslator(options: { lasting?: boolean } = {}) {
   const counted = new Set<string>()
   const parts = new Map<PartId, { message: string; parent: ToolId | null; open: boolean }>()
   const tools = new Map<ToolId, Tool>()
-  // `session`: the one the ask is of, a subagent's or the main one. `note`: what YellowCode sent with its no. `form`:
-  // the form a question asks, for its reply.
-  const asks = new Map<AskId, { call: ToolId | null; session: string; note: string; form: Form | null }>()
+  // Open asks by opencode's id. `ask`: as the chat has it, under another id once it was asked again. `session`: the one
+  // the ask is of, a subagent's or the main one. `note`: what YellowCode sent with its no. `form`: the form a question
+  // asks, for its reply.
+  const asks = new Map<AskId, { ask: Ask; session: string; note: string; form: Form | null }>()
+  let again = 0
   const tasks = createTasks()
+  // Calls stored as completed whose subagent went on, by its session, for one whose start was not told here.
+  const detached = new Map<string, { call: ToolId; input: Record<string, unknown>; metadata: unknown }>()
   // The main session's message ids told so far, in the order they were told.
   const messages: string[] = []
   let turn: Turn | null = null
-  let modes: Modes = { rows: [], planFolders: [], models: new Map() }
+  let modes: Modes = { rows: [], planFolders: [], models: new Map(), permissions: new Map() }
   let mode: ModeId | null = null
   let cost: number | null = null
   // A subagent's spend is not in the session's, so each child's last word on its own is added.
@@ -548,38 +553,38 @@ export function createTranslator(options: { lasting?: boolean } = {}) {
     ]
   }
 
-  function askOpen(id: AskId, session: string, ask: () => AgentEvent, asked: Form | null = null): Events {
+  function askOpen(id: AskId, session: string, make: () => Ask, asked: Form | null = null): Events {
     if (asks.has(id)) return []
-    const event = ask()
-    const call = event.type === "ask.open" ? event.ask.call : null
-    asks.set(id, { call, session, note: "", form: asked })
-    return [event]
+    const ask = make()
+    asks.set(id, { ask, session, note: "", form: asked })
+    return [{ type: "ask.open", ask, at: 0 }]
   }
 
-  function askClose(id: AskId, event: AgentEvent): Events {
-    if (!asks.has(id)) return []
+  function askClose(id: AskId, outcome: AskOutcome): Events {
+    const known = asks.get(id)
+    if (!known) return []
     asks.delete(id)
-    return [event]
+    return [{ type: "ask.close", id: known.ask.id, outcome, at: 0 }]
   }
+
+  // By the id the chat has.
+  const openAsk = (id: AskId) => [...asks].find(([, known]) => known.ask.id === id)
 
   function permission(request: PermissionRequest): Events {
     const call = request.source?.id ?? null
     const from = {
       call,
       tool: (call && tools.get(call)?.name) ?? null,
+      input: call ? tools.get(call)?.input : null,
       by: tasks.child(request.sessionID)?.id ?? null,
       directory,
       lasting: options.lasting ?? true,
     }
-    return askOpen(request.id, request.sessionID, () => ({
-      type: "ask.open",
-      ask: permissionAsk(request, from),
-      at: 0,
-    }))
+    return askOpen(request.id, request.sessionID, () => permissionAsk(request, from))
   }
 
   function form(info: Form): Events {
-    return askOpen(info.id, info.sessionID, () => ({ type: "ask.open", ask: formAsk(info), at: 0 }), info)
+    return askOpen(info.id, info.sessionID, () => formAsk(info), info)
   }
 
   // What a subagent's session says, under its call. Its turns are the task's.
@@ -644,24 +649,14 @@ export function createTranslator(options: { lasting?: boolean } = {}) {
       case "permission.replied": {
         const id = event.data.requestID
         const note = asks.get(id)?.note
-        return askClose(id, { type: "ask.close", id, outcome: permissionOutcome(event.data.reply, note), at: 0 })
+        return askClose(id, permissionOutcome(event.data.reply, note))
       }
       case "form.created":
         return form(event.data.form)
       case "form.replied":
-        return askClose(event.data.id, {
-          type: "ask.close",
-          id: event.data.id,
-          outcome: { status: "answered", answers: formAnswers(event.data.answer), notes: {} },
-          at: 0,
-        })
+        return askClose(event.data.id, { status: "answered", answers: formAnswers(event.data.answer), notes: {} })
       case "form.cancelled":
-        return askClose(event.data.id, {
-          type: "ask.close",
-          id: event.data.id,
-          outcome: { status: "cancelled" },
-          at: 0,
-        })
+        return askClose(event.data.id, { status: "cancelled" })
     }
     return []
   }
@@ -818,6 +813,8 @@ export function createTranslator(options: { lasting?: boolean } = {}) {
     // A stored call keeps no sign of Ctrl+B in its input, only in its end.
     const moved = state.status === "completed" && goesOn(part.name, state.metadata)
     events.push(...toolCalled(part.id, state.input, undefined, moved))
+    const session = moved && parent === null && kindOf(part.name) === "agent" ? taskSession(state.metadata) : null
+    if (session !== null) detached.set(session, { call: part.id, input: state.input, metadata: state.metadata })
     // A resync may find a subagent running whose start the stream missed. A shell's start needs its `shell.created`.
     if (live && state.status === "running") events.push(...progress(part.id, state.metadata, undefined))
     const child = children?.get(part.id) ?? []
@@ -899,7 +896,11 @@ export function createTranslator(options: { lasting?: boolean } = {}) {
         return of !== null && (of === session || tasks.child(of) !== undefined)
       }
       const of = sessionOf(event)
-      return of === session || tasks.child(of) !== undefined
+      const closes =
+        event.type === "permission.replied"
+          ? asks.has(event.data.requestID)
+          : (event.type === "form.replied" || event.type === "form.cancelled") && asks.has(event.data.id)
+      return closes || of === session || tasks.child(of) !== undefined
     },
     // Relative paths in calls are in this folder.
     within(folder: string): void {
@@ -918,6 +919,7 @@ export function createTranslator(options: { lasting?: boolean } = {}) {
       return current === null ? told : [...told, ...stamp(selected(current), at)]
     },
     listed: (id: ModeId) => modes.rows.some((row) => row.id === id),
+    modeRules: (id: ModeId) => modes.permissions.get(id) ?? [],
     // The model the session runs: as last told, else its mode's or the default, else the last step's.
     model: (): WireModel | null => shown ?? unpicked() ?? stepped,
     // The session picked `ref`; told if it changed.
@@ -954,15 +956,24 @@ export function createTranslator(options: { lasting?: boolean } = {}) {
     // The user asks to stop a task; `refused`: the ask did not go through.
     stopping: (id: TaskId, at: number) => stamp(tasks.stopping(id), at),
     refused: (id: TaskId) => tasks.refused(id),
-    // An open ask, for its reply.
-    askOf(id: AskId): { session: string; form: Form | null } | null {
-      const known = asks.get(id)
-      return known ? { session: known.session, form: known.form } : null
+    // An open ask, for its reply to opencode's `request`.
+    askOf(id: AskId): { request: string; session: string; form: Form | null } | null {
+      const found = openAsk(id)
+      return found ? { request: found[0], session: found[1].session, form: found[1].form } : null
     },
     // YellowCode answers the ask with `note`; "" once the answer did not go through.
     answering(id: AskId, note: string): void {
-      const known = asks.get(id)
-      if (known) known.note = note
+      const found = openAsk(id)
+      if (found) found[1].note = note
+    },
+    // The chat takes one answer per ask, so one still open whose answer was lost closes and opens under a new id.
+    askAgain(id: AskId, at: number): Events {
+      const found = openAsk(id)
+      if (!found) return []
+      const [request, known] = found
+      known.ask = { ...known.ask, id: `${request}~${++again}` }
+      const closed: AgentEvent = { type: "ask.close", id, outcome: { status: "cancelled" }, at }
+      return [closed, { type: "ask.open", ask: known.ask, at }]
     },
     // Our prompt goes out now; what opencode says of its message before the reply is ours.
     sending(prompt: PromptId): void {
@@ -1013,9 +1024,13 @@ export function createTranslator(options: { lasting?: boolean } = {}) {
       cost: number
       messages: Message[]
       running: boolean
+      // The sessions that run a turn now, subagents' among them.
+      active?: string[]
       outcome: Outcome | null
       permissions: PermissionRequest[]
       forms: Form[]
+      // A session whose asks could not be read, so what is open there stays.
+      unread?: (session: string) => boolean
       at: number
     }): Events {
       now = found.at
@@ -1055,11 +1070,15 @@ export function createTranslator(options: { lasting?: boolean } = {}) {
         const done = message.finish !== undefined || message.error !== undefined || !running
         events.push(...storedMessage(message, done))
       }
-      // A subagent's asks are not in the session's lists.
+      for (const [session, { call, input, metadata }] of detached) {
+        if (!found.active?.includes(session)) continue
+        const linked = { id: call, input, background: true, resumed: resumes(input) }
+        events.push(...tasks.linked(linked, metadata, null, found.at))
+      }
       const pending = new Set([...found.permissions.map((item) => item.id), ...found.forms.map((item) => item.id)])
       for (const [id, known] of asks) {
-        if (pending.has(id) || tasks.child(known.session) !== undefined) continue
-        const state = known.call === null ? undefined : stored.get(known.call)?.state
+        if (pending.has(id) || found.unread?.(known.session)) continue
+        const state = known.ask.call === null ? undefined : stored.get(known.ask.call)?.state
         const outcome: AskOutcome = known.form
           ? state?.status === "completed"
             ? (questionOutcome(state.metadata) ?? { status: "answered", answers: {}, notes: {} })
@@ -1069,7 +1088,7 @@ export function createTranslator(options: { lasting?: boolean } = {}) {
             : state === undefined
               ? { status: "cancelled" }
               : { status: "allowed" }
-        events.push(...askClose(id, { type: "ask.close", id, outcome, at: 0 }))
+        events.push(...askClose(id, outcome))
       }
       for (const request of found.permissions) events.push(...permission(request))
       for (const info of found.forms) events.push(...form(info))

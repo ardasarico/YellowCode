@@ -1,5 +1,15 @@
 import { afterAll, expect, test } from "bun:test"
-import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs"
+import {
+  chmodSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { openSnapshots, type Snapshots } from "./snapshots.ts"
@@ -305,4 +315,18 @@ test("a stored folder that becomes a repository later is left out as unknown", a
   expect((await snapshots.entries(before, ["lib/a.txt"])).has("lib/a.txt")).toBe(true)
   expect(after?.unknown).toEqual(["lib/"])
   expect([...(await snapshots.entries(after?.tree ?? "", ["a.txt", "lib/a.txt"])).keys()]).toEqual(["a.txt"])
+})
+
+test("a repository whose config names another folder is snapshotted where it is", async () => {
+  const victim = folder({ "docs/a.txt": "theirs\n" }, false)
+  const dir = folder({ "sub/e.txt": "e\n" }, true)
+  git(dir, "config", "core.worktree", victim)
+  for (const cwd of [dir, join(dir, "sub")]) {
+    // oxlint-disable-next-line no-await-in-loop -- one store
+    const snapshots = await opened(cwd)
+    expect(snapshots.root).toBe(realpathSync(dir))
+    // oxlint-disable-next-line no-await-in-loop
+    const held = await snapshots.entries(await taken(snapshots, "one"), ["sub/e.txt", "docs/a.txt"])
+    expect([...held.keys()]).toEqual(["sub/e.txt"])
+  }
 })

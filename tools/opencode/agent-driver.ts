@@ -315,7 +315,7 @@ export function createAgentDriver(
       intent("http", { method, path, ...(body === undefined ? {} : { body }) })
       const service = deps.service
       if (!transport && service && make)
-        transport = make(await service(deps.binary?.() ?? "opencode"), options.directory)
+        transport = make(await service(deps.binary?.() ?? "opencode", options.directory, ""), options.directory)
       if (!transport) throw new Error("the scenario has no transport yet")
       const reply = await transport.request({ method, path, body })
       if (reply.status >= 400) throw new Error(`${method} ${path} answered ${reply.status}`)

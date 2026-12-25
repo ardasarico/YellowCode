@@ -219,6 +219,8 @@ const taskMeta = z.looseObject({
   sessionID: z.string().optional(),
 })
 
+export const taskSession = (metadata: unknown) => taskMeta.safeParse(metadata).data?.sessionID ?? null
+
 // A shell's or subagent's call that ended while its work went on.
 export const goesOn = (name: string, metadata: unknown) =>
   ["shell", "agent"].includes(kindOf(name)) && taskMeta.safeParse(metadata).data?.status === "running"

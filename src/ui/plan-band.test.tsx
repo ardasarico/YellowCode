@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, test } from "bun:test"
+import { afterAll, afterEach, beforeAll, expect, setSystemTime, test } from "bun:test"
 import { testRender } from "@opentui/solid"
 import { createSignal, Show } from "solid-js"
 import type { Ask as AgentAsk, AskReply } from "../agent/ask.ts"
@@ -12,6 +12,7 @@ import { createSession, type SessionStore } from "../session/session.ts"
 import { initSettings } from "../session/settings.ts"
 import { DEFAULT_SETTINGS } from "../session/settings-file.ts"
 import type { Ask } from "../session/types.ts"
+import { folderAsk } from "../trust/ask.ts"
 import { startTheme } from "../theme/theme.ts"
 import { App, type KnobActions, type Message } from "./app.tsx"
 
@@ -75,7 +76,10 @@ async function render(store: SessionStore, caps: Capabilities, modes: ModeRow[])
           }}
           onAnswer={(ask, reply) => {
             if (ask.ownPlan) store.settlePlan(ask.requestId, reply)
-            else answered.push([ask, reply])
+            else {
+              answered.push([ask, reply])
+              store.event({ type: "ask.close", id: ask.requestId, outcome: { status: "cancelled" }, at: 4 })
+            }
           }}
           onInterrupt={() => {}}
           onQuit={() => {}}
@@ -97,6 +101,12 @@ async function render(store: SessionStore, caps: Capabilities, modes: ModeRow[])
 // The test renderer cannot notify.
 beforeAll(() => initSettings({ ...DEFAULT_SETTINGS, notifications: "off" }))
 afterAll(() => initSettings(DEFAULT_SETTINGS))
+
+// A band takes no answer in its first half second.
+const wait = () => setSystemTime(new Date(Date.now() + 1000))
+afterEach(() => {
+  setSystemTime()
+})
 
 // A session in plan mode after its first turn, so the chat shows in place of the welcome screen.
 function planning(): SessionStore {
@@ -145,6 +155,7 @@ test("a plan the agent reported shows the band, and Yes, start switches to build
     const band = await screen()
     expect(band).toContain("Ready to code?")
     expect(band).toContain("1. Add the flag")
+    wait()
     setup.mockInput.pressEnter()
     await screen()
     expect(picked).toEqual(["build"])
@@ -161,7 +172,10 @@ test("Keep planning on a reported plan closes the band and sends nothing, since 
   try {
     store.event({ type: "plan", text: "1. Add the flag", path: "/home/.opencode/plan/a.md", next: "build", at: 3 })
     await screen()
+    wait()
     setup.mockInput.pressKey("2")
+    // A digit waits a moment for more text.
+    await Bun.sleep(450)
     const after = await screen()
     expect(after).not.toContain("Ready to code?")
     expect(picked).toEqual([])
@@ -213,12 +227,37 @@ test("Claude's plan ask goes to the agent as before, and its plan mode keeps the
     expect(hint).not.toContain("to start")
     store.event({ type: "ask.open", ask, at: 3 })
     expect(await screen()).toContain("Ready to code?")
+    wait()
     setup.mockInput.pressEnter()
     await screen()
     expect(answered.map(([asked, reply]) => [asked.requestId, reply])).toEqual([
       ["ask-1", { type: "option", option: "yes", note: null }],
     ])
     expect(picked).toEqual([])
+    expect(sent).toEqual([])
+  } finally {
+    setup.renderer.destroy()
+  }
+})
+
+test("a question of the start gives the welcome screen back with its draft, which its Enter does not send", async () => {
+  const store = createSession({ starting: false })
+  const { setup, screen, sent, answered } = await render(store, memoryCaps, CLAUDE_MODES)
+  try {
+    await screen()
+    await setup.mockInput.typeText("fix the bug")
+    const ask = folderAsk("1", "/work", [], null)
+    store.event({ type: "ask.open", ask, at: 1 })
+    expect(await screen()).toContain("Do you trust this folder?")
+    wait()
+    setup.mockInput.pressArrow("down")
+    setup.mockInput.pressEnter()
+    expect(answered).toHaveLength(1)
+    store.event({ type: "notice", level: "info", text: "All of it is off", brief: "It is off", at: 2 })
+    const back = await screen()
+    expect(back).toContain("/ commands")
+    expect(back).toContain("fix the bug")
+    expect(back).toContain("It is off")
     expect(sent).toEqual([])
   } finally {
     setup.renderer.destroy()

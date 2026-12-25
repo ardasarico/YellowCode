@@ -3,7 +3,7 @@ import type { AskReply } from "../agent/ask.ts"
 import type { Capabilities } from "../agent/capabilities.ts"
 import type { AgentKindId, EffortId, ModeId, ModelRef, Outcome, PromptId } from "../agent/ids.ts"
 import type { Knob, McpServerRow, ModelRow, RuleRow } from "../agent/lists.ts"
-import type { SharedSession } from "../mcp/handover.ts"
+import { type SharedSession, trustOf } from "../mcp/handover.ts"
 import { hasShared, withHeld } from "./mcp/servers.ts"
 import {
   favoriteWalk,
@@ -23,6 +23,7 @@ import { Toast } from "./toast.tsx"
 import {
   CliRenderEvents,
   decodePasteBytes,
+  type KeyEvent,
   type PasteEvent,
   type ScrollBoxRenderable,
   type Selection,
@@ -31,9 +32,10 @@ import { useKeyboard, useRenderer, useTerminalDimensions } from "@opentui/solid"
 import { type Accessor, createEffect, createMemo, createSignal, on, onCleanup, onMount, Show, untrack } from "solid-js"
 import { createStore } from "solid-js/store"
 import { findCommand, findModCommand, OWN_COMMANDS, untitledCommand } from "../input/commands.ts"
-import { type Draft, draftFromMessage } from "../input/draft.ts"
+import { type Draft, draftFromMessage, shellDraft } from "../input/draft.ts"
 import { planReturn } from "../session/plan-mode.ts"
 import type { InputProvider, Mentionable } from "../input/provider.ts"
+import type { StartAsk } from "../live/start-asks.ts"
 import type { Definition } from "../subagents/definitions.ts"
 import { mentionName } from "../subagents/mentions.ts"
 import { log } from "../log/log.ts"
@@ -80,6 +82,7 @@ import {
   hostFacts,
   logTail,
   reportMarkdown,
+  folderFact,
   settingsFacts,
   sharedSessionFact,
   terminalFacts,
@@ -110,9 +113,9 @@ import {
   topNodes,
 } from "./agents/tree.ts"
 import { AskSurface, pendingAsk } from "./ask/ask-surface.tsx"
-import { held, heldKey, holdKeys, rushedSubmit } from "./ask/typing.ts"
+import { held, heldKey, holdKeys, rushedSubmit, takeTyped } from "./ask/typing.ts"
 import { attentionState, useAttention } from "./attention.ts"
-import { ChatView, createRows, holdsSelection, type ScrollState } from "./chat-view.tsx"
+import { ChatView, createRows, holdsSelection, pageScroll, type ScrollState } from "./chat-view.tsx"
 import { AgentOfChat } from "./turn-end.tsx"
 import { pasteNotice } from "./chips.ts"
 import type { Submission } from "./completion.ts"
@@ -155,13 +158,14 @@ import {
 } from "../mods/registry.ts"
 import { ModPaneView, setCrowded, shownPane } from "./mod-pane.tsx"
 import { modSpan, noticeFor, problemNotice, quitHint, type ReplayInfo, startingNotice, updateSpan } from "./notice.ts"
-import { PromptBar, promptInnerWidth } from "./prompt-bar.tsx"
+import { askRows, PromptBar, promptInnerWidth } from "./prompt-bar.tsx"
 import { useSessionTitle } from "./session-title.ts"
 import { ResumeDialog, type ResumeSessions } from "./resume/resume-dialog.tsx"
 import { PaletteDialog } from "./palette/palette-dialog.tsx"
 import { type ActionId, type PaletteRow, paletteRows } from "./palette/rows.ts"
 import type { SessionList } from "./resume/rows.ts"
 import { RewindDialog } from "./rewind/rewind-dialog.tsx"
+import { StartAskDialog } from "./rewind/start-ask-dialog.tsx"
 import type { AgentSettings } from "./settings/config-tab.tsx"
 import { type AgentOption, settingsFor } from "./settings/options.ts"
 import { SettingsDialog, type SettingsTab } from "./settings/settings-dialog.tsx"
@@ -180,6 +184,8 @@ import { loadSidebarWidth, saveSidebarWidth } from "./ui-state.ts"
 import { type ProviderChoice, ProvidersDialog } from "./providers-dialog.tsx"
 import { AgentsDialog } from "./agents-dialog.tsx"
 import { MemoryDialog } from "./memory-dialog.tsx"
+import { importOf } from "../memory/import.ts"
+import { folderOf } from "../trust/ask.ts"
 import { listMemories, MAX_MEMORIES, NEAR_FULL } from "../memory/store.ts"
 import { RECENT_ROWS, Welcome, welcomeLayout, type Workspace } from "./welcome.tsx"
 import { updateNotice, updateText } from "../update/updater.ts"
@@ -188,6 +194,9 @@ const QUIT_WINDOW = 2000
 // Past this the rewind dialog opens without what the snapshots know.
 const PREVIEW_MS = 1000
 const NOTE_MS = 4000
+// What an answer at the start leaves is longer, and nothing else tells of it on the welcome screen.
+const START_NOTE_MS = 15_000
+const startQuestion = (id: string) => folderOf(id) !== null || trustOf(id) !== null || importOf(id) !== null
 const TOAST_MS = 1500
 const REPORT_COPIED = "Copied the report"
 const namesWithCount = (names: string[]) => (names.length > 0 ? `${names.join(", ")} (${names.length})` : null)
@@ -234,6 +243,8 @@ export type AppProps = {
   // Live only: the session the agent runs, known before the agent reports it (a resumed session reports it with the
   // first message).
   sessionRef?: () => SessionRef
+  // Live only: asks again whether to trust the folder.
+  onTrust?: () => void
   // Live only: the folder of the project's memory.
   memoryFolder?: string
   // Runs a tidy-up of the memory; resolves to the line that says how it went.
@@ -260,7 +271,19 @@ export type AppProps = {
   // `giveBack` is called when an accepted message could not go out after all.
   onSubmit: (message: Message, giveBack: () => void) => boolean
   // A typed /clear on an agent with no /clear of its own starts a new session of it. False: it cannot start now.
-  onClear?: () => boolean
+  // `typed` comes back to the prompt when the new session does not start after all.
+  onClear?: (typed: Submission) => boolean
+  // Live only: what is sent while another session starts waits for that one.
+  switching?: {
+    // Takes it when it has to wait; false: it goes out as usual.
+    hold(submission: Submission): boolean
+    // One that waited is ready for `run`, which sends it, or puts it back in the prompt when `send` is false, and says
+    // whether it went out.
+    handed: () => unknown
+    takeHanded(run: (submission: Submission, send: boolean) => boolean): void
+  }
+  // What the prompt holds unsent, for the App of the next session.
+  draft?: { current: Draft | undefined }
   // Enter once the agent has exited starts it again and sends what was typed, if anything. Live only.
   onRestart?: (message: Message, giveBack: () => void) => boolean
   onAnswer: (ask: Ask, reply: AskReply) => void
@@ -306,6 +329,8 @@ export type AppProps = {
     // A message waits for the conversation to go back.
     goingBack?: () => boolean
   }
+  // Live only: a question of the start, while it waits for an answer.
+  startAsk?: () => StartAsk | null
 }
 
 type RewindAnswer = boolean | RewindRecheck
@@ -327,19 +352,9 @@ export type ModelSource = {
   carry: (provider: AgentKindId, model: ModelRef) => { ok: true; handoff: Handoff } | { ok: false; problem: string }
   // Asks before a message moves the conversation; true when the user lets it.
   confirm: (provider: AgentKindId, model: ModelRef, handoff: Handoff) => Promise<boolean>
-  // A new session of the provider on the model takes the screen, with `handoff` ahead of its next message; `message`
-  // goes to it once it runs, and `command` is handed to its App.
-  start: (
-    provider: AgentKindId,
-    model: ModelRef,
-    message: Message | null,
-    giveBack: () => void,
-    handoff: Handoff | null,
-    command?: Submission,
-  ) => void
-  // The command a new session's App runs once it has the agent's info; taking it clears it.
-  handed: () => Submission | null
-  takeHanded: () => void
+  // A new session of the provider on the model takes the screen, with `handoff` ahead of its next message; `first` goes
+  // to it once it runs, or back to the prompt.
+  start: (provider: AgentKindId, model: ModelRef, first: Submission | null, handoff: Handoff | null) => void
 }
 
 // What the user sends; `to` is a running subagent the message is for.
@@ -362,6 +377,8 @@ type DialogName =
   | { name: "btw" }
   // A dialog a mod opened; its request lives in the mod registry.
   | { name: "mod" }
+  // Live only: a question of the start.
+  | { name: "start" }
 
 // What Shift+←→ walks: the favorites of every provider, or the running provider's models while none is a favorite.
 function modelWalk(groups: PickerGroup[]): PickerModel[] {
@@ -386,6 +403,13 @@ export function App(props: AppProps) {
       else if (dialog()?.name === "mod") setDialog(null)
     }),
   )
+  // It waits for another dialog, or an ask of the agent, to close.
+  createEffect(() => {
+    const waits = props.startAsk?.() ?? null
+    const open = dialog()
+    if (waits && open === null && pendingAsk(props.session) === null) setDialog({ name: "start" })
+    else if (!waits && open?.name === "start") setDialog(null)
+  })
   // Another dialog taking the screen closes the mod's.
   createEffect(
     on(dialog, (current) => {
@@ -483,6 +507,9 @@ export function App(props: AppProps) {
       if (now !== "chat") setSelected(null)
     }),
   )
+  // A conditional written in a prop makes a new memo on every read, and the chat reads it outside any owner, on every
+  // frame, so those would never be disposed.
+  const chatSelected = createMemo(() => (focus() === "chat" ? selected() : null))
   const [agentView, setAgentView] = createSignal<string | null>(null)
   const [expanded, setExpanded] = createStore<Record<string, boolean>>({})
   const [overflowing, setOverflowing] = createStore<Record<string, boolean>>({})
@@ -493,8 +520,32 @@ export function App(props: AppProps) {
   let scroll: ScrollBoxRenderable | undefined
   const renderer = useRenderer()
   const dimensions = useTerminalDimensions()
-  // The welcome screen is for a new session only: a /clear starts over in the chat, under a header.
-  const welcome = createMemo(() => props.session.items.length === 0 && props.session.conversation === 0)
+  // The welcome screen is for a new session only: a /clear starts over in the chat, under a header. An answered
+  // question of the start and what it left do not end it.
+  const welcome = createMemo(
+    () =>
+      props.session.conversation === 0 &&
+      props.session.items.every((id) => {
+        const item = props.session.byId[id]
+        if (item?.kind === "ask") return item.status !== "pending" && startQuestion(item.requestId)
+        return item?.kind === "system" && item.brief !== undefined
+      }),
+  )
+  const [startNote, setStartNote] = createSignal<string | null>(null)
+  let clearStartNote: ReturnType<typeof setTimeout> | undefined
+  onCleanup(() => clearTimeout(clearStartNote))
+  const lastBrief = createMemo(() => {
+    const id = welcome() ? props.session.items.at(-1) : undefined
+    const item = id === undefined ? undefined : props.session.byId[id]
+    return item?.kind === "system" ? item : undefined
+  })
+  createEffect(
+    on(lastBrief, (item) => {
+      clearTimeout(clearStartNote)
+      setStartNote(item?.brief ?? null)
+      if (item) clearStartNote = setTimeout(() => setStartNote(null), START_NOTE_MS)
+    }),
+  )
   const [listed, setListed] = createSignal<SessionList>({ entries: [], names: null })
   // The session the agent is running is not one to go back to; after a /clear its id comes with the next info.
   const notShown = (entry: SessionEntry) =>
@@ -506,7 +557,13 @@ export function App(props: AppProps) {
   const recents = () => listed().entries.filter(notShown).slice(0, RECENT_ROWS)
   // The welcome screen goes when the first item arrives, and the prompt bar takes over what its input held. A mod
   // wrapping the prompt rebuilds it, and it comes back the same way. Read as a member, so each new input gets the latest.
-  const heldDraft: { current: Draft | undefined } = { current: undefined }
+  const heldDraft = untrack(() => props.draft) ?? { current: undefined }
+  // The next session has no agent this one's prompt wrote to, and starts out of shell mode.
+  onCleanup(() => {
+    const draft = heldDraft.current
+    if (draft)
+      heldDraft.current = shellMode() && draft.text ? shellDraft(draft) : { text: draft.text, chips: draft.chips }
+  })
   // The selected row of the welcome screen's recent sessions; null while the tile has the keys.
   const [recent, setRecent] = createSignal<number | null>(null)
   const loadRecents = () =>
@@ -731,8 +788,16 @@ export function App(props: AppProps) {
       // Typing meant for the prompt goes on into an ask that just appeared, where a digit or Enter would answer it.
       // An ask that the user's own interrupt or Esc cancelled leaves nothing to hold.
       const withdrawn = before?.status === "cancelled" && !props.session.interrupting && !before.escCloses
+      if (!now) {
+        // The prompt is back after this; an ask that follows keeps the text until then.
+        const typed = heldDraft.current?.text ? takeTyped() : takeTyped().trimStart()
+        if (typed)
+          queueMicrotask(() =>
+            setFill((last) => ({ draft: { text: typed, chips: [] }, seq: (last?.seq ?? 0) + 1, insert: true })),
+          )
+      }
       if (!now && !withdrawn) return
-      holdKeys(() => pending() !== null)
+      holdKeys(() => pending() !== null, !before)
       setHeldWithdrawn(withdrawn)
     }),
   )
@@ -1129,12 +1194,7 @@ export function App(props: AppProps) {
   }
   // A model of the running provider switches in place; another provider's starts a new session on it, which the
   // conversation moves to as text. A message sent on a pending choice asks first.
-  const chooseModel = (
-    model: PickerModel,
-    message: Message | null = null,
-    giveBack = () => {},
-    command?: Submission,
-  ): boolean => {
+  const chooseModel = (model: PickerModel, first: Submission | null = null): boolean => {
     if (model.provider === props.agent.id) {
       setPending(null)
       toModel(pickModel(model.id))
@@ -1144,9 +1204,9 @@ export function App(props: AppProps) {
     if (!models) return false
     const start = (handoff: Handoff | null) => {
       setPending(null)
-      models.start(model.provider, model.ref, message, giveBack, handoff, command)
+      models.start(model.provider, model.ref, first, handoff)
     }
-    if (userItems().length === 0) {
+    if (userItems().every((item) => item?.kind === "user" && item.held)) {
       start(null)
       return true
     }
@@ -1155,13 +1215,13 @@ export function App(props: AppProps) {
       setControlProblem({ text: carried.problem })
       return false
     }
-    if (!message && !command) {
+    if (!first) {
       start(carried.handoff)
       return true
     }
     void models.confirm(model.provider, model.ref, carried.handoff).then((yes) => {
       if (yes) start(carried.handoff)
-      else giveBack()
+      else refill(first.draft)
     })
     return true
   }
@@ -1477,12 +1537,15 @@ export function App(props: AppProps) {
     const mode = props.session.permissionMode ?? props.firstInfo?.permissionMode ?? null
     const text = reportMarkdown({
       environment: [...hostFacts(await reportVersions(info)), ...terminalFacts(renderer.capabilities)],
-      settings: settingsFacts(
-        settings,
-        { id: props.agent.id, name: props.agent.name, modes: props.provider.modes() },
-        props.agents?.known ?? [props.agent],
-        settingsProblem(),
-      ),
+      settings: [
+        ...settingsFacts(
+          settings,
+          { id: props.agent.id, name: props.agent.name, modes: props.provider.modes() },
+          props.agents?.known ?? [props.agent],
+          settingsProblem(),
+        ),
+        folderFact(process.cwd()),
+      ],
       session: [
         ["Model", modelName(settings.model ?? props.model() ?? "")],
         ["Effort", settings.effort],
@@ -1695,6 +1758,14 @@ export function App(props: AppProps) {
     if (props.knobs && !ended() && next !== null) chooseMode(next)
   }
 
+  const pageChat = (key: KeyEvent): boolean => {
+    const page = pressed("page-up", key) ? -1 : pressed("page-down", key) ? 1 : null
+    if (page === null || welcome() || !scroll) return false
+    key.preventDefault()
+    pageScroll(scroll, page)
+    return true
+  }
+
   // Registered before any ask view mounts, so stopPropagation keeps these keys from an open ask.
   useKeyboard((key) => {
     // Only two Escapes in a row open the rewind; any other key in between starts over.
@@ -1811,7 +1882,12 @@ export function App(props: AppProps) {
       setOverlay(false)
       return
     }
-    if (pending()) return
+    const asked = pending()
+    if (asked) {
+      // The plan band scrolls the plan with these keys.
+      if (asked.toolKind !== "plan") pageChat(key)
+      return
+    }
     // An Esc read together with the next sequence (a second Esc, a focus or mouse report) parses as one meta key.
     if (
       (focus() === "panel" || focus() === "shells") &&
@@ -1905,12 +1981,7 @@ export function App(props: AppProps) {
       switchUltracode()
       return
     }
-    const page = pressed("page-up", key) ? -1 : pressed("page-down", key) ? 1 : null
-    if (page !== null && !welcome() && scroll) {
-      key.preventDefault()
-      scroll.scrollBy({ x: 0, y: page * Math.max(1, scroll.viewport.height - 2) })
-      return
-    }
+    if (pageChat(key)) return
     if (pressed("bottom", key) && !welcome() && !scrollState().atBottom) {
       key.preventDefault()
       jumpDown()
@@ -1996,10 +2067,21 @@ export function App(props: AppProps) {
     return start?.kind === "auto" && key !== null ? `${key} ${start.label} to start` : null
   }
 
-  const submit = ({ text, images, draft, now = false }: Submission): boolean => {
+  // Unless something else was typed there meanwhile.
+  const refill = (draft: Draft) => setFill((previous) => ({ draft, seq: (previous?.seq ?? 0) + 1, ifEmpty: true }))
+
+  const submit = ({ text, images, draft, now = false, checked = false }: Submission): boolean => {
     if (rushedSubmit()) return false
     clearModNotice()
     const to = messageTo()
+    if (!to && (text.trim() || images.length > 0)) {
+      const typed = shellMode() ? { text: `!${text}`, images, draft: shellDraft(draft) } : { text, images, draft, now }
+      if (props.switching?.hold(typed)) {
+        setShellMode(false)
+        jumpDown()
+        return true
+      }
+    }
     // An empty Ctrl+Enter lets the agent read the messages already waiting.
     if (now && !to && !text.trim() && images.length === 0) {
       if (lastWaiting() !== null && foreground().length > 0) sendToBackground()
@@ -2049,10 +2131,7 @@ export function App(props: AppProps) {
     if (commandName === "btw") return sideQuestion(commandArgs.trim())
     // An agent's command on a pending model of another provider runs in that provider's new session.
     const elsewhere = to ? null : pendingModel()
-    if (elsewhere && commandName && !ownCommand(commandName)) {
-      const back = () => setFill((previous) => ({ draft, seq: (previous?.seq ?? 0) + 1, ifEmpty: true }))
-      return chooseModel(elsewhere, null, back, { text, images, draft })
-    }
+    if (elsewhere && commandName && !ownCommand(commandName)) return chooseModel(elsewhere, { text, images, draft })
     if (typedKnob(commandName, commandArgs.trim())) return true
     if (commandName === "rename" && props.onTitle && props.caps.rename) {
       const name = commandArgs.trim()
@@ -2083,7 +2162,8 @@ export function App(props: AppProps) {
       return true
     }
     const named = command === `/${commandName}` ? findCommand(props.provider.commands(), commandName) : null
-    if ((command === "/clear" || named?.name === "clear") && props.onClear) return props.onClear()
+    if ((command === "/clear" || named?.name === "clear") && props.onClear)
+      return props.onClear({ text, images, draft })
     // An agent that fills the rules list has the dialog, which reads them again as it opens.
     if (command === "/permissions" && listsRules()) {
       openList("permissions")
@@ -2107,7 +2187,8 @@ export function App(props: AppProps) {
       (planning && (!props.onInterrupt || !props.provider.modes().some((mode) => mode.kind === "plan"))) ||
       (command === "/providers" && !props.agents) ||
       (command === "/agents" && !canRunAgents()) ||
-      (command === "/memory" && props.memoryFolder === undefined)
+      (command === "/memory" && props.memoryFolder === undefined) ||
+      (command === "/trust" && !props.onTrust)
     ) {
       waitNotice(props.readOnly ? SAVED_NOTICE : `Not available with ${props.agent.name}`)
       return false
@@ -2136,6 +2217,7 @@ export function App(props: AppProps) {
     else if (command === "/providers") setDialog({ name: "providers" })
     else if (command === "/agents") openList("agents")
     else if (command === "/memory") openList("memory")
+    else if (command === "/trust") props.onTrust?.()
     else if (command === "/theme") setDialog({ name: "theme" })
     else if (command === "/mcp" && !yields("mcp")) openList("mcp")
     else if (command === "/skills" && !yields("skills")) openList("skills")
@@ -2149,7 +2231,7 @@ export function App(props: AppProps) {
       // Mods see what the user typed, not the commands the agent runs.
       // A path such as /Users/me/x.ts is a message; a command name has no second slash.
       const message = text.trim() !== "" && !/^\/[^\s/]+(\s|$)/.test(text.trim())
-      const changed = message ? beforeSend(text) : text
+      const changed = message && !checked ? beforeSend(text) : text
       if (changed === null) {
         waitNotice("A mod stopped this message")
         return false
@@ -2168,16 +2250,13 @@ export function App(props: AppProps) {
         .find((mode) => mode.id === props.session.permissionMode && mode.kind !== "default")?.id
       if (planned !== null) planMode()
       const index = shownItems().filter((id) => props.session.byId[id]?.kind === "user").length
-      // A message that cannot go out comes back to the prompt, unless something else was typed there meanwhile.
-      const giveBack = () => setFill((previous) => ({ draft, seq: (previous?.seq ?? 0) + 1, ifEmpty: true }))
       const out: Message = to
         ? { text: changed, images, to: { task: to.id, name: to.name } }
         : { text: planned ?? changed, images, to: null, now }
       const kept = to ? { ...draft, to } : draft
-      const back = to
-        ? () => setFill((previous) => ({ draft: kept, seq: (previous?.seq ?? 0) + 1, ifEmpty: true }))
-        : giveBack
-      if (elsewhere && message) return chooseModel(elsewhere, out, back)
+      // A message that cannot go out comes back to the prompt.
+      const back = () => refill(kept)
+      if (elsewhere && message) return chooseModel(elsewhere, { text: changed, images, draft, now, checked: true })
       const accepted = ended() ? (props.onRestart?.(out, back) ?? false) : props.onSubmit(out, back)
       if (!accepted) {
         if (planned !== null && modeBefore) chooseMode(modeBefore)
@@ -2192,16 +2271,13 @@ export function App(props: AppProps) {
     }
     return true
   }
-  // A command typed before a switch to this session's provider runs once the agent has said what it is and listed
-  // its commands.
+  const takeWaited = (submission: Submission, send: boolean): boolean => {
+    if (send && submit(submission)) return true
+    refill(submission.draft)
+    return false
+  }
   createEffect(() => {
-    const handed = props.models?.handed()
-    if (!handed || !props.info || props.provider.listedOnly?.() === false) return
-    props.models?.takeHanded()
-    untrack(() => {
-      if (!submit(handed))
-        setFill((previous) => ({ draft: handed.draft, seq: (previous?.seq ?? 0) + 1, ifEmpty: true }))
-    })
+    if (props.switching?.handed()) untrack(() => props.switching?.takeHanded(takeWaited))
   })
 
   // Ctrl+P: the palette. Its rows are what the keys and the lists can do now.
@@ -2313,32 +2389,6 @@ export function App(props: AppProps) {
     fill: fill(),
   })
 
-  // Built once per request, so a resize or a sidebar toggle keeps the view's cursor.
-  const askView = createMemo(
-    on(
-      () => pending()?.requestId,
-      () => {
-        const ask = pending()
-        if (!ask) return undefined
-        return (
-          <AskSurface
-            ask={ask}
-            width={promptInnerWidth(chatWidth())}
-            caps={props.caps}
-            agent={called()}
-            onAnswer={(answered, reply) => {
-              props.onAnswer(answered, reply)
-              if (answered.ownPlan) void goOnFromPlan(answered.ownPlan.next, reply)
-            }}
-            onPlanApproved={ask.ownPlan ? undefined : () => planBack.approve()}
-            onOpenImages={(images, index) => setDialog({ name: "image", images, index })}
-            onOpenText={(path, text) => setDialog({ name: "code", refs: [{ path, text }], ids: [], index: 0 })}
-          />
-        )
-      },
-    ),
-  )
-
   const sideView = createMemo(() => {
     const shown = side()
     if (!shown || dialog()?.name !== "btw") return undefined
@@ -2362,6 +2412,8 @@ export function App(props: AppProps) {
     if (quitArmed()) return quitHint()
     const problem = pasteNotice() ?? settingsProblem()
     if (problem) return problemNotice(problem)
+    const left = rewindNote() === null ? startNote() : null
+    if (left) return { text: left, fg: theme.muted }
     const mod = modNotice()
     if (mod) return modSpan(mod)
     const note = rewindNote()
@@ -2383,10 +2435,10 @@ export function App(props: AppProps) {
     void copyText(command).then((copied) => {
       if (copied) showToast("Copied")
     })
-  // A failed update's note copies its command when clicked.
+  // A note that shows a command copies it when clicked.
   const copyUpdate = () => {
     const update = updateNotice()
-    return update?.status === "failed" ? () => copyCommand(update.command) : undefined
+    return update && update.status !== "ready" ? () => copyCommand(update.command) : undefined
   }
   const welcomeClick = () => {
     const update = updateNotice()
@@ -2438,6 +2490,34 @@ export function App(props: AppProps) {
     if (!update || base.right.length === 0) return base
     return { left: base.left, right: [updateSpan(update)], onRight: copyUpdate() }
   }
+
+  // Built once per request, so a resize or a sidebar toggle keeps the view's cursor. A session may start with
+  // one open, so what it reads comes before it.
+  const askView = createMemo(
+    on(
+      () => pending()?.requestId,
+      () => {
+        const ask = pending()
+        if (!ask) return undefined
+        return (
+          <AskSurface
+            ask={ask}
+            width={promptInnerWidth(chatWidth())}
+            rows={askRows(dimensions().height, true, notice().left.length > 0)}
+            caps={props.caps}
+            agent={called()}
+            onAnswer={(answered, reply) => {
+              props.onAnswer(answered, reply)
+              if (answered.ownPlan) void goOnFromPlan(answered.ownPlan.next, reply)
+            }}
+            onPlanApproved={ask.ownPlan ? undefined : () => planBack.approve()}
+            onOpenImages={(images, index) => setDialog({ name: "image", images, index })}
+            onOpenText={(refs) => setDialog({ name: "code", refs, ids: [], index: 0 })}
+          />
+        )
+      },
+    ),
+  )
 
   // A drag that started on a pane's edge; false when none is going on.
   const movePane = (event: { x: number; y: number }) => {
@@ -2569,7 +2649,7 @@ export function App(props: AppProps) {
                 commands={props.provider.commands()}
                 settingChange={props.agent.settingChange}
                 width={chatWidth()}
-                selected={focus() === "chat" ? selected() : null}
+                selected={chatSelected()}
                 expanded={expanded}
                 onOverflow={(id, value) => setOverflowing(id, value)}
                 onToggle={(id) => setExpanded(id, (open) => !open)}
@@ -2805,6 +2885,9 @@ export function App(props: AppProps) {
             onTidy={() => props.onTidyMemory?.() ?? Promise.resolve("Not available here")}
           />
         )}
+      </Show>
+      <Show when={dialog()?.name === "start" && props.startAsk?.()} keyed>
+        {(ask) => <StartAskDialog ask={ask} />}
       </Show>
       <Show when={dialog()?.name === "resume"}>
         <ResumeDialog sessions={unlisted} onClose={() => setDialog(null)} />

@@ -18,6 +18,8 @@ export type Prompt = {
   to: { task: TaskId; name: string } | null
   // Only matters while a turn runs.
   delivery: "steer" | "queue"
+  // The chat shows it waiting, though the agent may know of no turn yet, or not any more; `user.taken` ends that.
+  waits?: boolean
   // What the agent said while the conversation was cut; it hears it again ahead of the text.
   kept: string[]
   // The conversation of another agent's session this one replaced; the agent reads it ahead of the text, the chat does
@@ -93,6 +95,8 @@ export type StartOptions = {
   // A server of mcpServers the agent cannot run, and why; it is left out, and a same-named one of the agent's own is
   // switched off with it.
   mcpHeld?(name: string, problem: string): void
+  // One of the agent's own servers is left off while the folder has no yes, as it cannot be started outside of it.
+  mcpOff?(name: string): void
   // A server of mcpServers took the place of the agent's own of its name. `different`: the own one runs another program
   // or url; null when the agent does not say what it ran.
   mcpReplaced?(name: string, different: boolean | null): void
@@ -207,7 +211,9 @@ export type Agent = {
   // `options`.
   restart(options: RestartOptions): Promise<Outcome>
   close(): Promise<void>
-  setMode(mode: ModeId): Promise<Outcome>
+  // `asks`: from now on the session also asks before every edit and shell command, or stops asking. Only an agent with
+  // caps.switchesAsks takes it.
+  setMode(mode: ModeId, asks?: boolean): Promise<Outcome>
   setModel(model: ModelRef): Promise<Outcome>
   setEffort(effort: EffortId | null): Promise<Outcome>
   setExtraEffort(on: boolean): Promise<Outcome>

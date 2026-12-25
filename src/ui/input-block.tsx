@@ -1,5 +1,5 @@
 import { type BoxRenderable, type KeyBinding, type RGBA, TextAttributes } from "@opentui/core"
-import { type Accessor, onCleanup, onMount, Show } from "solid-js"
+import { type Accessor, createSignal, onMount, Show } from "solid-js"
 import { readClipboard } from "../input/clipboard.ts"
 import { loadImage } from "../input/image-file.ts"
 import { bindingsOf, hinted, keyHint } from "../keys/keymap.ts"
@@ -87,8 +87,12 @@ const rightWidth = () =>
 export function InputBlock(props: InputBlockProps) {
   let block: BoxRenderable | undefined
   const frame = useTicker(() => settings.ultracode, 60)
+  // The key that closes a question at the start is still being dispatched when the welcome screen comes back.
+  const [armed, setArmed] = createSignal(false)
+  onMount(() => queueMicrotask(() => setArmed(true)))
+  const focused = () => props.focused && armed()
   const completion = useCompletion({
-    focused: () => props.focused,
+    focused,
     provider: () => props.provider,
     width: () => Math.max(0, props.width - 2 * TILE_PADDING),
     room: () => {
@@ -96,6 +100,7 @@ export function InputBlock(props: InputBlockProps) {
       return Math.max(0, (block?.y ?? 0) - padding.top - padding.bottom)
     },
     onSubmit: (submission) => props.onSubmit(submission),
+    onDraft: (draft) => props.onDraft?.(draft),
     readClipboard,
     loadImage,
     onLeaveDown: () => props.onLeaveDown?.(),
@@ -111,7 +116,6 @@ export function InputBlock(props: InputBlockProps) {
   onMount(() => {
     if (props.draft) completion.restore(props.draft)
   })
-  onCleanup(() => props.onDraft?.(completion.draft()))
   const modelLabel = () => {
     if (!props.model) return ""
     const word = modeWord(props.permissionMode ?? null, props.provider.modes())
@@ -153,7 +157,7 @@ export function InputBlock(props: InputBlockProps) {
             <textarea
               ref={completion.ref}
               flexGrow={1}
-              focused={props.focused}
+              focused={focused()}
               placeholder={props.placeholder}
               placeholderColor={theme.muted}
               textColor={theme.text}

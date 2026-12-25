@@ -9,7 +9,7 @@ import { covered } from "../images.ts"
 import { AskScroll } from "./ask-scroll.tsx"
 import type { AskViewProps } from "./ask-surface.tsx"
 import { cutStep, fitKeyHints, LABEL_EXTRA, matrixColumns, stackSteps, STEP_EXTRA, wrapRows } from "./fit.ts"
-import { typingGuard } from "./typing.ts"
+import { createAskKeys, isEnter } from "./typing.ts"
 import { answerPaste } from "./pasted-image.ts"
 import { hinted } from "../../keys/keymap.ts"
 
@@ -149,10 +149,11 @@ export function MatrixAsk(props: AskViewProps & { matrix: Matrix }) {
     />
   )
 
-  const typing = typingGuard()
+  const keys = createAskKeys({ writing: noting })
   useKeyboard((key) => {
-    if (typing(key)) return key.preventDefault()
     if (props.answered || covered()) return
+    if (keys.typing(key)) return key.preventDefault()
+    if (isEnter(key) && !keys.mayAnswer(key)) return key.preventDefault()
     if (paste.take(key, noting() ? noteField : undefined)) return
     // ↑↓ keep the note and go on moving, so a note never traps the cursor.
     if (noting()) {
@@ -175,20 +176,26 @@ export function MatrixAsk(props: AskViewProps & { matrix: Matrix }) {
     } else if (key.name === "return") pickAndNext()
     else if (key.ctrl || key.meta) return
     else if (key.name === "space") toggle(cursor())
-    else if (key.name === "n") openNote()
+    else if (key.name === "n" && !key.shift) openNote()
     else if (/^[1-9]$/.test(key.name) && Number(key.name) <= scale().length) {
+      if (!keys.mayAnswer(key)) return
       const step = Number(key.name) - 1
       const clearing = state.answers[state.row] === step
       toggle(step)
       if (!clearing) setState("row", Math.min(last, state.row + 1))
-    } else return
+    } else return keys.stray(key)
     key.preventDefault()
   })
 
   return (
     <box flexDirection="column" flexShrink={1}>
       <Rule width={props.width} />
-      <AskScroll focus={`row-${state.row - first()}`} fromTop={state.row === first()} scope={first()}>
+      <AskScroll
+        focus={`row-${state.row - first()}`}
+        fromTop={state.row === first()}
+        scope={first()}
+        title={wrapRows(props.matrix.question, props.width, 1)[0]}
+      >
         <box flexDirection="row" marginTop={1}>
           <text fg={theme.text} attributes={TextAttributes.BOLD} wrapMode="word" flexGrow={1} flexShrink={1}>
             {props.matrix.question}
@@ -298,7 +305,7 @@ export function MatrixAsk(props: AskViewProps & { matrix: Matrix }) {
         </box>
       </AskScroll>
       <box flexDirection="row" justifyContent="flex-end" flexShrink={0} marginTop={1}>
-        <text fg={theme.faint} flexShrink={1}>
+        <text fg={theme.muted} flexShrink={1}>
           {noting() ? noteHints() : fitKeyHints(HINTS, SHORT_HINTS, props.width)}
         </text>
       </box>

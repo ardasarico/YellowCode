@@ -8,6 +8,7 @@ import type {
   Agent,
   AgentKind,
   Detection,
+  McpLaunch,
   OneShotOptions,
   Prompt,
   RestartOptions,
@@ -36,20 +37,20 @@ import {
   readSkills,
   savedRules,
 } from "./lists.ts"
-import { readModes } from "./modes.ts"
+import { pollModes, readModes, unlisted } from "./modes.ts"
 import { startOwnMcp } from "./own-mcp.ts"
 import { startSharedMcp, type SharedMcp } from "./shared-mcp.ts"
 import { commandBody, messageOf, promptBody } from "./prompts.ts"
 import { resync, shellOutput } from "./resync.ts"
-import { projectFolder, settingRows, writeSetting } from "./settings.ts"
-import { findService } from "./service.ts"
+import { configRules, projectFolder, settingRows, writeSetting } from "./settings.ts"
+import { serviceFor } from "./private-service.ts"
 import { listSessions } from "./sessions.ts"
 import { eventStream, realClock, type Clock } from "./sse.ts"
 import { answerOnce } from "./titles.ts"
 import { childTitle, deleteLeftovers, deleteSession } from "./leftovers.ts"
 import { COMPACT } from "./lists.ts"
 import { createTranslator, type Translator, type WireModel } from "./translate.ts"
-import { channel, httpTransport, type Endpoint, type Transport } from "./transport.ts"
+import { channel, httpTransport, type Endpoint, type Query, type Reply, type Transport } from "./transport.ts"
 import { contextReport, defaultModel, defaultRef, readLimits, readWindows } from "./usage.ts"
 import { answerOf, dataOf, rawPage, rowsOf } from "./wire/envelope.ts"
 import { createEventReader } from "./wire/events.ts"
@@ -74,7 +75,8 @@ const CHANGED: Partial<Record<string, Watched>> = {
 export type Deps = {
   detect(): Promise<Detection>
   binary(): string | null
-  service(binary: string): Promise<Endpoint>
+  // The service that may see the folder `cwd`, for an opencode of `version`.
+  service(binary: string, cwd: string, version: string): Promise<Endpoint>
   transport(endpoint: Endpoint, directory: string): Transport
   clock: Clock
   // What our own MCP server tells opencode it is.
@@ -90,7 +92,7 @@ export type Deps = {
 const realDeps: Deps = {
   detect: () => detect(),
   binary: () => findBinary(),
-  service: (binary) => findService(binary),
+  service: (binary, cwd, version) => serviceFor(binary, cwd, version),
   transport: (endpoint, directory) => httpTransport(endpoint, directory),
   clock: realClock,
   appVersion: appVersion,
@@ -132,8 +134,28 @@ const QUESTION_DENY: Rule = { action: "question", resource: "*", effect: "deny" 
 const LEAVE_MS = 3000
 // How long the first prompt waits for the shared MCP servers; one that starts slowly joins the session later.
 const HAND_MS = 3000
-// Session rules come after the config's and the agent's, so these win over an allow there.
-const ASK_ALL: Rule[] = ["edit", "shell"].map((action) => ({ action, resource: "*", effect: "ask" }))
+const ASKED = ["edit", "shell"]
+// Makes a session ask before every edit and shell command a mode with these `rules` would run. Session rules come
+// after the mode's and the config's and win over them, so theirs on the two are said again: an allow as an ask, a deny
+// as it is.
+const askRules = (rules: Rule[]): Rule[] =>
+  ASKED.flatMap((action) => [
+    { action, resource: "*", effect: "ask" },
+    ...rules
+      .filter((rule) => matches(rule.action, action))
+      .map(({ resource, effect }) => ({ action, resource, effect: effect === "deny" ? "deny" : "ask" })),
+  ])
+// The same for a mode with `rules` in `directory`. A folder still loading has not given the config's rules to its modes
+// yet, while the config itself is complete at once, so a deny missing there is added.
+async function askRulesIn(transport: Transport, directory: string, rules: Rule[]): Promise<Rule[]> {
+  const written = (await configRules(transport, directory)) ?? []
+  const missing = written.flatMap(({ subject, pattern, effect }): Rule[] => {
+    const resource = pattern ?? "*"
+    const has = rules.some((rule) => rule.action === subject && rule.resource === resource && rule.effect === effect)
+    return effect === "deny" && !has ? [{ action: subject, resource, effect }] : []
+  })
+  return askRules([...rules, ...missing])
+}
 
 // Our skills sit outside the session's folder; a user who has opencode ask before such reads is not asked for them.
 const skillsRead = (folder: string): Rule => ({
@@ -155,8 +177,16 @@ async function usable(deps: Deps): Promise<{ version: string; binary: string }> 
   return { version: found.version, binary: deps.binary() ?? notInstalled() }
 }
 
-// The session `start` makes, in `agent` when given, attaches to or forks; it rejects with opencode's own words.
-async function sessionFor(transport: Transport, options: StartOptions, agent: ModeId | null): Promise<Session> {
+const OFF_WITH_OWN = "off with opencode's own of this name, as you have not trusted this folder"
+
+// The session `start` makes, in `agent` when given and with the `asking` rules, attaches to or forks; it rejects with
+// opencode's own words.
+async function sessionFor(
+  transport: Transport,
+  options: StartOptions,
+  agent: ModeId | null,
+  asking: Rule[] = [],
+): Promise<Session> {
   const { resume } = options
   if (options.ephemeral && resume !== null && !resume.fork)
     throw new Error("A session opencode does not keep cannot resume")
@@ -169,7 +199,7 @@ async function sessionFor(transport: Transport, options: StartOptions, agent: Mo
             path: "/api/session",
             body: {
               location: { directory: options.cwd },
-              permissions: [QUESTION_DENY, ...(options.asks ? ASK_ALL : []), ...options.skills.map(skillsRead)],
+              permissions: [QUESTION_DENY, ...asking, ...options.skills.map(skillsRead)],
               ...(agent === null ? {} : { agent }),
               ...(options.ephemeral ? { title: childTitle() } : {}),
             },
@@ -234,6 +264,15 @@ async function allowQuestions(transport: Transport, id: string): Promise<void> {
 const shutdown = z.object({ created: z.number().optional(), location: z.object({ directory: z.string() }) })
 const originOf = (url: string) => URL.parse(url)?.origin ?? url
 
+function switched(reply: Reply | null): Outcome {
+  const answer = reply ? answerOf(reply, z.unknown(), "agent switch") : null
+  if (answer?.kind === "ok") return { ok: true, note: null }
+  return {
+    ok: false,
+    problem: answer?.kind === "error" && answer.message ? answer.message : "opencode did not switch the agent",
+  }
+}
+
 // One session on opencode's shared service. Events of other sessions are seen and dropped.
 async function connect(options: StartOptions, deps: Deps): Promise<OpencodeAgent> {
   const found = await usable(deps)
@@ -241,7 +280,7 @@ async function connect(options: StartOptions, deps: Deps): Promise<OpencodeAgent
 
   const out = channel<AgentEvent>()
   const translator: Translator = createTranslator({ lasting: !options.ephemeral })
-  let endpoint = await deps.service(binary)
+  let endpoint = await deps.service(binary, options.cwd, found.version)
   let transport = deps.transport(endpoint, options.cwd)
   let stream = new AbortController()
   let session: string | null = null
@@ -277,6 +316,11 @@ async function connect(options: StartOptions, deps: Deps): Promise<OpencodeAgent
   // waits for them as for a mode switch.
   let models: ModelGroup[] | null = null
   let picking: Promise<unknown> = Promise.resolve()
+  // The agents and models are read again when opencode says they changed, which the first folder it loads does late.
+  // The reads wait for the start's own, so an older one never lands on a newer.
+  const started = Promise.withResolvers<void>()
+  let rereading: Promise<unknown> = started.promise
+  let toldModes = ""
   const cuts = createCuts((id) => translator.forget(id))
   // Cuts, their undos and commits go out one at a time.
   let reverting: Promise<unknown> = Promise.resolve()
@@ -306,7 +350,7 @@ async function connect(options: StartOptions, deps: Deps): Promise<OpencodeAgent
     if (session === null) return false
     resyncing = true
     try {
-      if (tell(await withPlans(await resync(transport, session, translator, cuts, at)))) return true
+      if (tell(await withPlans(await resync(transport, session, translator, cuts, at, subagent)))) return true
       // A rule saved while the stream was down.
       if (rulesAsked) await tellRules()
       return false
@@ -448,6 +492,8 @@ async function connect(options: StartOptions, deps: Deps): Promise<OpencodeAgent
         for (const done of configWaiters) done()
         if (rulesAsked) void tellRules()
       }
+      if (folder && ours && (event.type === "agent.updated" || event.type === "model.updated"))
+        reread(event.type, folder)
       const changed = CHANGED[event.type]
       if (changed && ours && watched.has(changed)) tellList(changed)
       if (changed === "mcp" && ours) sharing?.check("changed")
@@ -474,6 +520,19 @@ async function connect(options: StartOptions, deps: Deps): Promise<OpencodeAgent
     }
   }
 
+  function reread(type: "agent.updated" | "model.updated", folder: string): void {
+    const place = { "location[directory]": folder }
+    rereading = rereading
+      .then(async () => {
+        if (ended || closed) return
+        if (type === "agent.updated") return tellModes(place)
+        const windows = await readWindows(transport, place)
+        if (windows.size > 0) translator.windows(windows)
+        if (models !== null) await tellModels(place)
+      })
+      .catch((error: unknown) => log.warn(`opencode: could not read again after ${type}`, String(error)))
+  }
+
   async function open(restarted: boolean): Promise<void> {
     const first = Promise.withResolvers<void>()
     const timer = setTimeout(() => first.reject(new Error("opencode's event stream did not connect")), START_MS)
@@ -485,7 +544,11 @@ async function connect(options: StartOptions, deps: Deps): Promise<OpencodeAgent
         ended = true
         out.push(...translator.gone(lastAt), { type: "ended", problem: GONE, at: lastAt })
       })
-      .finally(settle)
+      .finally(() => {
+        // A stream closed before it connected settles nothing by itself.
+        first.reject(new Error("opencode was closed"))
+        settle()
+      })
     try {
       await first.promise
     } finally {
@@ -512,6 +575,11 @@ async function connect(options: StartOptions, deps: Deps): Promise<OpencodeAgent
     own.close()
     throw error
   })
+  const allowed = (servers: readonly McpLaunch[]) => servers.filter((one) => !endpoint.off?.includes(one.name))
+  for (const name of endpoint.off ?? []) {
+    options.mcpHeld?.(name, OFF_WITH_OWN)
+    options.mcpOff?.(name)
+  }
   // A prompt waits for the shared MCP servers a while, not the start.
   sharing = startSharedMcp(
     {
@@ -523,7 +591,7 @@ async function connect(options: StartOptions, deps: Deps): Promise<OpencodeAgent
       records: deps.mcpRecords,
       live: () => deps.livePids(),
     },
-    options.mcpServers,
+    allowed(options.mcpServers),
     options.ownMcp,
   )
   let handing = true
@@ -532,21 +600,25 @@ async function connect(options: StartOptions, deps: Deps): Promise<OpencodeAgent
   try {
     // Read first, so a new session can start in the mode asked for. opencode takes any agent name, so only a listed
     // one goes out.
-    const modes = await readModes(transport)
+    const chosen = options.mode ?? (options.resume ? null : options.defaultMode)
+    let modes = await readModes(transport)
+    if (unlisted(modes, chosen)) modes = await pollModes(transport, chosen, deps.clock)
     translator.windows(await readWindows(transport))
     tellLimits()
-    const chosen = options.mode ?? (options.resume ? null : options.defaultMode)
     const wanted = chosen !== null && modes?.rows.some((row) => row.id === chosen) ? chosen : null
-    const made = await sessionFor(transport, options, options.resume ? null : wanted)
+    const ruled = modes?.permissions.get(wanted ?? modes.rows[0]?.id ?? "") ?? []
+    const asking = options.asks ? await askRulesIn(transport, options.cwd, ruled) : []
+    const made = await sessionFor(transport, options, options.resume ? null : wanted, asking)
     if (options.resume?.fork) await copied(made.id)
     session = made.id
-    // A cut staged earlier is not in the history; it goes for good with the next send.
+    // A cut staged earlier: the history tells the chat, and it goes for good with the next send.
     if (made.revert) cuts.open(made.revert.messageID)
     translator.within(made.location.directory)
     here = made.location.directory
     ref = { agent: OPENCODE, id: made.id }
     // A new session without an agent of its own runs opencode's default, which it lists first.
     if (modes) out.push(...translator.modes(modes, made.agent ?? wanted ?? modes.rows[0]?.id ?? null, lastAt))
+    toldModes = JSON.stringify(modes?.rows ?? [])
     const model = translator.model()
     out.push({
       type: "info",
@@ -580,7 +652,15 @@ async function connect(options: StartOptions, deps: Deps): Promise<OpencodeAgent
         holding = null
       }
     }
-    if (options.resume && wanted !== null && wanted !== made.agent) await setMode(wanted)
+    // A mode the user saved that is not the one running is said, as this one may allow more.
+    const set = options.resume && wanted !== null && wanted !== made.agent ? await setMode(wanted) : null
+    if (chosen !== null && (wanted === null || set?.ok === false)) {
+      const runs = made.agent ?? modes?.rows[0]?.id ?? "its default agent"
+      const text = modes
+        ? `opencode has no ${chosen} agent here, so this session runs ${runs}`
+        : `opencode did not list its agents, so this session does not run in ${chosen}`
+      out.push({ type: "notice", level: "warning", text: set?.ok === false ? set.problem : text, at: lastAt })
+    }
   } catch (error) {
     stream.abort()
     own.close()
@@ -588,6 +668,7 @@ async function connect(options: StartOptions, deps: Deps): Promise<OpencodeAgent
     out.end()
     throw error
   }
+  started.resolve()
 
   // A subagent of our session, or of one of its subagents.
   async function subagent(id: string): Promise<boolean> {
@@ -623,20 +704,84 @@ async function connect(options: StartOptions, deps: Deps): Promise<OpencodeAgent
     )
   }
 
-  async function setMode(mode: ModeId): Promise<Outcome> {
+  async function setMode(mode: ModeId, asks?: boolean): Promise<Outcome> {
     if (ended || session === null) return { ok: false, problem: "opencode is not connected" }
     if (!translator.listed(mode)) return { ok: false, problem: `opencode has no agent ${mode}` }
-    const sent = transport
-      .request({ method: "POST", path: `/api/session/${session}/agent`, body: { agent: mode } })
-      .catch(() => null)
-    switching = sent
-    const reply = await sent
-    const answer = reply ? answerOf(reply, z.unknown(), "agent switch") : null
-    if (answer?.kind === "ok") return { ok: true, note: null }
-    return {
-      ok: false,
-      problem: answer?.kind === "error" && answer.message ? answer.message : "opencode did not switch the agent",
+    const done = switchSession(session, mode, asks)
+    switching = done
+    return done
+  }
+
+  async function switchSession(id: string, mode: ModeId, asks: boolean | undefined): Promise<Outcome> {
+    const done = asks === undefined ? switched(await switchAgent(id, mode)) : await switchAsking(id, mode, asks)
+    // A subagent's session can send more work to the sessions its own subagents ran in, which keep their rules.
+    return done.ok && options.ephemeral ? ruleNested(id, mode, asks ?? false) : done
+  }
+
+  const switchAgent = (id: string, mode: ModeId) =>
+    transport.request({ method: "POST", path: `/api/session/${id}/agent`, body: { agent: mode } }).catch(() => null)
+
+  // The asks go on before the agent switches and come off after it, so no moment between allows more than both ends.
+  async function switchAsking(id: string, mode: ModeId, asks: boolean): Promise<Outcome> {
+    if (asks) {
+      const set = await setAskRules(id, await askRulesIn(transport, here, translator.modeRules(mode)))
+      return set.ok ? switched(await switchAgent(id, mode)) : set
     }
+    const done = switched(await switchAgent(id, mode))
+    return done.ok ? setAskRules(id, []) : done
+  }
+
+  async function ruleNested(id: string, mode: ModeId, asks: boolean): Promise<Outcome> {
+    const nested = await nestedIn(id)
+    if (!nested) return { ok: false, problem: "opencode did not list the sessions of its subagents" }
+    if (nested.length === 0) return { ok: true, note: null }
+    const rules = translator.modeRules(mode)
+    // Without asks only what the mode refuses or asks about goes on them, so none gets more than it had.
+    const wanted = asks
+      ? await askRulesIn(transport, here, rules)
+      : ASKED.flatMap((action) =>
+          rules
+            .filter((rule) => matches(rule.action, action) && rule.effect !== "allow")
+            .map(({ resource, effect }) => ({ action, resource, effect })),
+        )
+    for (const each of nested) {
+      // oxlint-disable-next-line no-await-in-loop -- one at a time on a shared service
+      const set = await setAskRules(each, wanted)
+      if (!set.ok) return set
+    }
+    return { ok: true, note: null }
+  }
+
+  // The sessions made under `id` for subagents, theirs included; null when opencode did not list them.
+  async function nestedIn(id: string): Promise<string[] | null> {
+    const reply = await transport
+      .request({ method: "GET", path: "/api/session", query: { parentID: id, limit: "200" } })
+      .catch(() => null)
+    const listed = reply ? answerOf(reply, dataOf(z.array(z.looseObject({ id: z.string() }))), "sessions") : null
+    if (listed?.kind !== "ok") return null
+    const under = await Promise.all(listed.value.data.map((row) => nestedIn(row.id)))
+    if (!under.every((ids) => ids !== null)) return null
+    return [...listed.value.data.map((row) => row.id), ...under.flat()]
+  }
+
+  async function rulesOf(id: string): Promise<Rule[] | null> {
+    const reply = await transport.request({ method: "GET", path: `/api/session/${id}` }).catch(() => null)
+    const asked = reply ? answerOf(reply, created, "session") : null
+    return asked?.kind === "ok" ? (asked.value.data.permissions ?? []).map(plain) : null
+  }
+
+  // Puts `asking` in place of the session's rules on edits and commands, which on a subagent's session are all
+  // YellowCode's, and reads them back.
+  async function setAskRules(id: string, asking: Rule[]): Promise<Outcome> {
+    const refused = { ok: false as const, problem: "opencode did not change what the session asks about" }
+    const rules = await rulesOf(id)
+    if (!rules) return refused
+    const next = [...rules.filter((rule) => !ASKED.includes(rule.action)), ...asking]
+    const reply = await transport
+      .request({ method: "PATCH", path: `/api/session/${id}`, body: { permissions: next } })
+      .catch(() => null)
+    if (reply?.status !== 204 && reply?.status !== 200) return refused
+    return JSON.stringify(await rulesOf(id)) === JSON.stringify(next) ? { ok: true, note: null } : refused
   }
 
   async function send(prompt: Prompt): Promise<Outcome> {
@@ -848,25 +993,30 @@ async function connect(options: StartOptions, deps: Deps): Promise<OpencodeAgent
     if (ended || own.answer(id, given)) return
     const known = translator.askOf(id)
     if (!known) return log.warn("opencode: an answer to an ask that is not open")
-    if (known.form) return replyToForm(id, known.session, formReply(known.form, given))
+    if (known.form) return replyToForm(id, known.session, known.request, formReply(known.form, given))
     const body = permissionReply(given)
     if (!body) return log.warn(`opencode: a permission takes no ${given.type} reply`)
     translator.answering(id, body.message ?? "")
     const sent = await transport
-      .request({ method: "POST", path: `/api/session/${known.session}/permission/${id}/reply`, body })
+      .request({ method: "POST", path: `/api/session/${known.session}/permission/${known.request}/reply`, body })
       .catch(() => null)
     const answer = sent ? answerOf(sent, z.unknown(), "permission reply") : null
     if (answer?.kind === "ok") return
     translator.answering(id, "")
-    // Another client may have answered first; its reply closes the ask.
     log.warn(
       `opencode: the permission reply did not go through (${answer?.kind === "error" ? answer.tag || answer.status : "no answer"})`,
     )
+    await askAgain(id, `/api/session/${known.session}/permission`, known.request)
   }
 
   // A dismissed form ends the turn, as opencode's own TUI does.
-  async function replyToForm(id: AskId, of: string, reply: ReturnType<typeof formReply>): Promise<void> {
-    const path = `/api/session/${of}/form/${id}`
+  async function replyToForm(
+    id: AskId,
+    of: string,
+    request: string,
+    reply: ReturnType<typeof formReply>,
+  ): Promise<void> {
+    const path = `/api/session/${of}/form/${request}`
     const sent = await transport
       .request(
         reply === "dismiss"
@@ -876,10 +1026,22 @@ async function connect(options: StartOptions, deps: Deps): Promise<OpencodeAgent
       .catch(() => null)
     const answer = sent ? answerOf(sent, z.unknown(), "form reply") : null
     if (answer?.kind === "ok") return
-    // Another client may have answered first; its reply closes the ask.
     log.warn(
       `opencode: the form reply did not go through (${answer?.kind === "error" ? answer.tag || answer.status : "no answer"})`,
     )
+    await askAgain(id, `/api/session/${of}/form`, request)
+  }
+
+  // A reply that did not go through leaves opencode waiting, so the chat asks again. Not when opencode no longer waits:
+  // another client answered first, and its reply closes the ask.
+  async function askAgain(id: AskId, path: string, request: string): Promise<void> {
+    const reply = await transport.request({ method: "GET", path }).catch(() => null)
+    const waiting = reply ? answerOf(reply, dataOf(z.array(z.looseObject({ id: z.string() }))), path) : null
+    if (waiting?.kind === "ok" && !waiting.value.data.some((row) => row.id === request)) return
+    const events = translator.askAgain(id, lastAt)
+    if (events.length === 0) return
+    const text = "opencode did not take the answer, so it asks again"
+    out.push(...events, { type: "notice", level: "warning", text, at: lastAt })
   }
 
   async function removeRule(id: string): Promise<Outcome> {
@@ -919,12 +1081,14 @@ async function connect(options: StartOptions, deps: Deps): Promise<OpencodeAgent
   }
 
   // With the list, the model the session runs: its pick, else its mode's, else opencode's default.
-  async function tellModels(): Promise<void> {
-    const read = await readModels(transport)
+  // `changed`: the folder opencode said changed, whose list is told only when it differs.
+  async function tellModels(changed?: Query): Promise<void> {
+    const read = await readModels(transport, changed)
     if (!read || ended || closed) return
+    if (changed && JSON.stringify(read) === JSON.stringify(models)) return
     models = read
     out.push({ type: "lists", lists: { models: read }, at: lastAt })
-    const fallback = await defaultRef(transport)
+    const fallback = await defaultRef(transport, changed)
     if (!ended && !closed) out.push(...translator.listedModels(read, fallback, lastAt))
   }
 
@@ -933,10 +1097,12 @@ async function connect(options: StartOptions, deps: Deps): Promise<OpencodeAgent
       ?.flatMap((group) => group.models)
       .find((row) => row.ref.id === choice.id && (choice.provider === null || row.ref.provider === choice.provider))
 
-  // One switch at a time, each made from what the last one left; `make` gives the model, or why there is none.
+  // One switch at a time, each made from what the last one left; `make` gives the model, or why there is none. The
+  // models are read inside the turn, so a prompt sent right after the pick waits for the switch.
   function pick(make: () => WireModel | string, refused: string): Promise<Outcome> {
     const done = picking.then(async (): Promise<Outcome> => {
       if (ended || session === null) return { ok: false, problem: "opencode is not connected" }
+      if (models === null) await tellModels()
       const model = make()
       if (typeof model === "string") return { ok: false, problem: model }
       const reply = await transport
@@ -956,12 +1122,10 @@ async function connect(options: StartOptions, deps: Deps): Promise<OpencodeAgent
   // opencode takes any model and variant and fails the next turn on one it lacks, so only listed ones go out. The variant
   // goes with the model when the new one has it too.
   async function setModel(choice: ModelRef): Promise<Outcome> {
-    if (ended || session === null) return { ok: false, problem: "opencode is not connected" }
-    if (models === null) await tellModels()
-    const row = listedModel(choice)
-    const provider = row?.ref.provider
-    if (!row || !provider) return { ok: false, problem: `opencode has no model ${choice.id}` }
     return pick(() => {
+      const row = listedModel(choice)
+      const provider = row?.ref.provider
+      if (!row || !provider) return `opencode has no model ${choice.id}`
       const variant = translator.model()?.variant
       const keeps = variant !== undefined && row.efforts.some(({ id }) => id === variant)
       return { providerID: provider, id: row.ref.id, ...(keeps ? { variant } : {}) }
@@ -970,8 +1134,6 @@ async function connect(options: StartOptions, deps: Deps): Promise<OpencodeAgent
 
   // The default, or null, is no variant.
   async function setEffort(effort: EffortId | null): Promise<Outcome> {
-    if (ended || session === null) return { ok: false, problem: "opencode is not connected" }
-    if (models === null) await tellModels()
     return pick(() => {
       const now = translator.model()
       if (!now) return "opencode did not say which model the session runs"
@@ -983,9 +1145,14 @@ async function connect(options: StartOptions, deps: Deps): Promise<OpencodeAgent
     }, "opencode did not change the effort")
   }
 
-  async function tellModes(): Promise<void> {
-    const read = await readModes(transport)
-    if (read && !ended && !closed) out.push(...translator.modes(read, null, lastAt))
+  async function tellModes(changed?: Query): Promise<void> {
+    const read = await readModes(transport, changed)
+    // A folder loading again lists none for a moment.
+    if (!read || read.rows.length === 0 || ended || closed) return
+    const events = translator.modes(read, null, lastAt)
+    const rows = JSON.stringify(read.rows)
+    if (!changed || rows !== toldModes) out.push(...events)
+    toldModes = rows
   }
 
   // opencode tells the new title as session.renamed, like the ones it makes. A title it already has is not written again.
@@ -1062,12 +1229,15 @@ async function connect(options: StartOptions, deps: Deps): Promise<OpencodeAgent
     if (deleted !== null) return { ok: false, problem: deleted }
     out.push({ type: "starting", at: lastAt })
     try {
-      endpoint = await deps.service(binary)
+      endpoint = await deps.service(binary, options.cwd, found.version)
+      // The service can take a while, and a close meanwhile must leave no stream behind.
+      if (closed) return { ok: false, problem: "opencode was closed" }
       transport = deps.transport(endpoint, options.cwd)
       stream = new AbortController()
       ended = false
       await open(true)
-      if (saved.mcpServers) void sharing?.set(saved.mcpServers, saved.ownMcp)
+      if (closed) return { ok: false, problem: "opencode was closed" }
+      if (saved.mcpServers) void sharing?.set(allowed(saved.mcpServers), saved.ownMcp)
       return { ok: true, note: null }
     } catch (error) {
       stream.abort()
@@ -1143,7 +1313,7 @@ async function connect(options: StartOptions, deps: Deps): Promise<OpencodeAgent
       return Promise.resolve({ ok: true, note: null })
     },
     setMcpServers: (servers) =>
-      sharing?.set(servers) ?? Promise.resolve({ ok: false, problem: "opencode is not connected" }),
+      sharing?.set(allowed(servers)) ?? Promise.resolve({ ok: false, problem: "opencode is not connected" }),
     take: (call, signal, claim) => own.take(call, signal, claim),
     goBack,
     connected(count) {
@@ -1255,10 +1425,10 @@ export function opencodeKind(deps: Partial<Deps> = {}): Omit<AgentKind, "start">
   let failed: Error | null = null
   // Once per kind: sessions not kept that a YellowCode which is gone left behind.
   let leftovers: Promise<void> | null = null
-  function endpoint(binary: string): Promise<Endpoint> {
+  function endpoint(binary: string, cwd: string, version: string): Promise<Endpoint> {
     if (failed !== null) return Promise.reject(failed)
     finding ??= merged
-      .service(binary)
+      .service(binary, cwd, version)
       .catch((error: unknown) => {
         failed = error instanceof Error ? error : new Error(String(error))
         throw failed
@@ -1266,14 +1436,14 @@ export function opencodeKind(deps: Partial<Deps> = {}): Omit<AgentKind, "start">
       .finally(() => (finding = null))
     return finding
   }
-  // The lists read the shared service, and start it as `start` would. The agent is checked once per kind.
+  // The lists read the service a session in `cwd` would, and start it as `start` would. The agent is checked once per kind.
   async function service(cwd: string): Promise<Transport> {
     checked ??= usable(merged)
-    const { binary } = await checked.catch((error: unknown) => {
+    const { binary, version } = await checked.catch((error: unknown) => {
       checked = null
       throw error
     })
-    return merged.transport(await endpoint(binary), cwd)
+    return merged.transport(await endpoint(binary, cwd, version), cwd)
   }
   return {
     id: OPENCODE,
@@ -1303,7 +1473,12 @@ export function opencodeKind(deps: Partial<Deps> = {}): Omit<AgentKind, "start">
       if (!groups) throw new Error("opencode listed no models")
       return groups
     },
-    listModes: async (cwd) => (await readModes(await service(cwd)))?.rows ?? [],
+    async listModes(cwd) {
+      const transport = await service(cwd)
+      let modes = await readModes(transport)
+      if (unlisted(modes, null)) modes = await pollModes(transport, null, merged.clock)
+      return modes?.rows ?? []
+    },
     oneShot: (prompt, cwd, options = {}) => {
       const { from } = options
       if (from)

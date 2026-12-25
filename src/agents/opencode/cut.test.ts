@@ -241,6 +241,7 @@ test("a rewind to the second prompt puts the files of the second and third back,
       stop: async () => {},
       snapshot: take,
       release: () => {},
+      keep: () => {},
       asked: async () => {},
       adopt: () => {},
     }

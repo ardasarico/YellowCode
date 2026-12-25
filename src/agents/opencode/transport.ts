@@ -29,7 +29,12 @@ export type Transport = {
   socket(name: string): Promise<Socket>
 }
 
-export type Endpoint = { url: string; auth?: { type: "basic"; username: string; password: string } }
+// `off`: the user's own MCP servers this service leaves off, and any other of their names.
+export type Endpoint = {
+  url: string
+  auth?: { type: "basic"; username: string; password: string }
+  off?: string[]
+}
 
 // The event name of the last frame of an effect SSE stream that failed on the server. Its data is effect's Cause,
 // a list of reasons such as `[{"_tag":"Die","defect":...}]`.

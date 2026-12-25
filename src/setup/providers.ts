@@ -1,6 +1,6 @@
 import type { Detection } from "../agent/agent.ts"
 import type { AgentKindId } from "../agent/ids.ts"
-import { loadSettings, saveChange, saveSettings, type StoredSettings, usedProviders } from "../session/settings-file.ts"
+import { loadSettings, saveChange, type StoredSettings, usedProviders } from "../session/settings-file.ts"
 import { askProviders, type ProviderRow } from "./providers-prompt.ts"
 
 export type KnownProvider = { id: AgentKindId; name: string; detect: () => Promise<Detection> }
@@ -48,7 +48,7 @@ export async function settleProviders(
     known.map(({ id }) => id),
   )
   if (used.length > 0) {
-    saveSettings({ ...settings, providers: used })
+    saveChange("providers", { ...settings, providers: used })
     return used
   }
   if (!isTerminal()) exit("No provider added. Run yellowcode in a terminal to pick one.")
@@ -56,7 +56,7 @@ export async function settleProviders(
   if (!rows.some((row) => row.blocked === null)) return undefined
   const picked = await askProviders(rows, [])
   if (picked === null) process.exit(130)
-  saveSettings({ ...settings, providers: picked })
+  saveChange("providers", { ...settings, providers: picked })
   return picked
 }
 

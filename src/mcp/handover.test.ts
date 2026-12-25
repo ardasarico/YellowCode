@@ -14,7 +14,7 @@ test("a project file is asked about once per fingerprint until answered, and its
   const file = join(dir, ".mcp.json")
   writeFileSync(global, JSON.stringify({ mcpServers: { g: { command: "g" } } }))
   const write = (servers: object) => writeFileSync(file, JSON.stringify({ mcpServers: servers }))
-  const shared = () => loadShared(dir, store, global)
+  const shared = () => loadShared(dir, store, global, true)
   const asked = new Set<string>()
 
   write({ bad: { command: "" } })

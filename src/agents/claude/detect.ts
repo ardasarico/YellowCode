@@ -12,7 +12,7 @@ function parseVersion(output: string): string | null {
 
 // Asks the claude sessions start with for its version; nothing else runs.
 export async function detect(): Promise<Detection> {
-  const binary = Bun.which("claude")
+  const binary = Bun.which("claude", { PATH: process.env["PATH"] ?? "" })
   if (!binary) return { installed: false }
   const result = await spawnLimited([binary, "--version"], { timeoutMs: VERSION_TIMEOUT_MS, env: hostEnv() }).catch(
     () => null,

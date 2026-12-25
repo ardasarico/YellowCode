@@ -31,4 +31,5 @@ test("apiMatches accepts ranges that include this api version", () => {
   expect(apiMatches("^0.2.0")).toBe(true)
   expect(apiMatches(">=0.1.0")).toBe(true)
   expect(apiMatches("^9.0.0")).toBe(false)
+  expect(apiMatches("latest")).toBe(false)
 })

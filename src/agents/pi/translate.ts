@@ -7,12 +7,12 @@ import type { AgentEvent } from "../../agent/events.ts"
 import type { PromptId, ToolId } from "../../agent/ids.ts"
 import { existsSync } from "node:fs"
 import { parseJson } from "../../json.ts"
-import { absolute, calledOf, endOf, kindOf, labelOf, textOf } from "./tools.ts"
+import { absolute, calledOf, endOf, imagesOf, kindOf, labelOf, textOf } from "./tools.ts"
 import type { Message, PiEvent, Usage } from "./wire.ts"
 
 export type Via = "start" | "steer" | "queue"
 
-// `late`: a prompt sent again after an Esc; the chat shows it waiting until pi takes it in.
+// `late`: the chat shows the prompt waiting until pi takes it in, as one sent again after an Esc.
 type Own = { prompt: Prompt; text: string; via: Via; late: boolean }
 
 // Events without their time; the translator stamps them.
@@ -28,8 +28,8 @@ export type Translator = {
   // Pi handled a prompt itself (an extension's command) and started no run.
   handled(id: PromptId, text: string, at: number): AgentEvent[]
   running(): boolean
-  // Pi went away: what runs ends.
-  gone(at: number): AgentEvent[]
+  // Pi went away: what runs ends, with `why` as its error.
+  gone(at: number, why?: string): AgentEvent[]
 }
 
 const RETRY_REASONS: [RegExp, string][] = [
@@ -104,7 +104,7 @@ export function createTranslator(cwd: string, exists: (path: string) => boolean 
       type: "user",
       prompt: prompt?.prompt.id ?? null,
       text,
-      images: [],
+      images: typeof entry.content === "string" ? [] : imagesOf(entry.content),
       to: null,
       history: false,
       cutPoint: true,
@@ -322,6 +322,11 @@ export function createTranslator(cwd: string, exists: (path: string) => boolean 
       case "compaction_start":
         return [{ type: "compaction", running: true }]
       case "compaction_end":
+        if (event.errorMessage)
+          return [
+            { type: "compaction", running: false },
+            { type: "notice", level: "warning", text: event.errorMessage },
+          ]
         return [
           { type: "compaction", running: false },
           ...(event.aborted ? [] : [{ type: "compacted" as const, before: null, after: null }]),
@@ -391,9 +396,9 @@ export function createTranslator(cwd: string, exists: (path: string) => boolean 
       )
     },
     running: () => running,
-    gone(at) {
+    gone(at, why = "Pi stopped responding") {
       if (!running) return []
-      last = { role: "assistant", stopReason: "error", errorMessage: "pi stopped responding" }
+      last = { role: "assistant", stopReason: "error", errorMessage: why }
       return stamp(settle(false, at), at)
     },
   }

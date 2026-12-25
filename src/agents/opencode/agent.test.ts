@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test"
+import { z } from "zod"
 import type { StartOptions } from "../../agent/agent.ts"
 import type { AgentEvent } from "../../agent/events.ts"
 import { opencodeKind, startOpencode, type Deps } from "./agent.ts"
@@ -44,6 +45,9 @@ const ANSWERS: Record<string, unknown> = {
 
 // A service whose stream stays connected until `stop`, giving the frames `send` puts on it; after `stop`, nothing
 // answers.
+// An answer that is a function is asked each time.
+const isAsked = (answer: unknown): answer is (body: unknown) => unknown => typeof answer === "function"
+
 function service(answers = ANSWERS): Transport & { asked: string[]; send(...frames: unknown[]): void; stop(): void } {
   const asked: string[] = []
   const stopped = Promise.withResolvers<void>()
@@ -62,7 +66,8 @@ function service(answers = ANSWERS): Transport & { asked: string[]; send(...fram
     },
     request(req: Request): Promise<Reply> {
       asked.push(`${req.method} ${req.path}`)
-      const body = answers[`${req.method} ${req.path}`]
+      const found = answers[`${req.method} ${req.path}`]
+      const body = isAsked(found) ? found(req.body) : found
       if (gone || body === undefined) return Promise.reject(new Error("opencode: it failed to connect"))
       return Promise.resolve({ status: 200, body })
     },
@@ -279,4 +284,209 @@ test("a session opened again mid-turn tells its running turn and the permission 
     if (event.type === "turn.open") told.push(event.type)
   }
   expect(told).toEqual(["per_1", "turn.open"])
+})
+
+const prompted = (id: string) => ({
+  id,
+  text: id,
+  images: [],
+  command: null,
+  to: null,
+  delivery: "steer" as const,
+  kept: [],
+  context: null,
+  shells: [],
+})
+
+test("a message sent right after a model pick goes out after the switch", async () => {
+  const shared = service({
+    ...ANSWERS,
+    "GET /api/model": { data: [{ id: "m", modelID: "m", providerID: "lab", name: "M" }] },
+    "GET /api/provider": { data: [] },
+    "GET /api/model/default": { data: null },
+    "POST /api/session/ses_1/model": {},
+    "POST /api/session/ses_1/prompt": { data: { id: "msg_p1", time: { created: 1 } } },
+  })
+  const agent = await startOpencode(OPTIONS, deps([shared]).deps)
+  const picked = agent.setModel({ provider: "lab", id: "m" })
+  const sent = agent.send(prompted("p1"))
+  expect(await Promise.all([picked, sent])).toEqual([
+    { ok: true, note: null },
+    { ok: true, note: null },
+  ])
+  const posts = shared.asked.filter((one) => /^POST .*\/(model|prompt)$/.test(one))
+  expect(posts).toEqual(["POST /api/session/ses_1/model", "POST /api/session/ses_1/prompt"])
+  await agent.close()
+})
+
+const agentRows = (...ids: string[]) => ({ data: ids.map((id) => ({ id, name: id, mode: "primary" })) })
+
+test("a saved start mode waits for a folder the service is still loading, and one it lacks is said", async () => {
+  let reads = 0
+  const loading = service({ ...ANSWERS, "GET /api/agent": () => agentRows(...(++reads < 3 ? [] : ["build", "plan"])) })
+  const agent = await startOpencode({ ...OPTIONS, defaultMode: "plan" }, deps([loading]).deps)
+  const events = agent.events[Symbol.asyncIterator]()
+  expect((await until(events, "info")).at(-1)).toMatchObject({ info: { mode: "plan" } })
+  await agent.close()
+
+  const without = service({ ...ANSWERS, "GET /api/agent": agentRows("build") })
+  const other = await startOpencode({ ...OPTIONS, defaultMode: "plan" }, deps([without]).deps)
+  const told = await until(other.events[Symbol.asyncIterator](), "notice")
+  expect(told.at(-1)).toMatchObject({
+    level: "warning",
+    text: "opencode has no plan agent here, so this session runs build",
+  })
+  await other.close()
+})
+
+const asked = (id: string, sessionID: string) => ({ id, sessionID, action: "shell", resources: ["ls"] })
+
+test("a subagent's ask made while the stream was down opens at the reconnect, and its reply closes it", async () => {
+  const shared = service({
+    ...ANSWERS,
+    "GET /api/permission/request": { data: [asked("per_2", "ses_child"), asked("per_3", "ses_other")] },
+    "GET /api/form": { data: [] },
+    "GET /api/session/ses_child": { data: { ...SESSION, id: "ses_child", parentID: "ses_1" } },
+    "GET /api/session/ses_other": { data: { ...SESSION, id: "ses_other" } },
+  })
+  const agent = await startOpencode(OPTIONS, deps([shared]).deps)
+  const events = agent.events[Symbol.asyncIterator]()
+  shared.send(durable(textStarted("ses_1", 1), 1), durable(textStarted("ses_1", 3), 3))
+  expect((await until(events, "ask.open")).at(-1)).toMatchObject({ ask: { id: "per_2" } })
+  const replied = { sessionID: "ses_child", requestID: "per_2", reply: "once" }
+  shared.send({ id: "evt_r", created: 4, type: "permission.replied", data: replied })
+  expect((await until(events, "ask.close")).at(-1)).toMatchObject({ id: "per_2", outcome: { status: "allowed" } })
+  await agent.close()
+})
+
+test("a permission reply that did not go through asks again, and the next answer reaches the same request", async () => {
+  const answers: Record<string, unknown> = {
+    ...ANSWERS,
+    "GET /api/session/ses_1/permission": { data: [asked("per_1", "ses_1")] },
+  }
+  const shared = service(answers)
+  const agent = await startOpencode(OPTIONS, deps([shared]).deps)
+  const events = agent.events[Symbol.asyncIterator]()
+  shared.send({ id: "evt_a", created: 2, type: "permission.asked", data: asked("per_1", "ses_1") })
+  await until(events, "ask.open")
+  const yes = { type: "option" as const, option: "once", note: null }
+  await agent.answer("per_1", yes)
+  const again = await until(events, "ask.open")
+  expect(again.find((event) => event.type === "ask.close")).toMatchObject({ id: "per_1" })
+  const next = again.at(-1)
+  if (next?.type !== "ask.open") throw new Error("no ask")
+  expect(next.ask.id).not.toBe("per_1")
+  expect((await until(events, "notice")).at(-1)).toMatchObject({ level: "warning" })
+  answers["POST /api/session/ses_1/permission/per_1/reply"] = {}
+  await agent.answer(next.ask.id, yes)
+  expect(shared.asked.filter((one) => one.endsWith("/reply"))).toHaveLength(2)
+  shared.send({
+    id: "evt_b",
+    created: 3,
+    type: "permission.replied",
+    data: { sessionID: "ses_1", requestID: "per_1", reply: "once" },
+  })
+  expect((await until(events, "ask.close")).at(-1)).toMatchObject({ id: next.ask.id, outcome: { status: "allowed" } })
+  await agent.close()
+})
+
+const rule = (action: string, resource: string, effect: string) => ({ action, resource, effect })
+const primary = (id: string, ...permissions: object[]) => ({ id, name: id, mode: "primary", permissions })
+
+test("asks switched on an open session keep what the mode denies, and never leave it wider on the way", async () => {
+  let rules: object[] = []
+  const written = (body: unknown) =>
+    (rules = z.object({ permissions: z.array(z.looseObject({})) }).parse(body).permissions)
+  const shared = service({
+    ...ANSWERS,
+    "GET /api/agent": {
+      data: [
+        primary("build", rule("*", "*", "allow"), rule("shell", "rm *", "deny")),
+        primary("plan", rule("*", "*", "allow"), rule("edit", "*", "deny")),
+      ],
+    },
+    // A deny of the config that a folder still loading has not given its modes yet.
+    "GET /api/config": [{ type: "document", info: { permissions: [rule("shell", "sudo *", "deny")] } }],
+    "GET /api/location": { directory: "/work", project: { id: "p", directory: "/work", canonical: "/work" } },
+    "POST /api/session": (body: unknown) => (written(body), { data: SESSION }),
+    "GET /api/session/ses_1": () => ({ data: { ...SESSION, permissions: rules } }),
+    "PATCH /api/session/ses_1": (body: unknown) => (written(body), {}),
+    "POST /api/session/ses_1/agent": {},
+  })
+  const agent = await startOpencode({ ...OPTIONS, mode: "build", asks: true }, deps([shared]).deps)
+  const said = () => rules.map((one) => Object.values(one).join(" "))
+  const edits = ["question * deny", "edit * ask", "edit * ask"]
+  const shell = ["shell * ask", "shell * ask", "shell rm * deny", "shell sudo * deny"]
+  expect(said()).toEqual([...edits, ...shell])
+
+  const order = () => shared.asked.splice(0).filter((one) => /^PATCH|agent$/.test(one))
+  order()
+  expect(await agent.setMode("plan", true)).toEqual({ ok: true, note: null })
+  expect(order()).toEqual(["PATCH /api/session/ses_1", "POST /api/session/ses_1/agent"])
+  expect(said()).toEqual([...edits, "edit * deny", "shell * ask", "shell * ask", "shell sudo * deny"])
+  expect(await agent.setMode("build", false)).toEqual({ ok: true, note: null })
+  expect(order()).toEqual(["POST /api/session/ses_1/agent", "PATCH /api/session/ses_1"])
+  expect(said()).toEqual(["question * deny"])
+  await agent.close()
+})
+
+test("a subagent's switch puts the mode's rules on the sessions its own subagents ran in", async () => {
+  let rules: object[] = []
+  let lists = 0
+  const shared = service({
+    ...ANSWERS,
+    "GET /api/agent": {
+      data: [
+        primary("build", rule("*", "*", "allow")),
+        primary("plan", rule("*", "*", "allow"), rule("edit", "*", "deny")),
+      ],
+    },
+    // One nested session, which has none of its own.
+    "GET /api/session": () => ({ data: lists++ % 2 === 0 ? [{ id: "ses_2" }] : [] }),
+    "GET /api/session/ses_2": () => ({ data: { ...SESSION, id: "ses_2", permissions: rules } }),
+    "PATCH /api/session/ses_2": (body: unknown) => {
+      rules = z.object({ permissions: z.array(z.looseObject({})) }).parse(body).permissions
+      return {}
+    },
+    "POST /api/session/ses_1/agent": {},
+  })
+  const agent = await startOpencode({ ...OPTIONS, mode: "build", ephemeral: true }, deps([shared]).deps)
+  expect(await agent.setMode("plan")).toEqual({ ok: true, note: null })
+  expect(rules).toEqual([rule("edit", "*", "deny")])
+  expect(await agent.setMode("build")).toEqual({ ok: true, note: null })
+  expect(rules).toEqual([])
+  await agent.close()
+})
+
+test("agents are read again when opencode says they changed", async () => {
+  let reads = 0
+  const shared = service({
+    ...ANSWERS,
+    "GET /api/agent": () => agentRows(...(++reads === 1 ? ["build"] : ["build", "reviewer"])),
+  })
+  const agent = await startOpencode(OPTIONS, deps([shared]).deps)
+  const events = agent.events[Symbol.asyncIterator]()
+  await until(events, "info")
+  shared.send({ id: "evt_2", created: 2, type: "agent.updated", location: { directory: "/work" }, data: {} })
+  expect((await until(events, "lists")).at(-1)).toMatchObject({
+    lists: { modes: [{ id: "build" }, { id: "reviewer" }] },
+  })
+  await agent.close()
+})
+
+test("a close while a restart looks for the service opens no new stream", async () => {
+  const first = service()
+  const second = service()
+  const fake = deps([first, second])
+  const agent = await startOpencode(OPTIONS, fake.deps)
+  const events = agent.events[Symbol.asyncIterator]()
+  first.stop()
+  await until(events, "ended")
+  const found = Promise.withResolvers<{ url: string }>()
+  fake.deps.service = () => found.promise
+  const restarting = agent.restart({ mode: null, defaultMode: null, thinking: false })
+  await agent.close()
+  found.resolve({ url: "http://127.0.0.1:1" })
+  expect(await restarting).toMatchObject({ ok: false })
+  expect(second.asked).toEqual([])
 })

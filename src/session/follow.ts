@@ -1,7 +1,8 @@
-import type { Prompt } from "../agent/agent.ts"
+import type { Prompt, PromptImage } from "../agent/agent.ts"
 import type { AgentEvent } from "../agent/events.ts"
 import { log } from "../log/log.ts"
 import type { SessionStore } from "./session.ts"
+import type { ChatImage } from "./types.ts"
 
 // Feeds the store from an agent's events until they end. Claude's agent still feeds its store itself and gives none.
 export async function follow(events: AsyncIterable<AgentEvent>, store: SessionStore, agent: string): Promise<void> {
@@ -21,17 +22,20 @@ export async function follow(events: AsyncIterable<AgentEvent>, store: SessionSt
   }
 }
 
+export const chatImages = (images: PromptImage[]): ChatImage[] =>
+  images.map((image, index) => ({
+    name: `Image ${index + 1}`,
+    mediaType: image.mediaType,
+    data: image.base64,
+    path: null,
+  }))
+
 // The prompt in the chat at Enter, before it goes out, for an agent that does not show it itself.
 export function showEarly(store: SessionStore, prompt: Prompt): void {
   store.showEarly({
     prompt: prompt.id,
     text: prompt.text,
-    images: prompt.images.map((image, index) => ({
-      name: `Image ${index + 1}`,
-      mediaType: image.mediaType,
-      data: image.base64,
-      path: null,
-    })),
+    images: chatImages(prompt.images),
     to: prompt.to,
     history: false,
     cutPoint: true,

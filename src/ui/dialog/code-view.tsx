@@ -52,8 +52,9 @@ function readText(path: string): string | null {
   }
 }
 
-// `text` shows content that has no file, such as a script from a tool input; `path` then only names it.
-export type CodeRef = FileRef & { text?: string }
+// `text` shows content that has no file, such as a script from a tool input; `path` then only names it. `title` makes it
+// prose: shown under that title, without line numbers or a file type.
+export type CodeRef = FileRef & { text?: string; title?: string }
 
 function Rule(props: { width: number }) {
   return (
@@ -98,6 +99,8 @@ export function CodeView(props: {
     return type ? (LANGUAGES[type] ?? type.charAt(0).toUpperCase() + type.slice(1)) : ""
   }
   const name = () => {
+    const title = ref()?.title
+    if (title !== undefined) return title
     const path = ref()?.path ?? ""
     const local = relative(process.cwd(), path)
     return local.startsWith("..") ? path : local
@@ -108,6 +111,7 @@ export function CodeView(props: {
     return shown.end ? `:${shown.line}-${shown.end}` : `:${shown.line}`
   }
   const details = () => {
+    if (ref()?.title !== undefined) return ""
     const size = text() === "" ? "empty" : `${lineCount()} ${lineCount() === 1 ? "line" : "lines"}`
     const parts = [language(), size].filter(Boolean)
     return `${position()} · ${parts.join(" · ")}`
@@ -140,7 +144,7 @@ export function CodeView(props: {
     numbers?.setLineSigns(marked().signs)
   })
   createEffect(() => {
-    if (numbers) numbers.showLineNumbers = Boolean(text())
+    if (numbers) numbers.showLineNumbers = Boolean(text()) && ref()?.title === undefined
   })
 
   // Puts the target line about a third down the panel once the wrapped rows are known.

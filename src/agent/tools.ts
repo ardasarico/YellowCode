@@ -39,6 +39,8 @@ export type FileChange = {
   patch: Hunk[] | null
   before?: string | null
   after: string | null
+  // The replacements the call made, in order, when the agent says them but gives no patch.
+  edits?: { from: string; to: string; all: boolean }[]
 }
 
 // `data` is base64; null when only the path is known.

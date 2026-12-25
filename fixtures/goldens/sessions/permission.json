@@ -15,27 +15,27 @@
     "5fbf63ca4119",
     "b8701543d83a",
     "b8701543d83a",
-    "f1eb5fff8780",
-    "e8d22ff362cf",
-    "f32949a34c79",
-    "f32949a34c79",
-    "3f2e79618132",
-    "3f00bfef217e",
-    "3f00bfef217e",
-    "3f00bfef217e",
-    "767d559ed13a",
-    "1369036c8c75",
-    "65f58d2de60e",
-    "249659a0952d",
-    "46f65950730d",
-    "eecb7daf17f9",
-    "eecb7daf17f9",
-    "eecb7daf17f9",
-    "ccd28003ff4c",
-    "ccd28003ff4c",
-    "9a6bb91c2758",
-    "9a6bb91c2758",
-    "9ea9c3e8ca6c"
+    "6977714de27e",
+    "3f71d81b78a7",
+    "376dc85110e6",
+    "376dc85110e6",
+    "be5529f6509c",
+    "1629a2f1a4cd",
+    "1629a2f1a4cd",
+    "1629a2f1a4cd",
+    "25b793f290ff",
+    "db0ffd0dcb6a",
+    "dde7ebda3298",
+    "a36f14b83853",
+    "1000d42f3606",
+    "ea42fb5b71bc",
+    "ea42fb5b71bc",
+    "ea42fb5b71bc",
+    "e4aba8e8139a",
+    "e4aba8e8139a",
+    "9695b8b6614b",
+    "9695b8b6614b",
+    "ef39207e2b68"
   ],
   "fileOriginals": [
     {
@@ -240,6 +240,22 @@
         "target": "/Users/user/project/notes.txt",
         "writes": [
           "/Users/user/project/notes.txt"
+        ],
+        "diff": [
+          {
+            "path": "/Users/user/project/notes.txt",
+            "hunks": [
+              {
+                "oldStart": 0,
+                "oldLines": 0,
+                "newStart": 1,
+                "newLines": 1,
+                "lines": [
+                  "+hello"
+                ]
+              }
+            ]
+          }
         ],
         "description": "notes.txt",
         "reason": "",

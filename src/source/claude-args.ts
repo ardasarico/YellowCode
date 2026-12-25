@@ -67,9 +67,18 @@ function pluginsOffSettings(ids: readonly string[] | undefined): Record<string, 
   }
 }
 
-// Only the last --settings counts, so everything goes in one.
-function settingsArgs(own: OwnMcp | undefined, pluginsOff: readonly string[] | undefined): string[] {
-  const settings = { ...ownMcpSettings(own), ...pluginsOffSettings(pluginsOff) }
+// Only the last --settings counts, so everything goes in one. A server of a denied name does not run, one YellowCode sets
+// neither.
+function settingsArgs(
+  own: OwnMcp | undefined,
+  pluginsOff: readonly string[] | undefined,
+  denied: readonly string[],
+): string[] {
+  const settings = {
+    ...ownMcpSettings(own),
+    ...pluginsOffSettings(pluginsOff),
+    ...(denied.length > 0 && { deniedMcpServers: denied.map((serverName) => ({ serverName })) }),
+  }
   return [
     // With no --mcp-config it keeps only the servers YellowCode sets (set-servers and its own sdk servers).
     ...(own && (!own.on || own.unsure) ? ["--strict-mcp-config"] : []),
@@ -78,7 +87,8 @@ function settingsArgs(own: OwnMcp | undefined, pluginsOff: readonly string[] | u
 }
 
 // How YellowCode starts claude: the saved thinking display, in the launch's mode. `pluginsOff`: the ids of the
-// installed plugins this run leaves off (agents/claude/plugins.ts); without it they load.
+// installed plugins this run leaves off (agents/claude/plugins.ts); without it they load. `denied`: the names of MCP
+// servers it leaves off (agents/claude/own-mcp.ts).
 export function claudeArgs(
   stored: Pick<StoredSettings, "thinking">,
   launch: Launch,
@@ -86,6 +96,7 @@ export function claudeArgs(
   lean: Lean = { ephemeral: false },
   own?: OwnMcp,
   pluginsOff?: readonly string[],
+  denied: readonly string[] = [],
 ): string[] {
   const bypass = launch.bypass ? ["--allow-dangerously-skip-permissions"] : []
   const skills = skillArgs(lean.skills ?? [])
@@ -95,7 +106,7 @@ export function claudeArgs(
     // one argument that cannot swallow the next.
     `--allowedTools=${[OWN_ASK, OWN_SESSIONS, OWN_AGENTS, OWN_MEMORY, ...skills.reads].join(",")}`,
     "--disallowedTools=AskUserQuestion",
-    ...settingsArgs(own, pluginsOff),
+    ...settingsArgs(own, pluginsOff, denied),
     ...skills.flags,
     thinkingArg(stored.thinking),
     // Ahead of the prompt's line breaks, so a process list shows the session on claude's first line.

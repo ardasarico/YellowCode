@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, expect, spyOn, test } from "bun:test"
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
+import { z } from "zod"
 import { replayAgent } from "../../../tools/codex/agent-driver.ts"
 import type { AgentScenario } from "../../../tools/codex/scenario.ts"
 import {
@@ -17,8 +18,9 @@ import type { Prompt } from "../../agent/agent.ts"
 import type { AgentEvent } from "../../agent/events.ts"
 import { createSession } from "../../session/session.ts"
 import { readFixture } from "./fixture.ts"
+import { startCodex } from "./agent.ts"
 import { createDelivery } from "./steer.ts"
-import { RpcError, type Rpc } from "./transport.ts"
+import { queue as lineQueue, RpcError, type Rpc, type Transport } from "./transport.ts"
 
 const ROOT = join(import.meta.dir, "..", "..", "..")
 const fixture = (name: string) => readFixture(readFileSync(join(ROOT, "fixtures", "codex", `${name}.jsonl`), "utf8"))
@@ -169,4 +171,152 @@ test("a turn's end that comes before the steer's refusal does not drop the promp
   refuse.reject(new RpcError("turn/steer", -32600, "no active turn to steer"))
   await sending
   expect(sent).toEqual(["turn/steer", "turn/start"])
+})
+
+const model = (id: string) => ({
+  id,
+  displayName: id,
+  description: "",
+  hidden: false,
+  supportedReasoningEfforts: [],
+  defaultReasoningEffort: "medium",
+  inputModalities: ["text"],
+  isDefault: false,
+})
+
+// An app-server whose answers come a tick later, keeping the methods asked in order.
+function server(): Transport & { asked: string[]; say(message: unknown): void } {
+  const messages = lineQueue<unknown>()
+  const asked: string[] = []
+  const thread = { id: "t1", preview: "", createdAt: 0, updatedAt: 0, status: { type: "idle" }, cwd: "/w", turns: [] }
+  const results: Record<string, unknown> = {
+    initialize: { userAgent: "yellowcode/0.165.0", codexHome: "/h" },
+    "account/read": { account: null, requiresOpenaiAuth: false },
+    "thread/start": {
+      thread,
+      model: "old",
+      modelProvider: "mock",
+      cwd: "/w",
+      approvalPolicy: "on-request",
+      sandbox: { type: "readOnly" },
+    },
+    "model/list": { data: [model("old"), model("new")], nextCursor: null },
+    "turn/start": { turn: { id: "turn-1", items: [], status: "inProgress" } },
+  }
+  return {
+    asked,
+    say: (message) => messages.push(message),
+    messages: messages.items,
+    send(message) {
+      const { id, method } = z.looseObject({ id: z.number().optional(), method: z.string().optional() }).parse(message)
+      if (id === undefined || method === undefined) return
+      asked.push(method)
+      setTimeout(() => messages.push({ id, result: results[method] ?? {} }), 1)
+    },
+    exited: new Promise(() => undefined),
+    close: () => Promise.resolve(messages.end()),
+  }
+}
+
+test("a message sent right after a model or effort pick goes out after the change", async () => {
+  const transport = server()
+  const agent = await startCodex(
+    {
+      cwd: "/w",
+      resume: null,
+      mode: null,
+      defaultMode: null,
+      model: null,
+      effort: null,
+      extraEffort: false,
+      thinking: false,
+      instructions: [],
+      skills: [],
+      clientTools: [],
+      mcpServers: [],
+      ephemeral: false,
+      plain: false,
+    },
+    {
+      detect: () => Promise.resolve({ installed: true, version: "0.165.0", blocked: null, signedIn: null }),
+      spawn: () => transport,
+      appVersion: "0.0.0",
+      trusted: () => true,
+    },
+  )
+  const picked = agent.setModel({ provider: "mock", id: "new" })
+  const sent = agent.send({
+    id: "p1",
+    text: "hi",
+    images: [],
+    command: null,
+    to: null,
+    delivery: "steer",
+    kept: [],
+    context: null,
+    shells: [],
+  })
+  await Promise.all([picked, sent])
+  const order = transport.asked.filter((method) => method === "thread/settings/update" || method === "turn/start")
+  expect(order).toEqual(["thread/settings/update", "turn/start"])
+  await agent.close()
+})
+
+const turnNotice = (method: string, id: string, status: string) => ({
+  method,
+  params: { threadId: "t1", turn: { id, items: [], status } },
+})
+
+// Codex answers turn/start before it sends turn/started, so an Esc can come before there is a turn to stop.
+test("an Esc before the turn has started stops that turn once it does, and no later one", async () => {
+  const transport = server()
+  const agent = await startCodex(
+    {
+      cwd: "/w",
+      resume: null,
+      mode: null,
+      defaultMode: null,
+      model: null,
+      effort: null,
+      extraEffort: false,
+      thinking: false,
+      instructions: [],
+      skills: [],
+      clientTools: [],
+      mcpServers: [],
+      ephemeral: false,
+      plain: false,
+    },
+    {
+      detect: () => Promise.resolve({ installed: true, version: "0.165.0", blocked: null, signedIn: null }),
+      spawn: () => transport,
+      appVersion: "0.0.0",
+      trusted: () => true,
+    },
+  )
+  const events: AgentEvent[] = []
+  void (async () => {
+    for await (const event of agent.events) events.push(event)
+  })()
+  const interrupts = () => transport.asked.filter((method) => method === "turn/interrupt")
+
+  await agent.send(prompt("p1"))
+  await agent.interrupt()
+  expect(interrupts()).toEqual([])
+  transport.say(turnNotice("turn/started", "turn-1", "inProgress"))
+  await Bun.sleep(10)
+  expect(interrupts()).toHaveLength(1)
+  transport.say(turnNotice("turn/completed", "turn-1", "interrupted"))
+  await Bun.sleep(10)
+
+  await agent.send(prompt("p2"))
+  transport.say(turnNotice("turn/started", "turn-2", "inProgress"))
+  transport.say(turnNotice("turn/completed", "turn-2", "completed"))
+  await Bun.sleep(10)
+  expect(interrupts()).toHaveLength(1)
+  // With nothing to stop, the chat hears that too.
+  await agent.interrupt()
+  await Bun.sleep(5)
+  expect(events.findLast((event) => event.type === "interrupt")).toMatchObject({ state: "refused" })
+  await agent.close()
 })

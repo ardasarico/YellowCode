@@ -1,27 +1,54 @@
 /* oxlint-disable typescript/no-unsafe-argument, typescript/no-unsafe-assignment, typescript/no-unsafe-call, typescript/no-unsafe-member-access, typescript/no-unsafe-return, yellowcode/no-raw-json-parse -- it runs inside pi, whose API has no types here, and imports nothing of ours */
 // YellowCode's shared MCP servers for one pi run. YellowCode writes this file out and starts pi with `-e` on it and
 // the servers in YELLOWCODE_PI_MCP. `replace`: pi runs with --no-mcp and this extension stands in for pi's own MCP
-// extension with none of pi's mcp.json servers. Otherwise pi's own servers run too, and one of a shared server's name
+// extension with none of pi's mcp.json servers, or, with `own`, with the user's own moved out of a project they have not
+// trusted: a program such as npx would run what the project holds under its name. Otherwise pi's own servers run too, and one of a shared server's name
 // wins over it, which is reported back.
 import * as sdk from "@earendil-works/pi-coding-agent"
-import { readFileSync } from "node:fs"
-import { join } from "node:path"
+import { readFileSync, realpathSync } from "node:fs"
+import { isAbsolute, join, resolve } from "node:path"
 
 const VAR = "YELLOWCODE_PI_MCP"
 const HELD = "yellowcode:mcp-held "
 
 const namespace = (name) => name.replace(/-/g, "_")
 
-function namesIn(path) {
+function serversIn(path) {
   try {
     const servers = JSON.parse(readFileSync(path, "utf8").replace(/^﻿/, "")).mcpServers
     if (typeof servers !== "object" || servers === null) return []
-    return Object.entries(servers)
-      .filter(([, entry]) => typeof entry === "object" && entry !== null && ("command" in entry || "url" in entry))
-      .map(([name]) => name)
+    return Object.entries(servers).filter(
+      ([, entry]) => typeof entry === "object" && entry !== null && ("command" in entry || "url" in entry),
+    )
   } catch {
     return []
   }
+}
+
+const namesIn = (path) => serversIn(path).map(([name]) => name)
+
+function realOf(path) {
+  try {
+    return realpathSync(path)
+  } catch {
+    return resolve(path)
+  }
+}
+
+// The user's own servers, but for the ones named like a shared one.
+function movedServers({ outside, project }, taken) {
+  if (typeof sdk.getAgentDir !== "function") return []
+  const source = join(sdk.getAgentDir(), "mcp.json")
+  const inProject = (path) => project.some((folder) => `${realOf(path)}/`.startsWith(`${folder}/`))
+  const here = (path) => !isAbsolute(path) || inProject(path)
+  return serversIn(source).flatMap(([name, entry]) => {
+    if (taken.has(namespace(name))) return []
+    if (typeof entry.url === "string") return [{ name, config: entry, source, scope: "global" }]
+    const { command, cwd } = entry
+    if (typeof command !== "string" || (command.includes("/") && here(command))) return []
+    if (cwd !== undefined && (typeof cwd !== "string" || here(cwd))) return []
+    return [{ name, config: { ...entry, cwd: cwd ?? outside }, source, scope: "global" }]
+  })
 }
 
 function ownNames(ctx) {
@@ -46,8 +73,11 @@ export default function (pi) {
   const held = []
   let taken = true
   if (given.replace) {
+    const shared = new Set(names.map(namespace))
     if (typeof sdk.createMcpExtension === "function")
-      sdk.createMcpExtension({ loadConfig: () => ({ servers: [], errors: [] }) })(pi)
+      sdk.createMcpExtension({
+        loadConfig: () => ({ servers: given.own ? movedServers(given.own, shared) : [], errors: [] }),
+      })(pi)
     else taken = false
   }
   for (const name of names) {

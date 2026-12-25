@@ -4,9 +4,49 @@
 import { z } from "zod"
 import { parseJson } from "../../json.ts"
 import { log } from "../../log/log.ts"
-import { LINE_LIMIT } from "../../source/lines.ts"
+import { holdsSecret } from "../../memory/store.ts"
+import type { SessionEnd } from "../../session/types.ts"
+import { describeExit } from "../../source/claude.ts"
+import { LINE_LIMIT, splitLines } from "../../source/lines.ts"
+import { printable } from "../../ui/format.ts"
 
-export type Exit = { code: number | null; signal: string | null }
+// `stderr`: the last lines the process wrote there, for the screen only, as they can quote the conversation.
+export type Exit = { code: number | null; signal: string | null; stderr?: string[] }
+
+const EXIT_MS = 1000
+const DYING_MS = 500
+const STDERR_WAIT_MS = 200
+const STDERR_TAIL = 5
+const STDERR_WIDTH = 500
+// Beside what memory refuses: a sign-in header, and a line of a key's body.
+const CREDENTIAL = /\b(?:authorization|cookie)\b["']?\s*[:=]|^(?=.*\d)[A-Za-z0-9+/]{40,}={0,2}$/i
+
+// How the chat says that an agent's process went away on its own.
+export async function crashOf(name: string, exited: Promise<Exit>): Promise<SessionEnd> {
+  const exit = await Promise.race([exited, Bun.sleep(EXIT_MS).then(() => null)])
+  if (!exit) return { text: `${name} stopped responding`, detail: [] }
+  return describeExit({ code: exit.code, signal: exit.signal, stderr: exit.stderr ?? [] }, name)
+}
+
+// What a failed start throws: when the process died under it, how it went. A write to one that has just ended fails
+// in its own words, so the exit is asked for, not the error.
+export async function startFailure(name: string, exited: Promise<Exit>, error: unknown): Promise<unknown> {
+  const dead = await Promise.race([exited.then(() => true), Bun.sleep(DYING_MS).then(() => false)])
+  return dead ? new Crashed(await crashOf(name, exited)) : error
+}
+
+// A start that failed because the process died. The message is safe to log; `end` also has its last lines, kept
+// private so that logging the error whole leaves them out.
+export class Crashed extends Error {
+  readonly #end: SessionEnd
+  constructor(end: SessionEnd) {
+    super(end.text)
+    this.#end = end
+  }
+  get end(): SessionEnd {
+    return this.#end
+  }
+}
 
 export type Transport = {
   // Each line of stdout as JSON (a line that is not JSON as a string). Ends when the process exits or `close` runs.
@@ -108,7 +148,7 @@ export function stdioTransport(options: SpawnOptions): Transport & { pid: number
     stdout: "pipe",
     stderr: "pipe",
   })
-  const exited = child.exited.then(() => ({ code: child.exitCode, signal: child.signalCode }))
+  const tail: string[] = []
   const lines = queue<unknown>()
   let open = true
 
@@ -135,17 +175,26 @@ export function stdioTransport(options: SpawnOptions): Transport & { pid: number
     lines.end()
   })()
 
-  void (async () => {
-    const decoder = new TextDecoder()
-    let chunks = 0
-    for await (const chunk of child.stderr) {
+  const errors = (async () => {
+    let count = 0
+    for await (const line of splitLines(child.stderr)) {
       // Its text can quote the conversation, so only debug logging keeps it.
-      if (chunks++ === 0) log.warn(`${name} wrote to stderr`)
-      const text = decoder.decode(chunk, { stream: true })
-      log.debug(`${name} stderr`, text)
-      options.onStderr?.(text)
+      if (count++ === 0) log.warn(`${name} wrote to stderr`)
+      log.debug(`${name} stderr`, line)
+      options.onStderr?.(line)
+      // A progress line redraws itself after each \r, so only its last state is kept.
+      const shown = printable(line.slice(line.lastIndexOf("\r") + 1)).replaceAll("\t", " ")
+      if (!shown.trim() || holdsSecret(shown) || CREDENTIAL.test(shown.trim())) continue
+      tail.push(shown.slice(0, STDERR_WIDTH))
+      if (tail.length > STDERR_TAIL) tail.shift()
     }
-  })()
+  })().catch((error: unknown) => log.warn(`cannot read ${name} stderr`, error))
+
+  const exited = child.exited.then(async (): Promise<Exit> => {
+    // Its last lines can still be on the way, and a process it left behind can hold the pipe open.
+    await Promise.race([errors, Bun.sleep(STDERR_WAIT_MS)])
+    return { code: child.exitCode, signal: child.signalCode, ...(tail.length > 0 ? { stderr: [...tail] } : {}) }
+  })
 
   return {
     pid: child.pid,

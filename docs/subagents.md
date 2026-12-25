@@ -22,6 +22,17 @@ subagent of another session.
   as with Pi (which asks for nothing), you are asked once in your chat whether it may run. With your session in auto or
   bypass and the agent's permissions on `inherit`, it runs without that ask. An opencode subagent under a session that
   asks runs in build mode and asks you before each edit and shell command.
+- Its mode is worked out again for every message it gets, and it never goes past the mode it was given at first.
+- When you or your agent narrows your session's mode, every open subagent that is now wider than it is switched at
+  once, the idle ones too. One that is working is stopped: its turn, its background commands and the subagents of its
+  own, and its open asks close. It takes no turn by itself after that. It stays open: the next message goes on in the
+  new mode, and one already waiting runs right away. A subagent that will not stop within 5 seconds, or that starts
+  turns by itself and cannot be switched, is closed, which ends all it runs.
+- The same happens to a subagent that goes past your session's mode by itself, as a Claude Code one may when you approve
+  its plan: with your session in plan mode it is stopped and put back in plan mode.
+- Where its provider cannot switch an open subagent that far, as with Pi, a message is not sent: close it and start a
+  new one. An opencode subagent that has been asking you goes on asking before shell commands in plan mode. A Codex
+  subagent in plan mode also reads only.
 - Its permission asks and questions show in your chat, marked with its name. They offer no "always" option, so no
   grant outlives the subagent.
 - When it finishes, its last message, the files it edited and how long it took come back to your agent as a message.
@@ -69,8 +80,10 @@ An agent file is a task description with a model. Three are built in:
 - **explore**: searches and reads the code to answer a question, and changes nothing.
 - **worker**: makes a well-defined change and reports what it changed.
 
-Add your own as Markdown files in `~/.yellowcode/agents/` or in your project's `.yellowcode/agents/`. The file
-name is the agent's name. A project file wins over a global one of the same name, and both over a built-in one.
+Add your own as Markdown files in `~/.yellowcode/agents/` or in your project's `.yellowcode/agents/`, the nearest one
+from the folder you start in up to the project's root. The file name is the agent's name. A project's files count only
+in a [folder you trust](usage.md#trusting-a-folder). A project file wins over a global one of the same name, and both
+over a built-in one.
 
 ```markdown
 ---
@@ -109,7 +122,7 @@ Claude Code, Codex and opencode sessions can list and send. A Pi session gets no
   repository's root folder counts, so `app/client` and `app/server` share one.
 - It sends a message to one session, in any project, or to every session of the same project. A message to every
   session on the machine, such as "I'm shutting down", needs your OK each time. It can attach paths of files and
-  folders, images, and its project's `git diff`.
+  folders, images, and, in a folder you trust, its project's `git diff`.
 - The message runs in the other session as a new turn, after the current one if that session is busy. The sender does
   not wait. A reply comes back later as a message of its own.
 - A session that handles a message sent to everyone can only reply to its sender.

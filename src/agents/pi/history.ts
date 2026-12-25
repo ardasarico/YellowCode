@@ -3,7 +3,7 @@
 import type { AgentEvent } from "../../agent/events.ts"
 import type { PromptId } from "../../agent/ids.ts"
 import type { HistoryPage } from "../../agent/sessions.ts"
-import { calledOf, endOf, labelOf } from "./tools.ts"
+import { calledOf, endOf, imagesOf, labelOf } from "./tools.ts"
 import type { Entry } from "./sessions.ts"
 import { branchOf } from "./sessions.ts"
 import { message as messageSchema, type Message } from "./wire.ts"
@@ -71,7 +71,7 @@ export function historyEvents(entries: Entry[], prompts: Map<string, PromptId>, 
           type: "user",
           prompt: prompts.get(entry.id) ?? entry.id,
           text,
-          images: [],
+          images: imagesOf(parts),
           to: null,
           history: true,
           cutPoint: true,

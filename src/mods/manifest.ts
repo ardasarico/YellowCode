@@ -16,6 +16,19 @@ export const Version = z.string().regex(SEMVER, "must be a semver version, like 
 // The agents a mod is made for, or "any" for one that uses no agent-bound API.
 export const Agents = z.union([z.literal("any"), z.array(z.string().min(1)).min(1)])
 
+// A semver range as npm writes them. It is checked here since Bun.semver.satisfies lets junk match every version.
+const PART = "(?:0|[1-9]\\d*|[xX*])"
+const PARTIAL = `v?${PART}(?:\\.${PART}(?:\\.${PART}(?:-[0-9a-zA-Z.-]+)?(?:\\+[0-9a-zA-Z.-]+)?)?)?`
+const COMPARATOR = new RegExp(`^(?:[<>]=?|=|\\^|~>?)?${PARTIAL}$`)
+const HYPHEN = new RegExp(`^${PARTIAL}\\s+-\\s+${PARTIAL}$`)
+
+export const isRange = (text: string) =>
+  text.split("||").every((part) => {
+    const range = part.trim()
+    const comparators = range.replace(/([<>=^~])\s+/g, "$1").split(/\s+/)
+    return HYPHEN.test(range) || comparators.every((comparator) => COMPARATOR.test(comparator))
+  })
+
 const strings = z.record(z.string(), z.string())
 
 // Only the fields every agent takes: a process with its arguments and environment, or a remote server with its headers.
@@ -37,7 +50,7 @@ const Manifest = z.object({
   version: Version,
   description: z.string().default(""),
   // A semver range of mod API versions, like "^0.2".
-  api: z.string().min(1),
+  api: z.string().refine(isRange),
   agents: Agents,
   entry: z.string().regex(/\.tsx?$/),
   // Given to the agent while the mod is on. Tools served by YellowCode itself come from mod.tools.
@@ -80,6 +93,8 @@ export function readManifest(folder: string): ManifestResult {
     return { ok: false, problem: `${MANIFEST}: "entry" must name a .ts or .tsx file, like "index.tsx"` }
   if (parsed.error?.issues.some((issue) => issue.path[0] === "version"))
     return { ok: false, problem: `${MANIFEST}: "version" must be a semver version, like "1.0.0"` }
+  if (parsed.error?.issues.some((issue) => issue.path[0] === "api"))
+    return { ok: false, problem: `${MANIFEST}: "api" must be a range of mod API versions, like "^0.2"` }
   if (parsed.error?.issues.some((issue) => issue.path[0] === "screenshots"))
     return {
       ok: false,

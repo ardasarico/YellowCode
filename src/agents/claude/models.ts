@@ -1,10 +1,11 @@
 // The models claude lists, read from a claude that keeps no session and runs no turn: initialize, then per model
 // set_model and get_context_usage for its window. No model request goes out. Customizations stay off, and no SDK MCP
-// server is named, so claude starts no hook or server and writes no MCP log.
+// server is named, so claude starts no hook or server and writes no MCP log. The settings' env and apiKeyHelper still
+// count: the context read goes to the API address they name, a project's too once its folder is trusted.
 /* oxlint-disable no-await-in-loop -- one model at a time on one claude */
 import { z } from "zod"
 import type { ModelGroup, ModelRow } from "../../agent/lists.ts"
-import { hostEnv } from "../../source/claude-cli.ts"
+import { hostEnv, projectArgs } from "../../source/claude-cli.ts"
 import { stdioTransport } from "../codex/transport.ts"
 import { modelsOf } from "./lists.ts"
 
@@ -27,7 +28,12 @@ const initialized = z.looseObject({ models: z.array(z.unknown()) })
 const usage = z.looseObject({ maxTokens: z.number().int().positive() })
 
 export async function listModels(cwd: string): Promise<ModelGroup[]> {
-  const claude = stdioTransport({ command: ["claude", ...ARGS], cwd, env: hostEnv(), name: "claude" })
+  const claude = stdioTransport({
+    command: ["claude", ...projectArgs(cwd), ...ARGS],
+    cwd,
+    env: hostEnv(),
+    name: "claude",
+  })
   const waiting = new Map<string, (answer: { ok: boolean; response: unknown } | null) => void>()
   void (async () => {
     for await (const raw of claude.messages) {

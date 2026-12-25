@@ -12,17 +12,26 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs"
+import { createConnection } from "node:net"
 import { homedir } from "node:os"
 import { basename, dirname, join } from "node:path"
 import { z } from "zod"
 import { appVersion } from "../build-info.ts"
 import { parseJson } from "../json.ts"
 import { log } from "../log/log.ts"
+import { defaultPeersDir, forgetPeer, listPeers } from "../peers/registry.ts"
+import { alive } from "../rewind/common.ts"
 import type { Channel, Platform, Release } from "./channels.ts"
 import { homePath, yellowcodeHome } from "../paths.ts"
-import { FORMULA, manualCommand, type Method } from "./method.ts"
+import { FORMULA, manualCommand, type Method, runsOnce } from "./method.ts"
 
-export type UpdateState = { version: string; status: "ready" | "failed"; command: string }
+// "available" is for a run that installs nothing; it is never saved, and neither is why one failed.
+export type UpdateState = {
+  version: string
+  status: "ready" | "failed" | "available"
+  command: string
+  problem?: string
+}
 // What an install needs from a release.
 export type Target = Pick<Release, "version" | "assets">
 // Bytes downloaded so far and the size of the whole file, 0 when the server does not say.
@@ -46,7 +55,7 @@ function writeState(state: UpdateState | null): void {
   try {
     if (!state) return rmSync(stateFile(), { force: true })
     mkdirSync(yellowcodeHome(), { recursive: true })
-    writeFileSync(`${stateFile()}.tmp`, JSON.stringify(state))
+    writeFileSync(`${stateFile()}.tmp`, JSON.stringify(State.parse(state)))
     renameSync(`${stateFile()}.tmp`, stateFile())
   } catch (error) {
     log.warn("cannot save the update state", error)
@@ -89,20 +98,24 @@ export function holdBelow(version: string | null): void {
   }
 }
 
-// One update at a time on a machine, however many YellowCode windows are open. A lock older than the longest update is
-// left over from a crash.
+// One update at a time on a machine, however many YellowCode windows are open. A lock whose process is gone, or older
+// than the longest update, is left over from a quit or a crash.
 const LOCK_STALE = 15 * 60 * 1000
 
 export function lock(): (() => void) | null {
   const folder = homePath("update.lock")
+  const owner = join(folder, "pid")
   mkdirSync(yellowcodeHome(), { recursive: true })
   try {
-    if (Date.now() - statSync(folder).mtimeMs > LOCK_STALE) rmSync(folder, { recursive: true, force: true })
+    let stale = Date.now() - statSync(folder).mtimeMs > LOCK_STALE
+    if (!stale) stale = !alive(Number(readFileSync(owner, "utf8")))
+    if (stale) rmSync(folder, { recursive: true, force: true })
   } catch {
-    // No lock yet.
+    // No lock yet, or one with no pid in it, which only its age ends.
   }
   try {
     mkdirSync(folder)
+    writeFileSync(owner, String(process.pid))
   } catch {
     return null
   }
@@ -119,7 +132,8 @@ export function currentPlatform(): Platform {
   return process.platform === "darwin" ? `darwin-${cpu}` : `linux-${cpu}`
 }
 
-export type ScriptPaths = { home: string; binDir: string; running: string; platform: Platform }
+// `sessions` is where running windows record themselves.
+export type ScriptPaths = { home: string; binDir: string; running: string; platform: Platform; sessions: string }
 
 // The versions are installed beside the running one (<home>/versions/<version>/yellowcode), wherever that home is.
 function scriptPaths(): ScriptPaths {
@@ -129,6 +143,7 @@ function scriptPaths(): ScriptPaths {
     binDir: join(homedir(), ".local", "bin"),
     running,
     platform: currentPlatform(),
+    sessions: defaultPeersDir(),
   }
 }
 
@@ -148,8 +163,35 @@ export function useInstalled(version: string, paths: ScriptPaths = scriptPaths()
   return true
 }
 
-// Unpacks the release next to the installed versions and moves the launcher link to it in one rename. The running
-// version and the new one stay; older ones go. A version already on disk is left as it is: other windows may be
+// Whether nothing listens: the window crashed, and its pid may since have passed to another process.
+const gone = (socket: string) =>
+  new Promise<boolean>((resolve) => {
+    const connection = createConnection(socket)
+    const finish = (answer: boolean) => {
+      connection.destroy()
+      resolve(answer)
+    }
+    connection.on("connect", () => finish(false))
+    connection.on("error", (error: NodeJS.ErrnoException) =>
+      finish(error.code === "ECONNREFUSED" || error.code === "ENOENT"),
+    )
+  })
+
+// The versions the open windows run; null when one of them is too old to say which.
+async function runningVersions(sessions: string): Promise<string[] | null> {
+  const open = await Promise.all(
+    listPeers(sessions).map(async (record) => {
+      if (!(await gone(record.socket))) return [record]
+      forgetPeer(record.socket)
+      return []
+    }),
+  )
+  const versions = open.flat().map((record) => record.version)
+  return versions.every((version) => version !== undefined) ? versions : null
+}
+
+// Unpacks the release next to the installed versions and moves the launcher link to it in one rename. The new version
+// and those open windows run stay; others go. A version already on disk is left as it is: other windows may be
 // running from it.
 export async function installScript(
   release: Target,
@@ -178,7 +220,12 @@ export async function installScript(
     const sha256 = createHash("sha256").update(archive).digest("hex")
     if (sha256 !== asset.sha256) throw new Error(`${basename(asset.url)} does not match its checksum`)
     writeFileSync(join(temp, "release.tar.gz"), archive)
-    const tar = Bun.spawnSync(["tar", "-xzf", "release.tar.gz"], { cwd: temp, stdout: "ignore", stderr: "pipe" })
+    const tar = Bun.spawnSync(["tar", "-xzf", "release.tar.gz"], {
+      cwd: temp,
+      env: process.env,
+      stdout: "ignore",
+      stderr: "pipe",
+    })
     if (tar.exitCode !== 0) throw new Error(`cannot unpack: ${tar.stderr.toString().trim()}`)
     rmSync(join(temp, "release.tar.gz"))
     if (!existsSync(join(temp, "yellowcode"))) throw new Error("the archive holds no yellowcode binary")
@@ -190,7 +237,9 @@ export async function installScript(
   } finally {
     rmSync(temp, { recursive: true, force: true })
   }
-  const keep = new Set([release.version, basename(dirname(paths.running))])
+  const open = await runningVersions(paths.sessions)
+  if (!open) return
+  const keep = new Set([release.version, basename(dirname(paths.running)), ...open])
   for (const name of readdirSync(versions)) {
     if (!keep.has(name) && !name.startsWith(".")) rmSync(join(versions, name), { recursive: true, force: true })
   }
@@ -200,7 +249,8 @@ function packageCommand(method: Method, version: string): string[] {
   if (method === "npm") return ["npm", "i", "-g", `yellowcode@${version}`]
   if (method === "bun") return ["bun", "add", "-g", `yellowcode@${version}`]
   if (method === "pnpm") return ["pnpm", "add", "-g", `yellowcode@${version}`]
-  return ["brew", "upgrade", FORMULA]
+  if (method === "brew") return ["brew", "upgrade", FORMULA]
+  throw new Error(`nothing installs with ${method}`)
 }
 
 // Whether the package manager already holds `version`, so an old window does not install it a second time. pnpm and
@@ -232,13 +282,26 @@ function alreadyInstalled(version: string): boolean {
   }
 }
 
+// npm ends with where its log is; what went wrong is its first line after the codes. Others say it last.
+function reasonIn(stderr: string): string {
+  const npm = /^npm (?:error|ERR!) (?!code |syscall |errno |path |dest )(.+)$/m.exec(stderr)?.[1]
+  return npm ?? stderr.trim().split("\n").at(-1) ?? ""
+}
+
 export async function installPackage(method: Method, version: string): Promise<void> {
   const command = packageCommand(method, version)
-  const child = Bun.spawn(command, { stdin: "ignore", stdout: "ignore", stderr: "pipe" })
+  // In the home folder, since a package manager reads config of the folder it runs in, and pnpm runs code from it.
+  const child = Bun.spawn(command, {
+    cwd: homedir(),
+    env: process.env,
+    stdin: "ignore",
+    stdout: "ignore",
+    stderr: "pipe",
+  })
   const timer = setTimeout(() => child.kill(), 10 * 60 * 1000)
   const [code, stderr] = await Promise.all([child.exited, new Response(child.stderr).text()])
   clearTimeout(timer)
-  if (code !== 0) throw new Error(`${command.join(" ")} exited with ${code}: ${stderr.trim().split("\n").at(-1) ?? ""}`)
+  if (code !== 0) throw new Error(`${command.join(" ")} exited with ${code}: ${reasonIn(stderr)}`)
 }
 
 // Installs the release with the tool YellowCode came from; the new version runs from the next start.
@@ -249,6 +312,8 @@ export async function applyUpdate(
   onProgress?: Progress,
 ): Promise<UpdateState | null> {
   if (method === "none") return null
+  if (runsOnce(method))
+    return { version: release.version, status: "available", command: manualCommand(method, channel) }
   const unlock = lock()
   if (!unlock) return null
   const command = manualCommand(method, channel)
@@ -259,7 +324,8 @@ export async function applyUpdate(
     state = { version: release.version, status: "ready", command }
     log.info(`update: ${release.version} installed with ${method}`)
   } catch (error) {
-    state = { version: release.version, status: "failed", command }
+    const problem = error instanceof Error ? error.message : String(error)
+    state = { version: release.version, status: "failed", command, problem }
     log.warn(`update to ${release.version} failed`, error)
   } finally {
     unlock()

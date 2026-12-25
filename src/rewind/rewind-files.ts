@@ -1,139 +1,208 @@
 import { randomUUID } from "node:crypto"
-import { existsSync, mkdirSync, rmSync } from "node:fs"
-import { join } from "node:path"
 import { log } from "../log/log.ts"
+import { onlyPaths, type RewindDry, rewindPoints, type Rewound, undone } from "../session/rewind.ts"
 import type { ItemId, Session } from "../session/types.ts"
-import { covers, tildePath, writeJson } from "./common.ts"
-import { type Capture, type Point, promptManifests } from "./live-rewind.ts"
-import { type OutsideFile, restoreOutside } from "./outside.ts"
-import { chatPaths, changedBetween, conflictsNow, outsideFiles, type Pending, restoreInput } from "./preview.ts"
-import { applyRestore, createdIn, planRestore, type RestoreResult } from "./restore.ts"
-import type { Snapshots, Taken, TreeEntry } from "./snapshots.ts"
+import { covers, startOf, tildePath } from "./common.ts"
+import { type Capture, type Point, promptManifests, type Shot } from "./live-rewind.ts"
+import { type OutsideFile, restoreOutside, undoOutside } from "./outside.ts"
+import { blobOf, chatPaths, checkRewind, type Pending, promptsOf, tracked } from "./preview.ts"
+import { leftRecords, removeRecord, type SavedRedo, writeRecord } from "./record.ts"
+import { applyRestore, planRestore } from "./restore.ts"
+import type { Snapshots, TreeEntry } from "./snapshots.ts"
 
 // `paths` are what changed, as the chat names them; `kept` what stayed as it was although a rewind would change it.
-// "changed": the files changed since the dialog showed its ⚠, which now lists more; nothing was written.
+// "changed": it would lose work of the user's that was not `seen`; nothing was written.
 // `which` says whether a rewind's own prompt or a later one was not tracked; none when nothing is tracked here.
 export type FilesOutcome =
   | { kind: "untracked"; which?: "this" | "later" }
   | { kind: "failed"; reason: string }
-  | { kind: "changed"; conflicts: string[]; paths: string[] }
+  | ({ kind: "changed" } & RewindDry)
   | { kind: "done"; paths: string[]; kept: string[] }
 
+// A rewind or /redo that ended with its process, so only some of `paths` changed. `at` is when it started.
+export type Unfinished = { id: string; what: "rewind" | "redo"; at: number; paths: string[] }
+
 export type FileRewind = {
-  // Enter: puts back the files the prompts from `userId` on changed. Nothing is touched unless it is "done". `seen`
-  // are the ⚠ paths the dialog showed, as the chat names them.
+  // Enter: puts back the files the prompts from `userId` on changed. Nothing is touched unless it is "done". `seen` is
+  // the user's go-ahead: the files of RewindDry.edited they were shown and agreed to lose.
   rewind(session: Session, userId: ItemId, seen: ReadonlySet<string>): Promise<FilesOutcome>
   // /redo: brings back what the rewinds since the last send changed; "untracked" when they changed nothing.
   redo(session: Session): Promise<FilesOutcome>
-  // The rewinds are final (the next send, another session): their snapshots go.
+  // The rewinds are final (the next send): their snapshots go.
   release(): void
-  // At quit: released, and no rewind still running writes a record any more.
-  stop(): void
+  // The session is left with its rewinds: what /redo needs stays on disk until it is opened again.
+  park(): void
+  // A session opened again: takes up the rewind it was left with. "earlier" when the prompt it went back to is not read
+  // back yet; null when there is none, or the conversation went on since.
+  adopt(session: Session): Promise<Rewound | "earlier" | null>
+  // At quit: parked, once a rewind still running is through.
+  stop(): Promise<void>
+  // Restores that were cut off, in this project.
+  unfinished(): Promise<Unfinished[]>
+  // Brings the files back to before the rewind that was cut off (or ends the /redo that was), or only forgets it.
+  settleUnfinished(id: string, how: "put back" | "forget"): Promise<FilesOutcome>
   // Why a rewind of the session's files cannot start now, before anything else is done for it; null when it can.
   refused(session: Session): string | null
   // What the session's rewinds since the last send changed, for the next preview.
   pending(session: Session): Pending | null
 }
 
-type Held = { point: Promise<Point | null>; taken: Point; at: number }
+// `point` is null for a snapshot an earlier process took, whose ref pruning takes away.
+type Held = { point: Promise<Shot | null> | null; taken: Point; modes: Shot["modes"]; at: number }
 
 // One rewind since the last send: R, taken just before it, and R_after, null when that take failed.
 type Done = { safety: Held; after: Held | null }
+
+type Doing = NonNullable<SavedRedo["doing"]>
 
 // What /redo needs. Each path goes back to its bytes in the R of the rewind `source` names (the first one unless
 // something changed the path between two rewinds), over what the latest R_after holds.
 type Rewinds = {
   id: string
-  session: Session
+  // Null for a restore that was cut off, which belongs to no open session.
+  session: Session | null
+  sessionId: string | null
+  // The latest rewind's prompt, and the uuids it is found by when the session is opened again.
+  from: ItemId
+  prompt: string
+  newest: string
+  shown: string[]
   done: Done[]
   paths: Set<string>
   source: Map<string, number>
+  modes: Map<string, number>
   outside: Map<string, OutsideFile>
+  doing: Doing | null
+  left: SavedRedo["left"]
 }
-
-const prompts = (session: Session) =>
-  session.items.flatMap((id) => {
-    const item = session.byId[id]
-    return item?.kind === "user" ? [item] : []
-  })
 
 const lastAfter = (state: Rewinds) => state.done.findLast((one) => one.after)?.after ?? null
 
-// Paths no change names and no restore touches: ones a nested repository, an unreadable folder or a file too big to
-// store made since the target, and ones the target could not read that are gone now.
-async function unknownLeft(snapshots: Snapshots, target: Taken, after: Taken, listed: Set<string>) {
-  const fresh = after.unknown.filter((path) => !covers(target.unknown, path) && !listed.has(path))
-  const inTarget = await snapshots.entries(
-    target.tree,
-    fresh.map((path) => path.replace(/\/$/, "")),
-  )
-  const gone = target.unknown.filter(
-    (path) => !covers(after.unknown, path) && !listed.has(path) && !existsSync(join(snapshots.root, path)),
-  )
-  return [...fresh.filter((path) => !inTarget.has(path.replace(/\/$/, ""))), ...gone]
+const newestSent = (session: Session) => promptsOf(session).findLast((item) => item.queue === null)?.uuid
+
+type SavedPoint = SavedRedo["done"][number]["safety"]
+
+const savedPoint = ({ taken: { id, tree, unknown }, at }: Held): SavedPoint => ({ id, tree, unknown, at })
+const heldPoint = ({ at, ...taken }: SavedPoint): Held => ({ point: null, taken, modes: undefined, at })
+
+function saved(state: Rewinds): SavedRedo {
+  return {
+    prompt: state.prompt,
+    newest: state.newest,
+    shown: state.shown,
+    done: state.done.map((one) => ({ safety: savedPoint(one.safety), after: one.after && savedPoint(one.after) })),
+    paths: [...state.paths].map((path) => ({
+      path,
+      source: state.source.get(path) ?? 0,
+      mode: state.modes.get(path),
+    })),
+    outside: [...state.outside.values()],
+    doing: state.doing,
+    left: state.left,
+  }
+}
+
+function loaded(id: string, sessionId: string | null, redo: SavedRedo, session: Session | null, from: ItemId): Rewinds {
+  return {
+    id,
+    session,
+    sessionId,
+    from,
+    prompt: redo.prompt,
+    newest: redo.newest,
+    shown: redo.shown,
+    done: redo.done.map((one) => ({ safety: heldPoint(one.safety), after: one.after && heldPoint(one.after) })),
+    paths: new Set(redo.paths.map((one) => one.path)),
+    source: new Map(redo.paths.map((one) => [one.path, one.source])),
+    modes: new Map(redo.paths.flatMap(({ path, mode }) => (mode === undefined ? [] : [[path, mode] as const]))),
+    outside: new Map(redo.outside.map((file) => [file.path, file])),
+    doing: redo.doing,
+    left: redo.left,
+  }
 }
 
 export function createFileRewind(capture: Capture | null, cwd: string): FileRewind {
   let rewinds: Rewinds | null = null
   let stopped = false
+  let running: Promise<unknown> = Promise.resolve()
+  let started: string | undefined
 
-  const recordFile = (snapshots: Snapshots, state: Rewinds) => join(snapshots.store, "rewinds", `${state.id}.json`)
+  const refsOf = (state: Rewinds) =>
+    state.done.flatMap((one) => [one.safety.taken.id, ...(one.after ? [one.after.taken.id] : [])])
 
-  // Names the snapshots and stored blobs a pending /redo needs, so pruning leaves them alone until release().
-  const writeRecord = (snapshots: Snapshots, state: Rewinds) => {
-    if (stopped) return
+  // Also names the snapshots and stored blobs a pending /redo needs, so pruning leaves them alone.
+  const save = (snapshots: Snapshots, state: Rewinds, pid: number | null = process.pid): boolean => {
     try {
-      mkdirSync(join(snapshots.store, "rewinds"), { recursive: true, mode: 0o700 })
-      const file = recordFile(snapshots, state)
-      const record = {
+      writeRecord(snapshots.store, {
         id: state.id,
-        pid: process.pid,
-        sessionId: state.session.info?.id ?? null,
+        pid,
+        started: pid === null ? "" : (started ??= startOf(pid)),
+        root: snapshots.root,
+        sessionId: state.sessionId,
         createdAt: state.done[0]?.safety.at ?? Date.now(),
-        refs: state.done.flatMap((one) => [one.safety.taken.id, ...(one.after ? [one.after.taken.id] : [])]),
+        refs: refsOf(state),
         blobs: [...state.outside.values()].flatMap((entry) => (entry.before ? [entry.before] : [])),
-      }
-      writeJson(file, record)
+        redo: saved(state),
+      })
+      return true
     } catch (error) {
       log.warn("rewind record not written", String(error))
+      return false
     }
+  }
+
+  const letGo = (one: Held) => {
+    if (one.point) capture?.release(one.point)
   }
 
   const release = () => {
     const state = rewinds
     if (!state || !capture) return
     rewinds = null
-    for (const one of state.done) {
-      capture.release(one.safety.point)
-      if (one.after) capture.release(one.after.point)
-    }
+    for (const { safety, after } of state.done) for (const one of [safety, after]) if (one) letGo(one)
     void capture.snapshots.then((snapshots) => {
-      if (snapshots) rmSync(recordFile(snapshots, state), { force: true })
+      if (snapshots) removeRecord(snapshots.store, state.id)
     })
   }
 
+  const park = async () => {
+    const state = rewinds
+    if (!state || !capture) return
+    rewinds = null
+    capture.keep(refsOf(state))
+    const snapshots = await capture.snapshots
+    if (snapshots) save(snapshots, state, null)
+  }
+
   const hold = async (): Promise<Held | null> => {
-    if (!capture || stopped) return null
+    if (!capture) return null
     const at = Date.now()
     const point = capture.snapshot()
     const taken = await point.catch(() => null)
-    return taken ? { point, taken, at } : null
+    return taken ? { point, taken, modes: taken.modes, at } : null
   }
 
   const pending = (session: Session): Pending | null => {
     if (!rewinds || rewinds.session !== session) return null
-    return { after: lastAfter(rewinds)?.taken ?? null, paths: rewinds.paths, outside: rewinds.outside }
+    const { paths, outside, from } = rewinds
+    return { after: lastAfter(rewinds)?.taken ?? null, paths, outside, from }
   }
 
-  // The rewind's R is the target of every path new to the rewinds, and of every path changed since the rewind before
-  // it (`between`).
-  const addRewind = (state: Rewinds, safety: Held, after: Held | null, paths: readonly string[], between: string[]) => {
-    const fresh = paths.filter((path) => !state.paths.has(path))
+  // The state once a rewind took `safety`: its R is the target of every path new to the rewinds, and of every path
+  // changed since the rewind before it (`between`).
+  const withRewind = (state: Rewinds, safety: Held, paths: readonly string[], between: string[]): Rewinds => {
     const index = state.done.length
-    state.done.push({ safety, after })
-    for (const path of paths) state.paths.add(path)
-    for (const path of fresh) if (!state.source.has(path)) state.source.set(path, index)
-    for (const path of between) if (state.paths.has(path)) state.source.set(path, index)
+    const source = new Map(state.source)
+    const modes = new Map(state.modes)
+    const all = new Set([...state.paths, ...paths])
+    const taking = [...paths.filter((path) => !source.has(path)), ...between.filter((path) => all.has(path))]
+    for (const path of taking) {
+      source.set(path, index)
+      const mode = safety.modes?.get(path)
+      if (mode === undefined) modes.delete(path)
+      else modes.set(path, mode)
+    }
+    return { ...state, done: [...state.done, { safety, after: null }], paths: all, source, modes }
   }
 
   // Without its R_after, /redo could not tell the user's edits since the last rewind from what that rewind left.
@@ -142,177 +211,286 @@ export function createFileRewind(capture: Capture | null, cwd: string): FileRewi
       ? "the last rewind left no snapshot; /redo or send first"
       : null
 
+  const run = <T>(work: () => Promise<T>): Promise<T> => {
+    const done = work()
+    running = done.catch(() => {})
+    return done
+  }
+
   return {
     release,
     pending,
     refused,
 
-    // A rewind still running takes no snapshot and writes no record after this.
-    stop() {
-      stopped = true
-      release()
+    park() {
+      void park()
     },
 
-    async rewind(session, userId, seen) {
+    async stop() {
+      stopped = true
+      await running
+      await park()
+    },
+
+    rewind: (session, userId, seen) => run(() => rewindFiles(session, userId, seen)),
+
+    redo: (session) =>
+      run(async () => {
+        const state = rewinds
+        if (!capture || !state || state.session !== session) return { kind: "untracked" }
+        try {
+          const outcome = await redoFiles(state)
+          // One that failed can be tried again.
+          if (outcome.kind === "done") release()
+          return outcome
+        } catch (error) {
+          log.warn("redo restore failed", String(error))
+          return { kind: "failed", reason: "could not read the snapshots" }
+        }
+      }),
+
+    async adopt(session) {
       const snapshots = await capture?.snapshots
-      if (!capture || !snapshots) return { kind: "untracked" }
-      if (rewinds && rewinds.session !== session) release()
-      await capture.settle()
-      const all = prompts(session)
-      const at = all.findIndex((item) => item.id === userId)
-      const manifests = promptManifests(snapshots.store, all)
-      const input = await restoreInput(snapshots, manifests, at).catch((error: unknown) => {
-        log.warn("rewind input not read", String(error))
-        return undefined
-      })
-      if (input === undefined) return { kind: "failed", reason: "could not read the snapshots" }
-      if (at === -1 || !input) {
-        const later = manifests[at]?.segments[0]?.before && manifests.slice(at + 1).includes(null)
+      const newest = newestSent(session)
+      if (!snapshots || rewinds || newest === undefined) return null
+      const record = leftRecords(snapshots.store, snapshots.root).find(
+        ({ redo }) => redo.newest === newest && redo.doing === null,
+      )
+      if (!record) return null
+      const points = rewindPoints(session, null)
+      const prompts = promptsOf(session)
+      const at = prompts.findIndex((item) => item.uuid === record.redo.prompt)
+      const point = points[at]
+      if (!point) return "earlier"
+      // Messages typed while the session opened are no part of what the rewind hides.
+      const waiting = prompts.findIndex((item, index) => index > at && item.queue === "queued")
+      const until = waiting === -1 ? points.length : waiting
+      const last = waiting === -1 ? undefined : session.items[session.items.indexOf(prompts[waiting]?.id ?? "") - 1]
+      rewinds = loaded(record.id, record.sessionId, record.redo, session, point.userId)
+      save(snapshots, rewinds)
+      const files = onlyPaths(undone(points, at), record.redo.shown)
+      return { userId: point.userId, prompts: until - at, files, keptFiles: false, last }
+    },
+
+    async unfinished() {
+      const snapshots = await capture?.snapshots
+      if (!snapshots) return []
+      const shown = chatPaths(snapshots.root, cwd)
+      return leftRecords(snapshots.store, snapshots.root).flatMap(({ id, redo: { doing, outside } }) =>
+        doing && id !== rewinds?.id
+          ? [
+              {
+                id,
+                what: doing.what,
+                at: doing.at,
+                paths: [...doing.files.map((file) => shown(file.path)), ...outside.map((file) => tildePath(file.path))],
+              },
+            ]
+          : [],
+      )
+    },
+
+    settleUnfinished: (id, how) =>
+      run(async () => {
+        const snapshots = await capture?.snapshots
+        const record = snapshots && leftRecords(snapshots.store, snapshots.root).find((one) => one.id === id)
+        if (!snapshots || !record) return { kind: "untracked" }
+        if (how === "forget") {
+          removeRecord(snapshots.store, id)
+          return { kind: "done", paths: [], kept: [] }
+        }
+        try {
+          const outcome = await redoFiles(loaded(id, null, record.redo, null, ""))
+          // One that failed can be tried again.
+          if (outcome.kind === "done") removeRecord(snapshots.store, id)
+          return outcome
+        } catch (error) {
+          log.warn("unfinished restore not put back", String(error))
+          return { kind: "failed", reason: "could not read the snapshots" }
+        }
+      }),
+  }
+
+  async function rewindFiles(session: Session, userId: ItemId, seen: ReadonlySet<string>): Promise<FilesOutcome> {
+    const snapshots = await capture?.snapshots
+    if (!capture || !snapshots) return { kind: "untracked" }
+    if (stopped) return { kind: "failed", reason: "YellowCode is closing" }
+    if (rewinds && rewinds.session !== session) await park()
+    await capture.settle()
+    const reason = refused(session)
+    if (reason) return { kind: "failed", reason }
+    const previous = rewinds?.done.at(-1)
+    const prompts = promptsOf(session)
+    const at = prompts.findIndex((item) => item.id === userId)
+
+    const safety = await hold()
+    if (!safety) return { kind: "failed", reason: "could not take a snapshot" }
+    const folder = session.info?.cwd || cwd
+    const shown = chatPaths(snapshots.root, folder)
+    try {
+      const check = await checkRewind(snapshots, session, folder, at, safety.taken, pending(session))
+      if (!check) {
+        letGo(safety)
+        const manifests = promptManifests(snapshots.store, prompts)
+        const later = manifests[at]?.segments[0]?.before && tracked(manifests[at])
         return { kind: "untracked", which: later ? "later" : "this" }
       }
-      const reason = refused(session)
-      if (reason) return { kind: "failed", reason }
-      const previous = rewinds?.done.at(-1)
-
-      const safety = await hold()
-      if (!safety) return { kind: "failed", reason: "could not take a snapshot" }
-      const shown = chatPaths(snapshots.root, session.info?.cwd || cwd)
-      const known = pending(session)
-      const outside = outsideFiles(manifests, at, known)
-      let result: RestoreResult
-      let between: string[] = []
-      try {
-        if (previous?.after)
-          between = (await snapshots.changes(previous.after.taken.tree, safety.taken.tree)).map((change) => change.path)
-        const plan = await planRestore({ ...input, safety: safety.taken, after: input.after ?? safety.taken })
-        // What the dialog showed may be out of date: a file changed after it opened is a new ⚠ first.
-        const dry = await applyRestore(plan, { dryRun: true })
-        const touched = new Set([...dry.restored, ...dry.deleted])
-        const [now, edited] = await Promise.all([
-          conflictsNow(snapshots, session, manifests, safety.taken, known),
-          changedBetween(snapshots, manifests, at),
-        ])
-        const conflicts = [...new Set([...now, ...edited])].filter((path) => touched.has(path)).map(shown)
-        if (conflicts.some((path) => !seen.has(path))) {
-          capture.release(safety.point)
-          const outsideDry = await restoreOutside(snapshots.store, outside.files, { dryRun: true })
-          return {
-            kind: "changed",
-            conflicts,
-            paths: [...[...touched].map(shown), ...outsideDry.restored, ...outsideDry.deleted],
-          }
-        }
-        result = await applyRestore(plan)
-      } catch (error) {
-        log.warn("rewind restore failed", String(error))
-        capture.release(safety.point)
-        return { kind: "failed", reason: "could not read the snapshots" }
+      const { paths, deletes, edited, unsure, stays } = check
+      // The dialog may be out of date, so what it did not show stops the rewind here.
+      if (edited.some((path) => !seen.has(path))) {
+        letGo(safety)
+        return { kind: "changed", paths, deletes, edited, unsure, stays }
       }
-      const state: Rewinds = rewinds ?? {
+      const between = previous?.after
+        ? (await snapshots.changes(previous.after.taken.tree, safety.taken.tree)).map((change) => change.path)
+        : []
+      const undo = await undoOutside(snapshots.store, check.outside)
+      const first: Rewinds = rewinds ?? {
         id: randomUUID(),
         session,
+        sessionId: null,
+        from: userId,
+        prompt: "",
+        newest: "",
+        shown: [],
         done: [],
         paths: new Set(),
         source: new Map(),
+        modes: new Map(),
         outside: new Map(),
+        doing: null,
+        left: [],
       }
-      rewinds = state
-      const moved = await restoreOutside(snapshots.store, outside.files, { keep: true })
-      for (const file of moved.undo) {
-        const earlier = state.outside.get(file.path)
-        state.outside.set(file.path, earlier ? { ...file, before: earlier.before, mode: earlier.mode } : file)
+      const before = await snapshots.entries(safety.taken.tree, [...check.touched])
+      const next: Rewinds = {
+        ...withRewind(first, safety, check.all, between),
+        sessionId: session.info?.id ?? null,
+        from: userId,
+        prompt: prompts[at]?.uuid ?? "",
+        newest: newestSent(session) ?? "",
+        shown: paths,
+        outside: new Map(first.outside),
+        doing: {
+          what: "rewind",
+          at: safety.at,
+          files: check.plan.steps
+            .filter((step) => check.touched.has(step.path))
+            .map(({ path, target }) => ({ path, from: blobOf(before.get(path)), to: blobOf(target ?? undefined) })),
+        },
       }
-      const after = await hold()
-      addRewind(state, safety, after, input.paths, between)
-      if (rewinds === state) writeRecord(snapshots, state)
+      for (const file of undo) {
+        const earlier = next.outside.get(file.path)
+        next.outside.set(file.path, earlier ? { ...file, before: earlier.before, mode: earlier.mode } : file)
+      }
+      if (!save(snapshots, next)) {
+        letGo(safety)
+        return { kind: "failed", reason: "could not save what /redo needs" }
+      }
 
-      const listed = new Set(result.kept.map((file) => file.path))
-      const { target } = input
-      const left =
-        "tree" in target && input.after
-          ? await unknownLeft(snapshots, target, input.after, listed).catch((error: unknown) => {
-              log.warn("unknown paths not read", String(error))
-              return []
-            })
-          : []
+      rewinds = next
+      const result = await applyRestore(check.plan)
+      const undoable = new Set(undo.map((file) => file.path))
+      const moved = await restoreOutside(
+        snapshots.store,
+        check.outside.filter((file) => undoable.has(file.path)),
+      )
+      const still = [...check.outside.map((file) => file.path).filter((path) => !undoable.has(path)), ...moved.kept]
+      for (const path of still) {
+        const earlier = first.outside.get(path)
+        if (earlier) next.outside.set(path, earlier)
+        else next.outside.delete(path)
+      }
+      const last = next.done.at(-1)
+      if (last) last.after = await hold()
+      next.left = last?.after ? [] : (next.doing?.files ?? [])
+      next.doing = null
+      next.shown = [...[...result.restored, ...result.deleted].map(shown), ...moved.restored, ...moved.deleted]
+      save(snapshots, next)
       return {
         kind: "done",
-        paths: [...[...result.restored, ...result.deleted].map(shown), ...moved.restored, ...moved.deleted],
-        kept: [
-          ...result.kept.map((file) => shown(file.path)),
-          ...left.map((path) => (path.endsWith("/") ? `${shown(path.slice(0, -1))}/` : shown(path))),
-          ...[...moved.kept, ...outside.kept].map(tildePath),
-        ],
+        paths: next.shown,
+        kept: [...new Set([...result.kept.map((file) => shown(file.path)), ...still.map(tildePath), ...check.left])],
       }
-    },
-
-    async redo(session) {
-      const state = rewinds
-      if (!capture || !state || state.session !== session) return { kind: "untracked" }
-      try {
-        return await redoFiles(state, session)
-      } catch (error) {
-        log.warn("redo restore failed", String(error))
-        return { kind: "failed", reason: "could not read the snapshots" }
-      } finally {
-        // On purpose: a failed redo is not retried, as the files may have moved on since the rewind.
-        release()
-      }
-    },
+    } catch (error) {
+      log.warn("rewind restore failed", String(error))
+      if (rewinds?.done.at(-1)?.safety !== safety) letGo(safety)
+      return { kind: "failed", reason: "could not read the snapshots" }
+    }
   }
 
-  async function redoFiles(state: Rewinds, session: Session): Promise<FilesOutcome> {
+  async function redoFiles(state: Rewinds): Promise<FilesOutcome> {
     const snapshots = await capture?.snapshots
     if (!snapshots) return { kind: "failed", reason: "the snapshots are gone" }
     const after = lastAfter(state)
-    if (!after) return { kind: "failed", reason: "no snapshot after the rewind" }
     const safety = await hold()
     if (!safety) return { kind: "failed", reason: "could not take a snapshot" }
     try {
       // Each path's target, from the R its source names; one the R could not read stays out, so it is kept.
       const files = new Map<string, TreeEntry | null>()
       const targetAts = new Map<string, number>()
-      const created: string[] = []
       const bySource = Map.groupBy(state.paths, (path) => state.source.get(path) ?? 0)
       for (const [index, paths] of bySource) {
         const from = state.done[index]?.safety
         if (!from) continue
         // oxlint-disable-next-line no-await-in-loop -- one per rewind
-        const [entries, changes] = await Promise.all([
-          snapshots.entries(from.taken.tree, paths),
-          snapshots.changes(from.taken.tree, after.taken.tree),
-        ])
-        const group = new Set(paths)
-        // Absent from its target and there after the rewinds: made after that R was taken.
-        created.push(...createdIn([changes]).filter((path) => group.has(path)))
+        const entries = await snapshots.entries(from.taken.tree, paths)
         for (const path of paths) {
           targetAts.set(path, from.at)
           if (!covers(from.taken.unknown, path)) files.set(path, entries.get(path) ?? null)
         }
       }
-      const first = state.done[0]?.safety
+      const all = [...state.paths]
+      const now = await snapshots.entries(safety.taken.tree, all)
+      const left = after ? await snapshots.entries(after.taken.tree, all) : null
+      const halves = new Map((state.doing?.files ?? state.left).map((file) => [file.path, file]))
+      // What is not as the rewinds left it changed since and is kept.
+      const changed: string[] = []
+      const paths: string[] = []
+      const created: string[] = []
+      const steps: Doing["files"] = []
+      for (const path of all) {
+        const is = blobOf(now.get(path))
+        const target = files.get(path)
+        const to = blobOf(target ?? undefined)
+        const known = target !== undefined && !covers(safety.taken.unknown, path)
+        if (known && is === to) continue
+        const half = halves.get(path)
+        // A path the latest rewind did not touch, with no snapshot after one before it, is as it was.
+        if (!half && !left) continue
+        const own = half ? is === half.from || is === half.to : is === blobOf(left?.get(path))
+        if (!own || (!half && after && covers(after.taken.unknown, path))) {
+          changed.push(path)
+          continue
+        }
+        paths.push(path)
+        // Absent from its target and there after the rewinds: made after that R was taken.
+        if (target === null) created.push(path)
+        if (known) steps.push({ path, from: is, to })
+      }
       const plan = await planRestore({
         snapshots,
         target: { files },
-        targetAt: first?.at ?? 0,
+        targetAt: state.done[0]?.safety.at ?? 0,
         targetAts,
+        modes: state.modes,
         safety: safety.taken,
-        after: after.taken,
-        paths: [...state.paths],
+        after: safety.taken,
+        paths,
         created,
         writes: [],
-        keepChanged: true,
       })
+      state.doing = { what: "redo", at: safety.at, files: steps }
+      save(snapshots, state)
       const result = await applyRestore(plan)
       const moved = await restoreOutside(snapshots.store, [...state.outside.values()])
-      const shown = chatPaths(snapshots.root, session.info?.cwd || cwd)
+      const shown = chatPaths(snapshots.root, state.session?.info?.cwd || cwd)
       return {
         kind: "done",
         paths: [...[...result.restored, ...result.deleted].map(shown), ...moved.restored, ...moved.deleted],
-        kept: [...result.kept.map((file) => shown(file.path)), ...moved.kept.map(tildePath)],
+        kept: [...[...changed, ...result.kept.map((file) => file.path)].map(shown), ...moved.kept.map(tildePath)],
       }
     } finally {
-      capture?.release(safety.point)
+      letGo(safety)
     }
   }
 }

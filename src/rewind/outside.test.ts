@@ -12,7 +12,7 @@ import {
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { gitEnv, runGit } from "./common.ts"
-import { fileHash, keepBytes, restoreOutside } from "./outside.ts"
+import { fileHash, keepBytes, restoreOutside, undoOutside } from "./outside.ts"
 
 const temp = realpathSync(mkdtempSync(join(tmpdir(), "yellowcode-outside-")))
 afterAll(() => rmSync(temp, { recursive: true, force: true }))
@@ -50,17 +50,18 @@ test("restoreOutside puts back a changed file, removes a created one and brings 
   expect(readFileSync(changed, "utf8")).toBe("edited")
   expect(existsSync(created)).toBe(true)
 
-  const result = await restoreOutside(store, files, { keep: true })
+  const undo = await undoOutside(store, files)
+  const result = await restoreOutside(store, files)
   expect(result.restored.toSorted()).toEqual([changed, deleted].toSorted())
   expect(result.deleted).toEqual([created])
   expect(result.kept).toEqual([])
-  expect(result.undo).toHaveLength(3)
+  expect(undo).toHaveLength(3)
   expect(readFileSync(changed, "utf8")).toBe("original")
   expect(existsSync(created)).toBe(false)
   expect(readFileSync(deleted, "utf8")).toBe("was here")
   expect(lstatSync(deleted).mode & 0o777).toBe(0o600)
 
-  const undone = await restoreOutside(store, result.undo)
+  const undone = await restoreOutside(store, undo)
   expect(undone.kept).toEqual([])
   expect(readFileSync(changed, "utf8")).toBe("edited")
   expect(readFileSync(created, "utf8")).toBe("new")
@@ -92,4 +93,22 @@ test("restoreOutside leaves a file behind a symlinked folder alone", async () =>
   const result = await restoreOutside(store, [{ path: file, before: null, after: "0".repeat(40) }])
   expect(result.kept).toEqual([file])
   expect(existsSync(join(real, "sub", "a.txt"))).toBe(true)
+})
+
+// macOS's /tmp is a symlink of the system's own.
+test("restoreOutside puts back a file under /tmp", async () => {
+  const store = await newStore()
+  const dir = mkdtempSync("/tmp/yellowcode-outside-")
+  try {
+    const file = join(dir, "a.txt")
+    const original = (await keepBytes(store, bytes("original")))!
+    writeFileSync(file, "edited")
+    const edited = (await fileHash(store, file))!
+    const result = await restoreOutside(store, [{ path: file, before: original, after: edited, mode: 0o600 }])
+    expect(result.restored).toEqual([file])
+    expect(readFileSync(file, "utf8")).toBe("original")
+    expect(lstatSync(file).mode & 0o777).toBe(0o600)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

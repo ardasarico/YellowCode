@@ -91,9 +91,9 @@ export type ModHost = {
   onFailure(listener: (failure: ModFailure) => void): () => void
 }
 
-const launchOf = (name: string, server: McpServer): McpLaunch =>
+export const launchOf = (name: string, server: McpServer): McpLaunch =>
   "url" in server
-    ? { name, url: server.url, headers: server.headers ?? {} }
+    ? { name, url: server.url, headers: server.headers ?? {}, type: server.type }
     : { name, command: server.command, args: server.args ?? [], env: server.env ?? {} }
 
 // A manifest server writes ${modDir} for the mod's own folder, so it can run a script the mod ships.

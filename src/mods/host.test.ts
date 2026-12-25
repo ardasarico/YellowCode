@@ -286,7 +286,7 @@ test("manifest servers become launches, other fields fail the manifest, and an a
   await host.loadAll()
   expect(host.launches()).toEqual([
     { name: "mod-served--local", command: "node", args: [`${join(folder, "served")}/s.js`], env: { A: "b" } },
-    { name: "mod-served--remote", url: "https://example.test/mcp", headers: { X: "y" } },
+    { name: "mod-served--remote", url: "https://example.test/mcp", headers: { X: "y" }, type: "http" },
   ])
   host.discover({ id: "third", name: "Third", caps: { clientTools: "start", mcpServers: "none" } })
   await host.loadAll()
@@ -310,6 +310,23 @@ test("a manifest with the old yellowcode field says to use api", () => {
     ok: false,
     problem: 'yellowcode-mod.json: "yellowcode" is now "api", like "api": "^0.2"',
   })
+})
+
+test("a manifest whose api is not a version range is refused", () => {
+  const folder = join(mkdtempSync(join(tmpdir(), "yellowcode-mods-")), "ranged")
+  mkdirSync(folder, { recursive: true })
+  const read = (api: string) => {
+    const manifest = { id: "ranged", name: "ranged", version: "1.0.0", api, agents: "any", entry: "index.ts" }
+    writeFileSync(join(folder, "yellowcode-mod.json"), JSON.stringify(manifest))
+    return readManifest(folder)
+  }
+  for (const api of ["junk", "^abc", "latest", "^0.2 || junk", ">=", "^0.2 ||"])
+    expect(read(api)).toEqual({
+      ok: false,
+      problem: 'yellowcode-mod.json: "api" must be a range of mod API versions, like "^0.2"',
+    })
+  for (const api of ["^0.2", "^0.2.2", "^0.2 || ^1", ">= 0.2.0 < 2", "0.2 - 1.0", "1.x", "*"])
+    expect(read(api).ok).toBe(true)
 })
 
 test("a setup that never finishes fails after the limit", async () => {

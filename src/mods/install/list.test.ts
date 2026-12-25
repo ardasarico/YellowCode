@@ -2,9 +2,9 @@ import { afterAll, expect, test } from "bun:test"
 import { mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { fetchList, parseList, readCachedList, writeCachedList } from "./list.ts"
+import { fetchList, type ListedMod, parseList, readCachedList, writeCachedList } from "./list.ts"
 
-const entry = {
+const entry: ListedMod = {
   id: "ci-status",
   name: "CI status",
   description: "Shows CI",
@@ -28,16 +28,23 @@ afterAll(() => {
   }
 })
 
-test("a malformed list is rejected with the first problem named", () => {
-  expect(parseList(list).ok).toBe(true)
-  expect(parseList({ mods: [{ ...entry, sha: "abc1234" }], revoked: [] })).toEqual({
-    ok: false,
-    problem: "mods.json: mods.0.sha: must be a full 40-character commit SHA",
+test("an entry that cannot be read is named and leaves the others", () => {
+  const broken = { ...entry, id: "broken", sha: "abc1234" }
+  const later = { format: 2, mods: [{ ...entry, extra: true }, broken, entry], revoked: list.revoked }
+  expect(parseList(later)).toEqual({
+    ok: true,
+    list: { mods: [entry], revoked: [{ id: "old", versions: "all", reason: "broken" }] },
+    problems: [
+      "mods.json: mods.1.sha: must be a full 40-character commit SHA",
+      "mods.json: mods.2.id: is listed twice",
+    ],
   })
-  expect(parseList({ mods: [entry, entry], revoked: [] })).toEqual({
-    ok: false,
-    problem: "mods.json: mods.1.id: is listed twice",
-  })
+  expect(parseList({ mods: [] })).toMatchObject({ ok: false })
+})
+
+test("a revoke that cannot be read takes every version of its mod off", () => {
+  const parsed = parseList({ mods: [], revoked: [{ id: "old", versions: "<2", reason: "broken" }, { reason: "?" }] })
+  expect(parsed).toMatchObject({ ok: true, list: { revoked: [{ id: "old", versions: "all", reason: "broken" }] } })
 })
 
 test("a fetched list goes through the cache", async () => {

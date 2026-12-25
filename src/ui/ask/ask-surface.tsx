@@ -9,19 +9,21 @@ import { QuestionAsk } from "./question-ask.tsx"
 import { noteAnswer } from "./typing.ts"
 
 // A view reads keys with its own useKeyboard. While it is open, App still takes Ctrl+C, the mods' shortcuts, the
-// background, agents and sidebar actions, Esc for an open sidebar overlay, and every key while a mod pane has the
+// background, agents and sidebar actions, the page keys except in a plan, Esc for an open sidebar overlay, and every key while a mod pane has the
 // focus; every other key reaches the view.
 // The surface passes on only the first reply per ask; `answered` turns true once it is out, and the view then ignores
 // keys.
 export type AskViewProps = {
   ask: Ask
   width: number
+  // The most rows the view may take; without it a view takes what its content needs.
+  rows?: number
   // The agent's short name, for the notes' texts.
   agent: string
   answered: boolean
   onAnswer: (reply: AskReply) => void
   onOpenImages?: (images: ChatImage[], index: number) => void
-  onOpenText?: (path: string, text: string) => void
+  onOpenText?: (texts: { path: string; text: string; title?: string }[]) => void
   onPlanApproved?: () => void
 }
 
@@ -61,6 +63,7 @@ export function AskSurface(props: AskSurfaceProps) {
         <PermissionBand
           ask={props.ask}
           width={props.width}
+          rows={props.rows}
           agent={props.agent}
           answered={answered()}
           onAnswer={answer}

@@ -1,12 +1,26 @@
 import { afterAll, expect, test } from "bun:test"
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import {
+  chmodSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createStore } from "solid-js/store"
 import { createSession, type SessionStore } from "../session/session.ts"
 import type { Agent, Session, ToolCall } from "../session/types.ts"
+import type { AgentEvent } from "../agent/events.ts"
+import type { FileChange, ToolKind } from "../agent/tools.ts"
 import { createCapture, readManifest } from "./live-rewind.ts"
 import { refsUnder } from "./outside.ts"
+import { pruneStore } from "./prune.ts"
+import { createFileRewind } from "./rewind-files.ts"
 
 const temp = realpathSync(mkdtempSync(join(tmpdir(), "yellowcode-live-")))
 const saved = { HOME: process.env["HOME"], YELLOWCODE_SNAPSHOT_DIR: process.env["YELLOWCODE_SNAPSHOT_DIR"] }
@@ -134,4 +148,204 @@ test("a session no longer followed still closes its agent's segment", async () =
   await capture.settle()
 
   expect(readManifest(snapshots.store, "A")?.segments.map((segment) => segment.kind)).toEqual(["turn", "agent"])
+})
+
+// A turn of a real session: each step runs between the events of its prompt.
+async function turn(name: string, files: Record<string, string>) {
+  const dir = join(temp, name)
+  mkdirSync(dir)
+  for (const [path, content] of Object.entries(files)) writeFileSync(join(dir, path), content)
+  git(dir, "init", "-q", "-b", "main")
+  const session = createSession()
+  const capture = createCapture(dir)
+  const snapshots = await capture.snapshots
+  if (!snapshots) throw new Error("snapshots off")
+  capture.follow(session)
+  const send = (
+    event: { [T in AgentEvent["type"]]: Omit<Extract<AgentEvent, { type: T }>, "at"> }[AgentEvent["type"]],
+  ) => session.event({ ...event, at: Date.now() })
+  await capture.before("A", null, session)
+  send({ type: "user", prompt: "A", text: "do it", images: [], to: null, history: false, cutPoint: true })
+  send({ type: "turn.open", prompts: ["A"], endedTasks: [] })
+  let calls = 0
+  const call = (kind: ToolKind, work: () => FileChange[]) => {
+    const id = `c${calls++}`
+    send({ type: "tool.start", id, parent: null, name: kind, kind, title: kind, mcp: null, quiet: false })
+    const written = work()
+    send({
+      type: "tool.end",
+      id,
+      status: "done",
+      result: "",
+      images: [],
+      patch: null,
+      created: false,
+      content: null,
+      unchanged: false,
+      exitCode: null,
+      count: null,
+      outcome: null,
+      background: false,
+      task: null,
+      files: written,
+    })
+  }
+  const end = async () => {
+    const counts = { durationMs: 0, inputTokens: 0, outputTokens: 0, tokens: 0, sessionCostUsd: null }
+    send({ type: "turn.end", error: null, interrupted: false, local: false, prompts: [], ...counts })
+    await capture.settle()
+    const userId = session.state.items[0] ?? ""
+    return { segment: readManifest(snapshots.store, "A")?.segments[0], userId }
+  }
+  return { dir, session, capture, call, end }
+}
+
+const update = (path: string, after: string | null, before?: string): FileChange => ({
+  path,
+  change: "update",
+  movedTo: null,
+  patch: null,
+  after,
+  ...(before === undefined ? {} : { before }),
+})
+
+test("files changed by hand during a turn stop the rewind; the agent's own do not", async () => {
+  const names = ["agent.txt", "both.txt", "hand.txt", "patched.txt", "shell.txt"]
+  const { dir, session, capture, call, end } = await turn(
+    "hands",
+    Object.fromEntries(names.map((name) => [name, "0\n"])),
+  )
+  const write = (name: string, text: string) => writeFileSync(join(dir, name), text)
+  // An agent that reports only its patch edits a file the user changed first in the turn.
+  write("patched.txt", "0\nmine\n")
+  await Bun.sleep(1100)
+  call("edit", () => {
+    write("patched.txt", "agent\nmine\n")
+    const lines = ["-0", "+agent", " mine"]
+    return [
+      {
+        ...update(join(dir, "patched.txt"), null),
+        patch: [{ oldStart: 1, oldLines: 2, newStart: 1, newLines: 2, lines }],
+      },
+    ]
+  })
+  await Bun.sleep(1100)
+  call("edit", () => {
+    write("agent.txt", "agent\n")
+    return [update(join(dir, "agent.txt"), null, "0\n")]
+  })
+  call("shell", () => {
+    write("shell.txt", "shell\n")
+    return []
+  })
+  // Well after the command.
+  await Bun.sleep(1100)
+  call("edit", () => {
+    write("both.txt", "agent\n")
+    return [update(join(dir, "both.txt"), "agent\n", "0\n")]
+  })
+  const later = new Date(Date.now() + 5000)
+  write("hand.txt", "mine\n")
+  write("new.txt", "mine\n")
+  for (const name of ["hand.txt", "new.txt"]) utimesSync(join(dir, name), later, later)
+  await Bun.sleep(1100)
+  // The next call finds an edit the one before it did not leave.
+  call("edit", () => {
+    write("both.txt", "agent, mine and agent\n")
+    return [update(join(dir, "both.txt"), null, "agent and mine\n")]
+  })
+  const { segment, userId } = await end()
+
+  expect(segment?.yours?.toSorted()).toEqual(["both.txt", "hand.txt", "new.txt", "patched.txt"])
+  expect(segment?.unsure).toEqual(["shell.txt"])
+  const answer = await createFileRewind(capture, dir).rewind(session.state, userId, new Set())
+  expect(answer).toMatchObject({ kind: "changed", unsure: ["shell.txt"], deletes: ["new.txt"] })
+  expect(answer.kind === "changed" && answer.edited.toSorted()).toEqual([
+    "both.txt",
+    "hand.txt",
+    "new.txt",
+    "patched.txt",
+  ])
+  expect(readFileSync(join(dir, "hand.txt"), "utf8")).toBe("mine\n")
+}, 15_000)
+
+test("what the user changes while only a server runs in the background is theirs", async () => {
+  const { dir, session, call, end } = await turn("server", { "hand.txt": "0\n" })
+  call("shell", () => [])
+  session.event({
+    type: "task.start",
+    id: "server",
+    kind: "shell",
+    call: null,
+    parent: null,
+    depth: null,
+    taskType: "local_bash",
+    description: "server",
+    prompt: "",
+    workflow: "",
+    agentType: "",
+    background: true,
+    resumed: false,
+    at: Date.now(),
+  })
+  await Bun.sleep(2100)
+  writeFileSync(join(dir, "hand.txt"), "mine\n")
+  const { segment } = await end()
+  expect(segment?.yours).toEqual(["hand.txt"])
+  expect(segment?.unsure).toEqual([])
+}, 15_000)
+
+test("a prune in a turn that is open for days leaves the snapshot from before it", async () => {
+  const dir = join(temp, "days")
+  mkdirSync(dir)
+  writeFileSync(join(dir, "a.txt"), "mine\n")
+  const session = createSession()
+  const capture = createCapture(dir)
+  const snapshots = await capture.snapshots
+  if (!snapshots) throw new Error("snapshots off")
+  capture.follow(session)
+  await capture.before("A", null, session)
+  await Bun.sleep(50)
+
+  const refs = () =>
+    refsUnder(snapshots.store, "refs/yc/").then((found) => found.filter((ref) => !ref.endsWith("warm-up")))
+  const [before = ""] = await refs()
+  const longAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000)
+  utimesSync(join(snapshots.store, "git", before), longAgo, longAgo)
+  const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000
+  await pruneStore(snapshots.store, { cutoff, redoCutoff: cutoff, open: new Set() })
+  expect(await refs()).toEqual([before])
+})
+
+test("a file comes back with the permissions it had", async () => {
+  const { dir, session, capture, call, end } = await turn("modes", { "a.txt": "a\n" })
+  await end()
+  for (const name of [".env", "key"]) {
+    writeFileSync(join(dir, name), "KEY=1\n")
+    chmodSync(join(dir, name), 0o600)
+  }
+  await capture.before("B", null, session)
+  session.event({
+    type: "user",
+    prompt: "B",
+    text: "do it",
+    images: [],
+    to: null,
+    history: false,
+    cutPoint: true,
+    at: Date.now(),
+  })
+  session.event({ type: "turn.open", prompts: ["B"], endedTasks: [], at: Date.now() })
+  call("shell", () => {
+    rmSync(join(dir, ".env"))
+    rmSync(join(dir, "key"))
+    writeFileSync(join(dir, "key"), "KEY=2\n")
+    return []
+  })
+  await end()
+
+  const userId = session.state.items.findLast((id) => session.state.byId[id]?.kind === "user") ?? ""
+  const files = createFileRewind(capture, dir)
+  expect(await files.rewind(session.state, userId, new Set())).toMatchObject({ kind: "done", kept: [] })
+  expect([".env", "key"].map((name) => lstatSync(join(dir, name)).mode & 0o777)).toEqual([0o600, 0o600])
 })

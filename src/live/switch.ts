@@ -1,0 +1,360 @@
+// Another session takes the place of the running one: a /clear, /resume, another provider. What the user sends while it
+// starts waits here and goes to it once it runs; when it does not start, the old one stays and the prompt gets it back.
+import { batch, createEffect, createRoot, createSignal } from "solid-js"
+import type { Agent, StartOptions } from "../agent/agent.ts"
+import type { ModelRef } from "../agent/ids.ts"
+import type { SessionEntry, SessionRef } from "../agent/sessions.ts"
+import { log } from "../log/log.ts"
+import type { Capture } from "../rewind/live-rewind.ts"
+import { chatImages } from "../session/follow.ts"
+import { createSession, type SessionStore } from "../session/session.ts"
+import { setControlProblem } from "../session/settings.ts"
+import type { SessionEnd } from "../session/types.ts"
+import type { Submission } from "../ui/completion.ts"
+import { type Live, type Runner, runOf, sameSession, type View } from "./live.ts"
+
+export type SwitchDeps = {
+  live: () => Live
+  runnerOf(ref: SessionRef): Runner
+  // Rejects when the agent does not start. The switch closes one it has no use for any more.
+  start(runner: Runner, options: StartOptions, store: SessionStore): Promise<Live>
+  startOptions(runner: Runner, resume: StartOptions["resume"]): StartOptions
+  // What the user is told of a failed start. `detail`, the last lines of a process that died, is for the screen only.
+  startProblem(runner: Runner, error: unknown): SessionEnd
+  // The mods load for the agent before it starts, so it starts with their tools.
+  modsFor(kind: Runner["kind"]): Promise<void>
+  capture(): Pick<Capture, "follow" | "adopt"> | null
+  // Resolves once the messages and rewinds asked before have gone out.
+  settled(): Promise<unknown>
+  // The session takes the screen, and `live` is it from here on; the old one's agent is closed here after.
+  show(next: Live, following: (() => void) | undefined, resumed: View | null): void
+}
+
+export type NewSession = {
+  // What waits for a running turn, as in "Esc interrupts it, then …".
+  waits: string
+  // Null: the agent's own.
+  model?: ModelRef | null
+  cleared?: boolean
+  // What the user sent on the switch itself; it goes out before anything typed since.
+  first?: Submission | null
+  // The command that asked for the switch; it comes back to the prompt when the session does not start.
+  typed?: Submission | null
+  // Picked in the session it replaces, which had no message yet.
+  picked?: Partial<Pick<StartOptions, "mode" | "effort" | "extraEffort">>
+  // Called just before the session takes the screen.
+  ready?: (next: Live) => void
+}
+
+type Held = {
+  id: string
+  submission: Submission
+  // False: it goes back to the prompt.
+  send: boolean
+  // Sent on a switch, so it is for no other session than that one's.
+  first: boolean
+  // Where it shows as waiting.
+  shown: SessionStore | null
+}
+
+// A list that never comes must not hold the messages for good.
+const LIST_MS = 10_000
+
+// Calls `then` once the session has its commands.
+function whenListed(store: SessionStore, then: () => void): void {
+  if (store.lists().commands !== undefined) return then()
+  createRoot((dispose) => {
+    const done = () => {
+      clearTimeout(timer)
+      dispose()
+      then()
+    }
+    const timer = setTimeout(done, LIST_MS)
+    createEffect(() => {
+      if (store.lists().commands !== undefined) queueMicrotask(done)
+    })
+  })
+}
+
+export function createSwitch(deps: SwitchDeps) {
+  let latest = 0
+  let switching = false
+  let quitting = false
+  const running = new Set<Promise<unknown>>()
+  const opening = new Set<{ ref: SessionRef; done: Promise<unknown> }>()
+  const held: Held[] = []
+  const [handed, setHanded] = createSignal<Held | null>(null)
+  // The App sends what it was handed.
+  let passing = false
+  let after: (() => void)[] = []
+  // The session whose commands are listed, or were waited for long enough.
+  let listed: SessionStore | null = null
+
+  // Agents asked to close that may still run, with the promise of each being gone.
+  const stopped = new Map<Agent, Promise<void>>()
+
+  function stop(old: Agent): Promise<void> {
+    let gone = stopped.get(old)
+    if (!gone) {
+      gone = old.close().finally(() => stopped.delete(old))
+      stopped.set(old, gone)
+    }
+    return gone
+  }
+
+  // A turn that runs keeps the session it belongs to; background tasks alone stop, as on quit. `waits` is what comes
+  // after it.
+  function working(waits: string): boolean {
+    const { hooks, runner, store } = deps.live()
+    const { name } = runner.kind
+    // A restart that waits for the old claude to end sends the typed message once it has started.
+    if (hooks.restarting) setControlProblem({ text: `${name} is starting again · ${waits} once it runs` })
+    else if (store.state.status === "running")
+      setControlProblem({ text: `${name} is working · Esc interrupts it, then ${waits}` })
+    else return false
+    return true
+  }
+
+  function show(entry: Held, store: SessionStore): void {
+    if (entry.shown === store) return
+    entry.shown = store
+    store.hold(entry.id, entry.submission.text, chatImages(entry.submission.images))
+  }
+
+  function keep(submission: Submission, first = false): void {
+    const entry: Held = { id: crypto.randomUUID(), submission, send: true, first, shown: null }
+    held.push(entry)
+    // The prompt clears first; a chat item before that would take the welcome screen's draft with it.
+    queueMicrotask(() => {
+      if (held.includes(entry)) show(entry, deps.live().store)
+    })
+  }
+
+  function giveBack(submission: Submission): void {
+    held.push({ id: crypto.randomUUID(), submission, send: false, first: false, shown: null })
+    // The prompt it was sent from clears first.
+    queueMicrotask(handNext)
+  }
+
+  // One at a time and in order, to the App on the screen, which sends each as if it were typed there.
+  function handNext(): void {
+    const next = held[0]
+    if (!next || switching || quitting || handed()) return
+    const { runner, store } = deps.live()
+    if (next.send && next.submission.text.startsWith("/") && !runner.takesCommands && listed !== store)
+      return whenListed(store, () => {
+        if (deps.live().store === store) listed = store
+        handNext()
+      })
+    setHanded(next)
+  }
+
+  function takeHanded(run: (submission: Submission, send: boolean) => boolean): void {
+    const entry = handed()
+    if (!entry) return
+    held.splice(held.indexOf(entry), 1)
+    setHanded(null)
+    const { store } = deps.live()
+    store.unhold(entry.id, entry.send ? "goes" : "not sent")
+    let sent = false
+    passing = true
+    try {
+      sent = run(entry.submission, entry.send)
+    } finally {
+      passing = false
+      if (entry.send && !sent) {
+        store.hold(entry.id, entry.submission.text, chatImages(entry.submission.images))
+        store.unhold(entry.id, "not sent")
+      }
+      // A `!` command starts just after, and the next one has to see it run.
+      queueMicrotask(handNext)
+    }
+  }
+
+  // One switch; `work` says whether the other session runs. A later switch or a quit makes it stale.
+  async function change(
+    { first = null, typed = null }: Pick<NewSession, "first" | "typed">,
+    work: (stale: () => boolean) => Promise<boolean>,
+  ): Promise<boolean> {
+    const token = ++latest
+    const run = runOf(deps.live())
+    switching = true
+    setHanded(null)
+    for (const entry of held) if (entry.first) entry.send = false
+    if (first) keep(first, true)
+    let started = false
+    const going = work(() => quitting || token !== latest || runOf(deps.live()) !== run)
+    running.add(going)
+    try {
+      started = await going
+    } finally {
+      running.delete(going)
+      if (token === latest && !quitting) settle(started, typed)
+    }
+    return started
+  }
+
+  function settle(started: boolean, typed: Submission | null): void {
+    switching = false
+    if (!started) {
+      for (const entry of held) entry.send = false
+      if (typed) {
+        const entry: Held = { id: crypto.randomUUID(), submission: typed, send: false, first: false, shown: null }
+        held.unshift(entry)
+        const { store } = deps.live()
+        batch(() => {
+          show(entry, store)
+          store.unhold(entry.id, "not sent")
+        })
+      }
+      void deps.modsFor(deps.live().runner.kind)
+    }
+    handNext()
+    for (const run of after.splice(0)) run()
+  }
+
+  // `gone` says whether the session has no place any more; its agent then closes.
+  async function begin(
+    runner: Runner,
+    options: StartOptions,
+    session: SessionStore,
+    gone: () => boolean,
+    { resumed = null, ready }: { resumed?: View | null; ready?: NewSession["ready"] },
+  ): Promise<boolean> {
+    const { kind } = runner
+    const capture = deps.capture()
+    const following = capture?.follow(session, resumed?.entry.ref.id)
+    // Prompts made in the agent itself rewind the files they changed from its own backups.
+    if (resumed && kind.caps.features.includes("fileHistory")) {
+      const { ref } = resumed.entry
+      capture?.adopt(ref.id, (wanted) => kind.fileHistory?.(ref, wanted) ?? Promise.resolve([]))
+    }
+    let next: Live
+    try {
+      next = await deps.start(runner, options, session)
+    } catch (error) {
+      const said = deps.startProblem(runner, error)
+      log.error(`cannot start ${kind.id}`, said.text)
+      following?.()
+      const text = `Cannot start ${kind.name}: ${said.text}`
+      setControlProblem({ text })
+      // The old session's chat gets the row a crash later in a session has.
+      if (said.detail.length > 0)
+        deps.live().store.event({ type: "notice", level: "error", text, detail: said.detail, at: Date.now() })
+      return false
+    }
+    if (gone()) {
+      void stop(next.agent)
+      following?.()
+      return false
+    }
+    ready?.(next)
+    for (const entry of held) show(entry, next.store)
+    deps.show(next, following, resumed)
+    return true
+  }
+
+  // A new session of the agent takes the screen. False when it did not.
+  async function startNew(
+    runner: Runner,
+    { waits, model = null, cleared = false, first, typed, picked, ready }: NewSession,
+  ): Promise<boolean> {
+    if (working(waits)) {
+      if (first) giveBack(first)
+      return false
+    }
+    return change({ first, typed }, async (stale) => {
+      const gone = () => stale() || working(waits)
+      await Promise.all([deps.modsFor(runner.kind), deps.settled()])
+      if (gone()) return false
+      const session = createSession({ starting: true, cleared })
+      return begin(runner, { ...deps.startOptions(runner, null), model, ...picked }, session, gone, { ready })
+    })
+  }
+
+  // Continues a session of this project in place, or as a copy when another process runs it (two writers on one file).
+  async function open(entry: SessionEntry): Promise<void> {
+    const { ref } = entry
+    const waits = "open the session"
+    if (sameSession(ref, deps.live().agent.session) || working(waits)) return
+    const runner = deps.runnerOf(ref)
+    const { kind } = runner
+    const earlier = [...opening].flatMap((one) => (sameSession(one.ref, ref) ? [one.done] : []))
+    const done = change({}, async (stale) => {
+      const gone = () => stale() || working(waits)
+      const [part] = await Promise.all([kind.history(ref, null), deps.settled()])
+      if (stale()) return false
+      // Every listed session has a prompt, so an empty history is one deleted since the list was read.
+      if (part.events.length === 0 && part.earlier === null) {
+        setControlProblem({ text: "This session is no longer there" })
+        return false
+      }
+      // The same session picked twice, or left a moment ago, may still be writing its file.
+      await Promise.allSettled(earlier)
+      await Promise.all([...stopped].flatMap(([old, left]) => (sameSession(old.session, ref) ? [left] : [])))
+      if (gone()) return false
+      const copy = kind.heldElsewhere ? await kind.heldElsewhere(ref) : false
+      if (gone()) return false
+      await deps.modsFor(kind)
+      if (gone()) return false
+      const session = createSession({ starting: true })
+      session.prepend(part.events)
+      const [cursor, setEarlier] = createSignal(part.earlier)
+      const options = deps.startOptions(runner, { ref, fork: copy, at: null })
+      const resumed = { entry, session, earlier: cursor, setEarlier }
+      const started = await begin(runner, options, session, gone, { resumed })
+      if (started && copy)
+        setControlProblem({ text: "This session is open in another process, so it opened as a copy" })
+      return started
+    })
+    const one = { ref, done }
+    opening.add(one)
+    try {
+      await done
+    } finally {
+      opening.delete(one)
+    }
+  }
+
+  return {
+    startNew,
+    open,
+    working,
+    stop,
+    // A switch is going on, so nothing may go to the agent of the moment.
+    active: () => switching,
+    // Runs once no switch is going on.
+    after(run: () => void): void {
+      if (switching) after.push(run)
+      else run()
+    },
+    // Takes what the user sends when it has to wait; false: it goes out as usual.
+    hold(submission: Submission): boolean {
+      if (passing || (!switching && held.length === 0)) return false
+      keep(submission)
+      return true
+    },
+    // The next one that waited; `run` sends it, or puts it in the prompt when `send` is false, and says whether it
+    // went out.
+    handed,
+    takeHanded,
+    giveBack,
+    // Takes back one that still waits.
+    withdraw(id: string): boolean {
+      const at = held.findIndex((entry) => entry.id === id)
+      if (at === -1) return false
+      held.splice(at, 1)
+      deps.live().store.unhold(id, "goes")
+      return true
+    },
+    // No other session takes the screen any more. Resolves once every agent asked to close, and any still starting,
+    // is gone.
+    async quit(): Promise<void> {
+      quitting = true
+      await Promise.allSettled(running)
+      await Promise.all(stopped.values())
+    },
+  }
+}
+
+export type Switch = ReturnType<typeof createSwitch>

@@ -72,6 +72,7 @@ export async function fetchChannels(channel: Channel, now = Date.now()): Promise
     log.warn(`update check: ${parsed.problem}`)
     return null
   }
+  for (const problem of parsed.problems) log.warn(`update check: ${problem}`)
   const file = cacheFile()
   try {
     mkdirSync(dirname(file), { recursive: true })

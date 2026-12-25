@@ -17,11 +17,17 @@ This stream is not a public API. Some of the messages YellowCode relies on are i
 any release. YellowCode is developed against Claude Code 2.1.x. If something breaks after a Claude Code update,
 [open a bug report](https://github.com/ardasarico/YellowCode/issues/new?template=bug.yml).
 
+In a [folder you have not trusted](usage.md#trusting-a-folder) every `claude` starts with `--setting-sources=user`.
+
 ## Codex
 
 Each session gets its own `codex app-server`, started in the project folder, and YellowCode talks to it over JSON-RPC on
 its stdin and stdout. Every request goes through the `codex` binary, signed in as you. YellowCode is developed against
 Codex 0.165.x.
+
+Your answer about [the folder](usage.md#trusting-a-folder) goes to each `codex app-server` as a config override on its
+command line, so nothing about it is written to Codex's `config.toml`. The project's hooks need Codex's own approval
+besides.
 
 ## opencode
 
@@ -29,6 +35,10 @@ opencode keeps one local service that its own screens share. YellowCode connects
 the service that is already running, or else it starts `opencode serve --service`, which keeps running after YellowCode
 quits. YellowCode never stops it, and does not start another service while a live one is registered. It needs
 opencode 2 or newer and is developed against opencode 2.2.x.
+
+opencode can keep a project's files off only for a whole service. In a [folder you have not
+trusted](usage.md#trusting-a-folder) YellowCode therefore runs an opencode server of its own with project config off,
+which ends with YellowCode, and the shared service is not told of the folder. Sessions are the same on both.
 
 ## Pi
 
@@ -44,8 +54,8 @@ against pi 1.4.x.
 > Pi does not lock its session files. Do not open the same session in Pi's own screen and in YellowCode at the same
 > time, or both write to it and the file can break.
 
-Pi loads a project's own skills and `.pi` files only in a folder you trust, and over RPC it leaves them off without
-saying so. When that happens, YellowCode tells you once for that project; trust it in Pi's own screen.
+Pi loads a project's own skills and `.pi` files only in a folder you trust. YellowCode gives it [your
+answer](usage.md#trusting-a-folder) with `--approve` or `--no-approve` at each start, which Pi does not keep.
 
 Pi has no plan mode or subagents of its own, so those screens do not show, and a Pi session gets no tools to run
 subagents or to message other sessions. It does take MCP servers: the mods' and the

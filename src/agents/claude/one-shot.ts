@@ -2,7 +2,7 @@ import { z } from "zod"
 import type { OneShotOptions } from "../../agent/agent.ts"
 import { parseJson } from "../../json.ts"
 import { log } from "../../log/log.ts"
-import { collect, hostEnv, KILL_AFTER_MS, OUTPUT_WAIT_MS } from "../../source/claude-cli.ts"
+import { collect, hostEnv, KILL_AFTER_MS, OUTPUT_WAIT_MS, projectArgs } from "../../source/claude-cli.ts"
 
 const ONE_SHOT_TIMEOUT_MS = 30_000
 const Result = z.looseObject({ result: z.string() })
@@ -22,7 +22,18 @@ export async function oneShot(prompt: string, cwd: string, options: OneShotOptio
   const model = `--model=${options.model?.id ?? "haiku"}`
   const from = options.from ? ["--resume", options.from.id, "--fork-session"] : []
   const proc = Bun.spawn(
-    ["claude", "-p", model, ...from, "--safe-mode", "--no-session-persistence", "--tools", "", "--output-format=json"],
+    [
+      "claude",
+      ...projectArgs(cwd),
+      "-p",
+      model,
+      ...from,
+      "--safe-mode",
+      "--no-session-persistence",
+      "--tools",
+      "",
+      "--output-format=json",
+    ],
     { cwd, env: hostEnv(), stdin: new Blob([prompt]), stdout: "pipe", stderr: "pipe" },
   )
   running.add(proc)

@@ -42,11 +42,55 @@ yellowcode mcp <command>
 - `yellowcode mcp` adds, lists and removes the MCP servers every provider gets. See
   [Shared MCP servers](#shared-mcp-servers).
 
+### Trusting a folder
+
+A project can run commands on your computer through hooks, plugins, MCP servers and agent files. The first time you
+start YellowCode in a folder, it asks whether you trust it. Until you say yes, the project's own files of that kind are
+off, on every provider. Yours stay on, but for the MCP servers [below](#your-own-things-in-such-a-folder).
+
+- **Yes** starts the session again with them on. It also covers the servers of the project's `.mcp.json`, which the
+  question lists. When that file changes later, YellowCode [asks about it again](#shared-mcp-servers).
+- **No** keeps them off, and you can work on. `/trust` asks again.
+- Esc leaves the question for the next start.
+
+One answer covers a Git repository with its subfolders and worktrees. A repository inside it, and a folder outside Git,
+are asked about on their own. The answer counts in YellowCode only and is not written to your providers' files. It wins
+over what a provider itself remembers about the folder.
+
+"Found here" names files YellowCode knows of. A folder without them can still hold something harmful, so say yes only to
+a project whose author you trust.
+
+While a folder is not trusted:
+
+- Claude Code also leaves out the project's CLAUDE.md, rules, skills, commands and permission rules, and does not read
+  what `.claude/settings.local.json` holds.
+- Codex also leaves out the project's `AGENTS.md`. The project's skills stay.
+- opencode also leaves out the project's skills, commands and agents. It needs opencode 2.4.3 or newer there.
+- Pi leaves out the project's `.pi` files and skills, and still reads its `AGENTS.md`.
+
+#### Your own things in such a folder
+
+A program found by name can be the project's too: in the project's folder, `npx docs-mcp` runs the project's own
+`node_modules/.bin/docs-mcp` when there is one. So while a folder is not trusted:
+
+- Your [shared MCP servers](#shared-mcp-servers) and the mods' start in your home folder. A server that works on the
+  folder it starts in sees that one. A server whose `command` or `cwd` is relative or in the project is off.
+- Your MCP servers in Codex's and Pi's own config are treated the same way. Pi older than 1.4 runs none of them.
+- Your MCP servers in Claude Code's and opencode's own config that start a program are off, and so is a shared one of the
+  same name, since those cannot be started elsewhere. The ones with a URL stay on. Put a server in the shared list to
+  have it in every folder.
+- YellowCode, your provider and what they start do not look for programs in entries of your `PATH` that are relative or
+  in the project.
+- Hooks and plugins you set up in your provider, and your mods, still run in the project's folder. One that starts a
+  program with `npx` can start the project's.
+
+`/mcp` shows which servers are off and why. They are back after a yes.
+
 ## Keys
 
 | Key                          | What it does                                                                                           |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------ |
-| Enter                        | Send. While the agent works, the message waits in the chat until the agent reads it                    |
+| Enter                        | Send. While the agent works or another session starts, the message waits in the chat                   |
 | Shift+Enter / Ctrl+J         | New line                                                                                               |
 | Esc                          | Stop the agent's turn or a running `!` command, or close what is open                                  |
 | Esc twice on an empty prompt | Open the timeline to rewind, once the agent is done                                                    |
@@ -55,7 +99,7 @@ yellowcode mcp <command>
 | ↓ on an empty prompt         | Your later messages, then the running shells and the agents below the prompt. Enter opens, Esc returns |
 | Tab                          | Move between the prompt and the chat                                                                   |
 | Enter in the chat            | Open or fold the selected item                                                                         |
-| PageUp / PageDown            | Scroll the chat a page                                                                                 |
+| PageUp / PageDown            | Scroll the chat a page, or the plan you are asked to approve                                           |
 | End                          | Jump to the bottom of the chat                                                                         |
 | Shift+Tab                    | Switch to your agent's next permission mode                                                            |
 | Shift+← / Shift+→            | Previous or next favorite model. See [Models](#models)                                                 |
@@ -108,7 +152,7 @@ It does not open while the agent waits for your answer or another dialog is open
 - `@` picks a file to mention.
 - `!` on an empty prompt enters shell mode, and Esc leaves it. A line that starts with `!` runs as a shell command in
   your project. Its output goes to the agent with your next message. Claude Code also reads it at once when it is
-  idle; Codex, opencode and Pi wait for your message.
+  idle; Codex, opencode and Pi wait for your message. A command that still runs stops when another session starts.
 - Ctrl+V pastes an image, a file or text. A long paste folds into one line: Ctrl+X unfolds it and Ctrl+Z folds it
   back. On Linux this needs `wl-clipboard` on Wayland or `xclip` on X11; your terminal's own paste works without them,
   for text.
@@ -118,12 +162,13 @@ It does not open while the agent waits for your answer or another dialog is open
 | Command        | What it does                                                                    |
 | -------------- | ------------------------------------------------------------------------------- |
 | `/rewind`      | Open the timeline of the session to go back to before a prompt, with your files |
-| `/redo`        | Bring back what the last rewind undid                                           |
+| `/redo`        | Bring back what the last rewind undid, until your next message                  |
 | `/resume`      | Open an earlier session from this project                                       |
 | `/providers`   | Add or remove providers                                                         |
 | `/model`       | Pick a model of any provider you added                                          |
 | `/agents`      | Assign models to [subagents](subagents.md#agent-files)                          |
 | `/memory`      | See and manage this project's [memory](#memory)                                 |
+| `/trust`       | [Trust this folder](#trusting-a-folder), or stop trusting it                    |
 | `/rename`      | Name the session, or let the agent name it (`/rename [name]`)                   |
 | `/export`      | Copy the conversation, or save it as Markdown (`/export [file]`)                |
 | `/btw`         | Ask a side question (`/btw <question>`), even while the agent works             |
@@ -235,14 +280,16 @@ environment when a session starts. `-e GITHUB_TOKEN` writes `${GITHUB_TOKEN}`. `
 `-e GITHUB_TOKEN=ghp_…`, and says how to write it. A server whose variable is not set is left out, and `/mcp` shows
 `needs $GITHUB_TOKEN`.
 
-A project's `.mcp.json` comes with the code, so YellowCode asks before it uses its servers. The question opens in the
-chat when a session starts. For each server it shows the command line or URL as the file has it, the folder it runs
-in, the names of the variables it sets and of yours it reads, and which of yours a URL server sends to which host. A
-server that sets a variable that changes what a program loads, such as `PATH`, `NODE_OPTIONS` or `LD_PRELOAD`, gets a
-warning line. `v` shows the whole list. Yes uses them, and No leaves them out. Esc leaves the question for the next
-start. A changed file asks again. Until you answer, `/mcp` shows them as `waiting for your yes`. A yes reaches Claude
-Code at once. Another provider gets them in a new session, which starts at once if you have not sent a message yet;
-otherwise `/mcp` shows them as `starts with the next session`.
+A project's `.mcp.json` comes with the code, so YellowCode asks before it uses its servers. The question about [the
+folder](#trusting-a-folder) lists them the first time, and one yes covers both. A file that is new or has changed
+since gets a question of its own in the chat when a session starts. For each server it shows the command line or URL
+as the file has it, the folder it runs in, the names of the variables it sets and of yours it reads, and which of
+yours a URL server sends to which host. A server that sets a variable that changes what a program loads, such as
+`PATH`, `NODE_OPTIONS` or `LD_PRELOAD`, gets a warning line. `v` shows the whole list. Yes uses them, and No leaves
+them out. Esc leaves the question for the next start. Until you answer, `/mcp` shows them as `waiting for your yes`,
+or as `off · you have not trusted this folder`. A yes to a changed file reaches Claude Code at once. Another provider
+gets them in a new session, which starts at once if you have not sent a message yet; otherwise `/mcp` shows them as
+`starts with the next session`.
 
 A name has 1 to 32 letters, digits, `-` or `_`. `yellowcode`, `yellowcode-sessions`, `yellowcode-agents`,
 `yellowcode-memory` and names that start with `mod-` are YellowCode's own, in any letter case. A project server with
@@ -305,9 +352,7 @@ ln -s ../../.agents/skills/my-skill .claude/skills/my-skill
 
 For skills you use in every project, link from `~/.agents/skills` to `~/.claude/skills` the same way.
 
-Pi reads a project's `.agents/skills` only in a project you trust. Trust it once in Pi's own screen, or set
-`defaultProjectTrust` to `"always"` in `~/.pi/agent/settings.json`; YellowCode does not ask for it. When Pi leaves a
-project's skills and `.pi` files off, YellowCode tells you once for that project.
+Claude Code, opencode and Pi read a project's skills only in a [folder you trust](#trusting-a-folder).
 
 ## Memory
 
@@ -367,15 +412,16 @@ somewhere else.
 
 | In `~/.yellowcode`                         | Holds                                                                                                                                                                                                                                                                                                                        |
 | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `settings.json`                            | Your settings from `/settings`, your providers and each one's start mode, favorite and hidden models, the model you used last, the mods you turned off and your keys. `settings.json.bak` is the backup of a settings file YellowCode could not read.                                                                        |
+| `settings.json`                            | Your settings from `/settings`, your providers and each one's start mode, favorite and hidden models, the model you used last, the mods you turned off and your keys. `settings.json.bak` is the backup of a settings file YellowCode could not read; later ones are numbered.                                               |
 | `state.json`                               | Screen state, such as the sidebar width.                                                                                                                                                                                                                                                                                     |
 | `mcp.json`                                 | Your [shared MCP servers](#shared-mcp-servers). A project's own are in its `.mcp.json`.                                                                                                                                                                                                                                      |
+| `trust.json`                               | The [folders](#trusting-a-folder) you said yes or no to.                                                                                                                                                                                                                                                                     |
 | `mcp-trust.json`                           | Your yes or no to each project's `.mcp.json`, with a fingerprint of the servers it held then.                                                                                                                                                                                                                                |
 | `themes/`, `mods/`, `mod-data/`, `agents/` | Your themes, mods, mod data and agent files.                                                                                                                                                                                                                                                                                 |
 | `models.json`                              | The models each provider listed last, with their names, effort levels and context windows.                                                                                                                                                                                                                                   |
 | `logs/yellowcode.log`                      | The log, or the folder in `YELLOWCODE_LOG_DIR`. `YELLOWCODE_DEBUG=1` adds debug lines, which can contain session text. Past 5 MB it is moved to `yellowcode.log.1` and a new one starts.                                                                                                                                     |
 | `sessions/`                                | One record and one socket for each open session, in a folder only you can read. A session removes its own when it closes. `opencode-mcp/` in it holds, for each open YellowCode, the names of the MCP servers it handed opencode or switched off there; one left by a crash is removed by a later session, or after 30 days. |
-| `snapshots/`                               | Rewind snapshots: copies of files from your projects. Snapshots older than 30 days are deleted; with Claude Code, its `cleanupPeriodDays` is used instead.                                                                                                                                                                   |
+| `snapshots/`                               | Rewind snapshots: copies of files from your projects. They are deleted after 7 days in every project, except those of open sessions; Keep rewind backups in `/settings` changes the number. Past 5 GB in all, YellowCode asks at the next start whether to delete the oldest.                                                |
 | `memory/`                                  | Each project's [memory](#memory): one Markdown file for each entry, and `MEMORY.md`, their list.                                                                                                                                                                                                                             |
 | `pi-prompts/`                              | One small file per Pi session. Rewind snapshots are filed under a prompt id that Pi does not keep, so YellowCode saves it here.                                                                                                                                                                                              |
 | `pi-extensions/`                           | The extension that gives Pi the shared MCP servers. It holds no servers; they reach Pi in an environment variable.                                                                                                                                                                                                           |
@@ -412,14 +458,17 @@ YellowCode updates itself in the background, however you installed it. At start 
 check was an hour ago or more, and then every hour while it runs. It installs what it finds, and the new version
 runs from the next start. When an update cannot be installed, for example because npm's global folder needs `sudo`, a
 note in the bottom right shows the command to run by hand until the update goes through. Click the note to copy the
-command.
+command. Run with `npx`, `bunx` or `pnpm dlx`, YellowCode installs nothing: the note names the new version and the
+command that runs it.
 
 There are two channels: Stable and Beta. Pick one in `/settings` under Updates. Beta also gets every stable release.
 Moving back to Stable keeps the beta you have until a stable release is newer.
 
 `yellowcode update` installs the newest version now. `yellowcode update 0.2.1` switches to that version. After going
 back to an older version, YellowCode does not install the one you left again, and updates go on once a newer one is
-out. Set `YELLOWCODE_DISABLE_AUTOUPDATE=1` to turn the background updates off; `yellowcode update` still works.
+out. The install script given a version (`bash -s 0.2.1`) holds it the same way, until a release newer than both the
+one you left and the newest one then out. Set `YELLOWCODE_DISABLE_AUTOUPDATE=1` to turn the background updates off;
+`yellowcode update` still works.
 
 To remove YellowCode, uninstall it the way you installed it:
 

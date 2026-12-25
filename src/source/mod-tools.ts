@@ -4,11 +4,13 @@ import { type Accessor, createEffect, createMemo, createRoot, on } from "solid-j
 import { z } from "zod"
 import type { ClientTool, McpLaunch } from "../agent/agent.ts"
 import { log } from "../log/log.ts"
-import { MOD_SERVER_PREFIX as PREFIX, type ModHost } from "../mods/host.ts"
+import { launchOf, MOD_SERVER_PREFIX as PREFIX, type ModHost } from "../mods/host.ts"
 import { setModServerErrors } from "../mods/registry.ts"
 import { callClientTool, mcpToolEntry } from "../protocol/mcp-tools.ts"
 import { type McpMessage, mcpServerRows, OWN_ASK_SERVER } from "../protocol/messages.ts"
 import { mcpAck, mcpError, mcpResponse, mcpSetServersRequest, mcpStatusRequest } from "../protocol/outgoing.ts"
+import { folderTrusted } from "../trust/folder.ts"
+import { placeLaunch } from "../trust/outside.ts"
 import type { Requests } from "./requests.ts"
 import { OWN_ASK_TIMEOUT_MS } from "./own-ask-tool.ts"
 import { commandOf, identityOf, IN_FOLDER, safeText, sameServer, type ServerIdentity } from "./safe-text.ts"
@@ -82,7 +84,11 @@ export function modServerConfigs(
     if (entry.status !== "on") continue
     const name = `${PREFIX}${entry.id}`
     if (withTools.has(name)) servers[name] = { type: "sdk", name }
-    Object.assign(servers, host.servers(entry.id))
+    for (const [server, config] of Object.entries(host.servers(entry.id)))
+      servers[server] =
+        "command" in config && !folderTrusted(folder)
+          ? configOf(placeLaunch(launchOf(server, config), folder, false), folder)
+          : config
   }
   // YellowCode's own tools may wait for the user, so claude gives them as long as its own ask.
   for (const name of withTools)

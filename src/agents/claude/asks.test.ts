@@ -1,8 +1,12 @@
 import { expect, test } from "bun:test"
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { OWN_ASK } from "../../protocol/messages.ts"
 import { mcpToolError, NOT_SHOWN } from "../../protocol/outgoing.ts"
 import { parse } from "../../protocol/parse.ts"
 import { createSession } from "../../session/session.ts"
+import type { Ask } from "../../session/types.ts"
 import { ownAskProblem } from "./ask-input.ts"
 import { subjectOf } from "./asks.ts"
 import { resultOutcome } from "./outcome.ts"
@@ -58,6 +62,59 @@ test("what a lasting yes covers reads as words and never comes out empty", () =>
   expect(subjectOf({ type: "addRules", rules: [{ toolName: "Read", ruleContent: "//tmp/x/**" }] }, "Read")).toBe(
     "/tmp/x/**",
   )
+})
+
+const asked = (tool_name: string, input: unknown, permission_suggestions: object[] = []) => {
+  const request = { subtype: "can_use_tool", tool_name, tool_use_id: "t1", input, permission_suggestions }
+  const session = createSession()
+  feed(session, "in", parse(JSON.stringify({ type: "control_request", request_id: "r1", request })), 0)
+  const ask = Object.values(session.state.byId).find((item) => item.kind === "ask")
+  if (!ask) throw new Error("no ask")
+  return ask
+}
+
+test("an always-allow of several rules or folders names them all", () => {
+  const rules = [
+    { toolName: "Bash", ruleContent: "npm test" },
+    { toolName: "Read", ruleContent: "//etc/**" },
+  ]
+  const update = { type: "addRules", rules, destination: "localSettings" }
+  const ask = asked("Bash", { command: "npm test && cat /etc/hosts" }, [update])
+  expect(ask.options[1]?.subject).toBe("2 rules: npm test, Read /etc/**")
+  expect(subjectOf({ type: "addDirectories", directories: ["/a", "//b"] }, "Read")).toBe("2 folders: /a, /b")
+})
+
+const rows = (ask: Ask) => ask.diff?.flatMap(({ hunks }) => hunks.flatMap((hunk) => [hunk.newStart, ...hunk.lines]))
+
+test("an Edit or Write asks with its diff against the file, and says when it cannot", () => {
+  const dir = mkdtempSync(join(tmpdir(), "yc-ask-"))
+  const file = join(dir, "a.ts")
+  writeFileSync(file, "one\ntwo\nthree\ntwo\n")
+  const edit = asked("Edit", { file_path: file, old_string: "two", new_string: "2", replace_all: true })
+  expect(rows(edit)).toEqual([1, " one", "-two", "+2", " three", "-two", "+2"])
+  expect(edit.target).toBe(`${file}\nreplaces every match (2)`)
+  const unfound = asked("Edit", { file_path: file, old_string: "four", new_string: "4" })
+  expect(rows(unfound)).toEqual([1, "-four", "+4"])
+  expect(unfound.target).toContain("the text is not found once in the file")
+  const over = asked("Write", { file_path: file, content: "one\ntwo\n3\ntwo\n" })
+  expect(rows(over)).toEqual([1, " one", " two", "-three", "+3", " two"])
+  expect(over.target).toBe(`${file}\nreplaces the whole file`)
+  writeFileSync(file, "a\0b")
+  const binary = asked("Write", { file_path: file, content: "text\n" })
+  expect(rows(binary)).toEqual([1, "+text"])
+  expect(binary.target).toBe(`${file}\nreplaces the whole file; the old one is binary`)
+  const huge = asked("Write", { file_path: file, content: "x".repeat(300_000) })
+  expect([huge.diff, huge.target]).toEqual([
+    undefined,
+    `${file}\nreplaces the whole file\nno diff: the new content is too large`,
+  ])
+  rmSync(dir, { recursive: true })
+})
+
+test("an ask holds the whole input, not the row's short form", () => {
+  const url = `https://example.com/${"a".repeat(200)}`
+  expect(asked("WebFetch", { url, prompt: "Read it\ntwice" }).target).toBe(`${url}\nprompt: Read it\ntwice`)
+  expect(asked("Grep", { pattern: "key", path: "/etc" }).target).toBe("key\npath: /etc")
 })
 
 test("a stock question's answers read back from its result, and a failed call is no answer", () => {

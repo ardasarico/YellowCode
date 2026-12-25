@@ -5,6 +5,7 @@ import { join } from "node:path"
 import { z } from "zod"
 import type { McpLaunch, StartOptions } from "../../agent/agent.ts"
 import { parseJson } from "../../json.ts"
+import { outsideFolder, projectFolders } from "../../trust/outside.ts"
 import source from "./mcp-extension.js" with { type: "text" }
 
 export const MCP_VAR = "YELLOWCODE_PI_MCP"
@@ -12,10 +13,14 @@ const HELD = "yellowcode:mcp-held "
 
 type Held = { name: string; problem: string }
 
+// Pi's own servers in a folder without a yes: they run in `outside`, and those with a folder or program of their own in
+// `project`, or a relative one, stay off.
+type Own = { outside: string; project: string[] }
+
 export type PiMcp = {
   flags: string[]
   // What the extension gets; null when it is not loaded.
-  extension: { servers: Record<string, unknown>; replace: boolean } | null
+  extension: { servers: Record<string, unknown>; replace: boolean; own?: Own } | null
   held: Held[]
 }
 
@@ -42,8 +47,13 @@ function configOf(server: McpLaunch): Record<string, unknown> {
 
 const noSse = (name: string) => `Pi cannot connect to an SSE server, so ${name} is off here.`
 
-// Own list Off takes our stand-in, and with no servers of ours just --no-mcp. A plain start has neither.
-export function piMcp(options: Pick<StartOptions, "mcpServers" | "ownMcp" | "plain">, version: string): PiMcp {
+// Own list Off takes our stand-in, and with no servers of ours just --no-mcp. A plain start has neither. `untrusted`: the
+// folder, while it has no yes; an older pi then runs none of its own.
+export function piMcp(
+  options: Pick<StartOptions, "mcpServers" | "ownMcp" | "plain">,
+  version: string,
+  untrusted: string | null = null,
+): PiMcp {
   if (options.plain) return { flags: [], extension: null, held: [] }
   const held: Held[] = []
   const servers: Record<string, unknown> = {}
@@ -51,9 +61,14 @@ export function piMcp(options: Pick<StartOptions, "mcpServers" | "ownMcp" | "pla
     if ("url" in server && server.type === "sse") held.push({ name: server.name, problem: noSse(server.name) })
     else servers[server.name] = configOf(server)
   }
-  const replace = options.ownMcp?.on === false && replaces(version)
-  const flags = replace ? ["--no-mcp"] : []
-  const extension = Object.keys(servers).length > 0 ? { servers, replace } : null
+  const ownOn = options.ownMcp?.on !== false
+  const replace = (!ownOn || untrusted !== null) && replaces(version)
+  const flags = replace || untrusted !== null ? ["--no-mcp"] : []
+  const own =
+    replace && ownOn && untrusted !== null
+      ? { own: { outside: outsideFolder(untrusted), project: projectFolders(untrusted) } }
+      : {}
+  const extension = Object.keys(servers).length > 0 || "own" in own ? { servers, replace, ...own } : null
   return { flags, extension, held }
 }
 

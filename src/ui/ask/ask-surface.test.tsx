@@ -1,13 +1,14 @@
-import { expect, setSystemTime, test } from "bun:test"
+import { afterEach, expect, setSystemTime, test } from "bun:test"
 import { testRender } from "@opentui/solid"
 import type { AskOption, AskReply, QuestionPage } from "../../agent/ask.ts"
 import type { Ask } from "../../session/types.ts"
-import { AskSurface } from "./ask-surface.tsx"
+import { AskSurface, type AskViewProps } from "./ask-surface.tsx"
 import { choiceOf } from "./permission-band.tsx"
 import { answersFrom } from "./question-ask.tsx"
-import { noteKey } from "./typing.ts"
+import { noteKey, takeTyped } from "./typing.ts"
 
 const CAPS = { askNote: true }
+type OpenText = NonNullable<AskViewProps["onOpenText"]>
 
 const option = { label: null, subject: null, note: false, endsTurn: false, mode: null }
 const YES: AskOption = { ...option, id: "yes", effect: "allow", lasts: "once" }
@@ -52,6 +53,14 @@ const ask: Ask = {
   note: "",
 }
 
+// An ask takes no answer in its first half second.
+const wait = () => setSystemTime(new Date(Date.now() + 1000))
+// A digit or letter that answers waits a moment for more text.
+const alone = () => Bun.sleep(450)
+afterEach(() => {
+  setSystemTime()
+})
+
 test("an ask sends only its first response", async () => {
   const sent: AskReply[] = []
   const setup = await testRender(
@@ -61,8 +70,11 @@ test("an ask sends only its first response", async () => {
       height: 20,
     },
   )
+  wait()
   setup.mockInput.pressKey("1")
   setup.mockInput.pressEnter()
+  expect(sent).toHaveLength(0)
+  await alone()
   setup.mockInput.pressEscape()
   expect(sent).toHaveLength(1)
   expect(sent[0]).toEqual({ type: "option", option: "yes", note: null })
@@ -81,7 +93,9 @@ test("an ask sends only its first response", async () => {
       ),
       { width: 80, height: 20 },
     )
+    wait()
     risky.mockInput.pressKey("1")
+    await alone()
     risky.renderer.destroy()
   }
   await pressOne({ defaultToNo: true })
@@ -104,12 +118,13 @@ test("a severe ask starts on the no that lasts once, wherever it sits", async ()
     ),
     { width: 80, height: 20 },
   )
+  wait()
   setup.mockInput.pressEnter()
   expect(sent).toEqual([{ type: "option", option: "no", note: null }])
   setup.renderer.destroy()
 })
 
-test("the first key still typed into the prompt as an ask appears does not answer it", async () => {
+test("the keys still typed at the prompt as an ask appears do not answer it until they pause", async () => {
   const sent: AskReply[] = []
   setSystemTime(new Date(10_000))
   noteKey()
@@ -121,20 +136,22 @@ test("the first key still typed into the prompt as an ask appears does not answe
     },
   )
   // The app notes every key before any other handler sees it.
-  const press = (at: number) => {
+  const press = async (at: number) => {
     setSystemTime(new Date(at))
     noteKey()
     setup.mockInput.pressKey("1")
+    await alone()
   }
-  press(10_400)
+  await press(10_400)
+  await press(11_300)
   expect(sent).toHaveLength(0)
-  press(10_600)
+  await press(12_400)
   expect(sent).toHaveLength(1)
   setSystemTime()
   setup.renderer.destroy()
 })
 
-test("the key right after an answer goes to the next ask at once", async () => {
+test("the key after an answer goes to the next ask, but not the second press of a double one", async () => {
   const sent: AskReply[] = []
   const surface = (requestId: string) =>
     testRender(
@@ -152,16 +169,146 @@ test("the key right after an answer goes to the next ask at once", async () => {
   const press = (setup: Awaited<ReturnType<typeof surface>>, at: number) => {
     setSystemTime(new Date(at))
     noteKey()
-    setup.mockInput.pressKey("1")
+    setup.mockInput.pressEnter()
   }
+  setSystemTime(new Date(19_000))
   const first = await surface("request-1")
   press(first, 20_000)
   first.renderer.destroy()
   const second = await surface("request-2")
   press(second, 20_200)
+  expect(sent).toHaveLength(1)
+  press(second, 20_700)
   expect(sent).toHaveLength(2)
   setSystemTime()
   second.renderer.destroy()
+})
+
+const show = (more: Partial<Ask>, sent: AskReply[], rest: { rows?: number; onOpenText?: OpenText } = {}) =>
+  testRender(
+    () => (
+      <AskSurface
+        caps={CAPS}
+        agent="Claude"
+        ask={{ ...ask, ...more }}
+        width={80}
+        onAnswer={(_, reply) => sent.push(reply)}
+        {...rest}
+      />
+    ),
+    { width: 80, height: 30, kittyKeyboard: true },
+  )
+
+const BANDS: Record<string, Partial<Ask>> = {
+  permission: {},
+  plan: { toolKind: "plan", plan: { text: "1. Add the flag", path: null } },
+  question: { toolKind: "question", options: [], questions: { pages: [page("Where?", "Storage", ["JSON"])] } },
+  matrix: {
+    toolKind: "question",
+    options: [],
+    questions: { matrix: { question: "Keep?", header: "File", rows: ["A"], scale: ["Yes", "No"] } },
+  },
+}
+for (const [name, band] of Object.entries(BANDS))
+  test(`a ${name} band is answered by a plain Enter only, and not at once`, async () => {
+    const sent: AskReply[] = []
+    const setup = await show(band, sent)
+    const enter = (modifiers = {}) => setup.mockInput.pressEnter(modifiers)
+    enter()
+    expect(sent).toHaveLength(0)
+    wait()
+    for (const modifiers of [{ ctrl: true }, { meta: true }, { shift: true }, { super: true }]) enter(modifiers)
+    await setup.mockInput.pressKeys(["\n"])
+    expect(sent).toHaveLength(0)
+    enter()
+    expect(sent).toHaveLength(1)
+    setup.renderer.destroy()
+  })
+
+for (const [name, band] of Object.entries(BANDS))
+  test(`a message typed at a ${name} band answers nothing`, async () => {
+    const sent: AskReply[] = []
+    const setup = await show(band, sent)
+    wait()
+    for (const text of ["fix the bug in the parser for me", "1 more thing", "a new test", "Now vary it"]) {
+      wait()
+      void setup.mockInput.typeText(text)
+      setup.mockInput.pressEnter()
+    }
+    wait()
+    void setup.mockInput.pasteBracketedText("fix it")
+    setup.mockInput.pressEnter()
+    await alone()
+    expect(sent).toHaveLength(0)
+    wait()
+    setup.mockInput.pressEnter()
+    expect(sent).toHaveLength(1)
+    setup.renderer.destroy()
+  })
+
+test("a digit only moves the cursor on the folder question, and Enter answers it after a pause", async () => {
+  const sent: AskReply[] = []
+  const setup = await show({ requestId: "folder-trust-1" }, sent)
+  wait()
+  takeTyped()
+  await setup.mockInput.typeText("early words 1")
+  wait()
+  setup.mockInput.pressKey("2")
+  setup.mockInput.pressEnter()
+  await alone()
+  expect(sent).toHaveLength(0)
+  wait()
+  setup.mockInput.pressEnter()
+  expect(sent).toEqual([{ type: "option", option: "no", note: null }])
+  // The digit was no text for the prompt; the words before it were.
+  expect(takeTyped()).toBe(" early words 1")
+  setup.renderer.destroy()
+})
+
+test("a no with a note goes out on a plain Enter only", async () => {
+  const sent: AskReply[] = []
+  const setup = await show({}, sent)
+  wait()
+  setup.mockInput.pressKey("n")
+  await setup.mockInput.typeText("use trash")
+  setup.mockInput.pressEnter({ meta: true })
+  await setup.mockInput.pressKeys(["\n"])
+  expect(sent).toHaveLength(0)
+  setup.mockInput.pressEnter()
+  expect(sent).toEqual([{ type: "option", option: "no", note: "use trash" }])
+  setup.renderer.destroy()
+})
+
+test("a short band keeps the command and says what it cut, and v opens the whole of it", async () => {
+  const target = Array.from({ length: 20 }, (_, index) => `step ${index + 1}`).join("\n")
+  const opened: Parameters<OpenText>[0][] = []
+  const description = "word ".repeat(60).trim()
+  const setup = await show({ target, description, reason: "Not on the allow list" }, [], {
+    rows: 6,
+    onOpenText: (texts) => opened.push(texts),
+  })
+  await setup.renderOnce()
+  const lines = setup.captureCharFrame().split("\n")
+  const at = (text: string) => lines.findIndex((line) => line.includes(text))
+  expect(at("step 1")).toBe(1)
+  expect(lines[2]).toContain("… 19 more lines · v see all")
+  expect(at("2. No")).toBe(4)
+  setup.mockInput.pressKey("v")
+  expect(opened[0]).toEqual([
+    { path: "command.sh", text: target },
+    { path: "about.txt", title: "Bash", text: `${description}\n\nNot on the allow list` },
+  ])
+  setup.renderer.destroy()
+})
+
+test("a change whose file did not fit is announced", async () => {
+  const lines = Array.from({ length: 10 }, () => "+new")
+  const hunks = [{ oldStart: 1, oldLines: 0, newStart: 1, newLines: 10, lines }]
+  const diff = ["a", "b", "c"].map((path) => ({ path, hunks }))
+  const setup = await show({ toolKind: "edit", target: "a", diff }, [])
+  await setup.renderOnce()
+  expect(setup.captureCharFrame()).toContain("… 2 more files · v see all")
+  setup.renderer.destroy()
 })
 
 const words = (more: Partial<AskOption>) => {
@@ -244,6 +391,7 @@ test("a closed question offers no typed answer and the cursor stops on its last 
   )
   await setup.renderOnce()
   expect(setup.captureCharFrame()).not.toContain("type your own answer")
+  wait()
   setup.mockInput.pressArrow("down")
   setup.mockInput.pressArrow("down")
   setup.mockInput.pressEnter()
@@ -269,6 +417,7 @@ test("Enter in a matrix picks the step and goes to the next open row, then sends
     ),
     { width: 80, height: 30 },
   )
+  wait()
   setup.mockInput.pressKey("2")
   setup.mockInput.pressEnter()
   expect(sent).toHaveLength(0)
@@ -300,6 +449,7 @@ test("a gallery picks a design with ←→ and keeps its note", async () => {
     ),
     { width: 100, height: 40 },
   )
+  wait()
   setup.mockInput.pressArrow("right")
   setup.mockInput.pressKey("n")
   await setup.mockInput.typeText("warm")
@@ -310,4 +460,25 @@ test("a gallery picks a design with ←→ and keeps its note", async () => {
     answers: { values: { "Which theme?": ["Petal"] }, fields: {}, notes: { "Which theme?": "warm" }, note: "" },
   })
   setup.renderer.destroy()
+})
+
+const frameOf = async (more: Partial<Ask>, height: number) => {
+  const setup = await testRender(
+    () => (
+      <AskSurface caps={CAPS} agent="Codex" ask={{ ...ask, ...more }} width={60} rows={height} onAnswer={() => {}} />
+    ),
+    { width: 60, height },
+  )
+  await setup.renderOnce()
+  const frame = setup.captureCharFrame()
+  setup.renderer.destroy()
+  return frame
+}
+
+test("a short terminal keeps the folder a command runs in, and a description keeps the server's name", async () => {
+  const elsewhere = await frameOf({ folder: "/elsewhere/build", description: "Clean the build output" }, 7)
+  expect(elsewhere).toContain("in /elsewhere/build")
+  expect(elsewhere).toContain("rm -rf old-build")
+  const mcp = await frameOf({ server: "db", description: "Reads one row of the table and nothing more" }, 12)
+  expect(mcp).toContain("db MCP server")
 })

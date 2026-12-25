@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, spyOn, test } from "bun:test"
 import { createHash } from "node:crypto"
 import {
   mkdirSync,
@@ -11,9 +11,10 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs"
-import { tmpdir } from "node:os"
+import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
-import { installScript, packageHas, type ScriptPaths } from "./apply.ts"
+import { homePath } from "../paths.ts"
+import { applyUpdate, installPackage, installScript, lock, packageHas, type ScriptPaths } from "./apply.ts"
 import type { Release } from "./channels.ts"
 
 function setup() {
@@ -47,6 +48,7 @@ function setup() {
     binDir,
     running: join(home, "versions", "0.2.0", "yellowcode"),
     platform: "darwin-arm64",
+    sessions: join(root, "sessions"),
   }
   return { root, home, binDir, paths, release, url: `file://${join(root, "release.tar.gz")}` }
 }
@@ -69,6 +71,69 @@ test("a version already on disk is not replaced under the windows running it", a
   await installScript(release(url), paths)
   expect(statSync(binary).ino).toBe(before)
   expect(readlinkSync(join(binDir, "yellowcode"))).toBe(binary)
+})
+
+test("the versions open windows run stay, and all of them while a window does not say which", async () => {
+  const { home, paths, release, url } = setup()
+  const versions = () => readdirSync(join(home, "versions")).toSorted()
+  // Records of live pids, as windows leave them: one listens on its socket, one crashed and its pid was taken.
+  const record = (pid: number, version: string | undefined, dir = paths.sessions) => {
+    mkdirSync(dir, { recursive: true })
+    const socket = join(dir, `${pid}.sock`)
+    const state = { session: null, agent: "claude", title: "", cwd: "/w", project: "/w", model: "" }
+    writeFileSync(
+      join(dir, `${pid}.json`),
+      JSON.stringify({ ...state, status: "idle", hidden: false, pid, socket, version }),
+    )
+    return socket
+  }
+  for (const version of ["0.0.8", "0.0.9"]) mkdirSync(join(home, "versions", version))
+  const open = Bun.listen({ unix: record(process.pid, "0.0.9"), socket: { data() {} } })
+  record(process.ppid, "0.0.8")
+  await installScript(release(url), paths)
+  expect(versions()).toEqual(["0.0.9", "0.2.0", "0.3.0"])
+
+  const other = setup()
+  const silent = record(process.pid, undefined, other.paths.sessions)
+  const old = Bun.listen({ unix: silent, socket: { data() {} } })
+  await installScript(other.release(other.url), other.paths)
+  expect(readdirSync(join(other.home, "versions")).toSorted()).toEqual(["0.1.0", "0.2.0", "0.3.0"])
+  open.stop(true)
+  old.stop(true)
+})
+
+test("the lock of an update that was quit is taken over, a running one's is not", async () => {
+  const quit = Bun.spawn(["true"])
+  await quit.exited
+  const folder = homePath("update.lock")
+  mkdirSync(folder, { recursive: true })
+  writeFileSync(join(folder, "pid"), String(quit.pid))
+  const unlock = lock()
+  expect(unlock).not.toBeNull()
+  expect(lock()).toBeNull()
+  unlock?.()
+})
+
+test("a package manager runs in the home folder, not in the one YellowCode was opened in", async () => {
+  // Stood in for by `true`, so no package manager runs. The version does not exist, in case one ever did.
+  const real = Bun.spawn
+  const standIn = real(["true"], { stderr: "pipe" })
+  const spawn = spyOn(Bun, "spawn").mockReturnValue(standIn)
+  try {
+    await installPackage("pnpm", "0.0.0-never")
+    expect(spawn.mock.calls[0]?.[1]).toMatchObject({ cwd: homedir() })
+  } finally {
+    spawn.mockRestore()
+  }
+})
+
+test("a run through npx installs nothing and says how to get the version", async () => {
+  const { release, url } = setup()
+  expect(await applyUpdate(release(url), "npx", "stable")).toEqual({
+    version: "0.3.0",
+    status: "available",
+    command: "npx yellowcode@latest",
+  })
 })
 
 const failure = (promise: Promise<unknown>) =>

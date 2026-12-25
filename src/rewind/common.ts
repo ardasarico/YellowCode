@@ -57,7 +57,7 @@ export function within<T>(promise: Promise<T>, ms: number): Promise<T | undefine
 }
 
 // No hook, fsmonitor or submodule status may run from any config the user has.
-const SAFE_CONFIG = [
+export const SAFE_CONFIG = [
   "-c",
   "core.hooksPath=/dev/null",
   "-c",
@@ -75,7 +75,9 @@ export function gitEnv(extra: Record<string, string>): Record<string, string> {
   for (const [key, value] of Object.entries(process.env)) {
     if (!key.startsWith("GIT_") && value !== undefined) env[key] = value
   }
-  return { ...env, ...extra }
+  // Its messages are read, so they must not come in the user's language. A missing object is never fetched: the fetch
+  // runs what the repository's config names. No protocol is allowed for gits too old to know GIT_NO_LAZY_FETCH.
+  return { ...env, LC_ALL: "C", GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "", ...extra }
 }
 
 export async function runGit(
@@ -114,6 +116,16 @@ export function alive(pid: number): boolean {
     return true
   } catch (error) {
     return error instanceof Error && "code" in error && error.code === "EPERM"
+  }
+}
+
+// When the process started, in ps's words: a pid alone may belong to another process by now. Empty when ps cannot say.
+export function startOf(pid: number): string {
+  try {
+    const ps = Bun.spawnSync(["ps", "-o", "lstart=", "-p", String(pid)], { env: { ...process.env, LC_ALL: "C" } })
+    return ps.exitCode === 0 ? ps.stdout.toString().trim() : ""
+  } catch {
+    return ""
   }
 }
 

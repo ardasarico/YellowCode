@@ -1,38 +1,37 @@
 import { infoStringToFiletype, type InputRenderable, TextAttributes } from "@opentui/core"
-import { extname } from "node:path"
 import { useKeyboard } from "@opentui/solid"
+import { extname } from "node:path"
 import { createMemo, createSignal, Index, Show, untrack } from "solid-js"
 import type { AskOption } from "../../agent/ask.ts"
 import { severe } from "../../session/ask.ts"
 import type { Ask } from "../../session/types.ts"
 import { type WorkflowPlan, workflowPlan } from "../../session/workflow-script.ts"
 import { theme } from "../../theme/theme.ts"
-import { diffRows } from "../diff.ts"
+import { folderOf } from "../../trust/ask.ts"
+import { type DiffRow, diffRows } from "../diff.ts"
 import { DiffView } from "../diff-view.tsx"
-import { cut, cutPath } from "../format.ts"
+import { cut, cutPath, plain } from "../format.ts"
 import { covered } from "../images.ts"
 import { barChars } from "../user-message.tsx"
 import { AskScroll } from "./ask-scroll.tsx"
-import { fitHints, wrapRows } from "./fit.ts"
-import { typingGuard } from "./typing.ts"
+import { fitKeyHints, wrapRows } from "./fit.ts"
+import { createAskKeys, isEnter } from "./typing.ts"
 import type { AskViewProps } from "./ask-surface.tsx"
 
-const hints = (agent: string) => `↑↓ choose · enter confirm · n tell ${agent} instead · esc no`
-const SHORT_HINTS = "↑↓ · enter · n · esc"
-const NO_NOTE_HINTS = "↑↓ choose · enter confirm · esc no"
-const SHORT_NO_NOTE_HINTS = "↑↓ · enter · esc"
-const CLOSE_HINTS = "↑↓ choose · enter confirm · esc later"
-const SCRIPT_HINTS = "↑↓ choose · enter confirm · v script · esc no"
-const SHORT_SCRIPT_HINTS = "↑↓ · enter · v · esc"
-const LINES_HINTS = "↑↓ choose · enter confirm · v see all · esc later"
 const NOTE_HINTS = "enter send · esc back"
 const TARGET_ROWS = 6
 const LINE_ROWS = 14
 const TEXT_ROWS = 3
 const PLAN_ROWS = 8
 const DIFF_ROWS = 10
+// The blank rows around the band's parts, left out in a short terminal.
+const SPACING = 4
+// A long command or change leaves the reason its first row once it has this many rows itself.
+const MAIN_ROWS = 4
 // Below this many cells beside the title, the description starts on the next row.
 const INLINE_ROOM = 10
+// Below this many cells for what a lasting yes covers, it goes on the next row.
+const SUBJECT_ROOM = 16
 
 type PlanRow = { lead: string; name: string; text: string }
 
@@ -62,6 +61,15 @@ function mcpArguments(input: unknown): string {
 
 function target(ask: Ask): string {
   return ask.toolKind === "mcp" ? mcpArguments(ask.input) : ask.target
+}
+
+const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`
+
+// What a cut leaves out, on one row that keeps the key that shows it.
+function foldRow(hidden: string[], width: number, see = "v see all"): string {
+  const text = `… ${hidden.join(", ")}`
+  const key = Bun.stringWidth(`${text} · ${see}`) <= width ? see : (see.split(" ")[0] ?? see)
+  return `${cut(text, width - Bun.stringWidth(key) - 3)} · ${key}`
 }
 
 // Splits text into rows of at most `width` cells, breaking at spaces; a word wider than a row is broken. Spaces inside a
@@ -103,20 +111,26 @@ function lineRows(lines: NonNullable<Ask["lines"]>, width: number): ListRow[] {
   })
 }
 
-const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`
-
 // The rows that fit, and what the cut hides: whole groups as servers, and the rest of a server cut in the middle.
-export function listView(lines: NonNullable<Ask["lines"]>, width: number): { shown: ListRow[]; fold: string | null } {
+function listView(
+  lines: NonNullable<Ask["lines"]>,
+  width: number,
+  space: number,
+): { shown: ListRow[]; fold: string | null } {
   const whole = lineRows(
     lines.filter((line) => !line.whenCut),
     width,
   )
-  if (whole.length <= LINE_ROWS) return { shown: whole, fold: null }
-  const rows = lineRows(lines, width)
-  const shown = rows.slice(0, LINE_ROWS)
-  const hidden = rows.slice(LINE_ROWS)
-  if (hidden.every((row) => row.group === undefined))
-    return { shown, fold: `… ${plural(hidden.length, "more line")} · v see all` }
+  if (whole.length <= Math.min(LINE_ROWS + 1, space)) return { shown: whole, fold: null }
+  const rows = lineRows(
+    lines.filter((line) => !line.whenWhole),
+    width,
+  )
+  const most = Math.max(1, Math.min(LINE_ROWS, space - 1))
+  const shown = rows.slice(0, most)
+  const hidden = rows.slice(most)
+  const more = [plural(hidden.length, "more line")]
+  if (hidden.every((row) => row.group === undefined)) return { shown, fold: foldRow(more, width) }
   const named = new Map(shown.filter((row) => row.name).map((row) => [row.group, row.text]))
   const last = shown.findLast((row) => row.group !== undefined)?.group
   const rest = last !== undefined && named.has(last) ? hidden.filter((row) => row.group === last).length : 0
@@ -125,7 +139,141 @@ export function listView(lines: NonNullable<Ask["lines"]>, width: number): { sho
     ...(rest > 0 ? [`${plural(rest, "more row")} of ${named.get(last)}`] : []),
     ...(servers > 0 ? [plural(servers, "more server")] : []),
   ]
-  return { shown, fold: `… ${parts.join(", ")} · v see all` }
+  return { shown, fold: foldRow(parts.length > 0 ? parts : more, width) }
+}
+
+type FileRows = { path: string; rows: DiffRow[] }
+
+// The rows a diff row takes when it wraps beside its number and sign.
+const diffRoom = (width: number, rows: DiffRow[]) =>
+  Math.max(1, width - 5 - String(Math.max(0, ...rows.map((row) => (row.kind === "gap" ? 0 : row.number)))).length)
+const rowText = (row: DiffRow) => (row.kind === "gap" ? "" : row.text.replaceAll("\t", "  "))
+
+// The files' rows that fit, the first files taking the room; `lines` counts the rows left out of the last file shown and
+// `files` those with nothing shown. The first row of all always shows, cut when it is longer than the room.
+function diffView(
+  files: NonNullable<Ask["diff"]>,
+  width: number,
+  space: number,
+  gap: number,
+): { shown: FileRows[]; lines: number; files: number; height: number } {
+  const shown: FileRows[] = []
+  let left = DIFF_ROWS
+  let height = 0
+  for (const [index, file] of files.entries()) {
+    const all = diffRows(file.hunks)
+    if (all.length === 0 && files.length === 1) break
+    const head = (index > 0 ? gap : 0) + (files.length > 1 ? 1 : 0)
+    if (index > 0 && height + head + Math.min(1, all.length) > space) break
+    if (index > 0 && left === 0) break
+    const room = diffRoom(width, all)
+    const rows: DiffRow[] = []
+    let used = head
+    for (const row of all) {
+      const takes = Math.max(1, Math.ceil(Bun.stringWidth(rowText(row)) / room))
+      if (rows.length === left || height + used + takes > space) break
+      rows.push(row)
+      used += takes
+    }
+    let lines = all.length - rows.length
+    const [first] = all
+    if (rows.length === 0 && first) {
+      if (index > 0) break
+      const rest = Math.max(1, space - used)
+      rows.push(first.kind === "gap" ? first : { ...first, text: cut(rowText(first), room * rest) })
+      used += rest
+      if (rest * room >= Bun.stringWidth(rowText(first))) lines--
+    }
+    shown.push({ path: file.path, rows })
+    height += used
+    left -= rows.length
+    if (lines > 0) return { shown, lines, files: files.length - shown.length, height }
+  }
+  const rest = files.length - shown.length
+  return { shown, lines: 0, files: shown.length > 0 ? rest : 0, height }
+}
+
+type MainRows = {
+  target: string[]
+  list: ListRow[]
+  files: FileRows[]
+  plans: PlanRow[]
+  fold: string | null
+  cutTarget: boolean
+  cutDiff: boolean
+  height: number
+}
+
+// The command, change or plan the ask is about, in at most `space` rows: its first row always shows, and a cut always
+// leaves a row that says so. `gap` is the blank rows between two parts.
+function mainRows(ask: Ask, plans: PlanRow[], width: number, space: number, gap: number): MainRows {
+  const none: MainRows = {
+    target: [],
+    list: [],
+    files: [],
+    plans: [],
+    fold: null,
+    cutTarget: false,
+    cutDiff: false,
+    height: 0,
+  }
+  if (ask.lines) {
+    const { shown, fold } = listView(ask.lines, width, space)
+    return { ...none, list: shown, fold, height: shown.length + (fold ? 1 : 0) }
+  }
+  const text = target(ask)
+  const all = text ? targetRows(text.replaceAll("\t", "    "), width) : []
+  const fit = (room: number): MainRows => {
+    const most = all.length <= TARGET_ROWS + 1 ? all.length : TARGET_ROWS
+    const own = all.slice(0, Math.max(1, Math.min(most, room)))
+    const above = own.length > 0 ? own.length + gap : 0
+    const rest = room - above
+    const diff = ask.diff && rest > 0 ? diffView(ask.diff, width + 2, rest, gap) : null
+    const changed = ask.diff?.some((file) => file.hunks.length > 0) ?? false
+    const plan = plans.slice(0, Math.max(0, Math.min(PLAN_ROWS, rest)))
+    const below = diff ? diff.height : plan.length
+    const hiddenRows = all.length - own.length + (diff?.lines ?? 0)
+    const hiddenFiles = diff ? diff.files : changed ? (ask.diff?.length ?? 0) : 0
+    const hiddenPlans = plans.length - plan.length
+    const parts = [
+      ...(hiddenRows > 0 ? [plural(hiddenRows, "more line")] : []),
+      ...(hiddenFiles > 0 ? [plural(hiddenFiles, diff ? "more file" : "changed file")] : []),
+      ...(hiddenPlans > 0 ? [`${hiddenPlans} more`] : []),
+    ]
+    const fold = parts.length > 0 ? foldRow(parts, width, plans.length > 0 ? "v script" : undefined) : null
+    return {
+      ...none,
+      target: own,
+      files: diff?.shown ?? [],
+      plans: plan,
+      fold,
+      cutTarget: own.length < all.length,
+      cutDiff: hiddenFiles > 0 || (diff?.lines ?? 0) > 0,
+      height: (below > 0 ? above + below : own.length) + (fold ? 1 : 0),
+    }
+  }
+  const whole = fit(space)
+  return whole.fold && whole.height > space ? fit(space - 1) : whole
+}
+
+// The whole change as a patch, for the viewer.
+function patchText(files: NonNullable<Ask["diff"]>): string {
+  return files
+    .flatMap((file) => [
+      `--- ${file.path}`,
+      ...file.hunks.flatMap((hunk) => [
+        `@@ -${hunk.oldStart},${hunk.oldLines} +${hunk.newStart},${hunk.newLines} @@`,
+        ...hunk.lines,
+      ]),
+      "",
+    ])
+    .join("\n")
+}
+
+function wholeTarget(ask: Ask): { path: string; text: string; title?: string } {
+  if (ask.toolKind === "mcp") return { path: "arguments.json", text: JSON.stringify(ask.input, null, 2) }
+  if (ask.toolKind === "shell") return { path: "command.sh", text: ask.target }
+  return { path: "ask.txt", title: ask.displayName, text: ask.target }
 }
 
 function oneLine(text: string): string {
@@ -148,6 +296,12 @@ export function choiceOf(option: AskOption): Choice {
   return { id, before: `${lead}always ${verb}`, subject, after }
 }
 
+// An option's words in full, as the viewer shows them.
+function optionText(option: AskOption): string {
+  const { before, after } = choiceOf(option)
+  return `${before}${option.label === null && option.lasts !== "once" ? (option.subject ?? "") : ""}${after}`
+}
+
 function bandColors(ask: Ask) {
   const tone = severe(ask) ? theme.error : theme.warning
   if (!theme.rgb) return { tone, fill: undefined, line: undefined }
@@ -160,65 +314,120 @@ const onceNo = (option: AskOption) => option.effect === "deny" && option.lasts =
 
 // `note`: the agent takes a note with a no.
 export function PermissionBand(props: AskViewProps & { note: boolean }) {
+  const [noting, setNoting] = createSignal(false)
   const choices = () => props.ask.options.map(choiceOf)
   // Esc is a no that lasts once; `n` sends the note with the option that takes one.
   const refusal = () => props.ask.options.find(onceNo)
   const noted = () => (props.note ? props.ask.options.find((option) => option.note) : undefined)
   const colors = () => bandColors(props.ask)
-  const rows = createMemo(() => {
-    const text = target(props.ask)
-    return text ? targetRows(text.replaceAll("\t", "    "), Math.max(1, props.width - 8)) : []
-  })
-  const hiddenRows = () => rows().length - TARGET_ROWS
-  const list = createMemo(() =>
-    props.ask.lines ? listView(props.ask.lines, Math.max(1, props.width - 8)) : { shown: [], fold: null },
-  )
   const plan = createMemo(() => (props.ask.toolKind === "workflow" ? workflowPlan(props.ask.input) : null))
   const plans = createMemo(() => {
     const shown = plan()
     return shown ? planRows(shown) : []
   })
-  const hiddenPlans = () => plans().length - PLAN_ROWS
-  // Each file's rows, the first files taking the room.
-  const diffs = createMemo(() => {
-    let room = DIFF_ROWS
-    return (props.ask.diff ?? []).flatMap((file) => {
-      const all = diffRows(file.hunks)
-      const shown = all.slice(0, Math.max(0, room))
-      room -= shown.length
-      return shown.length > 0 ? [{ path: file.path, rows: shown, hidden: all.length - shown.length }] : []
-    })
-  })
-  // The title and every choice stay in view, so the description and reason get three rows each and the
-  // always-allow rule one.
   const inner = () => Math.max(1, props.width - 4)
   const title = () => cut(`! ${props.ask.displayName}`, inner())
   const from = () => (props.ask.agent ? cut(`  from ${props.ask.agent}`, inner() - Bun.stringWidth(title())) : "")
+  // The server's name always shows, on a row of its own when the title's has no room for it.
   const server = () => {
-    const name = props.ask.server
-    const room = inner() - Bun.stringWidth(title() + from())
-    return name !== null && !props.ask.description ? cut(`  ${name} MCP server`, room) : ""
+    if (props.ask.server === null) return ""
+    const label = `${props.ask.server} MCP server`
+    const fits = Bun.stringWidth(`${title()}${from()}  ${label}`) <= inner()
+    return fits ? `  ${label}` : `\n${cut(label, inner())}`
   }
-  const description = createMemo(() => {
-    if (!props.ask.description) return ""
-    const lead = Bun.stringWidth(title() + from()) + 2
-    const inline = inner() - lead >= INLINE_ROOM
-    const lines = wrapRows(props.ask.description, inner(), TEXT_ROWS, inline ? lead : 0)
-    return (inline ? "  " : "\n") + lines.join("\n")
+  const serverRows = () => (server().startsWith("\n") ? 1 : 0)
+  // Where the command runs, when that is not the session's folder; it wraps and is never cut.
+  const folder = createMemo(() =>
+    props.ask.folder ? targetRows(`in ${plain(props.ask.folder)}`, Math.max(1, inner() - 4)) : [],
+  )
+  // The description starts beside the title, or the server's name, when there is room.
+  const lead = () => Bun.stringWidth(`${title()}${from()}${server()}`.split("\n").at(-1) ?? "") + 2
+  const inline = () => inner() - lead() >= INLINE_ROOM
+  const described = (max: number) =>
+    props.ask.description && max > 0 ? wrapRows(props.ask.description, inner(), max, inline() ? lead() : 0) : []
+  const reasoned = (max: number) => (props.ask.reason && max > 0 ? wrapRows(props.ask.reason, inner(), max) : [])
+  // A path keeps its end in view. With too little room on the option's row, what it covers wraps to the next.
+  const subject = (choice: Choice) => {
+    const row = inner() - 5
+    const after = row - Bun.stringWidth(choice.after)
+    const beside = after - Bun.stringWidth(choice.before)
+    const room = beside < SUBJECT_ROOM ? Math.max(SUBJECT_ROOM, after) : beside
+    return (choice.subject.startsWith("/") ? cutPath : cut)(choice.subject, room)
+  }
+  const words = (choice: Choice) => `${choice.before}${subject(choice)}${choice.after}`
+  const optionRows = createMemo(() => {
+    const width = Math.max(1, inner() - 5)
+    let rows = 0
+    for (const choice of choices()) rows += wrapRows(words(choice), width).length
+    return rows
   })
-  const reason = createMemo(() => wrapRows(props.ask.reason, inner(), TEXT_ROWS).join("\n"))
-  // A path keeps its end in view.
-  const subject = (choice: Choice) =>
-    (choice.subject.startsWith("/") ? cutPath : cut)(
-      choice.subject,
-      inner() - 5 - Bun.stringWidth(choice.before) - Bun.stringWidth(choice.after),
-    )
+  // Who gets the rows. The title, the options, the hints and the first row of the command or change always show, and so
+  // does the row that tells of a cut. The description and the reason give way before the command does.
+  const layout = createMemo(() => {
+    const total = props.rows ?? Infinity
+    const width = Math.max(1, inner() - 4)
+    const wanted = mainRows(props.ask, plans(), width, Infinity, 1).height
+    const free = total - 2 - serverRows() - folder().length - (noting() ? 1 : 0)
+    const options = Math.max(1, Math.min(optionRows(), free - Math.min(2, wanted)))
+    const airy = free - options - SPACING >= Math.min(MAIN_ROWS, wanted)
+    const room = free - options - (airy ? SPACING : 0)
+    const kept = props.ask.reason && room > MAIN_ROWS ? 1 : 0
+    const shown = mainRows(props.ask, plans(), width, Math.max(1, room - kept), airy ? 1 : 0)
+    const left = Math.max(0, room - shown.height)
+    const reason = reasoned(Math.min(TEXT_ROWS, left))
+    const beside = inline() ? 1 : 0
+    const description = described(Math.min(TEXT_ROWS, left - reason.length + beside))
+    return { airy, options, main: shown, reason, description }
+  })
+  // The description, the reason and what a lasting yes covers, when the band cannot show them whole.
+  const about = () => {
+    const { reason, description } = layout()
+    const cutChoice = props.ask.options.some((option) => words(choiceOf(option)) !== optionText(option))
+    const parts = [
+      described(Infinity).length > description.length ? props.ask.description : "",
+      reasoned(Infinity).length > reason.length ? props.ask.reason : "",
+      ...(cutChoice ? props.ask.options.map(optionText) : []),
+    ]
+    return parts.filter(Boolean).join("\n\n")
+  }
+  // What `v` opens: whatever the band could not show whole.
+  const wholes = createMemo(() => {
+    const { ask } = props
+    const { main } = layout()
+    const script = plan()
+    const rest = about()
+    return [
+      ...(script ? [{ path: `${script.name || "workflow"}.js`, text: script.script }] : []),
+      ...(ask.lines
+        ? [{ path: "ask.txt", title: ask.displayName, text: ask.lines.map((line) => line.text).join("\n") }]
+        : []),
+      ...(main.cutTarget ? [wholeTarget(ask)] : []),
+      ...(main.cutDiff && ask.diff ? [{ path: "changes.diff", text: patchText(ask.diff) }] : []),
+      ...(rest ? [{ path: "about.txt", title: ask.displayName, text: rest }] : []),
+    ]
+  })
+  const hints = () => {
+    const parts = [
+      "↑↓ choose",
+      "enter confirm",
+      ...(wholes().length > 0 ? [plan() ? "v script" : "v see all"] : []),
+      ...(noted() && !plan() ? [`n tell ${props.agent} instead`] : []),
+      props.ask.escCloses ? "esc later" : "esc no",
+    ]
+    return fitKeyHints(parts.join(" · "), parts.map((hint) => hint.split(" ")[0]).join(" · "), inner())
+  }
   // A severe ask starts on that no.
   const start = () => (severe(props.ask) ? Math.max(0, props.ask.options.findIndex(onceNo)) : 0)
   const [cursor, setCursor] = createSignal(untrack(start))
-  const [noting, setNoting] = createSignal(false)
 
   const respond = (choice: Choice) => props.onAnswer({ type: "option", option: choice.id, note: null })
+
+  const main = () => layout().main
+  const gap = () => (layout().airy ? 1 : 0)
+  const description = () => {
+    const lines = layout().description
+    return lines.length > 0 ? (inline() ? "  " : "\n") + lines.join("\n") : ""
+  }
 
   let field: InputRenderable | undefined
   const sendNote = (note: string) => {
@@ -227,10 +436,11 @@ export function PermissionBand(props: AskViewProps & { note: boolean }) {
     if (text && option) props.onAnswer({ type: "option", option: option.id, note: text })
   }
 
-  const typing = typingGuard()
+  const keys = createAskKeys({ writing: noting })
   useKeyboard((key) => {
-    if (typing(key)) return key.preventDefault()
     if (props.answered || covered()) return
+    if (keys.typing(key)) return key.preventDefault()
+    if (isEnter(key) && !keys.mayAnswer(key)) return key.preventDefault()
     if (noting()) {
       if (key.name === "escape") setNoting(false)
       return
@@ -246,28 +456,30 @@ export function PermissionBand(props: AskViewProps & { note: boolean }) {
       if (option) props.onAnswer({ type: "option", option: option.id, note: null })
       else if (props.ask.escCloses) props.onAnswer({ type: "declined", chat: false })
     } else if (key.ctrl || key.meta) return
-    else if (key.name === "v" && plan()) {
+    else if (key.name === "v" && !key.shift && wholes().length > 0) {
       key.preventDefault()
-      const shown = plan()
-      if (shown) props.onOpenText?.(`${shown.name || "workflow"}.js`, shown.script)
-    } else if (key.name === "v" && props.ask.lines) {
-      key.preventDefault()
-      props.onOpenText?.("ask.txt", props.ask.lines.map((line) => line.text).join("\n"))
-    } else if (key.name === "n" && noted() && !plan()) {
+      props.onOpenText?.(wholes())
+    } else if (key.name === "n" && !key.shift && noted() && !plan()) {
       key.preventDefault()
       setNoting(true)
-    } else if (!severe(props.ask) && /^[1-9]$/.test(key.name)) {
-      const choice = choices()[Number(key.name) - 1]
-      if (choice) respond(choice)
-    }
+    } else if (!severe(props.ask) && /^[1-9]$/.test(key.name) && Number(key.name) <= choices().length) {
+      const index = Number(key.name) - 1
+      const choice = choices()[index]
+      if (!choice || !keys.mayAnswer(key)) return
+      const before = cursor()
+      setCursor(index)
+      // Trust in a folder takes an Enter, after a pause.
+      if (folderOf(props.ask.requestId) !== null) keys.moved(key)
+      else keys.alone(key, { run: () => respond(choice), undo: () => setCursor(before) })
+    } else keys.stray(key)
   })
 
   return (
     <box
       flexDirection="column"
       flexShrink={1}
-      marginBottom={1}
-      paddingTop={1}
+      marginBottom={layout().airy ? 1 : 0}
+      paddingTop={layout().airy ? 1 : 0}
       paddingLeft={1}
       paddingRight={2}
       backgroundColor={colors().fill}
@@ -276,68 +488,78 @@ export function PermissionBand(props: AskViewProps & { note: boolean }) {
       customBorderChars={barChars}
       overflow="hidden"
     >
-      <text wrapMode="none" flexShrink={1} minHeight={1}>
+      <text wrapMode="none" flexShrink={0}>
         <span style={{ fg: colors().tone, bold: true }}>{title()}</span>
         <span style={{ fg: theme.muted }}>{from()}</span>
         <span style={{ fg: theme.muted }}>{server()}</span>
         <span style={{ fg: theme.text, bold: true }}>{description()}</span>
       </text>
-      {/* The middle gives way long before the title does. */}
-      <box flexDirection="column" flexShrink={100} minHeight={0}>
-        <AskScroll focus={null}>
-          <Show when={props.ask.reason}>
-            <text fg={theme.muted} wrapMode="none">
-              {reason()}
-            </text>
-          </Show>
-          <Show when={list().shown.length > 0}>
-            <box flexDirection="column" marginTop={1} paddingLeft={2} paddingRight={2} backgroundColor={colors().line}>
-              <Index each={list().shown}>
+      <Show when={layout().reason.length > 0}>
+        <text fg={theme.muted} wrapMode="none" flexShrink={0}>
+          {layout().reason.join("\n")}
+        </text>
+      </Show>
+      <Show when={folder().length > 0}>
+        <box marginTop={gap()} flexShrink={0} paddingLeft={2} paddingRight={2} backgroundColor={colors().line}>
+          <text fg={colors().tone} wrapMode="none">
+            {folder().join("\n")}
+          </text>
+        </box>
+      </Show>
+      <Show when={main().height > 0}>
+        <box
+          flexDirection="column"
+          marginTop={folder().length > 0 ? 0 : gap()}
+          flexShrink={1}
+          minHeight={1}
+          overflow="hidden"
+        >
+          <Show when={main().list.length > 0}>
+            <box flexDirection="column" paddingLeft={2} paddingRight={2} backgroundColor={colors().line}>
+              <Index each={main().list}>
                 {(row) => (
                   <text fg={row().warn ? colors().tone : theme.text} wrapMode="none">
                     {row().text}
                   </text>
                 )}
               </Index>
-              <Show when={list().fold}>{(fold) => <text fg={theme.muted}>{fold()}</text>}</Show>
             </box>
           </Show>
-          <Show when={rows().length > 0 && !props.ask.lines}>
-            <box flexDirection="column" marginTop={1} paddingLeft={2} paddingRight={2} backgroundColor={colors().line}>
+          <Show when={main().target.length > 0}>
+            <box flexDirection="column" paddingLeft={2} paddingRight={2} backgroundColor={colors().line}>
               <text fg={theme.text} wrapMode="none">
-                {rows().slice(0, TARGET_ROWS).join("\n")}
+                {main().target.join("\n")}
               </text>
-              <Show when={hiddenRows() > 0}>
-                <text fg={theme.muted}>{`… ${hiddenRows()} more ${hiddenRows() === 1 ? "line" : "lines"}`}</text>
-              </Show>
             </box>
           </Show>
-          <Index each={diffs()}>
-            {(file) => (
-              <box flexDirection="column" marginTop={1}>
-                <Show when={diffs().length > 1}>
+          <Index each={main().files}>
+            {(file, index) => (
+              <box flexDirection="column" marginTop={index > 0 || main().target.length > 0 ? gap() : 0}>
+                <Show when={(props.ask.diff?.length ?? 0) > 1}>
                   <text fg={theme.muted} wrapMode="none">
                     {cutPath(file().path, inner() - 2)}
                   </text>
                 </Show>
-                <DiffView
-                  rows={file().rows}
-                  tail={false}
-                  expanded={false}
-                  filetype={infoStringToFiletype(extname(file().path).slice(1))}
-                />
-                <Show when={file().hidden > 0}>
-                  <text
-                    fg={theme.muted}
-                    paddingLeft={2}
-                  >{`… ${file().hidden} more ${file().hidden === 1 ? "line" : "lines"}`}</text>
+                <Show when={file().rows.length > 0}>
+                  <DiffView
+                    rows={file().rows}
+                    tail={false}
+                    expanded={false}
+                    filetype={infoStringToFiletype(extname(file().path).slice(1))}
+                  />
                 </Show>
               </box>
             )}
           </Index>
-          <Show when={plans().length > 0}>
-            <box flexDirection="column" marginTop={1} paddingLeft={2} paddingRight={2} backgroundColor={colors().line}>
-              <Index each={plans().slice(0, PLAN_ROWS)}>
+          <Show when={main().plans.length > 0}>
+            <box
+              flexDirection="column"
+              marginTop={main().target.length > 0 ? gap() : 0}
+              paddingLeft={2}
+              paddingRight={2}
+              backgroundColor={colors().line}
+            >
+              <Index each={main().plans}>
                 {(row) => (
                   <text wrapMode="none">
                     <span style={{ fg: theme.faint }}>{row().lead}</span>
@@ -348,34 +570,42 @@ export function PermissionBand(props: AskViewProps & { note: boolean }) {
                   </text>
                 )}
               </Index>
-              <Show when={hiddenPlans() > 0}>
-                <text fg={theme.muted}>{`… ${hiddenPlans()} more`}</text>
-              </Show>
             </box>
           </Show>
+        </box>
+      </Show>
+      <Show when={main().fold}>
+        {(fold) => (
+          <box paddingLeft={2} flexShrink={0} backgroundColor={main().files.length > 0 ? undefined : colors().line}>
+            <text fg={theme.muted} wrapMode="none">
+              {fold()}
+            </text>
+          </box>
+        )}
+      </Show>
+      <box flexDirection="column" marginTop={gap()} flexShrink={0} maxHeight={layout().options}>
+        <AskScroll focus={`choice-${cursor()}`}>
+          <Index each={choices()}>
+            {(choice, index) => {
+              const focused = () => !noting() && index === cursor()
+              const color = () => (focused() ? colors().tone : theme.text)
+              const attributes = () => (focused() ? TextAttributes.BOLD : TextAttributes.NONE)
+              return (
+                <box id={`choice-${index}`} flexDirection="row">
+                  <text flexShrink={0} attributes={attributes()}>
+                    <span style={{ fg: colors().tone }}>{focused() ? "❯ " : "  "}</span>
+                    <span style={{ fg: color() }}>{`${index + 1}. `}</span>
+                  </text>
+                  <text wrapMode="word" attributes={attributes()}>
+                    <span style={{ fg: color() }}>{choice().before}</span>
+                    <span style={{ fg: theme.accent }}>{subject(choice())}</span>
+                    <span style={{ fg: color() }}>{choice().after}</span>
+                  </text>
+                </box>
+              )
+            }}
+          </Index>
         </AskScroll>
-      </box>
-      <box flexDirection="column" marginTop={1} flexShrink={0}>
-        <Index each={choices()}>
-          {(choice, index) => {
-            const focused = () => !noting() && index === cursor()
-            const color = () => (focused() ? colors().tone : theme.text)
-            const attributes = () => (focused() ? TextAttributes.BOLD : TextAttributes.NONE)
-            return (
-              <box flexDirection="row">
-                <text flexShrink={0} attributes={attributes()}>
-                  <span style={{ fg: colors().tone }}>{focused() ? "❯ " : "  "}</span>
-                  <span style={{ fg: color() }}>{`${index + 1}. `}</span>
-                </text>
-                <text wrapMode="word" attributes={attributes()}>
-                  <span style={{ fg: color() }}>{choice().before}</span>
-                  <span style={{ fg: theme.accent }}>{subject(choice())}</span>
-                  <span style={{ fg: color() }}>{choice().after}</span>
-                </text>
-              </box>
-            )
-          }}
-        </Index>
       </box>
       <Show when={noting()}>
         <box flexDirection="row" flexShrink={0}>
@@ -395,16 +625,8 @@ export function PermissionBand(props: AskViewProps & { note: boolean }) {
         </box>
       </Show>
       <box flexDirection="row" justifyContent="flex-end" flexShrink={0}>
-        <text fg={theme.faint} flexShrink={1}>
-          {noting()
-            ? NOTE_HINTS
-            : plan()
-              ? fitHints(SCRIPT_HINTS, SHORT_SCRIPT_HINTS, props.width - 4)
-              : props.ask.lines
-                ? fitHints(LINES_HINTS, SHORT_SCRIPT_HINTS, props.width - 4)
-                : noted()
-                  ? fitHints(hints(props.agent), SHORT_HINTS, props.width - 4)
-                  : fitHints(props.ask.escCloses ? CLOSE_HINTS : NO_NOTE_HINTS, SHORT_NO_NOTE_HINTS, props.width - 4)}
+        <text fg={theme.muted} flexShrink={1}>
+          {noting() ? NOTE_HINTS : hints()}
         </text>
       </box>
     </box>

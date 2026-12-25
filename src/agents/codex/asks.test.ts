@@ -12,10 +12,12 @@ import {
   permissions,
 } from "../../../tools/codex/scenarios/asks.ts"
 import { modServers } from "../../../tools/codex/scenarios/mods.ts"
+import type { Ask } from "../../agent/ask.ts"
 import type { AgentEvent } from "../../agent/events.ts"
 import { createSession } from "../../session/session.ts"
-import { createAsks } from "./asks.ts"
+import { createAsks, type Lookup } from "./asks.ts"
 import { readFixture } from "./fixture.ts"
+import type { ToolItem } from "./tools.ts"
 import type { Rpc } from "./transport.ts"
 
 const ROOT = join(import.meta.dir, "..", "..", "..")
@@ -232,12 +234,12 @@ function fakeRpc() {
   return { rpc, sent }
 }
 
-function asksOf() {
+function asksOf(item: Lookup["item"] = () => null) {
   const events: AgentEvent[] = []
   const asks = createAsks({
     thread: "t1",
     cwd: PROJECT,
-    lookup: { item: () => null, subagent: () => null, mcpCall: () => null },
+    lookup: { item, subagent: () => null, mcpCall: () => null },
     tools: () => [],
     tell: (more) => events.push(...more),
     at: () => 5,
@@ -307,6 +309,115 @@ test("a network rule is an option of its own, and its answer goes back as Codex 
   ])
   asks.answer(ask?.id ?? "", { type: "option", option: "network-0", note: null })
   expect(sent).toEqual([{ id: 3, result: { decision: amendment } }])
+})
+
+const lineTexts = (ask: Ask | undefined) => (ask?.preview?.type === "lines" ? ask.preview.lines.map((l) => l.text) : [])
+
+test("a command ask names what the request runs, not its item, and every access a yes gives with it", () => {
+  const item: ToolItem = {
+    type: "commandExecution",
+    id: "c1",
+    command: "/bin/zsh -lc 'cat notes.md'",
+    cwd: PROJECT,
+    status: "inProgress",
+    commandActions: [{ type: "read", command: "cat notes.md", name: "notes.md", path: "notes.md" }],
+  }
+  const { asks, events } = asksOf(() => item)
+  const { rpc } = fakeRpc()
+  const request = (more: object) =>
+    asks.request(rpc, 1, "item/commandExecution/requestApproval", { ...approval("c1"), ...more })
+  request({ command: "/bin/zsh -lc 'cd /tmp && rm -r old'" })
+  request({ command: 'write_stdin --session-id 1 "yes\n"', kind: "writeStdin" })
+  request({
+    command: "/bin/zsh -lc 'cat notes.md'",
+    additionalPermissions: {
+      network: { enabled: true },
+      fileSystem: { read: null, write: ["/x"], entries: [{ path: { type: "path", path: "/x" }, access: "write" }] },
+    },
+  })
+  const [other, stdin, extra] = asked(events)
+  expect([other?.target, other?.title, other?.tool.kind, other?.preview]).toEqual([
+    "cd /tmp && rm -r old",
+    "shell",
+    "shell",
+    null,
+  ])
+  expect([stdin?.target, stdin?.title]).toEqual(['write_stdin --session-id 1 "yes\n"', "terminal input"])
+  expect([extra?.target, extra?.title]).toEqual(["cat notes.md", "read"])
+  expect(lineTexts(extra)).toEqual(["With this access:", "  network access", "  write /x", "", "cat notes.md"])
+})
+
+const special = (value: object) => ({ type: "special", value })
+
+test("a command ask names the folder it runs in when that is not the session's", () => {
+  const { asks, events } = asksOf()
+  const { rpc } = fakeRpc()
+  for (const cwd of [PROJECT, "/elsewhere"])
+    asks.request(rpc, 1, "item/commandExecution/requestApproval", { ...approval("c1"), cwd })
+  expect(asked(events).map((ask) => ask.folder)).toEqual([undefined, "/elsewhere"])
+})
+
+const mcpItem = (id: string): ToolItem => ({
+  type: "mcpToolCall",
+  id,
+  server: "db",
+  tool: id,
+  status: "inProgress",
+  arguments: {},
+})
+
+test("an MCP approval names the tool its request names, not the server's latest call", () => {
+  const events: AgentEvent[] = []
+  const asks = createAsks({
+    thread: "t1",
+    cwd: PROJECT,
+    lookup: { item: mcpItem, subagent: () => null, mcpCall: (_, __, tool) => tool ?? "read" },
+    tools: () => [],
+    tell: (more) => events.push(...more),
+    at: () => 5,
+  })
+  const { rpc } = fakeRpc()
+  const message = 'Allow the db MCP server to run tool "drop"?'
+  const meta = { codex_approval_kind: "mcp_tool_call", persist: ["always"], tool_description: "Reads a row" }
+  const params = { threadId: "t1", serverName: "db", mode: "form", message, ["_meta"]: meta }
+  asks.request(rpc, 1, "mcpServer/elicitation/request", params)
+  const [ask] = asked(events)
+  expect([ask?.title, ask?.call, ask?.options[1]?.subject]).toEqual(["drop", "drop", "drop"])
+  expect([ask?.detail, ask?.reason]).toEqual([message, "Reads a row"])
+})
+
+test("a permission request names every file entry, and one it cannot word shows as it came", () => {
+  const { asks, events } = asksOf()
+  const { rpc } = fakeRpc()
+  const request = (fileSystem: object) =>
+    asks.request(rpc, 1, "item/permissions/requestApproval", {
+      ...approval("c1"),
+      cwd: PROJECT,
+      reason: null,
+      permissions: { network: null, fileSystem },
+    })
+  request({
+    read: null,
+    write: null,
+    entries: [
+      { path: { type: "path", path: "/x" }, access: "write" },
+      { path: special({ kind: "root" }), access: "read" },
+      { path: { type: "glob_pattern", pattern: "/x/**/*.env" }, access: "deny" },
+      { path: special({ kind: "project_roots", subpath: "sub" }), access: "write" },
+      { path: { type: "new" }, access: "write" },
+    ],
+  })
+  request({ entries: [] })
+  const [ask, empty] = asked(events)
+  expect(ask?.target.split("\n")).toEqual([
+    "write /x",
+    "read all files",
+    "deny files matching /x/**/*.env",
+    "write sub in the project folders",
+    '{"path":{"type":"new"},"access":"write"}',
+  ])
+  expect(ask?.options[0]?.subject).toStartWith("5 permissions: write /x, ")
+  expect(empty?.target).toBe('{"network":null,"fileSystem":{"entries":[]}}')
 })
 
 test("a request YellowCode does not know gets an error", () => {

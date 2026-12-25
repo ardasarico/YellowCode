@@ -8,9 +8,9 @@ import type { EffortId, ModelRef, ModeId, Outcome, PromptId } from "../../agent/
 import type { CommandRow, ListName, ModeRow } from "../../agent/lists.ts"
 import { suggestFiles } from "../../input/files.ts"
 import { log } from "../../log/log.ts"
-import { firstUntrusted } from "../../session/settings.ts"
 import { homePath } from "../../paths.ts"
-import { queue, stdioTransport, type Transport } from "../codex/transport.ts"
+import { folderTrusted } from "../../trust/folder.ts"
+import { Crashed, crashOf, queue, startFailure, stdioTransport, type Exit, type Transport } from "../codex/transport.ts"
 import { createAsks } from "./asks.ts"
 import { PI, PI_CAPS, PI_NAME } from "./caps.ts"
 import { extensionFile, heldIn, MCP_VAR, piMcp, replaces } from "./mcp.ts"
@@ -20,7 +20,6 @@ import { modelGroups, readModels, type PiModel } from "./models.ts"
 import { promptMap, type PromptMap } from "./prompts.ts"
 import { findSession, listSessions, readSession } from "./sessions.ts"
 import { answerOnce } from "./titles.ts"
-import { untrustedFolder } from "./trust.ts"
 import { createTranslator, type Via } from "./translate.ts"
 import {
   clearedQueue,
@@ -40,8 +39,6 @@ const REQUEST_MS = 60_000
 const GONE = { text: "Pi stopped responding", detail: [] }
 const DOWN = "Pi is not running"
 const IDLE = "Pi is not running a turn"
-const UNTRUSTED =
-  "Pi does not trust this project, so its skills and .pi files are off. Trust it in Pi's own screen to use them."
 
 // Pi asks no approval for any tool; the prompt shows this mode in the warning colors.
 export const NO_APPROVALS: ModeRow = {
@@ -63,8 +60,6 @@ export type Deps = {
   extensions: string
   // Where pi's folders are found (PI_CODING_AGENT_DIR and the like).
   env: Record<string, string | undefined>
-  // Whether the notice that pi leaves the files of the project in `folder` off is still to show; asking marks it shown.
-  firstUntrusted(folder: string): boolean
 }
 
 const realDeps: Deps = {
@@ -72,10 +67,9 @@ const realDeps: Deps = {
   prompts: promptMap(homePath("pi-prompts")),
   extensions: homePath("pi-extensions"),
   env: process.env,
-  firstUntrusted: (folder) => firstUntrusted(PI, folder),
   spawn: (cwd, args, env = {}) =>
     stdioTransport({
-      command: ["pi", "--mode", "rpc", ...args],
+      command: ["pi", "--mode", "rpc", folderTrusted(cwd) ? "--approve" : "--no-approve", ...args],
       cwd,
       env: {
         ...Object.fromEntries(
@@ -101,6 +95,7 @@ type Client = {
   answer(id: string, reply: Record<string, unknown>): void
   // pi's lines that are not responses, in order. Ends when pi does.
   events: AsyncIterable<unknown>
+  exited: Promise<Exit>
   close(): Promise<void>
 }
 
@@ -108,6 +103,8 @@ function client(transport: Transport): Client {
   let next = 0
   const waiting = new Map<string, { type: string; resolve(data: unknown): void; reject(error: Error): void }>()
   const lines = queue<unknown>()
+  // Nothing answers once pi's output ended, and a write to it reports nothing.
+  let done = false
   void (async () => {
     for await (const raw of transport.messages) {
       const reply = response.safeParse(raw)
@@ -125,12 +122,14 @@ function client(transport: Transport): Client {
       if (reply.data.success) pending.resolve(reply.data.data)
       else pending.reject(new Error(reply.data.error ?? `pi refused ${pending.type}`))
     }
+    done = true
     for (const pending of waiting.values()) pending.reject(new Error(DOWN))
     waiting.clear()
     lines.end()
   })()
   return {
     command(type, fields = {}) {
+      if (done) return Promise.reject(new Error(DOWN))
       const id = `yc-${++next}`
       return new Promise((resolve, reject) => {
         const timer = setTimeout(() => {
@@ -161,6 +160,7 @@ function client(transport: Transport): Client {
       transport.send({ type: "extension_ui_response", id, ...reply })
     },
     events: lines.items,
+    exited: transport.exited,
     close: () => transport.close(),
   }
 }
@@ -197,8 +197,9 @@ async function open(
     if (!state) throw new Error("Pi gave a state YellowCode cannot read")
     return { pi, state }
   } catch (error) {
+    const failure = await startFailure("Pi", pi.exited, error)
     await pi.close()
-    throw error
+    throw failure
   }
 }
 
@@ -245,7 +246,7 @@ function mcpLaunch(
   version: string,
   deps: Deps,
 ): { args: string[]; env: Record<string, string> } {
-  const mcp = piMcp(options, version)
+  const mcp = piMcp(options, version, folderTrusted(options.cwd) ? null : options.cwd)
   const { extension, held } = mcp
   const flags = [...mcp.flags, ...pluginArgs(options, version, mcp.flags)]
   for (const { name, problem } of held) {
@@ -291,6 +292,10 @@ async function start(options: StartOptions, deps: Deps): Promise<Agent> {
   const tell = (...events: AgentEvent[]) => {
     for (const one of events) out.push(one)
   }
+  // A run asked for that has not begun: there is none to stop yet, so an Esc waits for it.
+  let starting: { stop: boolean } | null = null
+  // The close of a pi whose events could not be read; a restart waits for it.
+  let closing: Promise<void> = Promise.resolve()
   // Waiting for the translator to see the run end.
   const runEnd: (() => void)[] = []
   const ranOut = () => {
@@ -364,35 +369,56 @@ async function start(options: StartOptions, deps: Deps): Promise<Agent> {
     return events.map((one) => (one.type === "turn.end" ? { ...one, sessionCostUsd: cost } : one))
   }
 
+  async function handle(raw: unknown): Promise<void> {
+    if (isRecord(raw) && raw["type"] === "extension_ui_request") {
+      tell(...request(raw))
+      return
+    }
+    const parsed = event.safeParse(raw)
+    if (!parsed.success) {
+      tell(
+        isRecord(raw) && typeof raw["type"] === "string"
+          ? { type: "seen", at: now() }
+          : { type: "unreadable", what: "pi", at: now() },
+      )
+      return
+    }
+    if (parsed.data.type === "thinking_level_changed") {
+      thinking = parsed.data.level
+      tell({ type: "effort", effort: parsed.data.level, at: now() })
+      return
+    }
+    const events = translator.event(parsed.data, now())
+    for (const one of events) if (one.type === "user" && !one.history) told.push(one.prompt)
+    tell(...(await settled(events)))
+    if (!translator.running()) return ranOut()
+    if (starting === null) return
+    const { stop } = starting
+    starting = null
+    if (stop) void stopRun()
+  }
+
   async function pump(own: Client): Promise<void> {
     for await (const raw of own.events) {
-      if (isRecord(raw) && raw["type"] === "extension_ui_request") {
-        tell(...request(raw))
-        continue
+      try {
+        // oxlint-disable-next-line no-await-in-loop -- in the order pi wrote them
+        await handle(raw)
+      } catch (error) {
+        // A run whose end is lost would stay open for good, so that one still ends the session.
+        if (isRecord(raw) && raw["type"] === "agent_settled") throw error
+        log.error("pi: cannot translate an event", error)
+        // pi waits for an answer to what an extension asks.
+        if (isRecord(raw) && raw["type"] === "extension_ui_request" && typeof raw["id"] === "string")
+          own.answer(raw["id"], { cancelled: true })
+        tell({ type: "unreadable", what: "pi", at: now() })
       }
-      const parsed = event.safeParse(raw)
-      if (!parsed.success) {
-        tell(
-          isRecord(raw) && typeof raw["type"] === "string"
-            ? { type: "seen", at: now() }
-            : { type: "unreadable", what: "pi", at: now() },
-        )
-        continue
-      }
-      if (parsed.data.type === "thinking_level_changed") {
-        thinking = parsed.data.level
-        tell({ type: "effort", effort: parsed.data.level, at: now() })
-        continue
-      }
-      const events = translator.event(parsed.data, now())
-      for (const one of events) if (one.type === "user" && !one.history) told.push(one.prompt)
-      tell(...(await settled(events)))
-      if (!translator.running()) ranOut()
     }
     ranOut()
     if (closed || own !== pi) return
     ended = true
-    tell(...asks.gone(now()), ...translator.gone(now()), { type: "ended", problem: GONE, at: now() })
+    const problem = await crashOf("Pi", own.exited)
+    if (closed) return
+    tell(...asks.gone(now()), ...translator.gone(now(), problem.text), { type: "ended", problem, at: now() })
   }
 
   const follow = (own: Client) =>
@@ -400,7 +426,16 @@ async function start(options: StartOptions, deps: Deps): Promise<Agent> {
       log.error("pi: the event pump failed", error)
       if (closed || ended || own !== pi) return
       ended = true
-      tell({ type: "ended", problem: GONE, at: now() })
+      closing = own.close()
+      ranOut()
+      const left = asks.gone(now())
+      // The failure may come from the translator itself; the chat still has to hear that the session ended.
+      try {
+        left.push(...translator.gone(now()))
+      } catch (failure) {
+        log.error("pi: cannot settle the open steps", failure)
+      }
+      tell(...left, { type: "ended", problem: GONE, at: now() })
     })
 
   const info: SessionInfo = {
@@ -447,18 +482,21 @@ async function start(options: StartOptions, deps: Deps): Promise<Agent> {
 
   // A session opened at a prompt is copied up to before it.
   if (options.resume?.fork && options.resume.at !== null) {
-    const entry = entryOf(deps.prompts.read(session), options.resume.at) ?? (await listedEntry(options.resume.at))
-    const copied =
-      entry === null ? null : forked.safeParse(await pi.command("fork", { entryId: entry }).catch(() => null))
-    const reopened = copied?.success && !copied.data.cancelled ? stateOf(await pi.command("get_state")) : null
-    if (!reopened) {
+    try {
+      const entry = entryOf(deps.prompts.read(session), options.resume.at) ?? (await listedEntry(options.resume.at))
+      const copied =
+        entry === null ? null : forked.safeParse(await pi.command("fork", { entryId: entry }).catch(() => null))
+      const reopened = copied?.success && !copied.data.cancelled ? stateOf(await pi.command("get_state")) : null
+      if (!reopened) throw new Error("Pi could not copy the session at that prompt")
+      deps.prompts.add(reopened.sessionId, [...deps.prompts.read(session)])
+      state = reopened
+      session = reopened.sessionId
+      info.id = session
+    } catch (error) {
+      const failure = await startFailure("Pi", pi.exited, error)
       await pi.close()
-      throw new Error("Pi could not copy the session at that prompt")
+      throw failure
     }
-    deps.prompts.add(reopened.sessionId, [...deps.prompts.read(session)])
-    state = reopened
-    session = reopened.sessionId
-    info.id = session
   }
 
   tell(
@@ -471,24 +509,29 @@ async function start(options: StartOptions, deps: Deps): Promise<Agent> {
     { type: "mode", mode: NO_APPROVALS.id, at: now() },
     { type: "lists", lists: { modes: [NO_APPROVALS] }, at: now() },
   )
-  const untrusted = options.plain ? null : untrustedFolder(options.cwd, deps.env)
-  if (untrusted !== null && deps.firstUntrusted(untrusted))
-    tell({ type: "notice", level: "info", text: UNTRUSTED, at: now() })
   follow(pi)
 
   async function go(prompt: Prompt, via: Via, late = false): Promise<Outcome> {
     // pi says the prompt back whole, and the translator knows it by that text.
     const text = prompt.context === null ? prompt.text : `${prompt.context}\n\n${prompt.text}`
-    translator.sent(prompt, text, via, late)
+    translator.sent(prompt, text, via, late || prompt.waits === true)
     const type = via === "start" ? "prompt" : via === "steer" ? "steer" : "follow_up"
     const images = prompt.images.map((image) => ({ type: "image", data: image.base64, mimeType: image.mediaType }))
+    const own = via === "start" && starting === null && !translator.running() ? (starting = { stop: false }) : null
     try {
       const reply = promptReply.safeParse(
         await pi.command(type, { message: text, ...(images.length > 0 ? { images } : {}) }),
       )
-      if (reply.success && reply.data.disposition === "handled") tell(...translator.handled(prompt.id, text, now()))
+      if (reply.success && reply.data.disposition === "handled") {
+        if (starting === own) starting = null
+        tell(...translator.handled(prompt.id, text, now()))
+      }
       return { ok: true, note: null }
     } catch (error) {
+      if (own !== null && starting === own) {
+        starting = null
+        if (own.stop) tell({ type: "interrupt", state: "refused", at: now() })
+      }
       translator.forget(prompt.id)
       throw error
     }
@@ -513,6 +556,7 @@ async function start(options: StartOptions, deps: Deps): Promise<Agent> {
   // While a turn runs a prompt is steered into it or queued after it; a turn that ended meanwhile leaves it to start
   // one of its own.
   async function send(prompt: Prompt): Promise<Outcome> {
+    await changing
     if (ended || closed) return { ok: false, problem: DOWN }
     try {
       if (pendingCut !== null) await takeCut(pendingCut)
@@ -540,12 +584,22 @@ async function start(options: StartOptions, deps: Deps): Promise<Agent> {
     return { ok: true, note: null }
   }
 
-  // Esc: pi's queue is taken back before the turn stops, since pi keeps it but runs it only with the next prompt.
-  // What waited is sent again in order and runs next, as on the other agents.
   async function interrupt(): Promise<Outcome> {
     if (ended || closed) return { ok: false, problem: DOWN }
-    if (!translator.running()) return { ok: false, problem: IDLE }
+    const running = translator.running()
+    if (!running && starting === null) {
+      tell({ type: "interrupt", state: "refused", at: now() })
+      return { ok: false, problem: IDLE }
+    }
     tell({ type: "interrupt", state: "asked", at: now() })
+    if (running) return stopRun()
+    if (starting !== null) starting.stop = true
+    return { ok: true, note: null }
+  }
+
+  // Esc: pi's queue is taken back before the turn stops, since pi keeps it but runs it only with the next prompt.
+  // What waited is sent again in order and runs next, as on the other agents.
+  async function stopRun(): Promise<Outcome> {
     let held: Prompt[] = []
     let stopped = false
     try {
@@ -609,22 +663,29 @@ async function start(options: StartOptions, deps: Deps): Promise<Agent> {
     try {
       if (saved.mcpServers) options = { ...options, mcpServers: saved.mcpServers, ownMcp: saved.ownMcp }
       const again = mcpLaunch(options, version, deps)
+      await closing
       const next = await open(
         deps,
         options.cwd,
         ["--session-id", session, ...leanArgs(options), ...again.args],
         again.env,
       )
+      if (closed) {
+        await next.pi.close()
+        return { ok: false, problem: DOWN }
+      }
       pi = next.pi
       state = next.state
       told = []
+      starting = null
       ended = false
       tell({ type: "ready", at: now() })
       follow(pi)
       return { ok: true, note: null }
     } catch (error) {
       const problem = problemOf(error)
-      tell({ type: "ended", problem: { text: problem, detail: [] }, at: now() })
+      const end = error instanceof Crashed ? error.end : { text: problem, detail: [] }
+      tell({ type: "ended", problem: end, at: now() })
       return { ok: false, problem }
     }
   }
@@ -640,8 +701,17 @@ async function start(options: StartOptions, deps: Deps): Promise<Agent> {
     }
   }
 
+  // A prompt sent right after a model or thinking change waits for it, so it runs with it. One change at a time, so a
+  // level picked meanwhile is not undone by a model switch putting the old one back.
+  let changing: Promise<unknown> = Promise.resolve()
+  function change(what: string, run: () => Promise<unknown>): Promise<Outcome> {
+    const done = changing.then(() => act(what, run))
+    changing = done
+    return done
+  }
+
   const setModel = (choice: ModelRef) =>
-    act("the model switch", async () => {
+    change("the model switch", async () => {
       // pi resets the thinking level on every set_model, even to the model it runs.
       if (model?.provider === choice.provider && model.id === choice.id) return
       const before = thinking
@@ -668,7 +738,7 @@ async function start(options: StartOptions, deps: Deps): Promise<Agent> {
     })
 
   const setEffort = (level: EffortId | null) =>
-    act("the thinking level", async () => {
+    change("the thinking level", async () => {
       if (level === null) return
       await pi.command("set_thinking_level", { level })
       thinking = level
@@ -761,7 +831,7 @@ export function piKind(deps: Partial<Deps> = {}): AgentKind {
     oneShot: answerOnce,
     async listModels(cwd) {
       await usable(merged)
-      const pi = client(merged.spawn(cwd, ["--no-session"]))
+      const pi = client(merged.spawn(cwd, ["--no-session", "--no-mcp"]))
       try {
         return modelGroups(readModels(await pi.command("get_available_models")))
       } finally {

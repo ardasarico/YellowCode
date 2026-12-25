@@ -1,6 +1,6 @@
-import { createSignal, Show } from "solid-js"
+import { createMemo, createSignal, Show } from "solid-js"
 import type { PickerGroup, PickerModel } from "../models/picker.ts"
-import { type Definition, fileOf, loadDefinitions, writeModel } from "../subagents/definitions.ts"
+import { type Definition, fileOf, loadDefinitions, projectAgentsOff, writeModel } from "../subagents/definitions.ts"
 import { modelText } from "../subagents/children.ts"
 import { theme } from "../theme/theme.ts"
 import { Dialog } from "./dialog/dialog.tsx"
@@ -23,6 +23,9 @@ export function AgentsDialog(props: {
   const [definitions, setDefinitions] = createSignal(read())
   const [picking, setPicking] = createSignal<Definition | null>(null)
   const [notice, setNotice] = createSignal("")
+  const off = createMemo(() =>
+    projectAgentsOff(props.cwd) ? "This project's agent files are off · /trust changes it" : "",
+  )
   const [selected, setSelected] = createSignal<string | undefined>()
 
   const groupOf = (agent: Definition) => props.groups.find((group) => group.provider === agent.provider)
@@ -86,7 +89,7 @@ export function AgentsDialog(props: {
             { action: "close", key: "esc" },
           ]}
           footerStyle="keys"
-          notice={notice()}
+          notice={notice() || off()}
           search={false}
           view="agents"
           width={72}

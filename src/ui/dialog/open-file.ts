@@ -32,7 +32,7 @@ const OPENER = process.platform === "darwin" ? "open" : "xdg-open"
 
 async function open(args: string[], command = OPENER): Promise<boolean> {
   try {
-    const child = Bun.spawn([command, ...args], { stdout: "ignore", stderr: "pipe" })
+    const child = Bun.spawn([command, ...args], { env: process.env, stdout: "ignore", stderr: "pipe" })
     if ((await child.exited) === 0) return true
     log.warn("open failed", await new Response(child.stderr).text())
   } catch (error) {

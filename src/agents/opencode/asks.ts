@@ -9,6 +9,7 @@ import type {
   QuestionPage,
 } from "../../agent/ask.ts"
 import type { TaskId, ToolId } from "../../agent/ids.ts"
+import { otherFolder } from "../folder.ts"
 import { absolute, editFiles, kindOf } from "./tools.ts"
 import type { Form, FormField, PermissionRequest } from "./wire/asks.ts"
 
@@ -28,12 +29,13 @@ const blankAsk = () => ({
 const DECISIONS = ["once", "always", "reject"] as const
 type Decision = (typeof DECISIONS)[number]
 
-// What a permission ask knows beyond the request: its call and the call's tool, if the stream told them, and the
-// subagent that asks. `lasting: false` leaves out the always: opencode saves it for every session of the project,
+// What a permission ask knows beyond the request: its call, the call's tool and input, if the stream told them, and
+// the subagent that asks. `lasting: false` leaves out the always: opencode saves it for every session of the project,
 // wider than a session YellowCode does not keep.
 export type AskFrom = {
   call: ToolId | null
   tool: string | null
+  input?: Record<string, unknown> | null
   by: TaskId | null
   directory: string
   lasting?: boolean
@@ -44,6 +46,7 @@ export type AskFrom = {
 export function permissionAsk(request: PermissionRequest, from: AskFrom): Ask {
   const save = from.lasting === false ? [] : (request.save ?? [])
   const name = from.tool ?? request.action
+  const folder = otherFolder(from.input?.["workdir"], from.directory)
   const kind = kindOf(name)
   const writes = [kind, kindOf(request.action)].some((known) => known === "edit" || known === "write")
   // opencode saves "*" for an edit's or a write's always, which allows every edit and write in the project.
@@ -68,6 +71,7 @@ export function permissionAsk(request: PermissionRequest, from: AskFrom): Ask {
     title: name,
     input: { resources: request.resources },
     target: request.resources.join("\n"),
+    ...(folder ? { folder } : {}),
     preview: diffOf(request.metadata, from.directory),
     writes: writes ? request.resources.map((path) => absolute(path, from.directory)) : [],
     by: from.by,

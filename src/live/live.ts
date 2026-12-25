@@ -1,0 +1,61 @@
+import type { Accessor, Setter } from "solid-js"
+import type { Agent, AgentKind, Prompt, StartOptions } from "../agent/agent.ts"
+import type { SessionKind } from "../agent/registry.ts"
+import type { HistoryCursor, SessionEntry, SessionRef } from "../agent/sessions.ts"
+import type { ClaudeHooks } from "../agents/claude/agent.ts"
+import type { InputProvider } from "../input/provider.ts"
+import type { SharedMcp } from "../mcp/handover.ts"
+import type { SessionStore } from "../session/session.ts"
+import type { Subagents } from "../subagents/tool.ts"
+
+export type Back = { ok: true } | { ok: false; problem: string | null }
+
+// How the app runs one kind of agent.
+export type Runner = {
+  kind: SessionKind & Pick<AgentKind, "detect" | "heldElsewhere" | "oneShot" | "fileHistory">
+  provider: InputProvider
+  // The store follows the agent's events. Claude's agent still feeds the store itself, and brings the hooks the app
+  // still needs of it; an agent of another kind brings none. `goBack` takes the cut before a message after a rewind
+  // goes out, so the chat shows it only once the conversation went back; an agent without one takes the cut with the
+  // send. Not ok: the message does not go out; `problem` null when there is nothing to tell.
+  start(
+    options: StartOptions,
+    store: SessionStore,
+  ): Promise<{ agent: Agent; hooks: Partial<ClaudeHooks>; goBack?: () => Promise<Back> }>
+  // The prompt in the chat at Enter, before it goes out; the store's own showEarly for an agent without one.
+  show?: (store: SessionStore, prompt: Prompt) => void
+  // The agent puts the `!` commands of Prompt.shells into the message itself; for one that does not, they go ahead of
+  // the text with the context.
+  takesShells: boolean
+  // The agent finds a command in a message's text itself; one that does not needs its list told first.
+  takesCommands: boolean
+  // The agent starts over on a typed /clear itself; otherwise YellowCode starts a new session of it.
+  clears: boolean
+}
+
+// A running agent and the store its events go to.
+export type Live = {
+  runner: Runner
+  agent: Agent
+  store: SessionStore
+  hooks: Partial<ClaudeHooks>
+  goBack?: () => Promise<Back>
+  // The subagents its model started; a claude that clears itself gets new ones.
+  subagents: Subagents
+  // The shared MCP servers it was given.
+  mcp: SharedMcp
+}
+
+// A saved session on the screen, and the cursor of the part before what is read of it.
+export type View = {
+  entry: SessionEntry
+  session: SessionStore
+  earlier: Accessor<HistoryCursor | null>
+  setEarlier: Setter<HistoryCursor | null>
+}
+
+// The agent of the moment, compared by identity: Claude's changes with each claude its agent starts.
+export const runOf = (running: Live) => running.hooks.run ?? running.agent
+
+// Sessions of different agents may share an id.
+export const sameSession = (a: SessionRef, b: SessionRef) => a.agent === b.agent && a.id === b.id

@@ -1,5 +1,5 @@
 import { infoStringToFiletype, StyledText, type CodeRenderable, type SyntaxStyle, type TextChunk } from "@opentui/core"
-import { createEffect, createSignal, on, onCleanup, onMount, Show, untrack } from "solid-js"
+import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show, untrack } from "solid-js"
 import { syntaxStyle, theme } from "../../theme/theme.ts"
 
 // One gutter row per visual line: the line number on a line's first row, blank on its wrapped rows.
@@ -41,7 +41,8 @@ export function CodeBlock(props: {
   let code: CodeRenderable | undefined
   let highlighted: { content: string; chunks: TextChunk[]; style: SyntaxStyle } | undefined
   const initialCode = untrack(() => props.code)
-  const digits = () => String(props.code.split("\n").length).length
+  // `update` runs outside any owner, so it must not read a prop: a conditional one would make a memo that stays.
+  const digits = createMemo(() => String(props.code.split("\n").length).length)
   const [gutter, setGutter] = createSignal("")
   const update = () => {
     if (code) setGutter(gutterText(code.lineInfo.lineSources, digits()))

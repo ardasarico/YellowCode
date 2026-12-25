@@ -28,9 +28,8 @@ export const NOTIFICATIONS = ["all", "waiting", "off"] as const
 export type NotificationSetting = (typeof NOTIFICATIONS)[number]
 
 // What YellowCode keeps for one agent, under the agent's id. `warned`: the agent's one-time warning was shown;
-// `replacedTold`: the names whose notice about a shared server over the agent's own was shown; `untrustedTold`: the
-// project folders whose notice that the agent leaves their files off was shown.
-export type AgentPrefs = { defaultMode?: ModeId; warned?: boolean; replacedTold?: string[]; untrustedTold?: string[] }
+// `replacedTold`: the names whose notice about a shared server over the agent's own was shown.
+export type AgentPrefs = { defaultMode?: ModeId; warned?: boolean; replacedTold?: string[] }
 
 // Models by modelKey: `favorites` are the ones Shift+←→ walks, `hidden` the ones /model leaves out.
 export type ModelMarks = { favorites: string[]; hidden: string[] }
@@ -64,6 +63,8 @@ export type StoredSettings = {
   agents: Record<AgentKindId, AgentPrefs>
   // How many subagents run at once; the others wait.
   maxSubagents: number
+  // How many days rewind keeps its copies of files, in every project.
+  rewindDays: number
   // "off": the providers' own configured MCP servers stay out of YellowCode's sessions.
   ownMcpServers: "on" | "off"
   // "off": a provider starts without the plugins installed in it, where it can (caps.pluginsOff).
@@ -90,6 +91,7 @@ export const DEFAULT_SETTINGS: StoredSettings = {
   lastModel: undefined,
   agents: {},
   maxSubagents: 6,
+  rewindDays: 7,
   ownMcpServers: "on",
   providerPlugins: "off",
   memory: "on",
@@ -164,6 +166,7 @@ const Updates = z.enum(CHANNELS)
 const DefaultAgent = z.string()
 export const MAX_SUBAGENTS = 10
 const MaxSubagents = z.number().int().min(1).max(MAX_SUBAGENTS)
+const RewindDays = z.number().int().min(1).max(3650)
 const OnOff = z.enum(["on", "off"])
 const Memory = z.enum(["on", "off", "provider"])
 const Providers = z.array(z.string()).min(1)
@@ -181,7 +184,6 @@ const AgentEntry = z.object({
   favoriteModels: FavoriteModels,
   warned: z.boolean().optional(),
   replacedTold: z.array(z.string()).optional(),
-  untrustedTold: z.array(z.string()).optional(),
 })
 const ClaudeEntry = z.object({
   defaultMode: Permission.optional(),
@@ -249,6 +251,16 @@ function salvage(text: string): Record<string, unknown> {
   return stored
 }
 
+// The fields of an agent's entry that hold what they should; null when none does and one does not.
+function readEntry(agent: string, entry: unknown): { fields: z.output<typeof AgentEntry> | null; bad: boolean } {
+  const schema = agent === CLAUDE_ENTRY ? ClaudeEntry : AgentEntry
+  const whole = schema.safeParse(entry)
+  if (whole.success) return { fields: whole.data, bad: false }
+  const shape = new Map<string, z.ZodType>(Object.entries(schema.shape))
+  const good = Object.entries(asStored(entry) ?? {}).filter(([key, value]) => shape.get(key)?.safeParse(value).success)
+  return { fields: good.length > 0 ? schema.parse(Object.fromEntries(good)) : null, bad: true }
+}
+
 // Each agent's entry stands alone, so a bad one leaves the others. Its old favorites go to `favorites`.
 function readAgents(
   stored: Record<string, unknown>,
@@ -261,12 +273,10 @@ function readAgents(
     if (entries.success) {
       agents = {}
       for (const [agent, entry] of Object.entries(entries.data)) {
-        const parsed = (agent === CLAUDE_ENTRY ? ClaudeEntry : AgentEntry).safeParse(entry)
-        if (!parsed.success) {
-          invalid.push(`agents.${agent}`)
-          continue
-        }
-        const { favoriteModels = [], ...prefs } = parsed.data
+        const { fields, bad } = readEntry(agent, entry)
+        if (bad) invalid.push(`agents.${agent}`)
+        if (!fields) continue
+        const { favoriteModels = [], ...prefs } = fields
         favorites.push(...favoriteModels.map((model) => joinKey(agent, model)))
         agents[agent] = prefs
       }
@@ -309,11 +319,21 @@ function readStored(stored: Record<string, unknown>) {
   read("updates", Updates)
   read("defaultAgent", DefaultAgent)
   read("maxSubagents", MaxSubagents)
+  read("rewindDays", RewindDays)
   read("ownMcpServers", OnOff)
   read("providerPlugins", OnOff)
   read("memory", Memory)
   read("keys", Shortcuts)
   return { settings: { ...DEFAULT_SETTINGS, ...found }, found, invalid }
+}
+
+// settings.json.bak, or the next number when that holds an earlier broken file.
+function freeBackup(path: string): string {
+  const now = readFileSync(path)
+  for (let count = 1; ; count++) {
+    const backup = count === 1 ? `${path}.bak` : `${path}.bak.${count}`
+    if (!existsSync(backup) || readFileSync(backup).equals(now)) return backup
+  }
 }
 
 // Files that exist but could not be read: saving would replace what the user still has there.
@@ -339,14 +359,14 @@ export function loadSettings(path = homePath("settings.json"), repair = true): L
     const problem = invalid.length > 0 ? `settings.json: invalid ${invalid.join(", ")}, using the default` : null
     return { settings, problem, backup: null }
   }
-  const { settings, found } = readStored(asStored(parseJsonc(text)) ?? salvage(text))
+  const raw = asStored(parseJsonc(text)) ?? salvage(text)
+  const { settings } = readStored(raw)
   if (!repair) return { settings, problem: "settings.json is broken", backup: null }
-  const backup = `${path}.bak`
+  const backup = freeBackup(path)
   let fixed = false
   try {
-    // The first backup holds the user's own bytes; a later repair would only copy over them.
-    if (!existsSync(backup)) copyFileSync(path, backup)
-    fixed = saveSettings(found, path)
+    copyFileSync(path, backup)
+    fixed = writeObject(upgraded(raw), path)
   } catch (error) {
     log.warn("cannot archive the settings", error)
   }
@@ -355,12 +375,11 @@ export function loadSettings(path = homePath("settings.json"), repair = true): L
     : { settings, problem: "settings.json is broken, cannot repair it", backup: null }
 }
 
-// `kept` is written as it is and wins over `settings`.
-export function saveSettings(
-  settings: Partial<StoredSettings>,
-  path = homePath("settings.json"),
-  kept: Record<string, unknown> = {},
-): boolean {
+export function saveSettings(settings: Partial<StoredSettings>, path = homePath("settings.json")): boolean {
+  return writeObject(Object.fromEntries(Object.entries(settings).filter(([key]) => key in DEFAULT_SETTINGS)), path)
+}
+
+function writeObject(object: Record<string, unknown>, path: string): boolean {
   if (unreadable.has(path)) {
     setFailedSaves((count) => count + 1)
     return false
@@ -376,8 +395,7 @@ export function saveSettings(
   const temp = `${target}.${process.pid}.tmp`
   try {
     mkdirSync(dirname(target), { recursive: true })
-    const stored = Object.fromEntries(Object.entries(settings).filter(([key]) => key in DEFAULT_SETTINGS))
-    writeFileSync(temp, `${JSON.stringify({ ...stored, ...kept }, null, 2)}\n`)
+    writeFileSync(temp, `${JSON.stringify(object, null, 2)}\n`)
     renameSync(temp, target)
     return true
   } catch (error) {
@@ -388,27 +406,87 @@ export function saveSettings(
   }
 }
 
-// The file's top-level object, or null when the file is missing, cannot be read or is not a JSON object.
-function readObject(path: string): Record<string, unknown> | null {
+// The file's top-level object, null when it is not a JSON object, "missing" when there is no file. Throws when it
+// cannot be read.
+function readObject(path: string): Record<string, unknown> | "missing" | null {
+  let text: string
   try {
-    const parsed = parseJson(readFileSync(path, "utf8").replace(/^\uFEFF/, ""))
-    return parsed.ok ? asStored(parsed.value) : null
-  } catch {
-    return null
+    text = readFileSync(path, "utf8")
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") return "missing"
+    throw error
   }
+  const parsed = parseJson(text.replace(/^\uFEFF/, ""))
+  return parsed.ok ? asStored(parsed.value) : null
+}
+
+// The file's object with the fields of older versions in their new places; all else stays as it is.
+function upgraded(raw: Record<string, unknown>): Record<string, unknown> {
+  const { found } = readStored(raw)
+  const { [LEGACY_MODE]: mode, ...result } = raw
+  if ("providers" in raw) delete result["defaultAgent"]
+  const agents = asStored(raw["agents"])
+  const entries = Object.entries(agents ?? {}).map(([agent, entry]) => {
+    const { favoriteModels, ...rest } = asStored(entry) ?? {}
+    return [agent, favoriteModels === undefined ? entry : rest] as const
+  })
+  if (agents) result["agents"] = Object.fromEntries(entries)
+  if (mode !== undefined && found.agents?.[CLAUDE_ENTRY]?.defaultMode !== undefined)
+    result["agents"] = merged("agents", result, { agents: found.agents }, found)
+  if (found.models) result["models"] = merged("models", result, { models: found.models }, found)
+  return result
+}
+
+// The setting as it goes into the file: what the file holds inside `agents` and `models` that this version does not
+// know or could not read stays.
+function merged(
+  key: keyof StoredSettings,
+  raw: Record<string, unknown>,
+  settings: Partial<StoredSettings>,
+  read: Partial<StoredSettings>,
+): unknown {
+  if (key === "models") return { ...asStored(raw["models"]), ...settings.models }
+  if (key !== "agents") return settings[key]
+  const agents = { ...asStored(raw["agents"]) }
+  for (const [agent, prefs] of Object.entries(settings.agents ?? {})) {
+    const entry = { ...asStored(agents[agent]) }
+    // One that was read from the file and is gone now was reset.
+    for (const name of Object.keys(read.agents?.[agent] ?? {})) delete entry[name]
+    for (const [name, value] of Object.entries(prefs)) if (value !== undefined) entry[name] = value
+    agents[agent] = entry
+  }
+  return agents
 }
 
 // Writes `key` over the file as it is now, so what another YellowCode saved since this one read the file stays. So
 // does what this version cannot read there, a key it does not know or a value that fails its check, unless it is `key`.
-// When the file is missing or cannot be read as JSON, all of `settings` is written.
+// A missing file gets all of `settings`. One the user broke by hand since is repaired and backed up first, as at a start.
 export function saveChange(
   key: keyof StoredSettings,
   settings: Partial<StoredSettings>,
   path = homePath("settings.json"),
 ): boolean {
-  const json = unreadable.has(path) ? null : readObject(path)
-  if (json === null) return saveSettings(settings, path)
-  const { settings: current, found } = readStored(json)
-  const kept = Object.entries(json).filter(([name]) => name !== key && !(name in found) && !OLD_KEYS.includes(name))
-  return saveSettings({ ...current, [key]: settings[key] }, path, Object.fromEntries(kept))
+  if (unreadable.has(path)) return saveSettings(settings, path)
+  let json: ReturnType<typeof readObject>
+  try {
+    json = readObject(path)
+    if (json === null) {
+      const { problem } = loadSettings(path)
+      log.warn("the settings were broken when a change was saved", problem)
+      json = readObject(path)
+    }
+  } catch (error) {
+    log.warn("cannot read the settings to save a change", error)
+    json = null
+  }
+  if (json === null) {
+    setFailedSaves((count) => count + 1)
+    return false
+  }
+  if (json === "missing") return saveSettings(settings, path)
+  const object = upgraded(json)
+  const value = merged(key, object, settings, readStored(object).found)
+  if (value === undefined) delete object[key]
+  else object[key] = value
+  return writeObject(object, path)
 }

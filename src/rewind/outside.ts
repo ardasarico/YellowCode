@@ -1,5 +1,5 @@
 /* oxlint-disable no-await-in-loop */
-import { accessSync, constants, lstatSync, readFileSync, renameSync, rmSync, unlinkSync } from "node:fs"
+import { accessSync, constants, lstatSync, readFileSync, renameSync, rmSync, statSync, unlinkSync } from "node:fs"
 import { dirname, isAbsolute, join } from "node:path"
 import { log } from "../log/log.ts"
 import { gitEnv, runGit, writeBeside } from "./common.ts"
@@ -47,15 +47,15 @@ async function blobBytes(store: string, sha: string): Promise<Uint8Array | null>
 // A file outside the root as a rewind sees it: `before` is the blob it goes back to (null: no file), `after` the hash
 // it must have now (null: no file), or it is kept. `mode` is the one a file brought back gets.
 export type OutsideFile = { path: string; before: string | null; after: string | null; mode?: number }
-// `undo` holds, for each file changed, what /redo needs to change it back.
-export type OutsideResult = { restored: string[]; deleted: string[]; kept: string[]; undo: OutsideFile[] }
+export type OutsideResult = { restored: string[]; deleted: string[]; kept: string[] }
 
-// Every folder above the file is a real folder, none a symlink.
+// Every folder above the file is a real folder, none a symlink but the system's own at the top, such as macOS's /tmp.
 function plainFolders(file: string): boolean {
   if (!isAbsolute(file) || file.split("/").some((part) => part === "." || part === "..")) return false
   for (let dir = dirname(file); ; dir = dirname(dir)) {
     const stat = lstatSync(dir, { throwIfNoEntry: false })
-    if (!stat?.isDirectory()) return false
+    const ofSystem = stat?.isSymbolicLink() && stat.uid === 0 && dirname(dirname(dir)) === dirname(dir)
+    if (!stat?.isDirectory() && !(ofSystem && statSync(dir).isDirectory())) return false
     if (dirname(dir) === dir) return true
   }
 }
@@ -69,30 +69,43 @@ export async function outsideNow(store: string, file: string): Promise<string | 
   }
 }
 
+// What changes the files back once a restore has put them to `before`: what each holds now is stored for it. A file that
+// cannot be read is left out.
+export async function undoOutside(store: string, files: readonly OutsideFile[]): Promise<OutsideFile[]> {
+  const undo: OutsideFile[] = []
+  for (const file of files) {
+    let before: string | null = null
+    let mode: number | undefined
+    if (file.after !== null) {
+      try {
+        const bytes = readFileSync(file.path, { flag: constants.O_RDONLY | constants.O_NOFOLLOW })
+        before = await keepBytes(store, bytes)
+        mode = lstatSync(file.path).mode & 0o777
+      } catch {
+        continue
+      }
+      if (before !== file.after) continue
+    }
+    undo.push({ path: file.path, before, after: file.before, mode })
+  }
+  return undo
+}
+
 // Puts each file back to `before` only while it still is exactly `after`, writing beside it and renaming over it; a
-// file goes away only when `before` says there was none. With `keep`, what the file holds is stored first, so the
-// change can be undone. A dry run checks the same and changes nothing.
+// file goes away only when `before` says there was none. A dry run checks the same and changes nothing.
 export async function restoreOutside(
   store: string,
   files: readonly OutsideFile[],
-  options: { dryRun?: boolean; keep?: boolean } = {},
+  options: { dryRun?: boolean } = {},
 ): Promise<OutsideResult> {
-  const result: OutsideResult = { restored: [], deleted: [], kept: [], undo: [] }
+  const result: OutsideResult = { restored: [], deleted: [], kept: [] }
   for (const file of files) {
     const now = await outsideNow(store, file.path)
-    if (now === undefined || now !== file.after) {
-      result.kept.push(file.path)
-      continue
-    }
-    if (now === file.before) continue
-    const done = options.dryRun ? writable(file.path) : await change(store, file, options.keep === true)
-    if (done === false) {
-      result.kept.push(file.path)
-      continue
-    }
-    if (file.before === null) result.deleted.push(file.path)
+    if (now !== undefined && now === file.before) continue
+    const done = now === file.after && (options.dryRun ? writable(file.path) : await change(store, file))
+    if (!done) result.kept.push(file.path)
+    else if (file.before === null) result.deleted.push(file.path)
     else result.restored.push(file.path)
-    if (done !== true) result.undo.push(done)
   }
   if (!options.dryRun && files.length > 0)
     log.info("outside files restored", {
@@ -112,45 +125,27 @@ function writable(file: string): boolean {
   }
 }
 
-// False when the file stays as it is; otherwise the undo entry (true when none was asked for).
-async function change(store: string, file: OutsideFile, keep: boolean): Promise<OutsideFile | boolean> {
-  let undo: OutsideFile | true = true
-  if (keep) {
-    let was: string | null = null
-    if (file.after !== null) {
-      try {
-        was = await keepBytes(store, readFileSync(file.path, { flag: constants.O_RDONLY | constants.O_NOFOLLOW }))
-      } catch {
-        return false
-      }
-      if (was !== file.after) return false
-    }
-    undo = {
-      path: file.path,
-      before: was,
-      after: file.before,
-      mode: lstatSync(file.path, { throwIfNoEntry: false })?.mode,
-    }
-  }
+// False when the file stays as it is.
+async function change(store: string, file: OutsideFile): Promise<boolean> {
   if (file.before === null) {
     if ((await outsideNow(store, file.path)) !== file.after) return false
     try {
       unlinkSync(file.path)
-      return undo
+      return true
     } catch {
       return false
     }
   }
   const bytes = await blobBytes(store, file.before)
   if (!bytes) return false
-  const mode = lstatSync(file.path, { throwIfNoEntry: false })?.mode ?? file.mode
+  const mode = file.mode ?? lstatSync(file.path, { throwIfNoEntry: false })?.mode
   // Checked before the temp file exists: from there to the rename nothing waits, so a quit cannot leave it behind.
   if ((await outsideNow(store, file.path)) !== file.after) return false
   let temp: string | null = null
   try {
     temp = writeBeside(file.path, bytes, mode === undefined ? 0o644 : mode & 0o777)
     renameSync(temp, file.path)
-    return undo
+    return true
   } catch {
     if (temp) rmSync(temp, { force: true })
     return false

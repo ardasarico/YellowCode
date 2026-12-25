@@ -2,6 +2,7 @@ import { type Accessor, createSignal } from "solid-js"
 import type { McpLaunch, OwnMcp } from "../agent/agent.ts"
 import { type Ask, type AskLine, onceOption } from "../agent/ask.ts"
 import { shownText } from "../ui/format.ts"
+import { placeOf, RUNS_HERE } from "../trust/outside.ts"
 import { EMPTY_CWD, type McpEntry, type McpFile, type McpScope, nameRule, type SharedServer } from "./servers.ts"
 import { type HeldServer, type SharedList, sessionServers, type TrustState } from "./trust.ts"
 
@@ -24,6 +25,7 @@ const WAITING: Record<Exclude<TrustState, "trusted">, string> = {
   new: "waiting for your yes",
   changed: "changed · waiting for your yes",
   refused: "off · you said no",
+  folder: "off · you have not trusted this folder",
 }
 
 export function launchOf({ name, entry }: SharedServer): McpLaunch {
@@ -40,8 +42,19 @@ export function launchOf({ name, entry }: SharedServer): McpLaunch {
 
 // The servers a session starts with, and what it does with the agent's own. `ownOn` is the user's setting.
 export function handover(shared: SharedList, ownOn: boolean, env: NodeJS.ProcessEnv = process.env): Handover {
-  const { servers, held } = sessionServers(shared, env)
-  const { project, trust } = shared
+  const { servers: all, held } = sessionServers(shared, env)
+  const { project, trust, untrusted } = shared
+  const servers: SharedServer[] = []
+  for (const server of all) {
+    const { name, scope, entry } = server
+    if (untrusted === null || !("command" in entry)) {
+      servers.push(server)
+      continue
+    }
+    const place = placeOf(entry, untrusted)
+    if (place === null) held.push({ name, scope, problem: RUNS_HERE })
+    else servers.push({ ...server, entry: { ...entry, cwd: place } })
+  }
   const waiting =
     project && trust !== null && trust !== "trusted"
       ? Object.keys(project.servers).map((name) => ({
@@ -95,6 +108,8 @@ export type SharedMcp = {
   session: Accessor<SharedSession>
   hold: (name: string, problem: string) => void
   replace: (name: string) => void
+  // One of the agent's own that stays off until the folder has a yes.
+  off: (name: string) => void
   set: (next: Handover) => void
   // The project's servers the user said yes to, which this session cannot start.
   later: () => void
@@ -122,6 +137,14 @@ export function createSharedMcp(first: Handover): SharedMcp {
         now.replaced.includes(name) || !now.servers.some((server) => server.name === name)
           ? now
           : { ...now, replaced: [...now.replaced, name] },
+      )
+    },
+    off(name) {
+      const problem = WAITING.folder
+      setSession((now) =>
+        now.held.some((server) => server.name === name)
+          ? now
+          : { ...now, held: [...now.held, { name, scope: "global", problem, waiting: true }] },
       )
     },
     set(next) {

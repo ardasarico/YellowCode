@@ -9,7 +9,7 @@ import { modTool } from "../../../tools/opencode/scenarios/client-tools.ts"
 import type { AgentEvent } from "../../agent/events.ts"
 import { QUESTION_TO_CHAT, SUBAGENT_ASK } from "../../protocol/outgoing.ts"
 import { createSession } from "../../session/session.ts"
-import { formAsk, formReply } from "./asks.ts"
+import { formAsk, formReply, permissionAsk } from "./asks.ts"
 import { readFixture, type HttpLine } from "./fixture.ts"
 import { ELSEWHERE, NOT_OURS, type OwnMcpDeps, STILL_OPEN, startOwnMcp } from "./own-mcp.ts"
 import { realClock } from "./sse.ts"
@@ -167,6 +167,13 @@ test("client tools are served one socket per server, follow each change, and run
     ["no luck", true],
     [NOT_OURS, true],
   ])
+})
+
+test("a shell ask names its workdir when that is not the session's folder", () => {
+  const request = { id: "per_1", sessionID: "ses_1", action: "shell", resources: ["rm -rf ./*"] }
+  const folderOf = (workdir: string) =>
+    permissionAsk(request, { call: "c1", tool: "shell", input: { workdir }, by: null, directory: "/nowhere" }).folder
+  expect([folderOf("sub"), folderOf("/nowhere"), folderOf(".")]).toEqual(["/nowhere/sub", undefined, undefined])
 })
 
 test("a form with no field a page fits, or a required one it cannot fit, offers only a no; a choice goes back as the option's value", () => {

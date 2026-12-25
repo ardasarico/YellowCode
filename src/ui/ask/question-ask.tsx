@@ -1,4 +1,4 @@
-import { type InputRenderable, type KeyEvent, TextAttributes } from "@opentui/core"
+import { type InputRenderable, TextAttributes } from "@opentui/core"
 import { useKeyboard } from "@opentui/solid"
 import { createSignal, Index, Show, untrack } from "solid-js"
 import { createStore } from "solid-js/store"
@@ -9,8 +9,8 @@ import { AskPicture, askImage, PICTURE_MIN_WIDTH, shownPicture } from "./ask-pic
 import { AskScroll } from "./ask-scroll.tsx"
 import { GalleryPage } from "./gallery-page.tsx"
 import { LETTERS } from "./question.ts"
-import { fitKeyHints, pageWindow } from "./fit.ts"
-import { typingGuard } from "./typing.ts"
+import { fitKeyHints, pageWindow, wrapRows } from "./fit.ts"
+import { createAskKeys, isEnter, textOf } from "./typing.ts"
 import { answerPaste } from "./pasted-image.ts"
 import type { AskViewProps } from "./ask-surface.tsx"
 import { hinted } from "../../keys/keymap.ts"
@@ -39,13 +39,6 @@ function questionHints(paged: boolean, width: number, multi: boolean, pictures: 
   const full = keys.map((hint) => hint.join(" ")).join(" · ")
   const short = keys.map(([key]) => key).join(" · ")
   return fitKeyHints(full, short, width)
-}
-
-// A key the input would type as text.
-function printable(key: KeyEvent): boolean {
-  if (key.name === "space") return true
-  const code = key.sequence.charCodeAt(0)
-  return code >= 32 && code !== 127
 }
 
 // `page` runs past the last question to Submit. Per page, `focus` is the cursor row: on a question the options'
@@ -172,6 +165,11 @@ export function QuestionAsk(props: AskViewProps & { pages: QuestionPage[] }) {
   const [noting, setNoting] = createSignal(false)
   const [draft, setDraft] = createSignal("")
   const question = () => questions()[state.page]
+  const asked = () => {
+    const text = question()?.question ?? ""
+    return text && paged() ? `${state.page + 1}. ${text}` : text
+  }
+  const title = () => wrapRows(asked(), props.width, 1)[0]
   const focus = () => state.focus[state.page] ?? 0
   const onOwnRow = () => {
     const current = question()
@@ -266,10 +264,11 @@ export function QuestionAsk(props: AskViewProps & { pages: QuestionPage[] }) {
 
   // On a text row the focused input takes the keys this handler leaves alone, ←→ included, so they edit the text
   // there. Typing on the Submit review moves to its note row and the key lands in that input.
-  const typing = typingGuard()
+  const keys = createAskKeys({ writing: () => noting() || onOwnRow() || onExtraRow() })
   useKeyboard((key) => {
-    if (typing(key)) return key.preventDefault()
     if (props.answered || covered()) return
+    if (keys.typing(key)) return key.preventDefault()
+    if (isEnter(key) && !keys.mayAnswer(key)) return key.preventDefault()
     if (paste.take(key, noting() ? fields.note : onOwnRow() ? fields.own : onExtraRow() ? fields.extra : undefined))
       return
     // ↑↓ keep the note and go on moving, so a note never traps the cursor.
@@ -299,13 +298,22 @@ export function QuestionAsk(props: AskViewProps & { pages: QuestionPage[] }) {
     else if (key.name === "return") select()
     else if (onText || key.ctrl || key.meta) return
     else if (!current) {
-      if (printable(key)) setState("focus", state.page, 1)
+      if (textOf(key) !== null) setState("focus", state.page, 1)
       return
     } else if (key.name === "space") choose(focus())
-    else if (key.name === "n") openNote()
-    else if (key.name === "z" && canEnlarge()) openPictures(focus())
-    else if (/^[a-d]$/.test(key.name)) pick(LETTERS.indexOf(key.name.toUpperCase()))
-    else return
+    else if (key.name === "n" && !key.shift) openNote()
+    else if (key.name === "z" && !key.shift && canEnlarge()) openPictures(focus())
+    else if (/^[a-d]$/.test(key.name) && LETTERS.indexOf(key.name.toUpperCase()) < current.options.length) {
+      if (!keys.mayAnswer(key, true)) return
+      const option = LETTERS.indexOf(key.name.toUpperCase())
+      // A pick that sends the answer waits to be sure it is no text.
+      if (paged() || current.multi) pick(option)
+      else {
+        const before = focus()
+        setState("focus", state.page, option)
+        keys.alone(key, { run: () => pick(option), undo: () => setState("focus", state.page, before) })
+      }
+    } else return keys.stray(key)
     key.preventDefault()
   })
 
@@ -322,7 +330,7 @@ export function QuestionAsk(props: AskViewProps & { pages: QuestionPage[] }) {
         />
         <Rule width={props.width} color={theme.dimFrame} />
       </Show>
-      <AskScroll focus={scrollTarget()} fromTop={fromTop()} scope={state.page}>
+      <AskScroll focus={scrollTarget()} fromTop={fromTop()} scope={state.page} title={title()}>
         <Show
           when={question()}
           fallback={
@@ -367,7 +375,7 @@ export function QuestionAsk(props: AskViewProps & { pages: QuestionPage[] }) {
           {(current) => (
             <box flexDirection="column" marginTop={1}>
               <text fg={theme.text} attributes={TextAttributes.BOLD} wrapMode="word">
-                {paged() ? `${state.page + 1}. ${current().question}` : current().question}
+                {asked()}
               </text>
               <Show when={(hasPictures(current()) || current().gallery) && narrow()}>
                 <text fg={theme.faint} marginTop={1}>
@@ -493,7 +501,7 @@ export function QuestionAsk(props: AskViewProps & { pages: QuestionPage[] }) {
         </Show>
       </AskScroll>
       <box flexDirection="row" justifyContent="flex-end" flexShrink={0}>
-        <text fg={theme.faint} flexShrink={1}>
+        <text fg={theme.muted} flexShrink={1}>
           {noting()
             ? noteHints()
             : onOwnRow()

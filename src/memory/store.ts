@@ -1,19 +1,9 @@
-import {
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  realpathSync,
-  renameSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs"
-import { basename, dirname, join } from "node:path"
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs"
+import { basename, join } from "node:path"
 import { log } from "../log/log.ts"
 import { memoryRoot } from "../paths.ts"
-import { projectOf } from "../peers/project.ts"
 import { projectKey } from "../project-key.ts"
-import { gitEnv } from "../rewind/common.ts"
+import { trustRoot } from "../trust/folder.ts"
 
 export const MEMORY_TYPES = ["user", "feedback", "project", "reference"] as const
 export type MemoryType = (typeof MEMORY_TYPES)[number]
@@ -34,29 +24,53 @@ const NAME = /^[a-z0-9][a-z0-9-]{0,63}$/
 const SECRETS = [
   /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
   /\b(?:sk|pk|rk)-[A-Za-z0-9_-]{20,}/,
+  /\b[sr]k_live_[A-Za-z0-9]{16,}/,
   /\bgh[pousr]_[A-Za-z0-9]{30,}/,
   /\bgithub_pat_\w{30,}/,
+  /\bglpat-[A-Za-z0-9_-]{20,}/,
   /\bAKIA[0-9A-Z]{16}\b/,
+  /\bAIza[A-Za-z0-9_-]{30,}/,
   /\bxox[abprs]-[A-Za-z0-9-]{10,}/,
+  /\bxapp-\d-[A-Za-z0-9-]{10,}/,
+  /\bnpm_[A-Za-z0-9]{30,}/,
+  /\bhf_[A-Za-z0-9]{30,}/,
+  // A JWT: two base64url JSON objects and a signature.
+  /(?<![\w-])eyJ[\w-]{8,}\.eyJ[\w-]{4,}\.[\w-]{10,}/,
   /\bBearer\s+[A-Za-z0-9._~+/-]{20,}/,
-  /\b(?:password|passwd|secret|api[_-]?key|token)\s*[:=]\s*["']?[^\s"']{8,}/i,
+  // A password inside a URL, as in postgres://user:pass@host.
+  /:\/\/[^\s/?#:@"'`]*:(?![$<{*[]|%\w+%)[^\s/?#@"'`]+@/,
 ]
 
-// The repository a folder belongs to, the same for every worktree of it; the folder's own project outside git.
-export function memoryProject(cwd: string): string {
-  try {
-    const run = Bun.spawnSync(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], {
-      cwd,
-      env: gitEnv({}),
-      stderr: "ignore",
-    })
-    const common = run.exitCode === 0 ? run.stdout.toString().trim() : ""
-    if (basename(common) === ".git") return realpathSync(dirname(common))
-  } catch {
-    // Not a repository git can read.
-  }
-  return projectOf(cwd)
+// A value given by name, such as OPENAI_API_KEY=…, "clientSecret": "…" or aws_secret_access_key = …. The value is only
+// looked ahead at, so it cannot swallow the next name.
+const NAMED =
+  /(?:password|passwd|secret|token|api[_-]?key|secret[_-]?(?:access[_-]?)?key|private[_-]?key|[_-](?:pass|pwd))["'\]]{0,2}(\s*(?::=|[:=])\s*)(?=(["'`]?)([^\s"'`]{8,200}))/gi
+// Stands in for a value: ${TOKEN}, <your key>, ****.
+const PLACEHOLDER = /^(?:\$\{|\$\(|\$[A-Za-z_]\w*$|<|\{\{|%\w+%|\[|\*{3}|\.{3}|…|[xX]{8})/
+// Code that reads a value: a call, an index, a type, or a property such as process.env.SECRET.
+const CODE = /^(?:\(|[A-Za-z_$][\w$.?]*[([<|]|[a-z][A-Za-z]*(?:\??\.[A-Za-z_$][\w$]*)+$)/
+const LOCATION = /^(?:https?:\/\/|~\/|\.{1,2}\/|\/[a-z._-]+\/)/
+const NOT_VALUES = /^(?:password|required|optional|undefined|redacted|changeme|placeholder)$/i
+
+function isValue(operator: string, quote: string, found: string): boolean {
+  const value = found.replace(/[,;.!?)\]}]+$/, "")
+  const quoted = quote === '"' || quote === "'"
+  if (value.length < 8 || PLACEHOLDER.test(value) || LOCATION.test(value)) return false
+  if (!quoted && CODE.test(value)) return false
+  if (/^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/.test(value)) return false
+  // Letters alone read as a word or a name (required, refresh_token), unless it is one word plainly given as a value.
+  if (!/^[A-Za-z]+(?:[_.-][A-Za-z]+)*$/.test(value)) return true
+  return (quoted || operator === "=") && /^(?:[a-z]+|[A-Z]+)$/.test(value) && !NOT_VALUES.test(value)
 }
+
+export const holdsSecret = (text: string) =>
+  SECRETS.some((pattern) => pattern.test(text)) ||
+  text.matchAll(NAMED).some(([, operator = "", quote = "", value = ""]) => isValue(operator, quote, value))
+
+// The repository a folder belongs to, the same for every worktree of it; the folder itself outside git. Git is not
+// asked: a repository's config or a .git file could name another project, so a worktree counts only when its repository
+// names it back. "/" as home: a home folder that is a repository keeps its one memory.
+export const memoryProject = (cwd: string): string => trustRoot(cwd, "/")
 
 export const memoryFolder = (cwd: string, root = memoryRoot()): string => join(root, projectKey(memoryProject(cwd)))
 
@@ -148,7 +162,7 @@ export function saveMemory(folder: string, input: Omit<Memory, "modified">): Sav
     return { ok: false, problem: `The description is over ${MAX_DESCRIPTION} characters; keep it to one line.` }
   if (body === "") return { ok: false, problem: "The body is empty." }
   if (body.length > MAX_BODY) return { ok: false, problem: "The body is too long; keep one fact to a memory." }
-  if (SECRETS.some((pattern) => pattern.test(body) || pattern.test(description)))
+  if (holdsSecret(body) || holdsSecret(description))
     return { ok: false, problem: "This looks like it holds a credential. Leave the secret out and save the rest." }
   const names = listMemories(folder).map((memory) => memory.name)
   const replaced = names.includes(input.name)
@@ -170,7 +184,7 @@ export function saveMemory(folder: string, input: Omit<Memory, "modified">): Sav
 // A memory file from elsewhere, taken as it is. False for one that cannot come in: a name of another form or already
 // taken, a full memory, or text that looks like it holds a credential. The caller writes the index.
 export function copyMemory(folder: string, name: string, text: string): boolean {
-  if (!NAME.test(name) || name === "memory" || SECRETS.some((pattern) => pattern.test(text))) return false
+  if (!NAME.test(name) || name === "memory" || holdsSecret(text)) return false
   const names = listMemories(folder).map((memory) => memory.name)
   if (names.includes(name) || names.length >= MAX_MEMORIES) return false
   mkdirSync(folder, { recursive: true, mode: 0o700 })

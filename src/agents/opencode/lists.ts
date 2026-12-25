@@ -13,7 +13,7 @@ import type {
 import { log } from "../../log/log.ts"
 import { mcpServer, model, provider, readAllowed, skillInfo } from "./allow.ts"
 import { configRules, inFolder } from "./settings.ts"
-import type { Transport } from "./transport.ts"
+import type { Query, Transport } from "./transport.ts"
 import { answerOf, dataOf, rowsOf } from "./wire/envelope.ts"
 
 const saved = z.looseObject({ id: z.string(), action: z.string(), resource: z.string() })
@@ -82,10 +82,10 @@ const rowOf = (listed: Listed): ModelRow => ({
 
 // One group per provider, in opencode's order, each with its models in opencode's order. A switch to another
 // provider's model takes effect in the running session. Null when opencode did not list its models.
-export async function readModels(transport: Transport): Promise<ModelGroup[] | null> {
-  const models = await readAllowed(transport, "/api/model", "the models")
+export async function readModels(transport: Transport, query?: Query): Promise<ModelGroup[] | null> {
+  const models = await readAllowed(transport, "/api/model", "the models", query)
   if (!Array.isArray(models)) return null
-  const providers = await readAllowed(transport, "/api/provider", "the providers")
+  const providers = await readAllowed(transport, "/api/provider", "the providers", query)
   const listed = rowsOf(models, model, "model").filter((row) => row.enabled !== false)
   const named = Array.isArray(providers) ? rowsOf(providers, provider, "provider") : []
   const ids = [...new Set([...named.map((row) => row.id), ...listed.map((row) => row.providerID)])]

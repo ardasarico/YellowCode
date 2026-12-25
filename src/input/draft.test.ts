@@ -30,6 +30,17 @@ test("a recalled message keeps every image in its number", () => {
   })
 })
 
+test("an image known only by its file is recalled as its path, never as an empty image", () => {
+  const draft = draftFromMessage("[Image 1] next to [Image 2]", [
+    { name: "a", mediaType: "image/png", data: null, path: "/a/shot.png" },
+    { name: "b", mediaType: "image/png", data: "BB", path: null },
+  ])
+  expect(expandDraft(draft)).toEqual({
+    text: "/a/shot.png next to [Image 1]",
+    images: [{ mediaType: "image/png", base64: "BB" }],
+  })
+})
+
 test("imagePath accepts one escaped or quoted image path", () => {
   expect(imagePath("/a/shot\\ \\(1\\).png")).toBe("/a/shot (1).png")
   expect(imagePath("'/a/b c.JPG'\n")).toBe("/a/b c.JPG")

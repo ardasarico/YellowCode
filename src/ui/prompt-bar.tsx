@@ -138,6 +138,7 @@ function PromptInput(
       inputRows() -
       (completion.chips().some(({ chip }) => chip.kind === "image") ? stripRows() : 0),
     onSubmit: (submission) => props.onSubmit(submission),
+    onDraft: (draft) => props.onDraft(draft),
     readClipboard,
     loadImage,
     history: () => props.history(),
@@ -155,7 +156,6 @@ function PromptInput(
     completion.restore(props.draft)
     queueMicrotask(() => setArmed(true))
   })
-  onCleanup(() => props.onDraft(completion.draft()))
   createEffect(() => props.onUnfoldable(completion.unfoldable()))
   onCleanup(() => props.onUnfoldable(false))
 
@@ -371,7 +371,14 @@ function InfoLineBase(props: StatusLineProps) {
 }
 
 const CHAT_MIN_ROWS = 6
-const ASK_MIN_ROWS = 7
+const ASK_MIN_ROWS = 10
+
+// The chat keeps its rows, so a tall ask is cut to what is left; in a short terminal the chat gives way first. The gap
+// above and the info line below take a row each.
+export function askRows(height: number, spaced: boolean, notice: boolean): number {
+  const room = height - (spaced ? 1 : 0) - (notice ? 1 : 0) - 1
+  return Math.max(1, Math.min(room, Math.max(ASK_MIN_ROWS, room - CHAT_MIN_ROWS)))
+}
 
 export function promptInnerWidth(width: number): number {
   return Math.max(0, width - 2 * EDGE_GAP)
@@ -386,9 +393,7 @@ function PromptBarBase(props: PromptBarProps) {
   let draft: Draft = untrack(() => props.draft) ?? { text: "", chips: [] }
   const [unfoldable, setUnfoldable] = createSignal(false)
 
-  // The chat keeps its rows, so a tall ask scrolls inside what is left.
-  const askMaxHeight = () =>
-    Math.max(ASK_MIN_ROWS, dimensions().height - CHAT_MIN_ROWS - gap() - (hasNotice() ? 1 : 0) - 1)
+  const askMaxHeight = () => askRows(dimensions().height, props.spaced ?? false, hasNotice())
 
   return (
     <box flexDirection="column" flexShrink={0} width={props.width} paddingX={EDGE_GAP}>

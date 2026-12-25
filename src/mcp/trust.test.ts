@@ -19,7 +19,7 @@ test("a project file is trusted only for the servers the user said yes to", () =
   write({ x: { command: "project" } })
 
   const names = () =>
-    sessionServers(loadShared(join(project, "sub"), store, global), {}).servers.map((s) => `${s.name}:${s.scope}`)
+    sessionServers(loadShared(join(project, "sub"), store, global, true), {}).servers.map((s) => `${s.name}:${s.scope}`)
   expect(trustState(readMcpFile(projectFile), store)).toBe("new")
   expect(names()).toEqual(["g:global", "x:global"])
 
@@ -39,7 +39,7 @@ test("a server that needs an unset variable is held back with its name only", ()
   const dir = mkdtempSync(join(tmpdir(), "held-"))
   const global = join(dir, "mcp.json")
   writeFileSync(global, JSON.stringify({ mcpServers: { gh: { command: "x", env: { T: "${GITHUB_TOKEN}" } } } }))
-  const shared = loadShared(dir, join(dir, "trust.json"), global)
+  const shared = loadShared(dir, join(dir, "trust.json"), global, true)
   expect(sessionServers(shared, {})).toEqual({
     servers: [],
     held: [{ name: "gh", scope: "global", problem: "needs $GITHUB_TOKEN" }],

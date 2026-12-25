@@ -4,15 +4,16 @@ import { log } from "../log/log.ts"
 import { applyUpdate, currentState, heldVersion, readState, type UpdateState } from "./apply.ts"
 import type { Channel } from "./channels.ts"
 import { autoUpdateOff, CHECK_EVERY, fetchChannels, lastCheck, pickUpdate } from "./check.ts"
-import { installMethod, type Method } from "./method.ts"
+import { installMethod, type Method, runsOnce } from "./method.ts"
 
 const [updateNotice, setUpdateNotice] = createSignal<UpdateState | null>(null)
 export { updateNotice }
 
-export const updateText = (state: UpdateState) =>
-  state.status === "failed"
-    ? `Couldn't update to ${state.version} · ${state.command}`
-    : `${state.version} ready · restart to use it`
+export function updateText(state: UpdateState): string {
+  if (state.status === "failed") return `Couldn't update to ${state.version} · ${state.command}`
+  if (state.status === "available") return `${state.version} is out · ${state.command}`
+  return `${state.version} ready · restart to use it`
+}
 
 // Homebrew has the stable formula only.
 export const channelFor = (method: Method, picked: Channel): Channel => (method === "brew" ? "stable" : picked)
@@ -23,9 +24,12 @@ let installed: UpdateState | null = null
 
 export async function updateOnce(method: Method, channel: Channel): Promise<UpdateState | null> {
   const channels = await fetchChannels(channel)
-  const release = channels ? pickUpdate(channels, channel, undefined, heldVersion()) : null
+  // A hold and the saved state are about installed copies, which a run through npx and the like is not.
+  const once = runsOnce(method)
+  const release = channels ? pickUpdate(channels, channel, undefined, once ? null : heldVersion()) : null
   if (channels) log.info(`update check (${channel}): ${release ? `${release.version} found` : "up to date"}`)
   if (!release) return null
+  if (once) return applyUpdate(release, method, channel)
   if (installed?.version === release.version) return installed
   const saved = readState()
   const state =
@@ -44,7 +48,8 @@ export const channelChanged = () => checkNow()
 export function startUpdater(channel: () => Channel): void {
   const method = installMethod()
   if (method === "none" || autoUpdateOff()) return
-  setUpdateNotice(currentState(appVersion))
+  const once = runsOnce(method)
+  if (!once) setUpdateNotice(currentState(appVersion))
   let running = false
   let again = false
   const run = async () => {
@@ -68,7 +73,8 @@ export function startUpdater(channel: () => Channel): void {
   }
   checkNow = () => void run()
   const last = lastCheck()
-  const due = last?.channel === channelFor(method, channel()) ? last.checkedAt + CHECK_EVERY : 0
+  // Nothing is saved for a run that installs nothing, so it asks at each start.
+  const due = !once && last?.channel === channelFor(method, channel()) ? last.checkedAt + CHECK_EVERY : 0
   setTimeout(() => void run(), Math.max(0, due - Date.now())).unref()
   setInterval(() => void run(), CHECK_EVERY).unref()
 }

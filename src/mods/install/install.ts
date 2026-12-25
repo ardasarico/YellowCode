@@ -2,8 +2,9 @@ import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from
 import { join } from "node:path"
 import { compatible, incompatibleText, MOD_ID, readManifest } from "../manifest.ts"
 import { linkRuntime } from "../runtime.ts"
+import { editedLocally } from "./checks.ts"
 import { REPO, SHA } from "./list.ts"
-import { type InstallRecord, writeRecord } from "./record.ts"
+import { type InstallRecord, readRecord, writeRecord } from "./record.ts"
 import { dirEntries, hashEntries } from "./tree-hash.ts"
 
 // A mod-local copy of these would shadow the ones linked in by linkRuntime and give the mod a second Solid.
@@ -33,6 +34,8 @@ export async function installAt(target: InstallTarget, modsFolder: string): Prom
   // Inside the mods folder, so the final rename never crosses filesystems.
   const temp = join(modsFolder, `.tmp-${id}-${Date.now()}`)
   try {
+    const kept = replaceProblem(modsFolder, id)
+    if (kept !== null) throw new Error(kept)
     const tree = await download(repo, sha, temp, id)
     const { files, symlinks } = dirEntries(tree)
     if (symlinks.length > 0) throw new Error(`the mod has symlinks: ${symlinks.join(", ")}`)
@@ -67,10 +70,19 @@ export async function installAt(target: InstallTarget, modsFolder: string): Prom
   }
 }
 
+// Only a mod that was installed here and left as it was may be replaced.
+function replaceProblem(modsFolder: string, id: string): string | null {
+  const folder = join(modsFolder, id)
+  if (!existsSync(folder)) return null
+  const record = readRecord(modsFolder, id)
+  if (!record) return "a local mod is in its folder; remove the folder first"
+  return editedLocally(folder, record) ? "the installed copy was edited locally; remove its folder first" : null
+}
+
 async function download(repo: string, sha: string, temp: string, id: string): Promise<string> {
   const base = process.env["YELLOWCODE_CODELOAD"] ?? "https://codeload.github.com"
   const response = await fetch(`${base}/${repo}/tar.gz/${sha}`, { signal: AbortSignal.timeout(120_000) })
-  if (!response.ok) throw new Error(`download failed: HTTP ${response.status}`)
+  if (!response.ok) throw new Error(`couldn't download it from GitHub (HTTP ${response.status})`)
   const bytes = await response.arrayBuffer()
   const links = tarLinks(Bun.gunzipSync(bytes))
   if (links.length > 0) throw new Error(`the mod has symlinks: ${links.join(", ")}`)

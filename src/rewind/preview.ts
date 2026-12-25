@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto"
-import { realpathSync } from "node:fs"
-import { join, relative } from "node:path"
+import { existsSync, lstatSync, realpathSync } from "node:fs"
+import { isAbsolute, join, relative } from "node:path"
 import { log } from "../log/log.ts"
 import type { RewindDry, RewindExtras, RewindPreview } from "../session/rewind.ts"
-import type { Session } from "../session/types.ts"
+import type { ItemId, Session } from "../session/types.ts"
 import { blobId, covers, inRoot, tildePath } from "./common.ts"
 import {
   type AgentWrite,
@@ -15,14 +15,29 @@ import {
   type Segment,
 } from "./live-rewind.ts"
 import { type OutsideFile, outsideNow, refsUnder, restoreOutside } from "./outside.ts"
-import { applyRestore, createdIn, planRestore, type RestoreInput, type Target } from "./restore.ts"
+import {
+  applyRestore,
+  createdIn,
+  planRestore,
+  type RestoreInput,
+  type RestorePlan,
+  type Target,
+  type Write,
+} from "./restore.ts"
 import type { Snapshots, Taken, TreeEntry } from "./snapshots.ts"
 
 const BLOB_MODES = new Set(["100644", "100755", "120000"])
 
-const blobOf = (entry: TreeEntry | undefined) => (entry && BLOB_MODES.has(entry.mode) ? entry.sha : null)
+export const promptsOf = (session: Session) =>
+  session.items.flatMap((id) => {
+    const item = session.byId[id]
+    return item?.kind === "user" ? [item] : []
+  })
 
-const tracked = (manifest: Manifest | null) =>
+export const blobOf = (entry: TreeEntry | undefined) => (entry && BLOB_MODES.has(entry.mode) ? entry.sha : null)
+
+// Whether all the prompt changed is known. One that never went out changed nothing.
+export const tracked = (manifest: Manifest | null) =>
   manifest !== null &&
   manifest.segments.every((segment) => segment.before && (segment.after || segment.kind === "imported"))
 
@@ -38,15 +53,15 @@ function agentChanged(session: Session, last: AgentWrite | undefined, after: str
 }
 
 // What a rewind to the prompt restores, as Enter and the dialog's dry run both build it; the safety snapshot is added
-// by the caller, and stands in for `after` when only imported segments are undone. Null when the prompt has no full
-// snapshots, or it or a later prompt has no manifest.
+// by the caller, and stands in for `after` when only imported segments are undone. Null when the prompt or a later
+// one has no full snapshots.
 export async function restoreInput(
   snapshots: Snapshots,
   manifests: (Manifest | null)[],
   prompt: number,
 ): Promise<(Omit<RestoreInput, "safety" | "after"> & { target: Target; after: Point | null }) | null> {
   const undone = manifests.slice(prompt)
-  if (undone.includes(null)) return null
+  if (!undone.every(tracked)) return null
   const first = manifests[prompt]?.segments[0]
   const segments = undone.flatMap((later) => later?.segments ?? [])
   const after = segments.findLast((segment) => segment.after)?.after ?? null
@@ -58,9 +73,23 @@ export async function restoreInput(
     paths: segments.flatMap((segment) => segment.changes.map((change) => change.path)),
     created: createdIn(segments.map((segment) => segment.changes)),
     writes: segments.flatMap((segment) => segment.writes),
+    modes: modesBefore(segments),
   }
   if (!segments.some((segment) => segment.kind === "imported")) return { ...input, target: first.before }
   return { ...input, ...(await mixedTarget(snapshots, segments)) }
+}
+
+// The permissions each path had before the first segment that changed it, where they were noted.
+function modesBefore(segments: Segment[]): Map<string, number> {
+  const modes = new Map<string, number>()
+  const seen = new Set<string>()
+  for (const segment of segments)
+    for (const { path } of segment.changes) {
+      const mode = seen.has(path) ? undefined : segment.modes?.[path]
+      if (mode !== undefined) modes.set(path, mode)
+      seen.add(path)
+    }
+  return modes
 }
 
 // With imported segments among the undone ones, each path goes back to the before of the first segment that changed
@@ -88,8 +117,14 @@ async function mixedTarget(snapshots: Snapshots, segments: Segment[]) {
 }
 
 // What earlier rewinds since the last send changed: the snapshot after the latest, the paths they restored, and the
-// files outside the root they changed, with what each holds now (`after`).
-export type Pending = { after: Point | null; paths: ReadonlySet<string>; outside: ReadonlyMap<string, OutsideFile> }
+// files outside the root they changed, with what each holds now (`after`). `from` is the prompt the latest went back to:
+// its turns and the ones after it are undone already.
+export type Pending = {
+  after: Point | null
+  paths: ReadonlySet<string>
+  outside: ReadonlyMap<string, OutsideFile>
+  from: ItemId
+}
 
 // The files outside the root the prompts from `prompt` on changed: each goes back to what it held before the first
 // of them, over what the last one left, or what an earlier rewind left. `kept` are the ones that cannot go back.
@@ -109,6 +144,7 @@ export function outsideFiles(
         path: file.path,
         before: first ? first.before : file.before,
         after: after === undefined ? file.after : after,
+        mode: first ? first.mode : file.mode,
       })
     }
   return { files: [...files.values()].filter((file) => !kept.has(file.path)), kept: [...kept] }
@@ -125,23 +161,6 @@ export function chatPaths(root: string, cwd: string): (path: string) => string {
     const inside = relative(base, full)
     return inside === ".." || inside.startsWith("../") ? full : inside
   }
-}
-
-// What a rewind to the prompt would restore and delete now: the restore run dry, from the same input a rewind builds,
-// with a snapshot taken now as its safety snapshot. Null when the prompt has no full snapshots; a failure rejects, so
-// the dialog can say the files were not checked.
-async function dryRun(
-  snapshots: Snapshots,
-  manifests: (Manifest | null)[],
-  safety: Taken,
-  prompt: number,
-): Promise<string[] | null> {
-  const input = await restoreInput(snapshots, manifests, prompt)
-  if (!input) return null
-  const plan = await planRestore({ ...input, safety, after: input.after ?? safety })
-  const result = await applyRestore(plan, { dryRun: true })
-  log.debug("rewind dry run", { prompt, ...result })
-  return [...result.restored, ...result.deleted]
 }
 
 // Paths a user (or anyone) changed after the last segment that changed them, or after an earlier rewind put them
@@ -197,18 +216,24 @@ export async function conflictsNow(
   return conflicts
 }
 
+const segmentsOf = (manifests: (Manifest | null)[]) => manifests.flatMap((manifest) => manifest?.segments ?? [])
+
 const beforeOf = (segment: Segment, path: string) =>
   segment.base?.paths.includes(path) ? segment.base.before : segment.before
 
-// Paths a rewind to the prompt would put back over a change made between two of the undone segments that changed
-// them, such as the user's own edit: each changing segment's before is held against the target the restore uses, or
-// what the changing segment before it left. A point that cannot tell skips the comparison.
-export async function changedBetween(
+// What each path the undone segments changed held when someone other than the agent had changed it between two of them,
+// null when they removed it: each changing segment's before is held against the target the restore uses, or what the
+// changing segment before it left. A point that cannot tell skips the comparison. `hidden` is where an earlier rewind's
+// prompts start, whose segments are undone: what that rewind left is then the last one's before.
+async function changedBetween(
   snapshots: Snapshots,
   manifests: (Manifest | null)[],
   prompt: number,
-): Promise<string[]> {
-  const segments = manifests.slice(prompt).flatMap((manifest) => manifest?.segments ?? [])
+  hidden: number,
+  pending: Pending | null,
+): Promise<Map<string, (string | null)[]>> {
+  const segments = segmentsOf(manifests.slice(prompt))
+  const shown = new Set(segmentsOf(manifests.slice(prompt, hidden)))
   const first = manifests[prompt]?.segments[0]
   const live = segments.find((segment) => segment.kind !== "imported")
   const mixed = segments.some((segment) => segment.kind === "imported")
@@ -225,6 +250,7 @@ export async function changedBetween(
   }
   for (const [path, list] of changing) {
     need(targetOf(list[0]), path)
+    if (pending?.paths.has(path)) need(pending.after, path)
     for (const segment of list) {
       need(beforeOf(segment, path), path)
       need(segment.after, path)
@@ -239,19 +265,164 @@ export async function changedBetween(
     return entry && !BLOB_MODES.has(entry.mode) ? undefined : blobOf(entry)
   }
 
-  const conflicts: string[] = []
+  const found = new Map<string, (string | null)[]>()
   for (const [path, list] of changing) {
     let previous = blob(targetOf(list[0]), path)
+    const compare = (before: string | null | undefined) => {
+      if (previous !== undefined && before !== undefined && before !== previous)
+        found.set(path, [...(found.get(path) ?? []), before])
+    }
     for (const segment of list) {
-      const before = blob(beforeOf(segment, path), path)
-      if (previous !== undefined && before !== undefined && before !== previous) {
-        conflicts.push(path)
-        break
-      }
+      if (!shown.has(segment)) continue
+      compare(blob(beforeOf(segment, path), path))
       previous = segment.kind === "imported" ? segment.left?.[path] : blob(segment.after, path)
     }
+    if (pending?.paths.has(path)) compare(blob(pending.after, path))
   }
-  return conflicts
+  return found
+}
+
+// Files outside the root that held something else before a prompt than the changing prompt before it left there.
+function outsideBetween(manifests: (Manifest | null)[], pending: Pending | null): Set<string> {
+  const found = new Set<string>()
+  const left = new Map<string, string | null>()
+  for (const manifest of manifests) {
+    const segments = manifest?.segments ?? []
+    // Every segment of a prompt names what the file held before the prompt's first call.
+    for (const { path, before } of segments.flatMap((segment) => segment.outside))
+      if (left.has(path) && !found.has(path) && before !== left.get(path)) found.add(path)
+    for (const { path, after } of segments.flatMap((segment) => segment.outside)) left.set(path, after)
+  }
+  for (const [path, file] of pending?.outside ?? [])
+    if (left.has(path) && left.get(path) !== file.after) found.add(path)
+  return found
+}
+
+// What the undone segments changed that no snapshot holds: files too big, permissions, and files their calls wrote that
+// are ignored or in a nested repository.
+async function unsnapped(snapshots: Snapshots, segments: Segment[], target: Target, after: Taken): Promise<string[]> {
+  const changed = new Set(segments.flatMap((segment) => segment.changes.map((change) => change.path)))
+  const unheld = segments.flatMap((segment) => segment.unheld ?? []).filter((path) => !changed.has(path))
+  const first = new Map<string, Write["kind"]>()
+  for (const { path, kind } of segments.flatMap((segment) => segment.writes))
+    if (!changed.has(path) && !first.has(path)) first.set(path, kind)
+  const paths = [...first.keys()]
+  if (paths.length === 0) return unheld
+  const trees = [after, ...("tree" in target ? [target] : [])]
+  const held = await Promise.all(trees.map((taken) => snapshots.entries(taken.tree, paths)))
+  // One a turn made and removed again left nothing behind.
+  const there = (path: string) =>
+    first.get(path) === "update" || lstatSync(join(snapshots.root, path), { throwIfNoEntry: false }) !== undefined
+  return [...unheld, ...paths.filter((path) => !held.some((entries) => entries.has(path)) && there(path))]
+}
+
+// Paths no change names and no restore touches: ones a nested repository, an unreadable folder or a file too big to
+// store made since the target, and ones the target could not read that are gone now.
+async function unknownLeft(snapshots: Snapshots, target: Taken, after: Taken, listed: Set<string>) {
+  const fresh = after.unknown.filter((path) => !covers(target.unknown, path) && !listed.has(path))
+  const inTarget = await snapshots.entries(
+    target.tree,
+    fresh.map((path) => path.replace(/\/$/, "")),
+  )
+  const gone = target.unknown.filter(
+    (path) => !covers(after.unknown, path) && !listed.has(path) && !existsSync(join(snapshots.root, path)),
+  )
+  return [...fresh.filter((path) => !inTarget.has(path.replace(/\/$/, ""))), ...gone]
+}
+
+// A rewind to the prompt worked out and run dry: what the dialog tells before Enter, and what Enter then does.
+export type Check = RewindDry & {
+  plan: RestorePlan
+  // Paths inside the root, as the snapshots name them.
+  all: readonly string[]
+  touched: ReadonlySet<string>
+  outside: OutsideFile[]
+  // Files the restore does not even try, as the chat names them.
+  left: string[]
+}
+
+// Null when the prompt has no full snapshots; a failure rejects, so the dialog can say the files were not checked.
+export async function checkRewind(
+  snapshots: Snapshots,
+  session: Session,
+  cwd: string,
+  prompt: number,
+  safety: Taken,
+  pending: Pending | null,
+): Promise<Check | null> {
+  const prompts = promptsOf(session)
+  const manifests = promptManifests(snapshots.store, prompts)
+  const input = prompt < 0 ? null : await restoreInput(snapshots, manifests, prompt)
+  if (!input) return null
+  const plan = await planRestore({ ...input, safety, after: input.after ?? safety })
+  const dry = await applyRestore(plan, { dryRun: true })
+  log.debug("rewind dry run", { prompt, ...dry })
+  const touched = new Set([...dry.restored, ...dry.deleted])
+  const from = pending ? prompts.findIndex((item) => item.id === pending.from) : -1
+  const hidden = from === -1 ? prompts.length : from
+  const segments = segmentsOf(manifests.slice(prompt))
+  const visible = segmentsOf(manifests.slice(prompt, hidden))
+
+  const outer = outsideFiles(manifests, prompt, pending)
+  const listed = new Set(dry.kept.map((file) => file.path))
+  const [outsideDry, now, between, unheld, unread] = await Promise.all([
+    restoreOutside(snapshots.store, outer.files, { dryRun: true }),
+    conflictsNow(snapshots, session, manifests, safety, pending),
+    changedBetween(snapshots, manifests, prompt, hidden, pending),
+    unsnapped(snapshots, segments, input.target, input.after ?? safety),
+    "tree" in input.target && input.after ? unknownLeft(snapshots, input.target, input.after, listed) : [],
+  ])
+
+  // Work is lost when the file goes back or away, and when the agent removed it and it does not come back.
+  const paths = [...new Set(input.paths)]
+  const lastAfter = pending?.after ?? input.after
+  const [target, disk, last] = await Promise.all([
+    "files" in input.target ? input.target.files : snapshots.entries(input.target.tree, paths),
+    snapshots.entries(safety.tree, paths),
+    lastAfter ? snapshots.entries(lastAfter.tree, paths) : null,
+  ])
+  const final = (path: string) => blobOf((touched.has(path) ? target : disk).get(path) ?? undefined)
+  const gone = (path: string) => final(path) === null && last !== null && !last.has(path) && !disk.has(path)
+  const lost = (path: string, held: string | null) =>
+    touched.has(path) ? held !== final(path) : held !== null && gone(path)
+  const during = async (which: "yours" | "unsure") => {
+    const found: string[] = []
+    for (const segment of visible) {
+      const own = (segment[which] ?? []).filter((path) => !isAbsolute(path))
+      // oxlint-disable-next-line no-await-in-loop -- few segments have any
+      const held = segment.after && own.length > 0 ? await snapshots.entries(segment.after.tree, own) : null
+      found.push(...own.filter((path) => lost(path, blobOf(held?.get(path)))))
+    }
+    return found
+  }
+  const outsideTouched = new Set([...outsideDry.restored, ...outsideDry.deleted])
+  const outsideOf = (which: "yours" | "unsure") => visible.flatMap((segment) => segment[which] ?? [])
+  const hopped = outsideBetween(manifests.slice(prompt, hidden), pending)
+
+  const inside = chatPaths(snapshots.root, cwd)
+  const shown = (path: string) =>
+    isAbsolute(path) ? path : path.endsWith("/") ? `${inside(path.slice(0, -1))}/` : inside(path)
+  const names = (found: string[]) => [...new Set(found.map(shown))]
+  const edited = names([
+    ...now.filter((path) => touched.has(path)),
+    ...[...between].flatMap(([path, held]) => (held.some((one) => lost(path, one)) ? [path] : [])),
+    ...(await during("yours")),
+    ...[...outsideOf("yours"), ...hopped].filter((path) => outsideTouched.has(path)),
+  ])
+  const unsure = names([...(await during("unsure")), ...outsideOf("unsure").filter((path) => outsideTouched.has(path))])
+  const left = [...names([...unread, ...unheld]), ...outer.kept.map(tildePath)]
+  return {
+    paths: names([...touched, ...outsideTouched]),
+    deletes: names([...dry.deleted, ...outsideDry.deleted]),
+    edited,
+    unsure: unsure.filter((path) => !edited.includes(path)),
+    stays: [...new Set([...names([...listed]), ...left, ...outsideDry.kept.map(tildePath)])],
+    plan,
+    all: paths,
+    touched,
+    outside: outer.files.filter((file) => outsideTouched.has(file.path)),
+    left: [...left, ...outsideDry.kept.map(tildePath)],
+  }
 }
 
 async function preview(
@@ -260,15 +431,14 @@ async function preview(
   cwd: string,
   selected: number,
   pending: Pending | null,
+  // Why snapshots stopped after they were on.
+  off: string | undefined,
 ): Promise<RewindExtras> {
-  const prompts = session.items.flatMap((id) => {
-    const item = session.byId[id]
-    return item?.kind === "user" ? [item] : []
-  })
-  const manifests = promptManifests(snapshots.store, prompts)
+  const manifests = promptManifests(snapshots.store, promptsOf(session))
   const shown = chatPaths(snapshots.root, cwd)
 
   const extras: RewindExtras = {
+    off,
     bash: [],
     conflicts: [],
     untracked: [],
@@ -317,15 +487,16 @@ async function preview(
   extras.dryRun = (prompt) => {
     let run = runs.get(prompt)
     if (!run) {
-      run = dryRun(snapshots, manifests, safety, prompt).then(async (found) => {
-        if (!found) return null
-        const outsideDry = outsideFiles(manifests, prompt, pending).files
-        const [files, edited] = await Promise.all([
-          restoreOutside(snapshots.store, outsideDry, { dryRun: true }),
-          changedBetween(snapshots, manifests, prompt),
-        ])
-        return { paths: [...found.map(shown), ...files.restored, ...files.deleted], edited: edited.map(shown) }
-      })
+      run = checkRewind(snapshots, session, cwd, prompt, safety, pending).then(
+        (found) =>
+          found && {
+            paths: found.paths,
+            deletes: found.deletes,
+            edited: found.edited,
+            unsure: found.unsure,
+            stays: found.stays,
+          },
+      )
       runs.set(prompt, run)
     }
     return run
@@ -375,6 +546,7 @@ export function livePreview(
       return { bash: [], conflicts: [], untracked, off, imported: [], shells: [], restores: [], outside: [] }
     }
     await capture.settle()
-    return preview(snapshots, session, session.info?.cwd || cwd, selected, pending(session))
+    const off = capture.offReason() ?? undefined
+    return preview(snapshots, session, session.info?.cwd || cwd, selected, pending(session), off)
   }
 }

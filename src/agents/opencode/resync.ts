@@ -6,7 +6,7 @@ import { log } from "../../log/log.ts"
 import type { Cuts } from "./cut.ts"
 import type { Translator } from "./translate.ts"
 import type { Query, Transport } from "./transport.ts"
-import { form, permissionRequest } from "./wire/asks.ts"
+import { form, permissionRequest, type Form, type PermissionRequest } from "./wire/asks.ts"
 import { answerOf, dataOf, rawPage, rowsOf, type Answer } from "./wire/envelope.ts"
 import { message, type Message } from "./wire/messages.ts"
 import { session as sessionSchema } from "./wire/session.ts"
@@ -85,13 +85,36 @@ async function shellsEnded(transport: Transport, translator: Translator, at: num
   return events
 }
 
-// What was missed, or nothing when opencode could not be read; the next resync tries again.
+// A session's own lists leave out its subagents' asks, which the folder's lists hold among every session's. Null when
+// they could not be read.
+async function subagentAsks(
+  transport: Transport,
+  directory: string,
+  subagent: (session: string) => Promise<boolean>,
+): Promise<{ permissions: PermissionRequest[]; forms: Form[] } | null> {
+  const place = { "location[directory]": directory }
+  const permissions = await read(transport, "/api/permission/request", list, place)
+  const forms = await read(transport, "/api/form", list, place)
+  if (!permissions || !forms) return null
+  const ours = async <T extends { sessionID: string }>(rows: T[]) => {
+    const found = await Promise.all(rows.map((row) => subagent(row.sessionID)))
+    return rows.filter((_, index) => found[index])
+  }
+  return {
+    permissions: await ours(rowsOf(permissions.data, permissionRequest, "permission request")),
+    forms: await ours(rowsOf(forms.data, form, "form")),
+  }
+}
+
+// What was missed, or nothing when opencode could not be read; the next resync tries again. `subagent`: whether a
+// session is a subagent's of this one.
 export async function resync(
   transport: Transport,
   id: string,
   translator: Translator,
   cuts: Cuts,
   at: number,
+  subagent?: (session: string) => Promise<boolean>,
 ): Promise<AgentEvent[]> {
   const base = `/api/session/${id}`
   const asked = await ask(transport, base, dataOf(sessionSchema))
@@ -116,6 +139,9 @@ export async function resync(
   const permissions = await read(transport, `${base}/permission`, list)
   const forms = await read(transport, `${base}/form`, list)
   if (!running || !permissions || !forms) return ended
+  const others = subagent
+    ? await subagentAsks(transport, info.data.location.directory, async (of) => of !== id && (await subagent(of)))
+    : null
   const found = translator.resynced({
     title: info.data.title ?? null,
     agent: info.data.agent,
@@ -123,9 +149,11 @@ export async function resync(
     cost: info.data.cost,
     messages,
     running: id in running.data,
+    active: Object.keys(running.data),
     outcome: info.data.outcome ?? null,
-    permissions: rowsOf(permissions.data, permissionRequest, "permission request"),
-    forms: rowsOf(forms.data, form, "form"),
+    permissions: [...rowsOf(permissions.data, permissionRequest, "permission request"), ...(others?.permissions ?? [])],
+    forms: [...rowsOf(forms.data, form, "form"), ...(others?.forms ?? [])],
+    unread: (of) => others === null && of !== id,
     at,
   })
   // A cut another client made or took back meanwhile, once the prompt it names is told.

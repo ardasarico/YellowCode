@@ -25,9 +25,27 @@ const network = z.looseObject({ enabled: z.boolean().nullable() })
 const fileSystem = z.looseObject({
   read: nullish(z.array(z.string())),
   write: nullish(z.array(z.string())),
+  entries: nullish(z.array(z.unknown())),
+  globScanMaxDepth: nullish(z.number()),
 })
 const permissionProfile = z.looseObject({ network: nullish(network), fileSystem: nullish(fileSystem) })
 export type PermissionProfile = z.output<typeof permissionProfile>
+
+const specialPath = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.enum(["root", "minimal", "tmpdir", "slash_tmp"]) }),
+  z.strictObject({ kind: z.literal("project_roots"), subpath: nullish(z.string()) }),
+  z.strictObject({ kind: z.literal("unknown"), path: z.string(), subpath: nullish(z.string()) }),
+])
+// Strict, so an entry with more to it than we can put in words is shown as it came.
+export const fileSystemEntry = z.strictObject({
+  access: z.enum(["read", "write", "deny"]),
+  path: z.discriminatedUnion("type", [
+    z.strictObject({ type: z.literal("path"), path: z.string() }),
+    z.strictObject({ type: z.literal("glob_pattern"), pattern: z.string() }),
+    z.strictObject({ type: z.literal("special"), value: specialPath }),
+  ]),
+})
+export type FileSystemPath = z.output<typeof fileSystemEntry>["path"]
 
 const question = z.looseObject({
   id: z.string(),
@@ -59,11 +77,14 @@ const KNOWN = [
   ask(
     "item/commandExecution/requestApproval",
     ofItem({
+      // "command", or "writeStdin": input to a terminal that already runs.
+      kind: z.string().optional(),
       approvalId: nullish(z.string()),
       reason: nullish(z.string()),
       command: nullish(z.string()),
       cwd: nullish(z.string()),
       commandActions: nullish(z.array(commandAction)),
+      additionalPermissions: nullish(permissionProfile),
       networkApprovalContext: nullish(z.looseObject({ host: z.string(), protocol: z.string() })),
       proposedExecpolicyAmendment: nullish(z.array(z.string())),
       proposedNetworkPolicyAmendments: nullish(z.array(z.looseObject({ host: z.string(), action: z.string() }))),

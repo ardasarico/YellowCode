@@ -22,6 +22,7 @@ export const OPENCODE_CAPS: Capabilities = {
   fork: true,
   restart: true,
   subagents: true,
+  switchesAsks: true,
   backgroundTasks: true,
   backgroundNow: true,
   stopTask: true,

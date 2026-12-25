@@ -1,4 +1,5 @@
 import type { TerminalCapabilities } from "@opentui/core"
+import { gitSync } from "./git.ts"
 import { appVersion, buildCommit } from "./build-info.ts"
 import { readFileSync } from "node:fs"
 import { cpus, homedir, release, totalmem, type, userInfo } from "node:os"
@@ -12,6 +13,7 @@ import { modeLabel } from "./session/settings.ts"
 import { startModeIn, type StoredSettings } from "./session/settings-file.ts"
 import type { SharedSession } from "./mcp/handover.ts"
 import type { SharedList } from "./mcp/trust.ts"
+import { type FolderTrust, folderTrust } from "./trust/folder.ts"
 
 // A label and its value; a row without a value is left out of the report.
 export type Row = [string, string | null | undefined]
@@ -26,7 +28,7 @@ export type ReportFacts = {
 
 const run = (command: string[], cwd?: string) => {
   try {
-    const result = Bun.spawnSync(command, { cwd, stdout: "pipe", stderr: "ignore", timeout: 2000 })
+    const result = Bun.spawnSync(command, { cwd, env: process.env, stdout: "pipe", stderr: "ignore", timeout: 2000 })
     return result.exitCode === 0 ? result.stdout.toString().trim() || null : null
   } catch {
     return null
@@ -62,7 +64,7 @@ export type AgentVersion = { name: string; version: string | null }
 
 // What the machine, Bun and this checkout say, the same in a shell and in the app.
 export function hostFacts(agents: AgentVersion[]): Row[] {
-  const commit = buildCommit ?? run(["git", "rev-parse", "--short", "HEAD"], join(import.meta.dir, ".."))
+  const commit = buildCommit ?? gitSync(["rev-parse", "--short", "HEAD"], join(import.meta.dir, ".."))
   const shell = process.env["SHELL"] ? basename(process.env["SHELL"]) : null
   const locale = process.env["LC_ALL"] || process.env["LC_CTYPE"] || process.env["LANG"]
   return [
@@ -135,9 +137,14 @@ export function settingsFacts(
 export function sharedListFact(shared: SharedList): Row {
   const global = Object.keys(shared.global.servers).length
   const project = shared.project ? Object.keys(shared.project.servers).length : 0
-  const trust = shared.project && project > 0 ? ` (${shared.trust})` : ""
+  const trust = shared.project && project > 0 && shared.trust !== "folder" ? ` (${shared.trust})` : ""
   return ["Shared MCP servers", `${global} global, ${project} project${trust}`]
 }
+
+const FOLDER_FACT: Record<FolderTrust, string> = { trusted: "trusted", refused: "not trusted", new: "not asked yet" }
+
+// The user's answer about the folder; never its name.
+export const folderFact = (cwd: string): Row => ["This folder", FOLDER_FACT[folderTrust(cwd)]]
 
 export function sharedSessionFact(shared: SharedSession | undefined): Row {
   return ["Shared MCP servers", shared && `${shared.servers.length} given, ${shared.held.length} held`]

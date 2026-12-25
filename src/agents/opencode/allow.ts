@@ -4,7 +4,7 @@
 import { z } from "zod"
 import { rowsOf } from "../../json.ts"
 import { log } from "../../log/log.ts"
-import type { Transport } from "./transport.ts"
+import type { Query, Transport } from "./transport.ts"
 import { answerOf, dataOf } from "./wire/envelope.ts"
 
 const location = z.object({ directory: z.string() })
@@ -154,8 +154,8 @@ const failing = new Set<string>()
 
 // The `data` of a GET answer (the answer itself where it is a bare list), kept through the allowlist; null, logged as
 // `what`, when opencode did not give it.
-export async function readAllowed(transport: Transport, path: string, what: string): Promise<unknown> {
-  const reply = await transport.request({ method: "GET", path }).catch(() => null)
+export async function readAllowed(transport: Transport, path: string, what: string, query?: Query): Promise<unknown> {
+  const reply = await transport.request({ method: "GET", path, query }).catch(() => null)
   const kept = reply ? { status: reply.status, body: allowlistFor(path)?.(reply.body, reply.status) } : null
   const answer = kept ? answerOf(kept, z.union([z.array(z.unknown()), dataOf(z.unknown())]), path) : null
   if (answer?.kind === "ok") {

@@ -10,7 +10,7 @@ import type { ClientTool, McpLaunch, OwnMcp } from "../agent/agent.ts"
 import type { ModeId } from "../agent/ids.ts"
 import type { StoredSettings } from "../session/settings-file.ts"
 import { type ClaudeSource, createClaudeSource, describeExit } from "./claude.ts"
-import { hostEnv } from "./claude-cli.ts"
+import { hostEnv, projectArgs } from "./claude-cli.ts"
 import { type AskServer, createAskServer } from "./ask-server.ts"
 import { claudeArgs, launchOf, type Lean, type Spawn } from "./claude-args.ts"
 import { type Controls, createControls, type Knobs } from "./controls.ts"
@@ -23,6 +23,7 @@ import { createRequests, refusal, type Requests, RequestTimeout } from "./reques
 import type { Source } from "./source.ts"
 import { createTaskControls, type TaskControls } from "./tasks.ts"
 import { chromeArgs } from "../agents/claude/chrome.ts"
+import { serversOff } from "../agents/claude/own-mcp.ts"
 
 // claude neither reads nor writes its own memory, and the memory part of its system prompt goes.
 const MEMORY_OFF = { CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" }
@@ -155,9 +156,17 @@ export function connect(options: {
   pluginsOff?: readonly string[]
   // A shared server took the place of one of claude's own.
   replaced?: (name: string, different: boolean | null) => void
+  // One of claude's own stays off, and a shared one of its name with it.
+  left?: (name: string) => void
   lean?: Lean
 }): Connection {
-  const { cwd, session, spawn, stored, provider, carry, onKnobs, clientTools, shared, ownMcp, replaced, lean } = options
+  const { cwd, session, spawn, stored, provider, carry, onKnobs, clientTools, replaced, lean } = options
+  const denied = serversOff(cwd)
+  if (denied === null) log.warn("claude's own MCP servers cannot be told apart, so all of them are off")
+  const ownMcp = denied === null ? { on: false, project: [] } : options.ownMcp
+  const off = new Set(ownMcp?.on === false ? [] : denied)
+  const shared = () => options.shared().filter((server) => !off.has(server.name))
+  for (const name of off) options.left?.(name)
   const { pluginsOff } = options
   const launch = launchOf(stored, options.mode)
   // claude ends on closed input only once its turn and its background tasks are done.
@@ -170,7 +179,12 @@ export function connect(options: {
   const source = createClaudeSource(
     cwd,
     busy,
-    ["claude", ...claudeArgs(stored, launch, spawn, lean, ownMcp, pluginsOff), ...chromeArgs()],
+    [
+      "claude",
+      ...projectArgs(cwd),
+      ...claudeArgs(stored, launch, spawn, lean, ownMcp, pluginsOff, [...off]),
+      ...chromeArgs(),
+    ],
     env,
   )
   const requests = createRequests((line) => source.send(line))

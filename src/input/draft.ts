@@ -72,17 +72,30 @@ function mediaType(type: string): PromptImage["mediaType"] {
   return MEDIA_TYPES.find((known) => known === type) ?? "image/png"
 }
 
+// An image whose bytes are not here, such as one another client sent by its file, goes as its path instead of a chip.
 export function draftFromMessage(text: string, images: ChatImage[], to?: Draft["to"]): Draft {
-  const outgoing = images.map((image) => ({ mediaType: mediaType(image.mediaType), base64: image.data ?? "" }))
-  const unlabeled = outgoing.flatMap((_, index) => (text.includes(`[Image ${index + 1}]`) ? [] : [index + 1]))
-  const full = [text, ...unlabeled.map((n) => `[Image ${n}]`)].filter(Boolean).join(" ")
-  const chips = outgoing.map((image, index): PlacedChip => {
+  let full = text
+  for (const [index, { data, path }] of images.entries()) {
+    const label = `[Image ${index + 1}]`
+    const shown = data ? label : (path ?? "[image]")
+    if (full.includes(label)) full = full.replaceAll(label, () => shown)
+    else full = [full, shown].filter(Boolean).join(" ")
+  }
+  const chips = images.flatMap(({ mediaType: type, data }, index): PlacedChip[] => {
+    if (!data) return []
     const label = `[Image ${index + 1}]`
     const start = full.indexOf(label)
-    return { start, end: start + label.length, chip: { kind: "image", n: index + 1, image } }
+    const image = { mediaType: mediaType(type), base64: data }
+    return [{ start, end: start + label.length, chip: { kind: "image", n: index + 1, image } }]
   })
   return { text: full, chips: chips.toSorted((a, b) => a.start - b.start), ...(to ? { to } : {}) }
 }
+
+// A draft typed in shell mode, as the prompt takes it outside of it.
+export const shellDraft = ({ text, chips }: Draft): Draft => ({
+  text: `!${text}`,
+  chips: chips.map(({ start, end, chip }) => ({ start: start + 1, end: end + 1, chip })),
+})
 
 export const graphemes = new Intl.Segmenter()
 

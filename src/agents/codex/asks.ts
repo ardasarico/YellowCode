@@ -1,7 +1,7 @@
 // Codex's requests to the user as neutral asks, and the answers YellowCode sends back: approvals of commands, file
 // changes and extra permissions, our own ask tool, Codex's own questions, and MCP elicitations.
 import type { ClientTool } from "../../agent/agent.ts"
-import type { Ask, AskOption, AskOutcome, AskReply, FormField, QuestionPage } from "../../agent/ask.ts"
+import type { Ask, AskLine, AskOption, AskOutcome, AskReply, FormField, QuestionPage } from "../../agent/ask.ts"
 import type { AgentEvent } from "../../agent/events.ts"
 import type { AskId, TaskId } from "../../agent/ids.ts"
 import type { FileChange, Hunk, ToolKind } from "../../agent/tools.ts"
@@ -11,17 +11,22 @@ import { NOT_SHOWN, QUESTION_TO_CHAT, SUBAGENT_ASK, TOOL_DECLINED } from "../../
 import { ownAskAnswered } from "../../protocol/own-ask-text.ts"
 import { ownAskProblem, questionsOf } from "../claude/ask-input.ts"
 import { summarizeToolInput } from "../claude/summary.ts"
+import { otherFolder } from "../folder.ts"
+import { wholeFile } from "../hunks.ts"
 import { formAnswers } from "../../protocol/form-answers.ts"
 import { runClientTool } from "./client-tools.ts"
-import { ASK, callOf, fileOf, patchKind } from "./tools.ts"
+import { ASK, callOf, fileOf, patchKind, unwrapped } from "./tools.ts"
 import type { Translator } from "./translate.ts"
 import type { Rpc, RpcId } from "./transport.ts"
 import {
   execAmendment,
+  fileSystemEntry,
   networkAmendment,
   readRequest,
   type CommandDecision,
   type Elicitation,
+  type FileSystemPath,
+  type PermissionProfile,
   type ServerRequest,
 } from "./wire/requests.ts"
 
@@ -101,11 +106,71 @@ function commandOptions(decisions: CommandDecision[]): AskOption[] {
   return options
 }
 
+const SPECIAL = {
+  root: "all files",
+  minimal: "the system files Codex needs",
+  tmpdir: "the temp folder",
+  slash_tmp: "/tmp",
+}
+
+function pathWords(path: FileSystemPath): string {
+  if (path.type === "path") return path.path
+  if (path.type === "glob_pattern") return `files matching ${path.pattern}`
+  const { value } = path
+  if (value.kind === "unknown") return `the special path ${[value.path, value.subpath].filter(Boolean).join("/")}`
+  if (value.kind !== "project_roots") return SPECIAL[value.kind]
+  return value.subpath ? `${value.subpath} in the project folders` : "the project folders"
+}
+
+function entryLine(entry: unknown): string {
+  const known = fileSystemEntry.safeParse(entry).data
+  return known ? `${known.access} ${pathWords(known.path)}` : JSON.stringify(entry)
+}
+
+// What extra access is asked for, one line each and never none: what has no words here shows as it came.
+function accessLines(permissions: PermissionProfile): string[] {
+  const { network, fileSystem, ...other } = permissions
+  const { enabled, ...moreNetwork } = network ?? {}
+  // The scan depth of deny patterns grants nothing.
+  const { read, write, entries, globScanMaxDepth: _, ...moreFiles } = fileSystem ?? {}
+  const unworded = Object.entries({ ...other, ...moreNetwork, ...moreFiles })
+  const lines = [
+    ...(enabled ? ["network access"] : []),
+    ...(read ?? []).map((path) => `read ${path}`),
+    ...(write ?? []).map((path) => `write ${path}`),
+    ...(entries ?? []).map(entryLine),
+    ...unworded.flatMap(([key, value]) => (value === null ? [] : [`${key}: ${JSON.stringify(value)}`])),
+  ]
+  // Codex names a path both in `read` or `write` and in `entries`.
+  return lines.length > 0 ? [...new Set(lines)] : [JSON.stringify(permissions)]
+}
+
+const plainLine = (text: string): AskLine => ({ text: text.replaceAll("\t", "    "), warn: false })
+
+// The access a yes to a command gives besides running it, above the command.
+function accessPreview(access: string[], command: string): Ask["preview"] {
+  if (access.length === 0) return null
+  const lines = [
+    plainLine("With this access:"),
+    ...access.map((line) => ({ text: `  ${line}`, warn: true })),
+    ...(command ? ["", ...command.split("\n")].map(plainLine) : []),
+  ]
+  return { type: "lines", lines }
+}
+
 function commandAsk(params: Request<"item/commandExecution/requestApproval">, context: Context): Opened {
   const known = context.lookup.item(params.itemId)
-  const call = known ? callOf(known, context.cwd) : null
-  const command = call?.command ?? params.command ?? ""
-  const host = params.networkApprovalContext?.host
+  // The request can name another command than its item: a subcommand of it, or input to its terminal.
+  const running = known?.type === "commandExecution" ? unwrapped(known.command) : ""
+  const named = params.command ? unwrapped(params.command) : ""
+  const stdin = params.kind === "writeStdin"
+  const command = named || (stdin && running ? `input to the terminal running: ${running}` : running)
+  const call = known && !stdin && (!named || named === running) ? callOf(known, context.cwd) : null
+  const network = params.networkApprovalContext
+  const access = [
+    ...(network ? [`network access to ${network.host} (${network.protocol})`] : []),
+    ...(params.additionalPermissions ? accessLines(params.additionalPermissions) : []),
+  ]
   const proposed = params.proposedExecpolicyAmendment
   // Without Codex's list, every "always" it takes is offered.
   const fallback: CommandDecision[] = [
@@ -118,7 +183,8 @@ function commandAsk(params: Request<"item/commandExecution/requestApproval">, co
     "decline",
   ]
   const options = commandOptions(params.availableDecisions ?? fallback)
-  const name = call?.name ?? "exec_command"
+  const folder = otherFolder(params.cwd, context.cwd)
+  const name = stdin ? "write_stdin" : (call?.name ?? "exec_command")
   const kind: ToolKind = call?.kind ?? "shell"
   return {
     ask: {
@@ -127,9 +193,11 @@ function commandAsk(params: Request<"item/commandExecution/requestApproval">, co
       kind: "permission",
       call: params.itemId,
       tool: { name, kind, mcp: null },
-      title: call?.title ?? "shell",
+      title: stdin ? "terminal input" : (call?.title ?? "shell"),
       input: { command: params.command ?? null, cwd: params.cwd ?? null },
-      target: command || (host ?? ""),
+      target: command || (network?.host ?? ""),
+      ...(folder ? { folder } : {}),
+      preview: accessPreview(access, command),
       detail: params.reason ?? "",
       options,
       by: byOf(context, params.threadId),
@@ -143,15 +211,6 @@ function commandAsk(params: Request<"item/commandExecution/requestApproval">, co
       return { result: { decision }, outcome: picked.effect === "allow" ? ALLOWED : DECLINED }
     },
   }
-}
-
-// A whole file as one hunk: what an added file holds, or what a deleted one held.
-function wholeFile(text: string, sign: "+" | "-"): Hunk[] {
-  const lines = text.replace(/\n$/, "").split("\n")
-  const count = text === "" ? 0 : lines.length
-  return sign === "+"
-    ? [{ oldStart: 0, oldLines: 0, newStart: 1, newLines: count, lines: lines.map((line) => `+${line}`) }]
-    : [{ oldStart: 1, oldLines: count, newStart: 0, newLines: 0, lines: lines.map((line) => `-${line}`) }]
 }
 
 const hunksOfFile = (file: FileChange): Hunk[] =>
@@ -191,21 +250,13 @@ function fileAsk(params: Request<"item/fileChange/requestApproval">, context: Co
   }
 }
 
-// What extra access is asked for, one line each.
-function accessLines(permissions: Request<"item/permissions/requestApproval">["permissions"]): string[] {
-  const lines: string[] = []
-  if (permissions.network?.enabled) lines.push("network access")
-  for (const path of permissions.fileSystem?.read ?? []) lines.push(`read ${path}`)
-  for (const path of permissions.fileSystem?.write ?? []) lines.push(`write ${path}`)
-  return lines
-}
-
 // A yes grants all that was asked, for the turn or the session; the no grants nothing.
 function permissionsAsk(params: Request<"item/permissions/requestApproval">, context: Context): Opened {
   const { network, fileSystem } = params.permissions
   const granted = { ...(network ? { network } : {}), ...(fileSystem ? { fileSystem } : {}) }
   const lines = accessLines(params.permissions)
-  const subject = lines.join(", ")
+  // The band cuts a subject at its end, so several start with how many they are.
+  const subject = lines.length > 1 ? `${lines.length} permissions: ${lines.join(", ")}` : (lines[0] ?? "")
   const options = [option("turn", "allow", "turn", { subject }), option("session", "allow", "session", { subject }), NO]
   return {
     ask: {
@@ -395,11 +446,22 @@ const fieldsOf = (schema: unknown): Field[] => {
 const ACCEPT = (content: unknown) => ({ action: "accept", content, _meta: null })
 const DECLINE = { action: "decline", content: null, _meta: null }
 
+// Codex words its question as `Allow the <server> MCP server to run tool "<tool>"?`.
+const NAMED_TOOL = /\bto run tool "(.+)"\?$/s
+
 // Codex's own "may this MCP tool run?", which it asks as an elicitation with no fields.
 function toolApproval(params: Elicitation, meta: Record<string, unknown>, context: Context): Opened {
-  const call = context.lookup.mcpCall(params.threadId, params.serverName)
-  const known = call ? context.lookup.item(call) : null
-  const tool = known?.type === "mcpToolCall" ? known.tool : params.serverName
+  const { threadId, serverName } = params
+  // The request names no call, and the server's latest open one may be another tool's.
+  const latest = context.lookup.mcpCall(threadId, serverName)
+  const known = latest ? context.lookup.item(latest) : null
+  const running = known?.type === "mcpToolCall" ? known.tool : null
+  const named = NAMED_TOOL.exec(params.message ?? "")?.[1] ?? null
+  const tool = named ?? running ?? serverName
+  const call = named === null ? latest : context.lookup.mcpCall(threadId, serverName, named)
+  // Codex's own words show when they name no tool, or another than the latest call's.
+  const words = named !== null && named === running ? "" : (params.message ?? "")
+  const about = text(meta["tool_description"]) ?? ""
   const persist = strings(meta["persist"])
   const lasting: [string, AskOption["lasts"]][] = [
     ["session", "session"],
@@ -420,7 +482,8 @@ function toolApproval(params: Elicitation, meta: Record<string, unknown>, contex
       title: tool,
       input: meta["tool_params"] ?? null,
       target: summarizeToolInput(meta["tool_params"]),
-      detail: text(meta["tool_description"]) ?? "",
+      detail: words || about,
+      reason: words ? about : "",
       options,
       by: byOf(context, params.threadId),
     },

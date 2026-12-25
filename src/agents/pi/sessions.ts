@@ -109,16 +109,20 @@ const textOfContent = (content: unknown): string => {
   return parts.success ? textOf(parts.data) : ""
 }
 
+const picture = z.looseObject({ type: z.literal("image") })
+const hasImage = (content: unknown) => Array.isArray(content) && content.some((part) => picture.safeParse(part).success)
+
 export function entryOf(file: SessionFile, modified: number): SessionEntry {
   const branch = branchOf(file.entries)
   const first = branch.find((one) => one.type === "message" && message.safeParse(one["message"]).data?.role === "user")
   const name = file.entries.findLast((one) => one.type === "session_info" && named.safeParse(one).success)
   const model = file.entries.findLast((one) => one.type === "model_change" && modelChange.safeParse(one).success)
   const change = model ? modelChange.parse(model) : null
-  const firstPrompt = first ? withoutHandoff(textOfContent(message.parse(first["message"]).content)) : ""
+  const content = first ? message.parse(first["message"]).content : undefined
+  const firstPrompt = withoutHandoff(textOfContent(content))
   return {
     ref: { agent: PI, id: file.id },
-    title: oneLine(name ? named.parse(name).name : "") || oneLine(firstPrompt),
+    title: oneLine(name ? named.parse(name).name : "") || oneLine(firstPrompt) || (hasImage(content) ? "Image" : ""),
     firstPrompt,
     cwd: file.cwd,
     branch: null,
@@ -146,7 +150,7 @@ async function elsewhere(path: string, cwd: string): Promise<boolean> {
   return head?.success === true && resolve(head.data.cwd ?? "") !== resolve(cwd)
 }
 
-// The newest sessions of the folder that have a prompt, newest first.
+// The newest sessions of the folder that have a prompt or a name, newest first.
 export async function listSessions(
   cwd: string,
   env: Record<string, string | undefined> = process.env,
@@ -177,7 +181,7 @@ export async function listSessions(
     const file = text === null ? null : parseSession(text)
     if (!file || (shared && resolve(file.cwd) !== resolve(cwd))) continue
     const row = entryOf(file, modified)
-    if (row.firstPrompt !== "") listed.push(row)
+    if (row.title !== "") listed.push(row)
   }
   /* oxlint-enable no-await-in-loop */
   return listed

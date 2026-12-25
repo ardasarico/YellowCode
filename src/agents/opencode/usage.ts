@@ -4,7 +4,7 @@ import { z } from "zod"
 import type { ContextReport } from "../../agent/agent.ts"
 import type { AgentEvent, LimitWindow } from "../../agent/events.ts"
 import { readAllowed, usageLimits } from "./allow.ts"
-import type { Transport } from "./transport.ts"
+import type { Query, Transport } from "./transport.ts"
 import { rowsOf } from "./wire/envelope.ts"
 
 // Context windows by `<provider>/<model>`.
@@ -19,14 +19,14 @@ const limited = z.looseObject({
 })
 
 // Empty when opencode did not list its models.
-export async function readWindows(transport: Transport): Promise<Windows> {
-  const data = await readAllowed(transport, "/api/model", "the models")
+export async function readWindows(transport: Transport, query?: Query): Promise<Windows> {
+  const data = await readAllowed(transport, "/api/model", "the models", query)
   const rows = rowsOf(Array.isArray(data) ? data : [], limited, "model")
   return new Map(rows.flatMap((row) => (row.limit ? [[modelKey(row), row.limit.context] as const] : [])))
 }
 
-const readDefault = async (transport: Transport) =>
-  limited.safeParse(await readAllowed(transport, "/api/model/default", "the default model")).data ?? null
+const readDefault = async (transport: Transport, query?: Query) =>
+  limited.safeParse(await readAllowed(transport, "/api/model/default", "the default model", query)).data ?? null
 
 // The model a session runs before its first step names one.
 export async function defaultModel(transport: Transport): Promise<{ model: string; window: number } | null> {
@@ -34,8 +34,11 @@ export async function defaultModel(transport: Transport): Promise<{ model: strin
   return found ? { model: modelKey(found), window: found.limit?.context ?? 0 } : null
 }
 
-export async function defaultRef(transport: Transport): Promise<{ providerID: string; id: string } | null> {
-  const found = await readDefault(transport)
+export async function defaultRef(
+  transport: Transport,
+  query?: Query,
+): Promise<{ providerID: string; id: string } | null> {
+  const found = await readDefault(transport, query)
   return found ? { providerID: found.providerID, id: found.id } : null
 }
 

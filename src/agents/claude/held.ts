@@ -15,6 +15,7 @@ type Process = { pid: number; parent: number; args: string }
 async function processes(): Promise<Process[] | null> {
   try {
     const child = Bun.spawn(["ps", "-Aww", "-o", "pid=", "-o", "ppid=", "-o", "args="], {
+      env: process.env,
       stdout: "pipe",
       stderr: "ignore",
       timeout: 2000,

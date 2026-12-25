@@ -1,6 +1,7 @@
 // One answer from pi for YellowCode's session titles (pi titles nothing itself): a print run on the default model with
 // no session, tools, customizations or thinking. The prompt goes in on stdin, where an `@path` stays plain text.
 // A side question forks the session into a folder of its own, deleted after: pi cannot fork without saving.
+import { rmSync } from "node:fs"
 import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -38,7 +39,10 @@ export async function answerOnce(prompt: string, cwd: string, options: OneShotOp
   }
   const copies = source ? await mkdtemp(join(tmpdir(), "yellowcode-pi-")) : null
   const session = source && copies ? ["--fork", source, "--session-dir", copies] : ["--no-session"]
-  const run = { cwd, stdin: prompt, timeoutMs: options.timeoutMs ?? TITLE_MS }
+  const onQuit = () => {
+    if (copies) rmSync(copies, { recursive: true, force: true })
+  }
+  const run = { cwd, stdin: prompt, timeoutMs: options.timeoutMs ?? TITLE_MS, onQuit }
   const done = await spawnLimited([...PRINT, ...session, ...named], run).catch((error: unknown) => {
     log.warn("pi: one-shot failed", error instanceof Error ? error.message : String(error))
     return null

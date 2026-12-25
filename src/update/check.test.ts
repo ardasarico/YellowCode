@@ -26,6 +26,8 @@ test("an update is the newest version the channel offers, never an older one", (
   expect(pick(channels("0.3.0", null), "stable", "0.3.0-beta.2")).toBe("0.3.0")
   expect(pick(channels("0.3.0", "0.3.0-beta.10"), "beta", "0.3.0-beta.9")).toBe("0.3.0")
   expect(pick(channels(null, "0.3.0-beta.10"), "beta", "0.3.0-beta.9")).toBe("0.3.0-beta.10")
+  expect(pick(channels(null, "1.0.0-rc.1"), "beta", "1.0.0-beta.10")).toBe("1.0.0-rc.1")
+  expect(pick(channels("1.0.0", "1.0.0-rc.1"), "beta", "1.0.0-rc.1")).toBe("1.0.0")
 })
 
 test("the env variable turns updates off", () => {

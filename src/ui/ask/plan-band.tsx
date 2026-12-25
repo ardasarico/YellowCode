@@ -1,6 +1,7 @@
-import { type InputRenderable, TextAttributes } from "@opentui/core"
+import { type InputRenderable, type ScrollBoxRenderable, TextAttributes } from "@opentui/core"
 import { useKeyboard } from "@opentui/solid"
 import { createSignal, Index, Show } from "solid-js"
+import { keyHint, pressed } from "../../keys/keymap.ts"
 import { theme } from "../../theme/theme.ts"
 import { covered } from "../images.ts"
 import { Markdown } from "../markdown/markdown.tsx"
@@ -8,15 +9,16 @@ import { barChars } from "../user-message.tsx"
 import { AskScroll } from "./ask-scroll.tsx"
 import type { AskViewProps } from "./ask-surface.tsx"
 import { fitHints } from "./fit.ts"
-import { typingGuard } from "./typing.ts"
+import { createAskKeys, isEnter } from "./typing.ts"
 
 const CHOICES = ["Yes, start", "Keep planning"]
 const HINTS = "↑↓ choose · enter confirm · esc keep planning"
-const SCROLL_HINTS = "scroll for more · ↑↓ choose · enter confirm · esc keep planning"
 const SHORT_HINTS = "↑↓ · enter · esc"
 const NOTE_HINTS = "enter send · esc back"
-// Past this many lines the plan is taller than the band leaves room for.
-const LONG_PLAN = 12
+
+// "pgup/pgdn", or whichever of the two still has a key.
+const pageKeys = () => [keyHint("page-up"), keyHint("page-down")].filter((key) => key !== null).join("/")
+
 // The agent finished a plan in plan mode and asks to start on it.
 export function PlanBand(props: AskViewProps) {
   // The agent may send only the plan file's path.
@@ -28,7 +30,9 @@ export function PlanBand(props: AskViewProps) {
   }
   const [cursor, setCursor] = createSignal(0)
   const [noting, setNoting] = createSignal(false)
+  const [overflows, setOverflows] = createSignal(false)
   let field: InputRenderable | undefined
+  let scroll: ScrollBoxRenderable | undefined
   // "Yes, start" is the agent's first yes, "Keep planning" its first no.
   const optionId = (effect: "allow" | "deny") => props.ask.options.find((option) => option.effect === effect)?.id
   // Without a note, "Keep planning" closes the band like Esc.
@@ -45,10 +49,23 @@ export function PlanBand(props: AskViewProps) {
     const text = note.trim()
     if (text) send("deny", text)
   }
-  const typing = typingGuard()
+  const hints = () => {
+    const pages = overflows() ? pageKeys() : ""
+    return pages
+      ? fitHints(`${pages} scroll · ${HINTS}`, `${pages} · ${SHORT_HINTS}`, props.width - 4)
+      : fitHints(HINTS, SHORT_HINTS, props.width - 4)
+  }
+  const keys = createAskKeys({ writing: noting })
   useKeyboard((key) => {
-    if (typing(key)) return key.preventDefault()
     if (props.answered || covered()) return
+    if (keys.typing(key)) return key.preventDefault()
+    const page = pressed("page-up", key) ? -1 : pressed("page-down", key) ? 1 : null
+    if (page !== null) {
+      key.preventDefault()
+      scroll?.scrollBy({ x: 0, y: page * Math.max(1, scroll.viewport.height - 1) })
+      return
+    }
+    if (isEnter(key) && !keys.mayAnswer(key)) return key.preventDefault()
     if (noting()) {
       if (key.name === "escape") setNoting(false)
       return
@@ -62,7 +79,14 @@ export function PlanBand(props: AskViewProps) {
     else if (key.name === "down") setCursor(1)
     else if (key.name === "return") choose(cursor())
     else if (key.name === "escape") respond(1)
-    else if (key.name === "1" || key.name === "2") choose(Number(key.name) - 1)
+    else if (key.name === "1" || key.name === "2") {
+      if (!keys.mayAnswer(key)) return
+      const index = Number(key.name) - 1
+      const before = cursor()
+      setCursor(index)
+      if (index === 1 && takesNote()) choose(index)
+      else keys.alone(key, { run: () => respond(index), undo: () => setCursor(before) })
+    } else keys.stray(key)
   })
 
   return (
@@ -83,7 +107,7 @@ export function PlanBand(props: AskViewProps) {
         Ready to code?
       </text>
       <box flexDirection="column" flexShrink={100} minHeight={0} marginTop={1}>
-        <AskScroll focus={null}>
+        <AskScroll focus={null} scrollRef={(element) => (scroll = element)} onOverflow={setOverflows}>
           <Markdown markdown={plan()} streaming={false} width={Math.max(1, props.width - 6)} />
         </AskScroll>
       </box>
@@ -118,10 +142,8 @@ export function PlanBand(props: AskViewProps) {
         </box>
       </Show>
       <box flexDirection="row" justifyContent="flex-end" flexShrink={0}>
-        <text fg={theme.faint} flexShrink={1}>
-          {noting()
-            ? NOTE_HINTS
-            : fitHints(plan().split("\n").length > LONG_PLAN ? SCROLL_HINTS : HINTS, SHORT_HINTS, props.width - 4)}
+        <text fg={theme.muted} flexShrink={1}>
+          {noting() ? NOTE_HINTS : hints()}
         </text>
       </box>
     </box>

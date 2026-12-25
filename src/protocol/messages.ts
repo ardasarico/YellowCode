@@ -649,11 +649,26 @@ const sessionTitleChanged = z.looseObject({
   title: z.string(),
 })
 
+// A hook runs, with --include-hook-events.
+const hookStarted = z.looseObject({
+  type: z.literal("system"),
+  subtype: z.literal("hook_started"),
+  hook_id: z.string(),
+})
+
+const hookResponse = z.looseObject({
+  type: z.literal("system"),
+  subtype: z.literal("hook_response"),
+  hook_id: z.string(),
+})
+
 const system = z.discriminatedUnion("subtype", [
   systemInit,
   systemStatus,
   commandsChanged,
   sessionTitleChanged,
+  hookStarted,
+  hookResponse,
   compactBoundary,
   localCommandOutput,
   apiRetry,
@@ -718,6 +733,8 @@ export const KNOWN_KEYS = new Set([
   "system/status",
   "system/commands_changed",
   "system/session_title_changed",
+  "system/hook_started",
+  "system/hook_response",
   "system/local_command_output",
   "rate_limit_event",
   "conversation_reset",

@@ -1,6 +1,6 @@
 import { decodePasteBytes, type PasteEvent, stripAnsiSequences, type TextareaRenderable } from "@opentui/core"
 import { useKeyboard } from "@opentui/solid"
-import { type Accessor, createSignal } from "solid-js"
+import { type Accessor, createEffect, createSignal, onCleanup, untrack } from "solid-js"
 import type { PromptImage } from "../agent/agent.ts"
 import {
   type Chip,
@@ -46,6 +46,14 @@ function noticeFor(error: unknown, suffix = ""): null {
   return null
 }
 
+// Pastes that landed after their input was gone, as when an ask takes its place. The next input takes them.
+const [late, setLate] = createSignal<(PromptImage | string)[]>([])
+
+function keepLate(content: PromptImage | string): null {
+  setLate((waiting) => [...waiting, content])
+  return null
+}
+
 const typeId = (area: TextareaRenderable) => area.extmarks.registerType("paste-chip")
 
 export const measureIn =
@@ -65,6 +73,9 @@ export function useChips(options: ChipsOptions) {
   let unfolded: string | null = null
   // Undo brings back marks by id, so a chip stays here after its mark is gone, until `clear` drops the undo history.
   const chipOf = new Map<number, Chip>()
+  // The textarea is destroyed only after this, and an async paste may land either side of that.
+  let gone = false
+  onCleanup(() => (gone = true))
 
   const createMark = (area: TextareaRenderable, start: number, end: number, chip: Chip) => {
     const id = area.extmarks.create({ start, end, virtual: true, typeId: typeId(area) })
@@ -159,19 +170,23 @@ export function useChips(options: ChipsOptions) {
   const next = (kind: Chip["kind"]) =>
     Math.max(0, ...marks().flatMap(({ chip }) => (chip.kind === kind ? [chip.n] : []))) + 1
 
-  const insertImage = (image: PromptImage) => insert({ kind: "image", n: next("image"), image })
+  const insertImage = (image: PromptImage) =>
+    gone ? keepLate(image) : insert({ kind: "image", n: next("image"), image })
 
   const pasteText = (text: string) => {
-    if (collapses(text)) insert({ kind: "text", n: next("text"), content: text })
+    if (gone) keepLate(text)
+    else if (collapses(text)) insert({ kind: "text", n: next("text"), content: text })
     else options.area()?.insertText(text)
   }
 
+  const liveArea = () => (gone ? undefined : options.area())
+
   // The cursor where an async paste started, put back when it lands if the text did not change meanwhile.
   const anchor = () => {
-    const before = options.area()?.plainText
-    const at = options.area()?.cursorOffset ?? 0
+    const before = liveArea()?.plainText
+    const at = liveArea()?.cursorOffset ?? 0
     return () => {
-      const area = options.area()
+      const area = liveArea()
       if (area && area.plainText === before) area.cursorOffset = at
     }
   }
@@ -181,7 +196,7 @@ export function useChips(options: ChipsOptions) {
     const image = await options.loadImage(path).catch((error: unknown) => noticeFor(error, ", kept the path"))
     back()
     if (!image) {
-      options.area()?.insertText(text)
+      pasteText(text)
       return
     }
     const id = insertImage(image)
@@ -208,6 +223,20 @@ export function useChips(options: ChipsOptions) {
     else if (content?.kind === "path") await attachPath(content.path, content.path)
     else if (content?.kind === "text") pasteText(normalizePaste(content.text))
   }
+
+  createEffect(() => {
+    if (late().length === 0) return
+    // After the input has its own draft back.
+    queueMicrotask(() => {
+      if (gone) return
+      const waiting = untrack(late)
+      setLate([])
+      for (const content of waiting) {
+        if (typeof content === "string") pasteText(content)
+        else insertImage(content)
+      }
+    })
+  })
 
   useKeyboard((key) => {
     const area = options.area()

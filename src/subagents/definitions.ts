@@ -1,7 +1,8 @@
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { basename, join } from "node:path"
 import { homePath } from "../paths.ts"
 import { log } from "../log/log.ts"
+import { foldersUp, folderTrusted } from "../trust/folder.ts"
 
 export type Permissions = "read-only" | "edits" | "inherit"
 
@@ -55,8 +56,11 @@ export function globalFolder(): string {
   return homePath("agents")
 }
 
+// The nearest one from cwd up to the folder the user's answer covers; cwd's own when there is none.
 export function projectFolder(cwd: string): string {
-  return join(cwd, ".yellowcode", "agents")
+  const own = join(cwd, ".yellowcode", "agents")
+  const found = foldersUp(cwd).map((folder) => join(folder, ".yellowcode", "agents"))
+  return found.find((folder) => folder !== globalFolder() && existsSync(folder)) ?? own
 }
 
 function splitFrontmatter(text: string): { front: string; body: string } | null {
@@ -114,6 +118,16 @@ function readFolder(folder: string, source: "global" | "project"): Omit<Definiti
   return found
 }
 
+// The project has agent files that are off, since its folder has no yes.
+export function projectAgentsOff(cwd: string): boolean {
+  if (projectFolder(cwd) === globalFolder() || folderTrusted(cwd)) return false
+  try {
+    return readdirSync(projectFolder(cwd)).some((name) => name.endsWith(".md"))
+  } catch {
+    return false
+  }
+}
+
 // Same name: project over global over built-in.
 export function loadDefinitions(cwd: string, isAvailable: IsAvailable): Definition[] {
   const merged = new Map<string, Definition>()
@@ -126,7 +140,8 @@ export function loadDefinitions(cwd: string, isAvailable: IsAvailable): Definiti
     put({ ...entry, provider: null, model: null, plugins: false, source: "built-in", path: null })
   for (const entry of readFolder(globalFolder(), "global")) put(entry)
   // In the home folder the project's folder is the global one.
-  if (projectFolder(cwd) !== globalFolder()) for (const entry of readFolder(projectFolder(cwd), "project")) put(entry)
+  if (projectFolder(cwd) !== globalFolder() && folderTrusted(cwd))
+    for (const entry of readFolder(projectFolder(cwd), "project")) put(entry)
   return [...merged.values()]
 }
 

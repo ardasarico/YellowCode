@@ -17,7 +17,7 @@ import {
 } from "node:fs"
 import { lstat } from "node:fs/promises"
 import { homedir } from "node:os"
-import { dirname, join } from "node:path"
+import { dirname, join, resolve as resolvePath } from "node:path"
 import { log } from "../log/log.ts"
 import { snapshotsRoot } from "../paths.ts"
 import { projectKey } from "../project-key.ts"
@@ -27,8 +27,15 @@ import { alive, type GitRun, gitEnv, runGit } from "./common.ts"
 export type Change = { path: string; status: "A" | "D" | "M" | "T"; plus: number | null; minus: number | null }
 export type TreeEntry = { mode: string; sha: string }
 // `unknown` lists the paths git could not read or left out for size: the snapshot does not hold what was on disk there.
-// A path ending in "/" stands for everything under it.
-export type Taken = { tree: string; unknown: string[] }
+// A path ending in "/" stands for everything under it. `modes` holds the permissions a tree does not: those of the files
+// that have others than 0644 or 0755.
+// `big` tells the files left out for size apart from what they were at another time.
+export type Taken = {
+  tree: string
+  unknown: string[]
+  modes?: ReadonlyMap<string, number>
+  big?: ReadonlyMap<string, string>
+}
 
 export type Snapshots = {
   root: string
@@ -57,11 +64,26 @@ export type Planted = { path: string; source: string; mode: "100644" | "100755" 
 type Project = { root: string; gitDir: string; commonDir: string; format: string }
 
 const FIRST_LISTING_MS = 3000
+// The project's folder, for naming the store: its own name does not tell the folder.
+export const PROJECT_FILE = "project"
 const UNTRACKED_LIMIT = 10 * 1024 * 1024
+// Past this much of files the project's git does not hold, snapshots turn off rather than copy them all.
+const TOTAL_LIMIT = 1024 ** 3
 const DEPENDENCY_FOLDERS = ["node_modules/", ".venv/", "venv/", "__pycache__/", "target/", ".gradle/"]
 const ATTRIBUTES = "* -text -filter -ident -working-tree-encoding\n"
+// Whether the folder holds a repository createRepo made.
+export function ownStore(store: string): boolean {
+  try {
+    const own = readFileSync(join(store, "git", "info", "attributes"), "utf8") === ATTRIBUTES
+    return own && existsSync(join(store, "git", "HEAD"))
+  } catch {
+    return false
+  }
+}
+
 const CONFIG = "[gc]\n\tauto = 0\n[core]\n\tautocrlf = false\n"
 const ARGS_CHUNK = 500
+const TOO_MUCH = "over 1 GB of files Git does not track"
 
 const queues = new Map<string, Promise<unknown>>()
 
@@ -94,15 +116,36 @@ function chunks<T>(items: readonly T[]): T[][] {
   return result
 }
 
-async function findProject(cwd: string): Promise<Project | null> {
+// The folder up from `cwd` whose .git is the repository git found; null when that is none of them.
+function folderOf(cwd: string, gitDir: string): string | null {
+  const own = realpathSync(gitDir)
+  for (let at = realpathSync(cwd); ; at = dirname(at)) {
+    const dotGit = join(at, ".git")
+    try {
+      const named = lstatSync(dotGit).isFile() ? /^gitdir: (.+)$/m.exec(readFileSync(dotGit, "utf8"))?.[1] : "."
+      if (named && realpathSync(named === "." ? dotGit : resolvePath(at, named)) === own) return at
+    } catch {}
+    if (dirname(at) === at) return null
+  }
+}
+
+// `project` is null for a folder outside git, and for a repository whose own config names another folder as its files
+// (core.worktree): that could be anyone's folder, so the one the repository is in is taken as a plain folder.
+async function findProject(cwd: string): Promise<{ root: string; project: Project | null }> {
   const run = await git(
     ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-dir", "--git-common-dir", "--show-object-format"],
     { cwd, env: gitEnv({}) },
   )
-  if (run.code !== 0) return null
-  const [root, gitDir, commonDir, format] = text(run.stdout).split("\n")
-  if (!root || !gitDir || !commonDir || !format) return null
-  return { root: realpathSync(root), gitDir, commonDir, format }
+  const plain = { root: realpathSync(cwd), project: null }
+  if (run.code !== 0) return plain
+  const [top, gitDir, commonDir, format] = text(run.stdout).split("\n")
+  if (!top || !gitDir || !commonDir || !format) return plain
+  const folder = folderOf(cwd, gitDir)
+  if (folder === null) return plain
+  const root = realpathSync(top)
+  const [said, found] = [lstatSync(root), lstatSync(folder)]
+  if (said.ino !== found.ino || said.dev !== found.dev) return { root: folder, project: null }
+  return { root, project: { root, gitDir, commonDir, format } }
 }
 
 function linesOf(path: string): string[] {
@@ -117,6 +160,14 @@ function appendLines(path: string, lines: string[]): void {
   const present = new Set(linesOf(path))
   const added = [...new Set(lines)].filter((line) => line.trim() !== "" && !present.has(line))
   if (added.length > 0) appendFileSync(path, `${added.join("\n")}\n`)
+}
+
+// Written anew at each open, so a line the project dropped goes too.
+function writeExclude(path: string, lines: string[]): void {
+  mkdirSync(dirname(path), { recursive: true })
+  const temp = `${path}.${process.pid}.tmp`
+  writeFileSync(temp, [...new Set(lines)].map((line) => `${line}\n`).join(""))
+  renameSync(temp, path)
 }
 
 function excludeLine(path: string): string | null {
@@ -217,8 +268,9 @@ export async function openSnapshots(cwd: string, onOff?: (reason: string) => voi
   let root: string
   let home: string
   try {
-    project = await findProject(cwd)
-    root = project?.root ?? realpathSync(cwd)
+    const found = await findProject(cwd)
+    project = found.project
+    root = found.root
     home = realpathSync(process.env["HOME"] || homedir())
   } catch (error) {
     return off("could not read the folder", String(error))
@@ -299,6 +351,16 @@ export async function openSnapshots(cwd: string, onOff?: (reason: string) => voi
     if (removed.code !== 0) throw failed("update-index", removed)
   }
 
+  // Why snapshots are off for the rest of this process, safe to show.
+  let stopped: string | null = null
+  const stop = (reason: string, detail: string): Error => {
+    stopped = reason
+    off(reason, detail)
+    return new Error(detail)
+  }
+
+  // The bytes of untracked files the store took so far.
+  let bytesTaken = 0
   // Untracked files over the limit are never stored. They are excluded for good, so they stay out after they leave
   // the untracked listing, and dropped from the store's index when they grew there.
   const dropBig = async (untracked: string[], timeoutMs?: number): Promise<{ big: string[]; nested: string[] }> => {
@@ -310,13 +372,20 @@ export async function openSnapshots(cwd: string, onOff?: (reason: string) => voi
     const candidates = [...fields(others.stdout), ...fields(changed.stdout), ...untracked].filter(
       (path) => !tracked.has(path),
     )
-    const sized = await Promise.all(
-      candidates.map(async (path) => {
+    const fresh = new Set(fields(others.stdout))
+    const big: string[] = []
+    let taking = 0
+    await Promise.all(
+      [...new Set(candidates)].map(async (path) => {
         const stat = await lstat(join(root, path)).catch(() => null)
-        return stat?.isFile() && stat.size > UNTRACKED_LIMIT ? [path] : []
+        if (!stat?.isFile()) return
+        if (stat.size > UNTRACKED_LIMIT) big.push(path)
+        else if (fresh.has(path)) taking += stat.size
       }),
     )
-    const big = [...new Set(sized.flat())]
+    if (bytesTaken + taking > TOTAL_LIMIT) throw stop(TOO_MUCH, `${bytesTaken + taking} bytes of untracked files`)
+    // The first listing only looks; the first take lists the same files again.
+    if (timeoutMs === undefined) bytesTaken += taking
     appendLines(
       exclude,
       big.flatMap((path) => excludeLine(path) ?? []),
@@ -422,9 +491,6 @@ export async function openSnapshots(cwd: string, onOff?: (reason: string) => voi
   let rawChecked = false
   // Tracked files the check above could not read. add -A alone would skip one that .gitignore matches.
   const dropped = new Set<string>()
-  // Set when the check above runs too long: snapshots stay off for this process.
-  let stopped: string | null = null
-
   // Entries whose bytes on disk hash differently from the copied sha are added again here, unfiltered.
   const rawEntries = async (): Promise<number> => {
     if (!existsSync(index)) return 0
@@ -456,9 +522,7 @@ export async function openSnapshots(cwd: string, onOff?: (reason: string) => voi
       timeoutMs: RAW_CHECK_MS,
     })
     if (hashed.timedOut) {
-      stopped = `checking the copied index took over ${RAW_CHECK_MS} ms`
-      log.warn("snapshots off", { cwd, reason: stopped })
-      throw new Error(stopped)
+      throw stop("checking the project's files took too long", `the raw check took over ${RAW_CHECK_MS} ms`)
     }
     if (hashed.code !== 0) throw failed("hash-object", hashed)
     const shas = text(hashed.stdout).split("\n")
@@ -478,13 +542,12 @@ export async function openSnapshots(cwd: string, onOff?: (reason: string) => voi
   const prepared = await queued(store, async () => {
     try {
       mkdirSync(store, { recursive: true, mode: 0o700 })
+      writeFileSync(join(store, PROJECT_FILE), root)
       if (!existsSync(join(gitDir, "HEAD"))) await createRepo(gitDir, project?.format ?? null)
-      appendLines(
-        exclude,
-        project
-          ? linesOf(join(project.commonDir, "info", "exclude")).filter((line) => !line.startsWith("#"))
-          : DEPENDENCY_FOLDERS,
-      )
+      const lines = project
+        ? linesOf(join(project.commonDir, "info", "exclude")).filter((line) => line.trim() && !line.startsWith("#"))
+        : DEPENDENCY_FOLDERS
+      writeExclude(exclude, [...lines, ...linesOf(bigList).flatMap((path) => (path && excludeLine(path)) || [])])
       removeStaleIndexes(store)
       mkdirSync(work)
       // A copy git cannot read here is dropped and the store builds its own index.
@@ -496,6 +559,7 @@ export async function openSnapshots(cwd: string, onOff?: (reason: string) => voi
       return String(error)
     }
   })
+  if (stopped !== null) return null
   if (prepared !== null) return off("could not set up the snapshot store", prepared)
 
   // Paths add left out because it could not read them, apart from the ones left out on purpose.
@@ -506,6 +570,22 @@ export async function openSnapshots(cwd: string, onOff?: (reason: string) => voi
     if (stale.code !== 0) throw failed("diff-files", stale)
     const paths = [...fields(others.stdout), ...fields(stale.stdout)]
     return [...new Set(paths)].filter((path) => !path.endsWith("/") && !deliberate.has(path))
+  }
+
+  const unusualModes = async (): Promise<Map<string, number>> => {
+    const listing = await run(["ls-files", "-z"])
+    if (listing.code !== 0) throw failed("ls-files", listing)
+    const modes = new Map<string, number>()
+    for (const [at, path] of fields(listing.stdout).entries()) {
+      // Keys and frames get through in a large repository.
+      if (at % 1000 === 999) await new Promise((resolve) => setTimeout(resolve, 0))
+      try {
+        const stat = lstatSync(join(root, path), { throwIfNoEntry: false })
+        const mode = (stat?.mode ?? 0) & 0o777
+        if (stat?.isFile() && mode !== 0o644 && mode !== 0o755) modes.set(path, mode)
+      } catch {}
+    }
+    return modes
   }
 
   const snapshot = async (id: string): Promise<Taken & { trackedMs: number; bigCheckMs: number; nestedMs: number }> => {
@@ -584,18 +664,24 @@ export async function openSnapshots(cwd: string, onOff?: (reason: string) => voi
       for (const path of await unread(new Set([...big, ...nested, ...repos, ...kept]))) unknownPaths.add(path)
     if (unknownPaths.size > 0)
       log.warn("snapshot could not read some files", { id, unknown: [...unknownPaths].slice(0, 20) })
-    for (const path of new Set([...linesOf(bigList), ...big]))
-      if (path !== "" && !tracked.has(path) && lstatSync(join(root, path), { throwIfNoEntry: false })?.isFile())
-        unknownPaths.add(path)
+    const left = new Map<string, string>()
+    for (const path of new Set([...linesOf(bigList), ...big])) {
+      const stat =
+        path !== "" && !tracked.has(path) ? lstatSync(join(root, path), { throwIfNoEntry: false }) : undefined
+      if (!stat?.isFile()) continue
+      unknownPaths.add(path)
+      left.set(path, `${stat.size} ${stat.mtimeMs}`)
+    }
     const unknown = [...unknownPaths]
     // Blobs of unchanged files stay in the project only, which a run without its objects counts as missing.
     const tree = await run(["write-tree", "--missing-ok"], { writes: true })
     if (tree.code !== 0) throw failed("write-tree", tree)
     const sha = text(tree.stdout).trim()
     await ownTrees(sha)
+    const modes = await unusualModes()
     const ref = await run(["update-ref", `refs/yc/${id}`, sha])
     if (ref.code !== 0) throw failed("update-ref", ref)
-    return { tree: sha, unknown, trackedMs, bigCheckMs, nestedMs }
+    return { tree: sha, unknown, modes, big: left, trackedMs, bigCheckMs, nestedMs }
   }
 
   return {
@@ -610,10 +696,10 @@ export async function openSnapshots(cwd: string, onOff?: (reason: string) => voi
         }
         const started = performance.now()
         try {
-          const { tree, unknown, trackedMs, bigCheckMs, nestedMs } = await snapshot(id)
+          const { trackedMs, bigCheckMs, nestedMs, ...taken } = await snapshot(id)
           const ms = Math.round(performance.now() - started)
           log.info("snapshot taken", { id, ms, trackedMs, bigCheckMs, nestedMs })
-          return { tree, unknown }
+          return taken
         } catch (error) {
           log.warn("snapshot not taken", { id, ms: Math.round(performance.now() - started), reason: String(error) })
           return null

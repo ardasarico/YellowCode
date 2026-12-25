@@ -11,6 +11,7 @@ import {
   readdirSync,
   readFileSync,
   renameSync,
+  rmdirSync,
   rmSync,
   unlinkSync,
 } from "node:fs"
@@ -29,7 +30,8 @@ import type { Change, Snapshots, Taken, TreeEntry } from "./snapshots.ts"
 //    reported Write or Edit was not an update and it was not born before the target snapshot.
 // 7. A file rule 6 keeps for the update or the birth time is still deleted when its bytes were just restored at
 //    another path (a move or copy). One the turns did not make, or one git ignores, is always kept.
-// 8. Folders are never removed, and no whole-tree git operation is used.
+// 8. A folder is removed only where the target holds a file, and only when no file is left in it. No whole-tree git
+//    operation is used.
 // 9. A path the snapshots could not read is kept.
 
 // Paths are relative to the snapshots' root, as in snapshots.ts.
@@ -47,26 +49,24 @@ export type RestoreInput = {
   targetAt: number
   // For paths whose target comes from another snapshot (a /redo after several rewinds): that snapshot's start.
   targetAts?: ReadonlyMap<string, number>
+  // The permissions the paths had then, where they are not the usual ones.
+  modes?: ReadonlyMap<string, number>
   // R, taken just before the restore.
   safety: Taken
-  // The latest undone turn's after snapshot. For /redo, the one taken after the rewind.
+  // The latest undone turn's after snapshot. For /redo, R again.
   after: Taken
   paths: readonly string[]
-  // Paths the undone turns created: createdIn(the undone turns' changes). For /redo, createdIn([changes(R0,
-  // R_after)]).
+  // Paths the undone turns created: createdIn(the undone turns' changes). For /redo, the ones R does not hold.
   created: readonly string[]
   // What Write and Edit reported in the undone turns, oldest first.
   writes: readonly Write[]
-  // /redo: a file that differs from `after` changed after the rewind and is kept.
-  keepChanged?: boolean
 }
 
 type Step = {
   path: string
   target: TreeEntry | null
-  // Blob shas of the regular file at the path, null when there is none.
+  // The blob sha of the regular file at the path, null when there is none.
   safety: string | null
-  after: string | null
   unread: boolean
   missing: boolean
   created: boolean
@@ -74,9 +74,10 @@ type Step = {
   // The target holds a folder above the path as a nested repository.
   nested: boolean
   targetAt: number
+  mode: number | undefined
 }
 
-export type RestorePlan = { snapshots: Snapshots; steps: Step[]; keepChanged: boolean }
+export type RestorePlan = { snapshots: Snapshots; steps: Step[] }
 
 type Found = { bytes: Buffer; mode: number; born: number }
 // The disk as one restore sees it: folder listings read so far, by folder, and in a dry run the files it would have
@@ -85,6 +86,7 @@ type Disk = { names: Map<string, Set<string>>; dry: boolean; gone: Set<string>; 
 
 const REGULAR = new Set(["100644", "100755"])
 const GITLINK = "160000"
+const NOT_FILE = "not a regular file"
 
 // Paths whose first change in the turns, oldest turn first, is an add.
 export function createdIn(turns: readonly (readonly Change[])[]): string[] {
@@ -114,7 +116,6 @@ export async function planRestore(input: RestoreInput): Promise<RestorePlan> {
   const targets = "files" in target ? target.files : await snapshots.entries(target.tree, inside)
   const gitlinks = "files" in target ? new Map<string, TreeEntry>() : await snapshots.entries(target.tree, above)
   const before = await snapshots.entries(safety.tree, inside)
-  const later = await snapshots.entries(after.tree, inside)
   const missing = await snapshots.missing(inside.flatMap((path) => regular(targets.get(path)) ?? []))
   const unknown = [...("files" in target ? [] : target.unknown), ...safety.unknown, ...after.unknown]
   const created = new Set(input.created)
@@ -128,16 +129,16 @@ export async function planRestore(input: RestoreInput): Promise<RestorePlan> {
       path,
       target: entry ?? null,
       safety: regular(before.get(path)),
-      after: regular(later.get(path)),
       unread: covers(unknown, path) || ("files" in target && entry === undefined),
       missing: entry ? missing.has(entry.sha) : false,
       created: created.has(path),
       updated: updated.has(path),
       nested: folderPaths(path).some((folder) => gitlinks.get(folder)?.mode === GITLINK),
       targetAt: input.targetAts?.get(path) ?? input.targetAt,
+      mode: input.modes?.get(path),
     }
   })
-  return { snapshots, steps, keepChanged: input.keepChanged ?? false }
+  return { snapshots, steps }
 }
 
 function holds(bytes: Uint8Array | null, sha: string | null): boolean {
@@ -171,7 +172,7 @@ function folders(disk: Disk, root: string, path: string, create: boolean): strin
     }
     const stat = disk.gone.has(next) ? undefined : lstatSync(next, { throwIfNoEntry: false })
     if (stat?.isSymbolicLink()) return "symlink in the path"
-    if (stat?.isDirectory() && !named(disk, dir, part)) return "not a regular file"
+    if (stat?.isDirectory() && !named(disk, dir, part)) return NOT_FILE
     if (!stat?.isDirectory()) {
       if (!create) return null
       if (stat) return "could not write it"
@@ -193,7 +194,7 @@ function read(disk: Disk, full: string): Found | null | string {
   } catch (error) {
     return gone(error) ? null : "could not read it"
   }
-  if (!stat.isFile() || !named(disk, dirname(full), basename(full))) return "not a regular file"
+  if (!stat.isFile() || !named(disk, dirname(full), basename(full))) return NOT_FILE
   if (stat.nlink !== 1) return "hard link"
   const fd = openSync(full, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
   try {
@@ -210,16 +211,14 @@ function check(
   disk: Disk,
   root: string,
   step: Step,
-  keepChanged: boolean,
 ): { reason: string; now?: undefined } | { reason: null; now: Found | null } {
   try {
     const outer = folders(disk, root, step.path, false)
     if (outer) return { reason: outer }
     const now = read(disk, join(root, step.path))
     if (typeof now === "string") return { reason: now }
-    if (step.target && !REGULAR.has(step.target.mode)) return { reason: "not a regular file" }
+    if (step.target && !REGULAR.has(step.target.mode)) return { reason: NOT_FILE }
     if (now && !holds(now.bytes, step.safety)) return { reason: "changed just now" }
-    if (keepChanged && !holds(now?.bytes ?? null, step.after)) return { reason: "changed after the rewind" }
     if (step.unread) return { reason: "could not read it" }
     return { reason: null, now }
   } catch {
@@ -227,11 +226,36 @@ function check(
   }
 }
 
-// A file that stays keeps its permissions and takes only the executable bit from the tree.
-function modeFor(entry: TreeEntry, now: Found | null): number {
+// The permissions the file had. When they were not noted, a file that stays keeps the ones it has and takes only the
+// executable bit from the tree.
+function modeFor(entry: TreeEntry, now: Found | null, noted: number | undefined): number {
+  if (noted !== undefined) return noted
   const exec = entry.mode === "100755"
   if (!now) return exec ? 0o755 : 0o644
   return exec ? now.mode | ((now.mode & 0o444) >> 2) : now.mode & ~0o111
+}
+
+// Folders only: a file in it makes this throw.
+function removeFolders(dir: string): void {
+  for (const name of readdirSync(dir)) removeFolders(join(dir, name))
+  rmdirSync(dir)
+}
+
+// Rule 8: false when the path is no folder, or still holds something. Nothing is removed unless all of it can be.
+function clearFolder(disk: Disk, full: string): boolean {
+  const empty = (dir: string): boolean =>
+    readdirSync(dir, { withFileTypes: true }).every((entry) => {
+      const path = join(dir, entry.name)
+      return entry.isDirectory() ? empty(path) : disk.gone.has(path)
+    })
+  try {
+    if (!lstatSync(full).isDirectory() || !empty(full)) return false
+    if (disk.dry) disk.gone.add(full)
+    else removeFolders(full)
+    return true
+  } catch {
+    return false
+  }
 }
 
 // What a dry run checks in place of writing or deleting: the folder takes changes (or the nearest one that exists, for
@@ -255,15 +279,15 @@ function changeable(disk: Disk, full: string): boolean {
 }
 
 // Rule 5: the blob goes to a file beside the path, which is renamed over it right after the checks run again.
-function put(disk: Disk, root: string, step: Step, bytes: Uint8Array, mode: number, keepChanged: boolean) {
+function put(disk: Disk, root: string, step: Step, bytes: Uint8Array, mode: number) {
   const full = join(root, step.path)
   let temp: string | null = null
   try {
     const parents = folders(disk, root, step.path, true)
     if (parents) return parents
-    if (disk.dry) return changeable(disk, full) ? check(disk, root, step, keepChanged).reason : "could not write it"
+    if (disk.dry) return changeable(disk, full) ? check(disk, root, step).reason : "could not write it"
     temp = writeBeside(full, bytes, mode)
-    const { reason } = check(disk, root, step, keepChanged)
+    const { reason } = check(disk, root, step)
     if (reason) {
       rmSync(temp, { force: true })
       return reason
@@ -280,7 +304,7 @@ function put(disk: Disk, root: string, step: Step, bytes: Uint8Array, mode: numb
 // With `dryRun` every check runs as it would, and nothing is written or deleted: the result says what a restore would
 // do now. Only a .gitignore the restore would change is read as it is now, not as it would be.
 export async function applyRestore(plan: RestorePlan, options: { dryRun?: boolean } = {}): Promise<RestoreResult> {
-  const { snapshots, keepChanged } = plan
+  const { snapshots } = plan
   const root = snapshots.root
   const dry = options.dryRun === true
   const disk: Disk = { names: new Map(), dry, gone: new Set(), made: new Set() }
@@ -295,10 +319,10 @@ export async function applyRestore(plan: RestorePlan, options: { dryRun?: boolea
     const ready: { step: Step; entry: TreeEntry; mode: number }[] = []
     for (const step of steps) {
       if (step.target === null) continue
-      const { reason, now } = check(disk, root, step, keepChanged)
+      const { reason, now } = check(disk, root, step)
       if (reason !== null) kept.set(step.path, reason)
       else if (step.missing) kept.set(step.path, "snapshot incomplete")
-      else ready.push({ step, entry: step.target, mode: modeFor(step.target, now) })
+      else ready.push({ step, entry: step.target, mode: modeFor(step.target, now, step.mode) })
     }
     // A dry run takes the blobs planRestore found as there.
     const blobs = dry
@@ -306,7 +330,7 @@ export async function applyRestore(plan: RestorePlan, options: { dryRun?: boolea
       : await snapshots.blobs(ready.map(({ entry }) => entry.sha)).catch(() => new Map<string, Uint8Array>())
     for (const { step, entry, mode } of ready) {
       const bytes = blobs.get(entry.sha)
-      const failed = bytes ? put(disk, root, step, bytes, mode, keepChanged) : "snapshot incomplete"
+      const failed = bytes ? put(disk, root, step, bytes, mode) : "snapshot incomplete"
       if (failed === "could not write it" && bytes) retry.push({ step, bytes, mode })
       if (failed) kept.set(step.path, failed)
       else {
@@ -320,7 +344,7 @@ export async function applyRestore(plan: RestorePlan, options: { dryRun?: boolea
     const candidates: { step: Step; born: number }[] = []
     for (const step of steps) {
       if (step.target !== null) continue
-      const { reason, now } = check(disk, root, step, keepChanged)
+      const { reason, now } = check(disk, root, step)
       if (reason) kept.set(step.path, reason)
       else if (now) candidates.push({ step, born: now.born })
     }
@@ -342,7 +366,7 @@ export async function applyRestore(plan: RestorePlan, options: { dryRun?: boolea
         continue
       }
       const full = join(root, step.path)
-      const { reason, now } = check(disk, root, step, keepChanged)
+      const { reason, now } = check(disk, root, step)
       if (reason) kept.set(step.path, reason)
       else if (now) {
         try {
@@ -372,8 +396,15 @@ export async function applyRestore(plan: RestorePlan, options: { dryRun?: boolea
     others,
     ignores.some((step) => kept.has(step.path)),
   )
+  // A file goes back where a folder is, once the files in that are gone.
+  const blocked = plan.steps.filter(
+    (step) => step.target !== null && REGULAR.has(step.target.mode) && kept.get(step.path) === NOT_FILE,
+  )
+  const cleared = blocked.filter((step) => clearFolder(disk, join(root, step.path)))
+  for (const step of cleared) kept.delete(step.path)
+  if (cleared.length > 0) await write(cleared)
   for (const { step, bytes, mode } of retry) {
-    if (step.target === null || put(disk, root, step, bytes, mode, keepChanged)) continue
+    if (step.target === null || put(disk, root, step, bytes, mode)) continue
     kept.delete(step.path)
     restored.push(step.path)
     written.add(step.target.sha)

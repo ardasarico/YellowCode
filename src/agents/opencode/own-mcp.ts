@@ -198,7 +198,10 @@ function serveMcp(deps: OwnMcpDeps, name: string, handlers: McpHandlers): McpSer
           .then((reply) => {
             if (!control.signal.aborted) socket.send(respond(id, reply))
           })
-          .catch((error: unknown) => log.error(`opencode: a call to ${name} failed`, error))
+          .catch((error: unknown) => {
+            log.error(`opencode: a call to ${name} failed`, error)
+            if (!control.signal.aborted) socket.send(respond(id, failure(-32603, "The call failed in YellowCode")))
+          })
           .finally(() => {
             if (running.get(id) === control) running.delete(id)
           })

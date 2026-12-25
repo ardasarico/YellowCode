@@ -99,7 +99,7 @@ test("installAt installs a pinned mod and refuses bad ones without touching the 
   writeRecord(mods, "demo", {
     source: "github:someone/demo",
     sha: "0".repeat(40),
-    treeHash: "sha256-old",
+    treeHash: hashEntries(dirEntries(join(mods, "demo")).files),
     version: "0.9.0",
     listed: true,
     installedAt: "2026-10-01T00:00:00.000Z",
@@ -157,12 +157,35 @@ test("installAt installs a pinned mod and refuses bad ones without touching the 
   expect(readdirSync(mods).toSorted()).toEqual([".installed", "demo", "node_modules"])
 })
 
+test("installAt leaves a hand-written or edited mod where it is", async () => {
+  const mods = join(root, "own")
+  mkdirSync(join(mods, "demo"), { recursive: true })
+  writeFileSync(join(mods, "demo", "yellowcode-mod.json"), manifest())
+  const { sha, hash } = publish({ "yellowcode-mod.json": manifest(), "index.ts": "export default {}\n" })
+  const install = async () => {
+    const result = await installAt({ id: "demo", repo: "someone/demo", sha, treeHash: hash, listed: true }, mods)
+    return result.ok ? "installed" : result.problem
+  }
+  const before = snapshot(mods)
+  expect(await install()).toBe("a local mod is in its folder; remove the folder first")
+  expect(snapshot(mods)).toEqual(before)
+  writeRecord(mods, "demo", {
+    source: "github:someone/demo",
+    sha: "0".repeat(40),
+    treeHash: "sha256-old",
+    version: "0.9.0",
+    listed: true,
+    installedAt: "2026-10-01T00:00:00.000Z",
+  })
+  expect(await install()).toBe("the installed copy was edited locally; remove its folder first")
+})
+
 test("a failed install into a new mods folder removes the folder again", async () => {
   const mods = join(root, "fresh", "config", "mods")
   const result = await installAt(
     { id: "demo", repo: "someone/demo", sha: "e".repeat(40), treeHash: null, listed: false },
     mods,
   )
-  expect(result).toEqual({ ok: false, problem: "download failed: HTTP 404" })
+  expect(result).toEqual({ ok: false, problem: "couldn't download it from GitHub (HTTP 404)" })
   expect(existsSync(join(root, "fresh"))).toBe(false)
 })

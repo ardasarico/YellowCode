@@ -1,0 +1,392 @@
+import { afterEach, beforeAll, expect, test } from "bun:test"
+import { testRender } from "@opentui/solid"
+import { createSignal, Show } from "solid-js"
+import type { Agent, Prompt } from "../agent/agent.ts"
+import { Crashed } from "../agents/codex/transport.ts"
+import type { Draft } from "../input/draft.ts"
+import { withOwnCommands } from "../input/commands.ts"
+import type { InputProvider } from "../input/provider.ts"
+import { createSharedMcp } from "../mcp/handover.ts"
+import { moveAsk } from "../models/move.ts"
+import { buildHandoff } from "../session/handoff.ts"
+import { isFavorite, toggleFavorite } from "../session/settings.ts"
+import { memoryCaps, memoryKind } from "../session/memory-kind.ts"
+import { follow } from "../session/follow.ts"
+import { DEFAULT_SETTINGS } from "../session/settings-file.ts"
+import { initSettings } from "../session/settings.ts"
+import { createSession, type SessionStore } from "../session/session.ts"
+import type { Subagents } from "../subagents/tool.ts"
+import { startTheme } from "../theme/theme.ts"
+import { App, type ModelSource } from "../ui/app.tsx"
+import type { Live, Runner } from "./live.ts"
+import { createSends } from "./send.ts"
+import { createSwitch } from "./switch.ts"
+
+const provider: InputProvider = {
+  commands: () => withOwnCommands([]),
+  blocked: () => false,
+  setting: () => null,
+  knob: () => null,
+  models: () => [],
+  modes: () => [],
+  skills: () => null,
+  settingSources: () => [],
+  plan: () => null,
+  files: () => Promise.resolve([]),
+}
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 50))
+
+type Fake = { name: string; sent: Prompt[]; closed: boolean; store: SessionStore }
+type Start = { ok: () => Promise<unknown>; fail: (error?: Error) => Promise<unknown> }
+
+const runner = (name: string): Runner => ({
+  kind: { ...memoryKind(name, name).kind, history: () => Promise.resolve({ events: [], earlier: "more" }) },
+  provider,
+  start: () => Promise.reject(new Error("not used")),
+  takesShells: false,
+  takesCommands: false,
+  clears: false,
+})
+
+const startOptions = () => ({
+  cwd: "/",
+  resume: null,
+  mode: null,
+  defaultMode: null,
+  model: null,
+  effort: null,
+  extraEffort: false,
+  thinking: false,
+  instructions: [],
+  skills: [],
+  clientTools: [],
+  mcpServers: [],
+  ephemeral: false,
+  plain: false,
+})
+
+const subagents: Subagents = {
+  call: () => Promise.reject(new Error("not used")),
+  answer: () => false,
+  closeAll: () => Promise.resolve(),
+  modeChanged: () => {},
+  list: () => [],
+  send: () => ({ ok: false, problem: "not used" }),
+  stop: () => Promise.reject(new Error("not used")),
+  close: () => Promise.reject(new Error("not used")),
+}
+
+let destroy = () => {}
+afterEach(() => destroy())
+// The test renderer cannot notify.
+beforeAll(() => initSettings({ ...DEFAULT_SETTINGS, notifications: "off" }))
+
+// The real App on fake agents, whose starts wait for the test.
+async function app() {
+  const agents: Fake[] = []
+  const starts: Start[] = []
+
+  async function make(from: Runner, id: string, store: SessionStore): Promise<Live> {
+    const fake: Fake = { name: from.kind.name, sent: [], closed: false, store }
+    const memory = await memoryKind(from.kind.id, from.kind.name).kind.start(startOptions())
+    const agent: Agent = {
+      ...memory,
+      session: { agent: from.kind.id, id },
+      send(prompt) {
+        fake.sent.push(prompt)
+        return memory.send(prompt)
+      },
+      close() {
+        fake.closed = true
+        return memory.close()
+      },
+    }
+    agents.push(fake)
+    void follow(agent.events, store, from.kind.name)
+    const mcp = createSharedMcp({
+      launches: [],
+      own: { on: true, project: [] },
+      session: { servers: [], held: [], replaced: [] },
+    })
+    return { runner: from, agent, store, hooks: {}, subagents, mcp }
+  }
+
+  const one = runner("One")
+  const two = runner("Two")
+  let live = await make(one, "first", createSession())
+  const [chat, setChat] = createSignal<SessionStore | null>(null)
+  const switcher = createSwitch({
+    live: () => live,
+    runnerOf: ({ agent }) => (agent === "One" ? one : two),
+    start(from, _, store) {
+      const { promise, resolve, reject } = Promise.withResolvers<Live>()
+      starts.push({
+        ok: async () => {
+          resolve(await make(from, `s${agents.length}`, store))
+          await settle()
+        },
+        fail: (error = new Error("no")) => {
+          reject(error)
+          return settle()
+        },
+      })
+      return promise
+    },
+    startOptions,
+    startProblem: (_, error) => ({
+      text: String(error),
+      detail: error instanceof Crashed ? error.end.detail : [],
+    }),
+    modsFor: () => Promise.resolve(),
+    capture: () => null,
+    settled: () => sends.settled(),
+    show(next) {
+      void sends.stopShells()
+      void switcher.stop(live.agent)
+      live = next
+      setChat(next.store)
+    },
+  })
+  const sends = createSends({
+    cwd: "/",
+    live: () => live,
+    switcher,
+    capture: () => null,
+    releaseRewind: () => {},
+    noticeRewind: () => {},
+    restartOptions: () => ({ mode: null, defaultMode: null, thinking: false }),
+  })
+  const draft: { current: Draft | undefined } = { current: undefined }
+
+  const answers: (() => void)[] = []
+  const big = { provider: null, id: "big" }
+  const models: ModelSource = {
+    added: () => [one, two].map(({ kind }) => ({ id: kind.id, name: kind.name })),
+    listed: (id) =>
+      id === "Two"
+        ? [{ ref: big, label: "Big", note: "", resolves: null, efforts: [], images: true, window: null }]
+        : [],
+    ensure: () => Promise.resolve(),
+    agents: () => [],
+    defined: () => 0,
+    carry: () => ({ ok: true, handoff: buildHandoff(live.store.state, 100_000, "/") }),
+    confirm(_, __, handoff) {
+      const { store } = live
+      const ask = moveAsk("1", handoff, "One", "Two", "Big")
+      store.event({ type: "ask.open", ask, at: 0 })
+      return new Promise((resolve) => {
+        answers.push(() => {
+          store.event({ type: "ask.close", id: ask.id, outcome: { status: "allowed" }, at: 0 })
+          resolve(true)
+        })
+      })
+    },
+    start: (_, model, first) => void switcher.startNew(two, { waits: "switch", model, first }),
+  }
+
+  const setup = await testRender(
+    () => (
+      <Show when={chat()} keyed>
+        {(store) => (
+          <App
+            session={store.state}
+            lists={store.lists}
+            agent={live.runner.kind}
+            caps={memoryCaps}
+            model={() => null}
+            workspace={{ cwd: "~/work", branch: null, version: "0.0.0" }}
+            replay={null}
+            settingsProblem={null}
+            provider={provider}
+            sessions={{ list: () => Promise.resolve({ entries: [], names: null }), open: () => {} }}
+            switching={switcher}
+            draft={draft}
+            models={models}
+            onClear={(typed) => {
+              void switcher.startNew(live.runner, { waits: "start a new session", cleared: true, typed })
+              return true
+            }}
+            onSubmit={(message, giveBack) => !switcher.active() && sends.send(message, giveBack)}
+            onShell={(command) => sends.runShellCommand(store, command, false)}
+            onWithdraw={sends.withdraw}
+            onAnswer={() => {}}
+            onQuit={() => {}}
+          />
+        )}
+      </Show>
+    ),
+    { width: 100, height: 40 },
+  )
+  destroy = () => setup.renderer.destroy()
+  startTheme(setup.renderer.nativeScene, "terminal")
+  setChat(live.store)
+  await settle()
+
+  const type = async (text: string) => {
+    await setup.mockInput.typeText(text)
+    await settle()
+  }
+  const enter = async (text: string) => {
+    await type(text)
+    setup.mockInput.pressEnter()
+    await settle()
+  }
+  const screen = async () => {
+    await setup.renderOnce()
+    return setup.captureCharFrame()
+  }
+  const pickOther = async () => {
+    if (!isFavorite("Two", big)) toggleFavorite("Two", big)
+    setup.mockInput.pressArrow("right", { shift: true })
+    await settle()
+  }
+  const texts = () => agents.map((agent) => agent.sent.map((prompt) => prompt.text))
+  return { agents, starts, switcher, sends, two, type, enter, screen, texts, pickOther, answers }
+}
+
+const entry = {
+  ref: { agent: "Two", id: "saved" },
+  title: "Saved",
+  firstPrompt: "",
+  cwd: "/",
+  branch: null,
+  model: null,
+  modified: 0,
+}
+
+test("what is sent right after /clear waits, and goes to the new session once and in order", async () => {
+  const { agents, starts, enter, type, screen, texts } = await app()
+  await enter("/clear")
+  await enter("hello")
+  expect(await screen()).toMatch(/hello +queued/)
+  await enter("!echo shell-output")
+  await enter("/note this")
+  await enter("bye")
+  await type("half a")
+  expect(texts()).toEqual([[]])
+  await starts[0]?.ok()
+  // A command goes out once the agent has told which ones it has.
+  expect(texts()).toEqual([[], ["hello"]])
+  expect(await screen()).toContain("❯ half a")
+  agents[1]?.store.event({
+    type: "lists",
+    lists: {
+      commands: [
+        { name: "note", description: "", argumentHint: "", aliases: [], builtin: false, setting: null, knob: null },
+      ],
+    },
+    at: 0,
+  })
+  await settle()
+  expect(texts()).toEqual([[], ["hello", "/note this", "bye"]])
+  expect(agents[1]?.sent[1]?.command).toEqual({ name: "note", args: "this" })
+  expect(agents[1]?.sent[2]?.context).toContain("shell-output")
+  expect(agents.map(({ closed }) => closed)).toEqual([true, false])
+  expect((await screen()).match(/▌ (hello|\/note this|bye)/g)).toHaveLength(3)
+})
+
+test("a `!` command of the session left stops, and the next session's output still reaches its agent", async () => {
+  const { agents, starts, sends, enter } = await app()
+  await enter("!trap 'sleep 0.3; exit' TERM; echo pid $$; while :; do sleep 0.05; done")
+  const row = Object.values(agents[0]?.store.state.byId ?? {}).find((item) => item.kind === "tool")
+  const pid = Number(/pid (\d+)/.exec(row?.kind === "tool" ? row.result : "")?.[1])
+  expect(pid).toBeGreaterThan(0)
+  await enter("/clear")
+  await starts[0]?.ok()
+  await enter("!echo from-the-second")
+  await sends.stopShells()
+  expect(() => process.kill(pid, 0)).toThrow()
+  await enter("hi")
+  expect(agents[1]?.sent[0]?.context).toContain("from-the-second")
+})
+
+test("a message sent while a saved session opens goes to that one", async () => {
+  const { starts, switcher, enter, texts } = await app()
+  void switcher.open(entry)
+  await enter("go on")
+  await starts[0]?.ok()
+  expect(texts()).toEqual([[], ["go on"]])
+})
+
+test("the message that switches the provider goes out before the ones typed since, images too", async () => {
+  const { agents, starts, switcher, two, enter, texts } = await app()
+  const images = [{ mediaType: "image/png" as const, base64: "" }]
+  const first = { text: "[Image 1] first", images, draft: { text: "", chips: [] }, checked: true }
+  void switcher.startNew(two, { waits: "switch", first })
+  await enter("second")
+  await starts[0]?.ok()
+  expect(texts()).toEqual([[], ["[Image 1] first", "second"]])
+  expect(agents[1]?.name).toBe("Two")
+  expect(agents[1]?.sent[0]?.images).toEqual(images)
+})
+
+test("a message that moves the conversation leaves the prompt as it goes out", async () => {
+  const { starts, enter, screen, texts, pickOther, answers } = await app()
+  await enter("one")
+  await pickOther()
+  await enter("two")
+  expect(await screen()).toContain("Switch and send")
+  answers[0]?.()
+  await settle()
+  await starts[0]?.ok()
+  expect(texts()).toEqual([["one"], ["two"]])
+  expect(await screen()).toContain("❯ Message Two")
+})
+
+test("a message on another provider's model stays in the prompt while the agent runs a turn of its own", async () => {
+  const { agents, enter, screen, texts, pickOther } = await app()
+  await pickOther()
+  agents[0]?.store.event({ type: "turn.step", prompts: [], at: 0 })
+  await enter("keep me")
+  expect(await screen()).toContain("keep me")
+  expect(texts()).toEqual([[]])
+})
+
+test("when the new session does not start, nothing typed is lost and the old session goes on", async () => {
+  const { agents, starts, enter, screen, texts } = await app()
+  await enter("/clear")
+  await enter("one")
+  await enter("two")
+  await starts[0]?.fail()
+  const shown = await screen()
+  expect(shown).toContain("❯ /clear")
+  expect(shown).toMatch(/one +not sent/)
+  expect(shown).toMatch(/two +not sent/)
+  expect(texts()).toEqual([[]])
+  expect(agents[0]?.closed).toBe(false)
+  await enter(" ")
+  await starts[1]?.ok()
+  expect(agents.map(({ closed }) => closed)).toEqual([true, false])
+})
+
+test("a provider that dies at its start leaves the old session, which shows its last lines", async () => {
+  const { agents, starts, enter, screen } = await app()
+  await enter("/clear")
+  await starts[0]?.fail(new Crashed({ text: "Pi exited with code 1", detail: ["cannot load extension"] }))
+  const shown = await screen()
+  expect(shown).toContain("cannot load extension")
+  expect(shown).toContain("Pi exited with code 1")
+  expect(agents[0]?.closed).toBe(false)
+  expect(agents[0]?.store.state.status).toBe("idle")
+})
+
+test("a second switch and a quit leave no agent of an unfinished one running", async () => {
+  const { agents, starts, switcher, two, enter, texts } = await app()
+  void switcher.startNew(two, { waits: "switch" })
+  await settle()
+  void switcher.open(entry)
+  await enter("hello")
+  await starts[1]?.ok()
+  await starts[0]?.ok()
+  expect(texts()).toEqual([[], ["hello"], []])
+  expect(agents.map(({ closed }) => closed)).toEqual([true, false, true])
+  await enter("/clear")
+  let quit = false
+  void switcher.quit().then(() => (quit = true))
+  await settle()
+  expect(quit).toBe(false)
+  await starts[2]?.ok()
+  expect(quit).toBe(true)
+  expect(agents[3]?.closed).toBe(true)
+})

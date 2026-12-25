@@ -4,6 +4,7 @@
 import { z } from "zod"
 import type { HistoryCursor, HistoryPage } from "../../agent/sessions.ts"
 import { parseJson } from "../../json.ts"
+import { promptOf } from "./prompts.ts"
 import { createTranslator, type Children } from "./translate.ts"
 import type { Query, Transport } from "./transport.ts"
 import { answerOf, dataOf, rawPage, rowsOf } from "./wire/envelope.ts"
@@ -83,28 +84,37 @@ export async function historyPage(
 ): Promise<HistoryPage> {
   const base = `/api/session/${id}`
   const from = cursor === null ? null : cursorOf(cursor)
-  // While a revert is staged, opencode still lists what it would drop: the staged prompt and everything after it.
+  // While a revert is staged, opencode still lists what it would drop: the staged prompt and everything after it. The
+  // page tells it with a cut at the end; a part of it too long to reach that prompt is left out.
   const info = from ? null : (await read(transport, base, dataOf(session))).data
   let hiding = from ? from.hiding : (info?.revert?.messageID ?? null)
   const directory = from ? from.directory : (info?.location.directory ?? "")
   let query: Query = from ? { cursor: from.next, limit: String(size) } : { order: "desc", limit: String(size) }
-  const shown: Message[] = []
+  let shown: Message[] = []
+  let cut: string | null = null
   let next: string | null = null
   for (let count = 0; count < MAX_READS; count++) {
     const found = await read(transport, `${base}/message`, rawPage, query)
     for (const row of rowsOf(found.data, message, "message")) {
-      if (hiding === null) shown.push(row)
-      else if (row.type !== "unknown" && row.id === hiding) hiding = null
+      shown.push(row)
+      if (hiding !== null && row.type !== "unknown" && row.id === hiding) {
+        cut = hiding
+        hiding = null
+      }
     }
     next = found.data.length < size ? null : (found.cursor.next ?? null)
-    if (next === null || shown.at(-1)?.type === "user") break
+    const first = shown.at(-1)
+    if (next === null || (hiding === null && first?.type === "user" && first.id !== cut)) break
     query = { cursor: next, limit: String(size) }
   }
+  if (hiding !== null) shown = []
   const oldest = shown.toReversed()
   const translator = createTranslator()
   translator.within(directory)
+  const events = translator.readBack(oldest, await childrenOf(transport, oldest))
+  if (cut !== null) events.push({ type: "cut", before: promptOf(cut), at: events.at(-1)?.at ?? 0 })
   return {
-    events: translator.readBack(oldest, await childrenOf(transport, oldest)),
+    events,
     earlier: next === null ? null : JSON.stringify({ next, hiding, directory }),
   }
 }

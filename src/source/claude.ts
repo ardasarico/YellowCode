@@ -28,13 +28,13 @@ function signalName(code: number | null): string | null {
   return Object.entries(constants.signals).find(([, number]) => number === code - 128)?.[0] ?? null
 }
 
-export function describeExit(exit: ClaudeExit): SessionEnd {
+export function describeExit(exit: Pick<ClaudeExit, "code" | "signal" | "stderr">, name = "Claude Code"): SessionEnd {
   const signal = exit.signal ?? signalName(exit.code)
   const text = signal
-    ? `Claude Code stopped (${signal})`
+    ? `${name} stopped (${signal})`
     : exit.code
-      ? `Claude Code exited with code ${exit.code}`
-      : "Claude Code exited"
+      ? `${name} exited with code ${exit.code}`
+      : `${name} exited`
   return { text, detail: exit.stderr }
 }
 

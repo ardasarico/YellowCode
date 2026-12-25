@@ -13,8 +13,9 @@ import {
   type ProtocolMessage,
   questionAnswers,
 } from "../../protocol/messages.ts"
+import { type Change, changeOf } from "./ask-change.ts"
 import { answersInResult, askKeys, ownAskProblem, questionsOf } from "./ask-input.ts"
-import { summarizeToolInput } from "./summary.ts"
+import { summarizeToolInput, wholeToolInput } from "./summary.ts"
 import type { Draft } from "./draft.ts"
 import { denied } from "./outcome.ts"
 import { field, inputFile, kindOf, mcpOf, shownMcp, text, type Tools } from "./tools.ts"
@@ -48,16 +49,26 @@ function toolLabel(name: string): string {
   return mcp ? `${mcp.server}/${mcp.tool}` : name
 }
 
-// What the update covers, never empty; claude writes an absolute path in a rule with a second leading slash.
+// claude writes an absolute path in a rule with a second leading slash.
+const oneSlash = (path: string) => path.replace(/^\/\//, "/")
+
+// Every rule or folder of the update in words, as the yes grants all of them. A rule of another tool names it.
+function coveredBy(update: PermissionUpdate, name: string): string[] {
+  if (update.type === "setMode") return [modeWords(update.mode ?? "")]
+  if (update.type === "addDirectories") return (update.directories ?? []).map(oneSlash)
+  return (update.rules ?? []).map(({ toolName, ruleContent }) => {
+    const content = oneSlash(ruleContent ?? "")
+    if (!content.trim()) return toolLabel(toolName || name)
+    return toolName === name ? content : `${toolLabel(toolName)} ${content}`
+  })
+}
+
+// What the update covers, never empty. The band cuts it at its end, so several start with how many they are.
 export function subjectOf(update: PermissionUpdate, name: string): string {
-  const rule = update.rules?.[0]
-  const words =
-    update.type === "setMode"
-      ? modeWords(update.mode ?? "")
-      : update.type === "addDirectories"
-        ? (update.directories?.join(", ") ?? "")
-        : (rule?.ruleContent ?? toolLabel(rule?.toolName ?? ""))
-  return (words.trim() || toolLabel(name)).replace(/^\/\//, "/")
+  const covered = coveredBy(update, name)
+  if (covered.length < 2) return covered[0]?.trim() ? covered[0] : toolLabel(name)
+  const noun = update.type === "addDirectories" ? "folders" : "rules"
+  return `${covered.length} ${noun}: ${covered.join(", ")}`
 }
 
 // A yes, a lasting yes for claude's first suggestion (switching to auto mode is never offered), and a no that takes
@@ -73,12 +84,26 @@ function permissionOptions(request: CanUseTool): AskOption[] {
   return [YES, always, NO]
 }
 
+// These have views of their own for what the input holds.
+const SUMMED: ReadonlySet<Ask["tool"]["kind"]> = new Set(["mcp", "plan", "question", "workflow"])
+
+// The band's main line: the command, the changed file with what its diff does not say, or the whole input.
+function targetOf(kind: Ask["tool"]["kind"], input: unknown, change: Change | null): string {
+  const command = kind === "shell" ? text(field(input, "command")) : null
+  if (command !== null) return command
+  if (change) return [summarizeToolInput(input), ...change.notes].join("\n")
+  return SUMMED.has(kind) ? summarizeToolInput(input) : wholeToolInput(input)
+}
+
 function permissionAsk(id: AskId, request: CanUseTool): Ask {
   const name = request.tool_name
   const kind = kindOf(name)
   const input = request.input
   const path = inputFile(input)
   const questions = kind === "question" ? questionsOf(name, input) : null
+  const change = path && (kind === "edit" || kind === "write") ? changeOf(name, input, path) : null
+  const outside = kind === "shell" && field(input, "dangerouslyDisableSandbox") === true
+  const reason = [Bun.stripANSI(request.decision_reason ?? ""), outside ? "Runs outside the sandbox." : ""]
   return {
     id,
     kind: kind === "question" ? "question" : kind === "plan" ? "plan" : "permission",
@@ -86,11 +111,11 @@ function permissionAsk(id: AskId, request: CanUseTool): Ask {
     tool: { name, kind, mcp: shownMcp(name) },
     title: request.display_name ?? name,
     input,
-    target: (kind === "shell" ? text(field(input, "command")) : null) ?? summarizeToolInput(input),
-    preview: null,
+    target: targetOf(kind, input, change),
+    preview: path && change?.hunks ? { type: "diff", files: [{ path, hunks: change.hunks }] } : null,
     writes: path && (kind === "edit" || kind === "write") ? [path] : [],
     detail: request.description ?? "",
-    reason: Bun.stripANSI(request.decision_reason ?? ""),
+    reason: reason.filter(Boolean).join(" "),
     // A question the views cannot show is answered as a permission.
     options: questions ? [] : kind === "plan" || kind === "question" ? [YES, NO] : permissionOptions(request),
     questions,

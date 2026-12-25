@@ -154,8 +154,11 @@ function resultText(child: Child, result: ChildResult): string {
   const how =
     child.state === "failed"
       ? `Failed after ${took}: ${result.error}`
-      : `${result.error === null ? "Finished" : `Ended with an error (${result.error})`} after ${took}. It stays open: ` +
-        `send gives it more work, close ends it.`
+      : result.stopped
+        ? // No time for one whose background work alone was stopped.
+          `Stopped${result.durationMs > 0 ? ` after ${took}` : ""}: ${result.stopped}. It stays open: send goes on with it in the new mode, close ends it.`
+        : `${result.error === null ? "Finished" : `Ended with an error (${result.error})`} after ${took}. It stays open: ` +
+          `send gives it more work, close ends it.`
   return [
     result.text || "(no reply)",
     "",
@@ -197,12 +200,14 @@ export function createSubagents(deps: SubagentDeps) {
 
   const children = createChildren({
     limit: () => deps.limit(),
+    parentMode: () => deps.parentMode(),
     confirm: (text, task) => ask((id) => confirmAsk(id, text, task)).then((reply) => reply !== null && ranOf(reply)),
     onResult: (child, result) => tell(child.id, nameOf(child), child.provider, resultText(child, result)),
     onChange: (child) => {
       if (child.state === "failed" || child.state === "stopped" || child.state === "closed") asks.end(child.id)
       deps.onChange?.()
     },
+    halted: (child) => asks.end(child.id),
     take: (child, event, launcher) =>
       asks.take(
         {
@@ -238,7 +243,6 @@ export function createSubagents(deps: SubagentDeps) {
           task,
           prompt: task,
           cwd: deps.cwd,
-          parentMode: deps.parentMode(),
           modes,
           asking: () => {
             asked = true
@@ -397,6 +401,7 @@ export function createSubagents(deps: SubagentDeps) {
     call,
     answer,
     closeAll,
+    modeChanged: children.modeChanged,
     list: children.list,
     // The user's own, from the agent panel.
     send: children.send,

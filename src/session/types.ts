@@ -23,6 +23,8 @@ export type UserMessage = {
   // Another YellowCode session sent it; `text` is then the message itself.
   from?: PeerFrom & { broadcast: boolean }
   queue: "queued" | "not sent" | null
+  // Typed while another session starts: it waits for that one and is no part of this conversation.
+  held?: true
   uuid?: string
 }
 // `local` marks the agent's own output for a local command (/context, /model), which belongs to no model turn.
@@ -163,6 +165,7 @@ export type Ask = {
   input: unknown
   // The band's main line: a command, a path, a URL.
   target: string
+  folder?: string
   // Absolute paths the call will write.
   writes: string[]
   // The change the call will make, when the agent sent it with the ask.
@@ -226,6 +229,8 @@ export type SystemEvent = {
   detail?: string[]
   // A compaction's context size before and after.
   tokens?: { before: number; after: number | undefined }
+  // For the welcome screen: see the notice event.
+  brief?: string
 }
 // Why the agent went away, for the row that ends the chat; `detail` is the tail of its stderr, if any.
 export type SessionEnd = { text: string; detail: string[] }

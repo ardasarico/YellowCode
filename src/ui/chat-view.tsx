@@ -13,17 +13,20 @@ import {
 } from "solid-js"
 import type { SettingChange } from "../agent/settings.ts"
 import type { Command } from "../input/commands.ts"
+import { keyHint } from "../keys/keymap.ts"
 import { settings } from "../session/settings.ts"
 import { type TodoChange, todoChanges } from "../session/todos.ts"
 import { shellNodeId } from "../session/shells.ts"
-import type { Ask, Item, Session } from "../session/types.ts"
+import type { Ask, Item, ItemId, Session } from "../session/types.ts"
 import { theme } from "../theme/theme.ts"
 import { AgentRow } from "./agent.tsx"
+import { pendingAsk } from "./ask/ask-surface.tsx"
 import { ConversationHeader } from "./conversation-header.tsx"
 import { invertCells } from "./invert.ts"
 import { EDGE_GAP } from "./layout.ts"
 import { Markdown } from "./markdown/markdown.tsx"
 import { refTarget } from "./markdown/refs.ts"
+import { MoreAbovePill } from "./new-lines-pill.tsx"
 import { RewoundBand } from "./rewind/rewound-band.tsx"
 import { ShellEndRow } from "./shell-end-row.tsx"
 import { asksByTool, buildRows, foldRuns, REWOUND_ROW, type Row, RUN_SUFFIX } from "./structure.ts"
@@ -295,6 +298,28 @@ export function createRows(session: () => Session, expanded: Record<string, bool
   )
 }
 
+export const pageScroll = (scroll: ScrollBoxRenderable, page: 1 | -1) =>
+  scroll.scrollBy({ x: 0, y: page * Math.max(1, scroll.viewport.height - 2) })
+
+// Where the reply or `context` written right before an ask starts: the text ahead of the calls still running.
+function textBefore(session: Session, ask: Ask): ItemId | null {
+  // A subagent's ask follows no text of this chat.
+  if (ask.agent) return null
+  let first: ItemId | null = null
+  for (let index = session.items.indexOf(ask.id) - 1; index >= 0; index--) {
+    const item = session.byId[session.items[index] ?? ""]
+    // A message still waiting for the agent sits among the items, though the chat draws it below them.
+    if (!item || item.kind === "ask" || item.kind === "thinking" || (item.kind === "user" && item.queue === "queued"))
+      continue
+    // A plan reported without an ask is asked about after its turn has ended.
+    if (item.kind === "turn-end" && ask.ownPlan && first === null) continue
+    if (item.kind === "text") {
+      if (!item.quiet) first = item.id
+    } else if (first !== null || item.kind !== "tool" || item.status !== "running") break
+  }
+  return first
+}
+
 export function ChatView(props: ChatViewProps) {
   let scroll: ScrollBoxRenderable | undefined
   // The scroll height when the user left the bottom, so growth since then counts as new lines.
@@ -446,110 +471,137 @@ export function ChatView(props: ChatViewProps) {
     if (next.size !== before.size || [...next].some((id) => !before.has(id))) setFrozen(next)
   }
 
+  const asked = createMemo(() => {
+    const ask = pendingAsk(props.session)
+    const from = ask && textBefore(props.session, ask)
+    return ask && from ? { id: ask.requestId, from, plan: ask.toolKind === "plan" } : null
+  })
+  const [moreAbove, setMoreAbove] = createSignal(false)
+  // The ask whose text the user has scrolled back to the start of.
+  let seenAsk: string | null = null
+  function lookAbove(box: ScrollBoxRenderable): void {
+    const text = asked()
+    const row = text && text.id !== seenAsk ? boxes.get(text.from) : undefined
+    if (!text || !row) return void setMoreAbove(false)
+    const top = row.getComputedLayout().top - box.scrollTop
+    setMoreAbove(top < 0)
+    // At the bottom the start can still be pushed out of view, as by an image that loads late.
+    if (top >= 0 && top < box.viewport.height && box.scrollTop < box.scrollHeight - box.viewport.height)
+      seenAsk = text.id
+  }
+  // A plan ask scrolls the plan with the page keys, so there the chat is reached with the mouse.
+  const aboveKey = () => (asked()?.plan ? null : keyHint("page-up")) ?? "click"
+
   return (
-    <scrollbox
-      ref={(element) => {
-        scroll = element
-        props.scrollRef(element)
-        // Rows added or removed at the front keep the visible rows in place, in the same layout pass.
-        const resized = element.content.onSizeChange
-        element.content.onSizeChange = () => {
-          const before = element.scrollHeight
-          resized?.()
-          if (refolded) {
-            const moved = refolded.box ? refolded.box.getComputedLayout().top - refolded.top : 0
-            refolded = null
-            element.scrollTo(element.scrollTop + moved)
-            // Only what folded above the view was there when the user left the bottom.
-            if (leftAtHeight !== null) leftAtHeight = Math.min(leftAtHeight + moved, element.scrollHeight)
-            return
+    <>
+      <Show when={moreAbove()}>
+        <MoreAbovePill keyName={aboveKey()} onClick={() => scroll && pageScroll(scroll, -1)} />
+      </Show>
+      <scrollbox
+        ref={(element) => {
+          scroll = element
+          props.scrollRef(element)
+          // Rows added or removed at the front keep the visible rows in place, in the same layout pass.
+          const resized = element.content.onSizeChange
+          element.content.onSizeChange = () => {
+            const before = element.scrollHeight
+            resized?.()
+            if (refolded) {
+              const moved = refolded.box ? refolded.box.getComputedLayout().top - refolded.top : 0
+              refolded = null
+              element.scrollTo(element.scrollTop + moved)
+              // Only what folded above the view was there when the user left the bottom.
+              if (leftAtHeight !== null) leftAtHeight = Math.min(leftAtHeight + moved, element.scrollHeight)
+              return
+            }
+            if (!shifted) return
+            reachedTop = false
+            const delta = element.scrollHeight - before
+            element.scrollTo(element.scrollTop + delta)
+            if (leftAtHeight !== null) leftAtHeight += delta
           }
-          if (!shifted) return
-          reachedTop = false
-          const delta = element.scrollHeight - before
-          element.scrollTo(element.scrollTop + delta)
-          if (leftAtHeight !== null) leftAtHeight += delta
-        }
-      }}
-      renderAfter={function () {
-        if (props.earlier && this.scrollTop === 0 && !reachedTop) {
-          reachedTop = true
-          props.onReachTop()
-        }
-        const atBottom = this.scrollTop >= this.scrollHeight - this.viewport.height
-        leftAtHeight = atBottom ? null : (leftAtHeight ?? this.scrollHeight)
-        props.onScrollState({ atBottom, newLines: this.scrollHeight - (leftAtHeight ?? this.scrollHeight) })
-        shifted = false
-        refolded = null
-        // Rows off screen get no layout while the viewport culls them, so the one with the selection is placed in a
-        // frame without culling.
-        if (scrollToSelected) {
-          placingFrames += 1
-          if ((this.content.findDescendantById(scrollToSelected)?.height ?? 0) > 0 || placingFrames > 3) {
-            this.scrollChildIntoView(scrollToSelected)
-            scrollToSelected = null
-            this.content.viewportCulling = true
-          } else this.requestRender()
-        }
-        freezeFar(this)
-      }}
-      flexGrow={1}
-      stickyScroll
-      stickyStart="bottom"
-      paddingX={EDGE_GAP}
-      verticalScrollbarOptions={{ visible: false }}
-    >
-      <Show when={props.session.conversation > 0}>
-        <ConversationHeader workspace={props.workspace} model={props.model} width={props.width - 2 * EDGE_GAP} />
-      </Show>
-      <Show when={props.earlier}>
-        <box marginTop={1}>
-          <Divider text="earlier conversation" />
-        </box>
-      </Show>
-      <For each={rowIds()}>
-        {(id) => {
-          if (id === REWOUND_ROW)
+        }}
+        renderAfter={function () {
+          if (props.earlier && this.scrollTop === 0 && !reachedTop) {
+            reachedTop = true
+            props.onReachTop()
+          }
+          const atBottom = this.scrollTop >= this.scrollHeight - this.viewport.height
+          leftAtHeight = atBottom ? null : (leftAtHeight ?? this.scrollHeight)
+          props.onScrollState({ atBottom, newLines: this.scrollHeight - (leftAtHeight ?? this.scrollHeight) })
+          shifted = false
+          refolded = null
+          // Rows off screen get no layout while the viewport culls them, so the one with the selection is placed in a
+          // frame without culling.
+          if (scrollToSelected) {
+            placingFrames += 1
+            if ((this.content.findDescendantById(scrollToSelected)?.height ?? 0) > 0 || placingFrames > 3) {
+              this.scrollChildIntoView(scrollToSelected)
+              scrollToSelected = null
+              this.content.viewportCulling = true
+            } else this.requestRender()
+          }
+          freezeFar(this)
+          lookAbove(this)
+        }}
+        flexGrow={1}
+        stickyScroll
+        stickyStart="bottom"
+        paddingX={EDGE_GAP}
+        verticalScrollbarOptions={{ visible: false }}
+      >
+        <Show when={props.session.conversation > 0}>
+          <ConversationHeader workspace={props.workspace} model={props.model} width={props.width - 2 * EDGE_GAP} />
+        </Show>
+        <Show when={props.earlier}>
+          <box marginTop={1}>
+            <Divider text="earlier conversation" />
+          </box>
+        </Show>
+        <For each={rowIds()}>
+          {(id) => {
+            if (id === REWOUND_ROW)
+              return (
+                <Show when={props.session.rewound}>
+                  {(rewound) => <RewoundBand rewound={rewound()} onRedo={props.onRedo} />}
+                </Show>
+              )
+            const ask = createMemo(() => askByTool().get(id) ?? null)
+            const previous = createMemo(() => previousKind().get(id))
+            const index = createMemo(() => agentIndex().get(id) ?? 0)
+            onCleanup(() => {
+              boxes.delete(id)
+              heights.delete(id)
+            })
             return (
-              <Show when={props.session.rewound}>
-                {(rewound) => <RewoundBand rewound={rewound()} onRedo={props.onRedo} />}
+              <Show when={rowById().get(id)}>
+                {(row) => (
+                  <RowView
+                    {...props}
+                    width={props.width - 2 * EDGE_GAP}
+                    row={row()}
+                    ask={ask()}
+                    askOf={(tool) => askByTool().get(tool) ?? null}
+                    todoChange={(tool) => changes().get(tool) ?? null}
+                    previous={previous()}
+                    agentIndex={index()}
+                    nested={nested().has(id)}
+                    waiting={id === latestEnd() ? waitingAgents() : 0}
+                    shells={id === latestEnd() ? waitingShells() : []}
+                    viewport={() => scroll?.viewport}
+                    frozen={frozen().has(id) ? heights.get(id) : undefined}
+                    onBox={(box) => boxes.set(id, box)}
+                  />
+                )}
               </Show>
             )
-          const ask = createMemo(() => askByTool().get(id) ?? null)
-          const previous = createMemo(() => previousKind().get(id))
-          const index = createMemo(() => agentIndex().get(id) ?? 0)
-          onCleanup(() => {
-            boxes.delete(id)
-            heights.delete(id)
-          })
-          return (
-            <Show when={rowById().get(id)}>
-              {(row) => (
-                <RowView
-                  {...props}
-                  width={props.width - 2 * EDGE_GAP}
-                  row={row()}
-                  ask={ask()}
-                  askOf={(tool) => askByTool().get(tool) ?? null}
-                  todoChange={(tool) => changes().get(tool) ?? null}
-                  previous={previous()}
-                  agentIndex={index()}
-                  nested={nested().has(id)}
-                  waiting={id === latestEnd() ? waitingAgents() : 0}
-                  shells={id === latestEnd() ? waitingShells() : []}
-                  viewport={() => scroll?.viewport}
-                  frozen={frozen().has(id) ? heights.get(id) : undefined}
-                  onBox={(box) => boxes.set(id, box)}
-                />
-              )}
-            </Show>
-          )
-        }}
-      </For>
-      <WorkingRow session={props.session} width={props.width - 2 * EDGE_GAP} />
-      <Show when={endsWithDivider()}>
-        <box height={1} flexShrink={0} />
-      </Show>
-    </scrollbox>
+          }}
+        </For>
+        <WorkingRow session={props.session} width={props.width - 2 * EDGE_GAP} />
+        <Show when={endsWithDivider()}>
+          <box height={1} flexShrink={0} />
+        </Show>
+      </scrollbox>
+    </>
   )
 }

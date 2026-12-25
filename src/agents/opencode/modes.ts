@@ -1,12 +1,15 @@
 // opencode's primary agents are its modes. The list comes through the allowlist, since an agent carries its provider
 // request settings and headers.
 import { z } from "zod"
+import type { ModeId } from "../../agent/ids.ts"
 import type { ModeKind, ModeRow } from "../../agent/lists.ts"
 import type { WireModel } from "./translate.ts"
 import { agentRow, readAllowed } from "./allow.ts"
 import { planFolders } from "./plan.ts"
-import type { Transport } from "./transport.ts"
+import type { Clock } from "./sse.ts"
+import type { Query, Transport } from "./transport.ts"
 import { rowsOf } from "./wire/envelope.ts"
+import type { Rule } from "./wire/session.ts"
 
 type AgentRow = z.output<typeof agentRow>
 
@@ -19,6 +22,8 @@ export type Modes = {
   planFolders: string[]
   // The modes that run a model of their own while the session has no pick.
   models: Map<string, WireModel>
+  // Each mode's permission rules, the config's among them.
+  permissions: Map<string, Rule[]>
 }
 
 // An "all" agent runs as a primary one too. opencode lists its default agent first.
@@ -35,11 +40,33 @@ export function modesOf(agents: AgentRow[]): Modes {
   }))
   const plans = primary.filter((agent) => KINDS[agent.id] === "plan")
   const models = new Map(primary.flatMap((agent) => (agent.model ? [[agent.id, agent.model] as const] : [])))
-  return { rows, planFolders: plans.flatMap((agent) => planFolders(agent.permissions ?? [])), models }
+  const permissions = new Map(primary.map((agent) => [agent.id, agent.permissions ?? []] as const))
+  return { rows, planFolders: plans.flatMap((agent) => planFolders(agent.permissions ?? [])), models, permissions }
 }
 
 // Null when opencode did not list them.
-export async function readModes(transport: Transport): Promise<Modes | null> {
-  const data = await readAllowed(transport, "/api/agent", "the agents")
+export async function readModes(transport: Transport, query?: Query): Promise<Modes | null> {
+  const data = await readAllowed(transport, "/api/agent", "the agents", query)
   return Array.isArray(data) ? modesOf(rowsOf(data, agentRow, "agent")) : null
+}
+
+const POLL_MS = 150
+const POLLS = 20
+
+// The service answers with no agents while it is still loading a folder, and on the first folder it loads it may list
+// its own before the project's. True when the list was read and is empty, or lacks `wanted`.
+export const unlisted = (modes: Modes | null, wanted: ModeId | null) =>
+  modes !== null && (modes.rows.length === 0 || (wanted !== null && !modes.rows.some((row) => row.id === wanted)))
+
+// Reads such a list again for a while; gives the last read.
+export async function pollModes(transport: Transport, wanted: ModeId | null, clock: Clock): Promise<Modes | null> {
+  let modes: Modes | null = null
+  for (let poll = 0; poll < POLLS; poll++) {
+    // oxlint-disable-next-line no-await-in-loop -- polls a folder that is loading
+    await clock.sleep(POLL_MS, new AbortController().signal)
+    // oxlint-disable-next-line no-await-in-loop -- polls a folder that is loading
+    modes = await readModes(transport)
+    if (!unlisted(modes, wanted)) break
+  }
+  return modes
 }

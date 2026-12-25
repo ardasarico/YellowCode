@@ -5,6 +5,7 @@ import type { ClientTool, PromptImage } from "../agent/agent.ts"
 import type { LoadImage } from "../input/draft.ts"
 import { gitEnv, runGit } from "../rewind/common.ts"
 import { oneLine } from "../session/agent-message.ts"
+import { folderTrusted } from "../trust/folder.ts"
 import type { PeerFrom } from "./envelope.ts"
 import type { PeerAnswer, PeerMessage } from "./inbox.ts"
 import { sameProject } from "./project.ts"
@@ -159,6 +160,18 @@ async function bodyOf(input: z.infer<typeof BROADCAST>, cwd: string, context: Pe
   return { text: parts.join("\n\n"), images }
 }
 
+const count = (items: unknown[], noun: string) => `${items.length} ${noun}${items.length === 1 ? "" : "s"}`
+
+// What the user is asked about: the message, under a line naming what goes out beside it.
+function askText(input: z.infer<typeof BROADCAST>, cwd: string): string {
+  const along = [
+    ...(input.diff ? [`the git diff of ${cwd}`] : []),
+    ...(input.files?.length ? [count(input.files, "file path")] : []),
+    ...(input.images?.length ? [count(input.images, "image")] : []),
+  ]
+  return along.length > 0 ? `Also sends ${along.join(", ")}.\n\n${input.message}` : input.message
+}
+
 // One line per target: `<title> (<agent>, <id>): <status>`, which the chat reads back with readResultLine.
 function answerText(peer: PeerRecord, answer: PeerAnswer): string {
   const name = `${oneLine(peer.title) || basename(peer.cwd)} (${peer.agent}, ${peer.session})`
@@ -213,7 +226,7 @@ async function broadcast(input: unknown, self: Self, context: PeerContext): Prom
     )
   const body = await bodyOf(parsed.data, self.cwd, context)
   if (typeof body === "string") return error(body)
-  if (everywhere && !(await context.confirm(parsed.data.message)))
+  if (everywhere && !(await context.confirm(askText(parsed.data, self.cwd))))
     return error("The user did not let this message go to every session.")
   const answers = await Promise.all(
     targets.map((peer) =>
@@ -247,7 +260,10 @@ export const peerClientTools = (context: PeerContext): ClientTool[] =>
   }))
 
 export async function gitDiff(cwd: string): Promise<string> {
-  const run = await runGit(["diff", "HEAD", "--no-color", "--no-ext-diff"], {
+  // git diff runs the clean filters the repository's own config names.
+  if (!folderTrusted(cwd))
+    throw new Error(`The user has not trusted ${cwd}, so its git diff cannot be attached. Send without diff.`)
+  const run = await runGit(["diff", "HEAD", "--no-color", "--no-ext-diff", "--no-textconv"], {
     cwd,
     env: gitEnv({}),
     timeoutMs: 10_000,

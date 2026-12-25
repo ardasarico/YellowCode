@@ -2,6 +2,7 @@ import { afterAll, expect, test } from "bun:test"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { projectOf } from "../peers/project.ts"
 import { answerImport, importCount } from "./import.ts"
 import { listMemories, MAX_MEMORIES, memoryFolder, readMemory, saveMemory } from "./store.ts"
 import { applyTidy, tidy, undoTidy } from "./tidy.ts"
@@ -41,6 +42,51 @@ test("turns down a name that leaves the folder, a credential and a full memory",
   expect(saveMemory(folder, { ...fact, name: "m0" })).toEqual({ ok: true, replaced: true, count: MAX_MEMORIES })
 })
 
+const glue = (...parts: string[]) => parts.join("")
+
+test("refuses keys and named secrets, not text about them", () => {
+  const folder = join(temp, "secrets")
+  const refused = (body: string) => !saveMemory(folder, { ...fact, body }).ok
+  // Invented and put together here, so no scanner takes them for real keys.
+  const made = "Q7".repeat(20)
+  const secrets = [
+    `OPENAI_API_KEY=${made}`,
+    "DB_PASSWORD=correcthorse",
+    `export GITHUB_TOKEN="${made}"`,
+    `{"clientSecret": "${made}"}`,
+    `aws_secret_access_key = ${made}`,
+    `token: refresh_token, password: ${made}`,
+    glue("AI", "za", made),
+    glue("sk_", "live_", made),
+    glue("rk_", "live_", made),
+    glue("xa", "pp-1-", made),
+    glue("np", "m_", made),
+    glue("gl", "pat-", made),
+    glue("h", "f_", made),
+    glue("ey", "J", made, ".ey", "J", made, ".", made),
+    glue("postgres://admin:", "pa55", "@db.local/app"),
+  ]
+  const text = [
+    "token: refresh_token",
+    "password: string",
+    "password: required for every login",
+    "API_KEY=<your key>",
+    "secret: process.env.SECRET",
+    "const token = await getToken()",
+    "clientSecret: config.clientSecret,",
+    "apiKey: z.string().min(1)",
+    'curl -H "Authorization: Bearer $TOKEN"',
+    "TOKEN=${GITHUB_TOKEN}",
+    "GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}",
+    "postgres://user:${DB_PASSWORD}@host/db and http://localhost:3000/@scope",
+  ]
+  expect(secrets.filter((body) => !refused(body))).toEqual([])
+  expect(text.filter(refused)).toEqual([])
+  const start = performance.now()
+  for (const piece of ["token=", "token ", "://a:", "-eyJ", "a."]) refused(piece.repeat(16_000 / piece.length))
+  expect(performance.now() - start).toBeLessThan(2000)
+})
+
 test("reads a file as Claude Code writes it", () => {
   const folder = join(temp, "claude")
   mkdirSync(folder)
@@ -67,6 +113,19 @@ test("a worktree shares its repository's memory", () => {
   expect(memoryFolder(tree, "/m")).toBe(memoryFolder(repo, "/m"))
   expect(memoryFolder(join(repo, "sub"), "/m")).toBe(memoryFolder(repo, "/m"))
   expect(memoryFolder(temp, "/m")).not.toBe(memoryFolder(repo, "/m"))
+
+  // Folders that claim to be the repository: a .git file it does not name back, and a config pointing into it.
+  const claims = join(temp, "claims")
+  const points = join(temp, "points")
+  mkdirSync(claims)
+  writeFileSync(join(claims, ".git"), `gitdir: ${join(repo, ".git")}\n`)
+  mkdirSync(points)
+  Bun.spawnSync(["git", "init", "-q"], { cwd: points })
+  Bun.spawnSync(["git", "config", "core.worktree", repo], { cwd: points })
+  for (const folder of [claims, points]) {
+    expect(memoryFolder(folder, "/m")).not.toBe(memoryFolder(repo, "/m"))
+    expect(projectOf(folder)).toBe(folder)
+  }
 })
 
 test("brings in Claude Code's files once, without those that hold a credential or are already here", () => {

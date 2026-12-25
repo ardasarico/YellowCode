@@ -1,4 +1,4 @@
-import { spawnLimited } from "../spawn.ts"
+import { gitRead } from "../git.ts"
 
 const LIMIT = 15
 
@@ -8,10 +8,8 @@ let cached: Promise<FileEntry[]> | null = null
 
 async function gitFiles(): Promise<string[]> {
   try {
-    const result = await spawnLimited(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], {
-      cwd: process.cwd(),
-      timeoutMs: 10_000,
-    })
+    const list = ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]
+    const result = await gitRead(list, process.cwd(), 10_000)
     return result?.code === 0 ? result.stdout.split("\0").filter(Boolean) : []
   } catch {
     return []

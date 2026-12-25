@@ -4,15 +4,18 @@
 // other has, and where that cannot be done it does not go in at all.
 import { z } from "zod"
 import type { McpLaunch, OwnMcp } from "../../agent/agent.ts"
+import { placeOf } from "../../trust/outside.ts"
 import { identityOf, sameServer, type ServerIdentity } from "../../source/safe-text.ts"
 
 // What YellowCode keeps of one of Codex's own servers: its kind, the names of its fields and of its maps' keys, and
-// what it runs (null when the layers do not agree on it). The values (env, headers) are never kept.
+// what it runs (null when the layers do not agree on it), with the program and folder it is started by. The values (env,
+// headers, arguments) are never kept.
 export type OwnServer = {
   url: boolean
   fields: Set<string>
   keys: Record<MapField, Set<string>>
   identity: ServerIdentity | null
+  program: { command: string; cwd?: string } | null
 }
 
 const MAPS = ["env", "http_headers", "env_http_headers"] as const
@@ -44,20 +47,28 @@ const layers = z.looseObject({
     .nullable()
     .optional(),
   layers: z
-    .array(z.looseObject({ config: z.looseObject({ mcp_servers: z.record(z.string(), z.unknown()).optional() }) }))
+    .array(
+      z.looseObject({
+        config: z.looseObject({ mcp_servers: z.record(z.string(), z.unknown()).optional() }),
+        disabledReason: z.string().nullable().optional(),
+      }),
+    )
     .nullable()
     .optional(),
 })
 const record = z.record(z.string(), z.unknown())
+const program = z.object({ command: z.string(), cwd: z.string().optional() })
 
-// Every server of every layer of config/read with includeLayers; the reply holds env and header values, which go no
-// further than this.
+// Every server of every layer of config/read with includeLayers, but not of a disabled layer, such as an untrusted
+// project's: Codex loads none of those, and an override of one would be a server with nothing to run. The reply holds
+// env and header values, which go no further than this.
 export function ownServers(reply: unknown): Map<string, OwnServer> {
   const own = new Map<string, OwnServer>()
   const parsed = layers.safeParse(reply).data
+  const loaded = (parsed?.layers ?? []).filter((layer) => !layer.disabledReason)
   // The merged config says what runs; a layer only when no other one says otherwise.
   const runs = new Map<string, ServerIdentity | null>()
-  for (const layer of parsed?.layers ?? [])
+  for (const layer of loaded)
     for (const [name, value] of Object.entries(layer.config.mcp_servers ?? {})) {
       const identity = identityOf(value)
       if (!identity) continue
@@ -68,7 +79,7 @@ export function ownServers(reply: unknown): Map<string, OwnServer> {
     const identity = identityOf(value)
     if (identity) runs.set(name, identity)
   }
-  for (const layer of parsed?.layers ?? []) {
+  for (const layer of loaded) {
     for (const [name, value] of Object.entries(layer.config.mcp_servers ?? {})) {
       const entry = record.safeParse(value).data
       if (!entry) continue
@@ -77,6 +88,7 @@ export function ownServers(reply: unknown): Map<string, OwnServer> {
         fields: new Set<string>(),
         keys: { env: new Set<string>(), http_headers: new Set<string>(), env_http_headers: new Set<string>() },
         identity: runs.get(name) ?? null,
+        program: program.safeParse(parsed?.config?.mcp_servers?.[name] ?? entry).data ?? null,
       }
       for (const field of Object.keys(entry)) server.fields.add(field)
       if ("url" in entry) server.url = true
@@ -134,14 +146,18 @@ export type ThreadMcp = {
   config: Record<string, unknown>
   held: { name: string; problem: string }[]
   replaced: { name: string; different: boolean | null }[]
+  // Codex's own that stay off, as they run from the folder and it has no yes.
+  left?: string[]
 }
 
-// `servers` win over Codex's own of their name; with `ownMcp.on` false every other own one is switched off.
+// `servers` win over Codex's own of their name; with `ownMcp.on` false every other own one is switched off. `untrusted`:
+// the folder has no yes, so Codex's own start outside of it.
 export function threadMcp(
   servers: readonly McpLaunch[],
   own: ReadonlyMap<string, OwnServer>,
   ownMcp: OwnMcp | undefined,
   cwd: string,
+  untrusted = false,
 ): ThreadMcp {
   const config: Record<string, unknown> = {}
   const held: ThreadMcp["held"] = []
@@ -170,11 +186,21 @@ export function threadMcp(
     const same = ours && mine.identity ? sameServer(ours, mine.identity) : null
     replaced.push({ name: server.name, different: same === null ? null : !same })
   }
-  if (ownMcp && !ownMcp.on) {
-    const given = new Set(servers.map((server) => server.name))
-    for (const name of own.keys()) if (!given.has(name)) off(name)
+  const given = new Set(servers.map((server) => server.name))
+  const rest = [...own].filter(([name]) => !given.has(name))
+  if (ownMcp && !ownMcp.on) for (const [name] of rest) off(name)
+  if (!untrusted || ownMcp?.on === false) return { config, held, replaced }
+  const left: string[] = []
+  for (const [name, server] of rest) {
+    if (server.url) continue
+    const place = server.program && placeOf(server.program, cwd)
+    if (place) config[`mcp_servers.${name}.cwd`] = place
+    else {
+      off(name)
+      left.push(name)
+    }
   }
-  return { config, held, replaced }
+  return { config, held, replaced, left }
 }
 
 // Codex's own servers matter only when ours could meet one of them, or when they are to be switched off.

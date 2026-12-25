@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { log } from "../log/log.ts"
+import { recordFolder, trustRoot } from "../trust/folder.ts"
 import { globalFolder, loadDefinitions, projectFolder, writeModel } from "./definitions.ts"
 
 let cwd = ""
@@ -14,6 +15,7 @@ beforeEach(() => {
   cwd = join(root, "project")
   mkdirSync(globalFolder(), { recursive: true })
   mkdirSync(projectFolder(cwd), { recursive: true })
+  recordFolder(trustRoot(cwd), true)
 })
 
 afterEach(() => {

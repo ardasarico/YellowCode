@@ -35,7 +35,8 @@ import { cut } from "./format.ts"
 import { type Suggestion, suggestionRows } from "./suggestion-list.tsx"
 
 // `now`: Ctrl+Enter or Cmd+Enter, which also sends the running tools to the background so the agent reads it at once.
-export type Submission = { text: string; images: PromptImage[]; draft: Draft; now?: boolean }
+// `checked`: the mods have changed the text already.
+export type Submission = { text: string; images: PromptImage[]; draft: Draft; now?: boolean; checked?: boolean }
 
 type Completion =
   // `start`: a /name after the first word, where only a skill or custom command goes.
@@ -52,6 +53,8 @@ export type CompletionOptions = {
   room: Accessor<number>
   // False keeps the text in the prompt.
   onSubmit: (submission: Submission) => boolean
+  // What the prompt holds as it leaves the screen, for the one that comes back.
+  onDraft?: (draft: Draft) => void
   readClipboard: ReadClipboard
   loadImage: LoadImage
   history?: Accessor<Draft[]>
@@ -302,10 +305,24 @@ export function useCompletion(options: CompletionOptions) {
   createEffect(() => options.onListOpen?.(shown().length > 0))
   onCleanup(() => options.onListOpen?.(false))
 
+  // A submit can take the prompt off the screen before it returns, as one that opens an ask does; the text has gone
+  // out by then.
+  let submitting = false
+  let gone = false
+  onCleanup(() => {
+    gone = true
+    options.onDraft?.(submitting ? { text: "", chips: [] } : chips.draft())
+  })
+
   const submit = (now = false) => {
     if (!area) return
     const draft = chips.draft()
-    if (options.onSubmit({ ...expandDraft(draft), draft, now })) chips.clear()
+    submitting = true
+    const sent = options.onSubmit({ ...expandDraft(draft), draft, now })
+    submitting = false
+    if (gone) {
+      if (!sent) options.onDraft?.(draft)
+    } else if (sent) chips.clear()
     // Refused text stays to be fixed, selected, so what is typed next replaces it instead of joining it.
     else area.selectAll()
   }

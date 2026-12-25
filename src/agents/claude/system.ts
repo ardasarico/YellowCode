@@ -119,6 +119,9 @@ export function systemOf(message: Of<"system">): Draft[] | null {
           reason: message.error,
         },
       ]
+    case "hook_started":
+    case "hook_response":
+      return [{ type: "hook", id: message.hook_id, running: message.subtype === "hook_started" }]
     // The command list is the input's business (controls.ts).
     case "commands_changed":
       return []

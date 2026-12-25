@@ -124,6 +124,7 @@ export function createAgentDriver(
     detect: () => options.detect(),
     spawn: (cwd) => options.spawn(cwd),
     appVersion: CLIENT_INFO.version,
+    trusted: () => true,
     // A login page is never opened from a recording.
     openUrl: () => Promise.resolve(false),
   }

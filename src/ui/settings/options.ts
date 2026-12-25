@@ -189,6 +189,29 @@ const SUBAGENTS: SettingDefinition = {
   reset: () => resetSetting("maxSubagents"),
 }
 
+const REWIND_DAYS = [1, 3, 7, 14, 30, 90]
+
+const REWIND: SettingDefinition = {
+  key: "rewindDays",
+  section: "Session",
+  label: "Keep rewind backups",
+  // One set in the file by hand is among them.
+  get options() {
+    return [...new Set([...REWIND_DAYS, settings.rewindDays])]
+      .toSorted((a, b) => a - b)
+      .map((days) => ({
+        value: String(days),
+        label: days === 1 ? "1 day" : `${days} days`,
+        note: "Copies of your files for /rewind, in every project.",
+      }))
+  },
+  value: () => String(settings.rewindDays),
+  set(value) {
+    if (REWIND.options.some((option) => option.value === value)) setSetting("rewindDays", Number(value))
+  },
+  reset: () => resetSetting("rewindDays"),
+}
+
 const NEXT_SESSION = "Applies from the next session."
 
 const ownMcp = (agent: AgentOption) =>
@@ -285,6 +308,7 @@ export const settingsFor = (agent: AgentOption, modes: ModeRow[]): SettingDefini
   ownMcp(agent),
   plugins(agent),
   MEMORY,
+  REWIND,
   PEER_MESSAGES,
   PEER_VISIBLE,
   UPDATES,

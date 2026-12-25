@@ -352,6 +352,8 @@ export function ModsTab(props: { api: TabApi; host: ModHost; agent: AgentOption;
       : undefined
 
   const availableRows = (): DialogItem[] => {
+    // With mods off none are read, so an installed one would be offered again.
+    if (modsAreOff()) return []
     const state = modList()
     if (!state.list && state.failed)
       return [{ id: RETRY, label: "Couldn't reach the mod list · ctrl+r retry", labelColor: theme.panelMuted }]
@@ -387,7 +389,7 @@ export function ModsTab(props: { api: TabApi; host: ModHost; agent: AgentOption;
       await installListed(mod)
       props.api.notify(`Installed ${mod.name} · ${RESTART}`)
     } catch (error) {
-      props.api.notify(error instanceof Error ? error.message : String(error))
+      props.api.notify(`${mod.name}: ${error instanceof Error ? error.message : String(error)}`)
     } finally {
       setInstalling(null)
     }

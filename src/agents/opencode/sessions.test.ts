@@ -4,7 +4,8 @@ import { join } from "node:path"
 import { replayAgent, type DriverOutput } from "../../../tools/opencode/agent-driver.ts"
 import { fork, sessions, title } from "../../../tools/opencode/scenarios/sessions.ts"
 import type { AgentEvent } from "../../agent/events.ts"
-import { createSession, loadHistory } from "../../session/session.ts"
+import { shownItems } from "../../session/rewind.ts"
+import { createSession, loadHistory, type SessionStore } from "../../session/session.ts"
 import { readFixture, type HttpLine } from "./fixture.ts"
 import { historyPage } from "./history.ts"
 import { listSessions } from "./sessions.ts"
@@ -68,20 +69,20 @@ test("the list leaves out archived, unprompted and other folders' sessions and s
   ])
 })
 
-test("a history page reads the stored turns back and hides what a staged revert drops", async () => {
+test("a history page reads the stored turns back, and the chat hides what a staged revert drops", async () => {
   const { outputs } = await replayAgent((driver) => sessions.run(driver), fixture("sessions"))
   const [before, after] = pages(outputs)
   if (!before || !after) throw new Error("the scenario reads the history twice")
   expect(said(before.events)).toContain("ECHO anything else?")
-  expect(said(after.events)).toEqual([
+  const store = createSession()
+  loadHistory(store, after.events)
+  expect(shownTexts(store)).toEqual([
     "ECHO what is in the readme",
     "Let me read it.",
     "It describes a small demo project.",
     "ECHO and the source?",
     "There is one source file, src/a.ts.",
   ])
-  const store = createSession()
-  loadHistory(store, after.events)
   const got = `${JSON.stringify({ page: after, state: store.state }, null, 2)}\n`
   if (process.env["UPDATE_OPENCODE_GOLDENS"] === "1") {
     mkdirSync(join(GOLDEN, ".."), { recursive: true })
@@ -101,6 +102,12 @@ const step = (id: string) => ({
   content: [{ type: "text", text: `step ${id}` }],
 })
 
+const shownTexts = (store: SessionStore) =>
+  shownItems(store.state.items, store.state.rewound).flatMap((id) => {
+    const item = store.state.byId[id]
+    return item?.kind === "user" ? [item.text] : item?.kind === "text" ? [item.markdown] : []
+  })
+
 test("a page reads on until it starts at a prompt, past what a staged revert drops", async () => {
   const replies: Record<string, unknown[]> = {
     first: [idle("m9"), user("m8")],
@@ -116,7 +123,12 @@ test("a page reads on until it starts at a prompt, past what a staged revert dro
     return { data: replies[at] ?? [], cursor: { next: after[at] ?? null } }
   })
   const newest = await historyPage(transport, "s", null, 2)
-  expect(said(newest.events)).toEqual(["prompt m4", "step m5", "step m6"])
+  expect(said(newest.events)).toEqual(["prompt m4", "step m5", "step m6", "prompt m8"])
+  // The session read back is opened with the prompt hidden, so /redo has something to bring back.
+  const store = createSession()
+  store.prepend(newest.events)
+  expect(shownTexts(store)).toEqual(["prompt m4", "step m5", "step m6"])
+  expect(store.state.rewound).toMatchObject({ prompts: 1, keptFiles: true })
   expect(newest.earlier).not.toBeNull()
   const older = await historyPage(transport, "s", newest.earlier, 2)
   expect(said(older.events)).toEqual(["prompt m1", "step m2"])

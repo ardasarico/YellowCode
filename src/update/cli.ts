@@ -3,12 +3,23 @@ import { loadSettings } from "../session/settings-file.ts"
 import { applyUpdate, holdBelow, installPackage, lock, type Target, useInstalled } from "./apply.ts"
 import { type Channel, type Platform, SEMVER } from "./channels.ts"
 import { fetchChannels, pickUpdate } from "./check.ts"
-import { defaultChannel, INSTALL_SCRIPT, installMethod, manualCommand, type Method } from "./method.ts"
+import {
+  defaultChannel,
+  INSTALL_SCRIPT,
+  installMethod,
+  manualCommand,
+  type Method,
+  onceCommand,
+  runsOnce,
+} from "./method.ts"
 import { channelFor } from "./updater.ts"
 import { accent, bold, dim, done, live, problem, say, title } from "../cli-style.ts"
 
 export const UPDATE_USAGE = "       yellowcode update [<version>]"
 const DOWNLOADS = "https://github.com/ardasarico/YellowCode/releases/download"
+const RUNS_ONCE = "This YellowCode was not installed, only run, so there is nothing to update."
+const OFFLINE = "Couldn't reach GitHub. Check the connection and try again."
+const LOCKED = "Another YellowCode is updating right now; try again in a minute."
 
 // Installs the release under a line that shows the download, or that something is running when a package manager
 // does the work.
@@ -29,13 +40,20 @@ function fail(line: string, more?: string): number {
   return 1
 }
 
-// A release named by its version: the checksums of its files come from its SHA256SUMS.
-async function releaseOf(version: string) {
+// A release named by its version: the checksums of its files come from its SHA256SUMS. A string says why there is none.
+async function releaseOf(version: string): Promise<Target | string> {
   const base = `${process.env["YELLOWCODE_DOWNLOADS"] ?? DOWNLOADS}/v${version}`
-  const response = await fetch(`${base}/SHA256SUMS`, { signal: AbortSignal.timeout(15_000) }).catch(() => null)
-  if (!response?.ok) return null
+  let text: string
+  try {
+    const response = await fetch(`${base}/SHA256SUMS`, { signal: AbortSignal.timeout(15_000) })
+    if (response.status === 404) return `There is no release ${version}.`
+    if (!response.ok) return `Couldn't get release ${version}: GitHub answered HTTP ${response.status}.`
+    text = await response.text()
+  } catch {
+    return OFFLINE
+  }
   const sums = new Map(
-    (await response.text())
+    text
       .split("\n")
       .map((line) => line.trim().split(/\s+/))
       .flatMap(([sha256, name]) => (sha256 && name ? [[name, sha256] as const] : [])),
@@ -51,7 +69,7 @@ async function releaseOf(version: string) {
     asset("linux-x64"),
     asset("linux-arm64"),
   ]
-  if (!darwinArm || !darwinX64 || !linuxX64 || !linuxArm) return null
+  if (!darwinArm || !darwinX64 || !linuxX64 || !linuxArm) return `Release ${version} lacks a build for some platforms.`
   return {
     version,
     assets: { "darwin-arm64": darwinArm, "darwin-x64": darwinX64, "linux-x64": linuxX64, "linux-arm64": linuxArm },
@@ -60,6 +78,7 @@ async function releaseOf(version: string) {
 
 async function switchTo(version: string): Promise<number> {
   const method = installMethod()
+  if (runsOnce(method)) return fail(RUNS_ONCE, `Run: ${accent(onceCommand(method, version))}`)
   if (method === "brew") {
     return fail(
       `Homebrew installs the newest stable only. To run ${version}, run brew uninstall yellowcode, then:`,
@@ -67,16 +86,17 @@ async function switchTo(version: string): Promise<number> {
     )
   }
   const unlock = lock()
-  if (!unlock) return fail("Another YellowCode is updating right now; try again in a minute.")
+  if (!unlock) return fail(LOCKED)
   title(`${dim(`${appVersion} →`)} ${bold(version)}`)
   try {
     if (method === "script" && !useInstalled(version)) {
       const release = await releaseOf(version)
-      if (!release) return fail(`There is no release ${version}.`)
+      if (typeof release === "string") return fail(release)
       // applyUpdate takes the lock itself.
       unlock()
       const state = await install(release, method, "stable")
-      if (state?.status !== "ready") return fail(`Couldn't install ${version}.`)
+      if (!state) return fail(LOCKED)
+      if (state.status !== "ready") return fail(`Couldn't install ${version}: ${state.problem ?? "unknown error"}`)
     } else if (method !== "script") {
       const line = live()
       line.spin(`Installing with ${method}`)
@@ -113,6 +133,7 @@ export async function runUpdateCommand(args: string[]): Promise<number> {
     return switchTo(version)
   }
   const channel = channelFor(method, loadSettings(undefined, false).settings.updates ?? defaultChannel())
+  if (runsOnce(method)) return fail(RUNS_ONCE, `Run: ${accent(manualCommand(method, channel))}`)
   const channels = await fetchChannels(channel)
   if (!channels) return fail("Couldn't reach the release list. Check the connection and try again.")
   // Asked for by name, so a hold from going back does not apply.
@@ -124,9 +145,10 @@ export async function runUpdateCommand(args: string[]): Promise<number> {
   }
   title(`${dim(`${appVersion} →`)} ${bold(release.version)}  ${dim(channel)}`)
   const state = await install(release, method, channel)
-  if (!state) return fail("Another YellowCode is updating right now; try again in a minute.")
+  if (!state) return fail(LOCKED)
   if (state.status === "failed") {
-    return fail(`Couldn't update to ${release.version}.`, `Run: ${accent(manualCommand(method, channel))}`)
+    const why = `Couldn't update to ${release.version}: ${state.problem ?? "unknown error"}`
+    return fail(why, `Run: ${accent(manualCommand(method, channel))}`)
   }
   holdBelow(null)
   done("Updated; it runs from the next start.")

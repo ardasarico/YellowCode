@@ -1,63 +1,66 @@
-import { lstatSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
+import { copyFileSync, existsSync, lstatSync, readdirSync, readFileSync, renameSync, rmSync } from "node:fs"
+import { rm } from "node:fs/promises"
+import { dirname, join } from "node:path"
 import { z } from "zod"
 import { log } from "../log/log.ts"
 import { parseJson } from "../json.ts"
 import { alive, gitEnv, runGit } from "./common.ts"
-import { type Manifest, readManifest } from "./live-rewind.ts"
-import type { Snapshots } from "./snapshots.ts"
+import { type Manifest, OPEN_FILE, readManifest } from "./live-rewind.ts"
+import { heldByProcess, readRecords, removeRecord } from "./record.ts"
+import { ownStore, PROJECT_FILE } from "./snapshots.ts"
 
 const DAY_MS = 24 * 60 * 60 * 1000
-const DEFAULT_CLEANUP_DAYS = 30
 const WARM_UP_REF = "refs/yc/warm-up"
 // Objects written before their ref exists (a take, keepBytes, another process just starting) outlive the prune.
 const PRUNE_EXPIRE = "1.hour.ago"
+const OPENING_MS = 60_000
+// A store on its way out, renamed first so a window that opens the project starts a new one.
+const goneName = (now: number) => `.gone-${process.pid}-${now}`
+export const isGone = (name: string) => /^\.gone-\d+-\d+$/.test(name)
 
-// What rewind-files writes for a pending /redo.
-const rewindRecord = z.looseObject({ pid: z.number(), refs: z.array(z.string()), blobs: z.array(z.string()) })
+export type Pruned = { manifests: number; refs: number; gc: "done" | "failed"; removed: boolean }
 
-export type Pruned = { manifests: number; refs: number; gc: "done" | "failed" | "skipped" }
-
-// Prunes the store once the agent says how long it keeps sessions (null: it does not say). Never throws, so the start
-// never waits on it.
-export async function pruneAtStart(
-  snapshots: Promise<Snapshots | null>,
-  sessionDays: () => Promise<number | null>,
-): Promise<void> {
-  try {
-    const store = await snapshots
-    if (!store) return
-    // Waits for the agent's own period, as a guess could remove snapshots the user keeps; none said gets the default.
-    const days = (await sessionDays()) ?? DEFAULT_CLEANUP_DAYS
-    await pruneStore(store, days)
-  } catch (error) {
-    log.warn("snapshots not pruned", String(error))
-  }
+export type PruneLimits = {
+  // Prompts sent before this lose their backups, unless their session is open.
+  cutoff: number
+  // The same for a /redo of a session that was left.
+  redoCutoff: number
+  // The ids of the sessions open in any window.
+  open: ReadonlySet<string>
+  now?: number
 }
 
-// Null when the store was pruned less than a day ago.
-export async function pruneStore(snapshots: Snapshots, days: number, now = Date.now()): Promise<Pruned | null> {
-  const { store } = snapshots
-  const gitDir = join(store, "git")
-  const stamp = join(store, "pruned-at")
-  const last = Number(readText(stamp))
-  if (Number.isFinite(last) && now - last < DAY_MS) return null
-  writeFileSync(stamp, String(now))
-  const sizeBefore = sizeOf(gitDir)
+// Whether the folder is a store YellowCode made; the snapshots folder may hold other things, and nothing else is
+// touched there.
+export function isStore(store: string): boolean {
+  return lstatSync(store, { throwIfNoEntry: false })?.isDirectory() === true && ownStore(store)
+}
 
-  const cutoff = now - days * DAY_MS
-  const keptRefs = new Set<string>()
+const pause = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+// Prunes one project's store, whether or not the project is still there.
+export async function pruneStore(store: string, limits: PruneLimits): Promise<Pruned> {
+  const { cutoff, redoCutoff, open, now = Date.now() } = limits
+  if (!isStore(store)) throw new Error("not a snapshot store")
+  const gitDir = join(store, "git")
+  const windows = windowsOf(store)
+  const keptRefs = new Set(windows.snapshots.map((id) => `refs/yc/${id}`))
   const oldRefs = new Set<string>()
   let manifests = 0
+  let left = 0
   // A recent manifest this version cannot read still names refs, so no stray is safe to remove.
   let unreadRecent = false
   const folder = join(store, "prompts")
-  for (const name of listDir(folder)) {
+  for (const [at, name] of listDir(folder).entries()) {
     if (!name.endsWith(".json")) continue
+    // oxlint-disable-next-line no-await-in-loop -- keys and frames get through in a store with many prompts
+    if (at % 50 === 49) await pause()
+    const uuid = name.slice(0, -".json".length)
     const file = join(folder, name)
-    const manifest = readManifest(store, name.slice(0, -".json".length))
+    const manifest = readManifest(store, uuid)
     const sentAt = manifest?.sentAt ?? lstatSync(file, { throwIfNoEntry: false })?.mtimeMs ?? now
-    if (sentAt >= cutoff) {
+    if (sentAt >= cutoff || windows.holds(uuid, manifest, open)) {
+      left++
       if (manifest) for (const ref of refsOf(manifest)) keptRefs.add(ref)
       else unreadRecent = true
       continue
@@ -67,50 +70,153 @@ export async function pruneStore(snapshots: Snapshots, days: number, now = Date.
     manifests++
   }
 
-  // A pending /redo of a running process needs its snapshots, which no manifest names.
-  const records = join(store, "rewinds")
-  for (const name of listDir(records)) {
-    if (!name.endsWith(".json")) continue
-    const file = join(records, name)
-    const json = parseJson(readText(file))
-    const record = json.ok ? rewindRecord.safeParse(json.value).data : undefined
+  // A pending /redo needs its snapshots, which no manifest names. One of a session that was left lasts as long as a
+  // prompt's snapshots do; a rewind that was cut off waits for the user.
+  for (const record of readRecords(store)) {
     if (!record) {
+      left++
       unreadRecent = true
       continue
     }
-    if (!alive(record.pid)) {
-      rmSync(file, { force: true })
+    if (!heldByProcess(record) && (!record.redo || (record.redo.doing === null && record.createdAt < redoCutoff))) {
+      removeRecord(store, record.id)
+      for (const id of record.refs) oldRefs.add(`refs/yc/${id}`)
+      for (const blob of record.blobs) oldRefs.add(`refs/yc-outside/${blob}`)
       continue
     }
+    left++
     for (const id of record.refs) keptRefs.add(`refs/yc/${id}`)
     for (const blob of record.blobs) keptRefs.add(`refs/yc-outside/${blob}`)
   }
 
-  // Refs of a process still running may not be in a manifest yet, so strays are swept only when none is.
-  const othersAlive = othersUsing(store)
+  // A window opening the project right now has no index yet.
+  const opened = lstatSync(join(store, PROJECT_FILE), { throwIfNoEntry: false })?.mtimeMs ?? 0
+  if (left === 0 && windows.pids.length === 0 && Date.now() - opened > OPENING_MS) {
+    const gone = join(dirname(store), goneName(now))
+    renameSync(store, gone)
+    await rm(gone, { recursive: true, force: true })
+    log.info("snapshot store removed", { store, manifests })
+    return { manifests, refs: 0, gc: "done", removed: true }
+  }
+
+  // A window of an older version does not name the snapshots no manifest has yet, so strays stay while one runs.
   const remove = (await refs(gitDir)).filter((ref) => {
     if (keptRefs.has(ref) || ref === WARM_UP_REF) return false
     if (oldRefs.has(ref)) return true
-    return !othersAlive && !unreadRecent && now - refTime(gitDir, ref, now) > DAY_MS
+    return !windows.silent && !unreadRecent && now - refTime(gitDir, ref, now) > DAY_MS
   })
   if (remove.length > 0) {
     const input = remove.map((ref) => `delete ${ref}\n`).join("")
-    const deleted = await git(gitDir, ["update-ref", "--stdin"], input)
+    const deleted = await git(gitDir, ["update-ref", "--stdin"], { input })
     if (deleted.code !== 0) throw new Error(`git update-ref failed: ${deleted.stderr}`)
   }
 
-  let gc: Pruned["gc"] = "skipped"
-  if (!othersAlive) {
-    // Without the project's objects as alternates: with them, prune removes the store's own copy of a blob the
-    // project's pack also holds. Loose objects only, so packs of unreachable trees stay behind.
-    const run = await git(gitDir, ["prune", `--expire=${PRUNE_EXPIRE}`])
-    gc = run.code === 0 ? "done" : "failed"
-    if (run.code !== 0) log.warn("snapshot prune failed, pruned refs only", run.stderr.trim())
-  }
+  // A running window's index names blobs of files that did not change since, which its next snapshot takes as there
+  // without looking. So they stay too, or nothing is pruned.
+  const heads = await Promise.all(windows.pids.map((pid) => indexTree(store, pid)))
+  if (heads.includes(undefined)) return { manifests, refs: remove.length, gc: "failed", removed: false }
+  // Without the project's objects as alternates: with them, prune removes the store's own copy of a blob the
+  // project's pack also holds. Loose objects only, so packs of unreachable trees stay behind.
+  const pruning = await git(gitDir, ["prune", `--expire=${PRUNE_EXPIRE}`, "--", ...heads.flatMap((tree) => tree ?? [])])
+  if (pruning.code !== 0) log.warn("snapshot prune failed, pruned refs only", pruning.stderr.trim())
 
-  const pruned = { manifests, refs: remove.length, gc }
-  log.info("snapshots pruned", { store, days, ...pruned, sizeBefore, sizeAfter: sizeOf(gitDir) })
+  const pruned: Pruned = { manifests, refs: remove.length, gc: pruning.code === 0 ? "done" : "failed", removed: false }
+  log.info("snapshots pruned", { store, ...pruned })
   return pruned
+}
+
+// What the store could free: when the prompts that may go were sent, oldest first, and the bytes the rest needs.
+export async function freeable(store: string, open: ReadonlySet<string>): Promise<{ ages: number[]; needed: number }> {
+  const windows = windowsOf(store)
+  const folder = join(store, "prompts")
+  const ages: number[] = []
+  const trees: string[] = []
+  for (const [at, name] of listDir(folder).entries()) {
+    if (!name.endsWith(".json")) continue
+    // oxlint-disable-next-line no-await-in-loop -- as in pruneStore
+    if (at % 50 === 49) await pause()
+    const uuid = name.slice(0, -".json".length)
+    const manifest = readManifest(store, uuid)
+    if (manifest && !windows.holds(uuid, manifest, open)) ages.push(manifest.sentAt)
+    else if (manifest)
+      for (const { before, after, base } of manifest.segments)
+        for (const point of [before, after, base?.before]) if (point) trees.push(point.tree)
+  }
+  for (const record of readRecords(store))
+    for (const { safety, after } of record?.redo?.done ?? []) trees.push(safety.tree, ...(after ? [after.tree] : []))
+  if (trees.length === 0) return { ages: ages.toSorted((a, b) => a - b), needed: 0 }
+  const args = ["rev-list", "--objects", "--disk-usage", "--missing=allow-any", "--stdin"]
+  const input = `${[...new Set(trees)].join("\n")}\n`
+  const used = await git(join(store, "git"), args, { input })
+  if (used.code !== 0) log.warn("the size of open sessions' snapshots is not known", used.stderr)
+  return { ages: ages.toSorted((a, b) => a - b), needed: used.code === 0 ? Number(used.stdout.trim()) || 0 : 0 }
+}
+
+const openFile = z.object({
+  prompts: z.array(z.string()),
+  sessions: z.array(z.string()).default([]),
+  snapshots: z.array(z.string()).default([]),
+})
+
+// The windows that have the store open, by their index folders; those of ended ones are removed. Each names the prompts
+// of its session, which may go on under another session id than the one a prompt was sent in, the session it goes on
+// from, and its snapshots no manifest names yet.
+function windowsOf(store: string) {
+  const pids: number[] = []
+  const prompts = new Set<string>()
+  const sessions = new Set<string>()
+  const snapshots: string[] = []
+  // A window of an older version names none.
+  let silent = false
+  for (const name of listDir(store)) {
+    const pid = Number(/^index-(\d+)$/.exec(name)?.[1])
+    if (!Number.isInteger(pid)) continue
+    if (!alive(pid)) {
+      rmSync(join(store, name), { recursive: true, force: true })
+      continue
+    }
+    pids.push(pid)
+    const json = parseJson(readText(join(store, name, OPEN_FILE)))
+    const held = json.ok ? openFile.safeParse(json.value).data : undefined
+    if (!held) {
+      silent = true
+      continue
+    }
+    for (const prompt of held.prompts) prompts.add(prompt)
+    for (const session of held.sessions) sessions.add(session)
+    snapshots.push(...held.snapshots)
+  }
+  return {
+    pids,
+    snapshots,
+    silent,
+    holds(uuid: string, manifest: Manifest | null, open: ReadonlySet<string>): boolean {
+      const session = manifest?.sessionId ?? null
+      return prompts.has(uuid) || (session === null ? silent : open.has(session) || sessions.has(session))
+    },
+  }
+}
+
+// The tree of what the window's index holds, null when it has none yet; undefined when it cannot be read. Read from a
+// copy, as git would lock the index itself.
+async function indexTree(store: string, pid: number): Promise<string | null | undefined> {
+  const index = join(store, `index-${pid}`, "index")
+  const copy = `${index}-prune-${process.pid}`
+  try {
+    if (!existsSync(index)) return null
+    copyFileSync(index, copy)
+    const written = await git(join(store, "git"), ["write-tree", "--missing-ok"], { env: { GIT_INDEX_FILE: copy } })
+    if (written.code === 0) return written.stdout.trim()
+    log.warn("a window's snapshot index could not be read", written.stderr)
+    // A window that quit meanwhile holds nothing any more.
+    return alive(pid) ? undefined : null
+  } catch (error) {
+    log.warn("a window's snapshot index could not be copied", String(error))
+    return alive(pid) ? undefined : null
+  } finally {
+    rmSync(copy, { force: true })
+    rmSync(`${copy}.lock`, { force: true })
+  }
 }
 
 function refsOf(manifest: Manifest): string[] {
@@ -138,27 +244,13 @@ function refTime(gitDir: string, ref: string, now: number): number {
   return stat?.mtimeMs ?? now
 }
 
-function othersUsing(store: string): boolean {
-  return listDir(store).some((name) => {
-    const pid = Number(/^index-(\d+)$/.exec(name)?.[1])
-    return Number.isInteger(pid) && pid !== process.pid && alive(pid)
-  })
-}
-
 async function git(
   gitDir: string,
   args: string[],
-  input?: string,
+  { input, env = {} }: { input?: string; env?: Record<string, string> } = {},
 ): Promise<{ code: number; stdout: string; stderr: string }> {
-  const run = await runGit(args, { env: gitEnv({ GIT_DIR: gitDir }), input })
+  const run = await runGit(args, { env: gitEnv({ GIT_DIR: gitDir, ...env }), input })
   return { code: run.code, stdout: new TextDecoder().decode(run.stdout), stderr: run.stderr }
-}
-
-function sizeOf(dir: string): number {
-  let total = 0
-  for (const name of readdirSync(dir, { recursive: true, encoding: "utf8" }))
-    total += lstatSync(join(dir, name), { throwIfNoEntry: false })?.size ?? 0
-  return total
 }
 
 function listDir(dir: string): string[] {

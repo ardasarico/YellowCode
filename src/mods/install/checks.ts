@@ -1,7 +1,7 @@
 import { readdirSync, statSync } from "node:fs"
 import { join } from "node:path"
 import { apiVersion } from "../version.ts"
-import { incompatibleText } from "../manifest.ts"
+import { incompatibleText, isRange } from "../manifest.ts"
 import type { ListedMod, ModList } from "./list.ts"
 import type { InstallRecord } from "./record.ts"
 import { dirEntries, hashEntries } from "./tree-hash.ts"
@@ -32,11 +32,7 @@ export function listedEntry(list: ModList, id: string): ListedMod | string {
 }
 
 export function apiMatches(range: string): boolean {
-  try {
-    return Bun.semver.satisfies(apiVersion, range)
-  } catch {
-    return false
-  }
+  return isRange(range) && Bun.semver.satisfies(apiVersion, range)
 }
 
 export function editedLocally(folder: string, record: InstallRecord): boolean {

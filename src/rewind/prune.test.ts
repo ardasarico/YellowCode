@@ -34,11 +34,18 @@ function listing(dir: string): string[] {
     .toSorted()
 }
 
-function manifest(snapshots: Snapshots, uuid: string, sentAt: number, id: string, tree: string): void {
+function manifest(
+  snapshots: Snapshots,
+  uuid: string,
+  sentAt: number,
+  id: string,
+  tree: string,
+  sessionId: string | null = null,
+): void {
   const point = { id, tree, unknown: [] }
   const segment = { kind: "turn", before: point, beforeAt: sentAt, after: null, changes: [], writes: [] }
   mkdirSync(join(snapshots.store, "prompts"), { recursive: true })
-  const body = { uuid, sessionId: null, sentAt, segments: [segment], latest: {}, shells: [] }
+  const body = { uuid, sessionId, sentAt, segments: [segment], latest: {}, shells: [] }
   writeFileSync(join(snapshots.store, "prompts", `${uuid}.json`), JSON.stringify(body))
 }
 
@@ -66,6 +73,7 @@ test("old manifests and their refs go, recent snapshots still read", async () =>
   if (!old || !recent) throw new Error("snapshot not taken")
 
   const projectGit = listing(join(dir, ".git"))
+  writeFileSync(join(snapshots.store, `index-${process.pid}`, "open.json"), '{"prompts":[]}')
   const now = Date.now()
   const day = 24 * 60 * 60 * 1000
   manifest(snapshots, "old-prompt", now - 40 * day, "old", old.tree)
@@ -73,7 +81,9 @@ test("old manifests and their refs go, recent snapshots still read", async () =>
   const twoDaysAgo = new Date(now - 2 * day)
   utimesSync(join(snapshots.store, "git", "refs", "yc", "stray"), twoDaysAgo, twoDaysAgo)
 
-  expect(await pruneStore(snapshots, 30, now)).toEqual({ manifests: 1, refs: 2, gc: "done" })
+  const limits = { cutoff: now - 30 * day, redoCutoff: now - 30 * day, open: new Set<string>(), now }
+  const pruned = await pruneStore(snapshots.store, limits)
+  expect(pruned).toEqual({ manifests: 1, refs: 2, gc: "done", removed: false })
   expect(existsSync(join(snapshots.store, "prompts", "old-prompt.json"))).toBe(false)
   expect(await refsUnder(snapshots.store, "refs/yc/")).toEqual(["refs/yc/recent"])
 
@@ -92,34 +102,76 @@ test("old manifests and their refs go, recent snapshots still read", async () =>
     env: { PATH: process.env["PATH"] ?? "", GIT_DIR: join(snapshots.store, "git") },
   })
   expect(own.exitCode).toBe(0)
-  expect(await pruneStore(snapshots, 30, now)).toBeNull()
 })
 
-const record = (pid: number, id: string) => JSON.stringify({ id, pid, refs: [id], blobs: [] })
+test("backups of an open session stay, and what a running window's index holds is not pruned", async () => {
+  const dir = join(temp, "project-open")
+  mkdirSync(dir)
+  writeFileSync(join(dir, "file.txt"), "held\n")
+  const snapshots = await openSnapshots(dir)
+  if (!snapshots) throw new Error("snapshots off")
+  const now = Date.now()
+  const day = 24 * 60 * 60 * 1000
+  for (const id of ["by-session", "by-prompt", "closed"]) {
+    // oxlint-disable-next-line no-await-in-loop -- one after another
+    const taken = await snapshots.take(id)
+    manifest(snapshots, id, now - 40 * day, id, taken?.tree ?? "", id === "by-session" ? "open" : "other")
+  }
+  // The session went on under another id, as a copy does.
+  writeFileSync(join(snapshots.store, `index-${process.pid}`, "open.json"), '{"prompts":["by-prompt"]}')
+  // Older than what the prune spares for being new.
+  const objects = join(snapshots.store, "git", "objects")
+  const longAgo = new Date(now - 2 * day)
+  for (const name of readdirSync(objects, { recursive: true, encoding: "utf8" }))
+    utimesSync(join(objects, name), longAgo, longAgo)
 
-test("a pending /redo of a running process keeps its snapshots; one of an ended process goes", async () => {
+  const limits = { cutoff: now - 7 * day, redoCutoff: now - 7 * day, open: new Set(["open"]), now }
+  expect(await pruneStore(snapshots.store, limits)).toMatchObject({ manifests: 1, refs: 1 })
+  expect(readdirSync(join(snapshots.store, "prompts")).toSorted()).toEqual(["by-prompt.json", "by-session.json"])
+
+  // Once no session holds them they go, but the next snapshot still has the file nothing changed since.
+  rmSync(join(snapshots.store, `index-${process.pid}`, "open.json"))
+  await pruneStore(snapshots.store, { ...limits, open: new Set<string>() })
+  expect(readdirSync(join(snapshots.store, "prompts"))).toEqual([])
+  const next = await snapshots.take("next")
+  const entry = (await snapshots.entries(next?.tree ?? "", ["file.txt"])).get("file.txt")
+  expect(await snapshots.missing([entry?.sha ?? ""])).toEqual(new Set())
+})
+
+const redo = { prompt: "a", newest: "b", shown: [], done: [], paths: [], outside: [], doing: null }
+const record = (pid: number | null, id: string, createdAt: number) =>
+  JSON.stringify({ id, pid, createdAt, refs: [id], blobs: [], redo })
+
+test("a pending /redo keeps its snapshots, and one of a session left long ago goes", async () => {
   const dir = join(temp, "project-redo")
   mkdirSync(dir)
   writeFileSync(join(dir, "file.txt"), "one\n")
   git(dir, "init", "-q", "-b", "main")
   const snapshots = await openSnapshots(dir)
   if (!snapshots) throw new Error("snapshots off")
-  await snapshots.take("pending")
-  writeFileSync(join(dir, "file.txt"), "two\n")
-  await snapshots.take("gone")
+  const ids = ["running", "left", "killed", "gone"]
+  for (const id of ids) {
+    writeFileSync(join(dir, "file.txt"), id)
+    // oxlint-disable-next-line no-await-in-loop -- one after another
+    await snapshots.take(id)
+  }
 
   const now = Date.now()
-  const twoDaysAgo = new Date(now - 2 * 24 * 60 * 60 * 1000)
-  for (const id of ["pending", "gone"])
-    utimesSync(join(snapshots.store, "git", "refs", "yc", id), twoDaysAgo, twoDaysAgo)
+  const day = 24 * 60 * 60 * 1000
+  const twoDaysAgo = new Date(now - 2 * day)
+  for (const id of ids) utimesSync(join(snapshots.store, "git", "refs", "yc", id), twoDaysAgo, twoDaysAgo)
   const ended = Bun.spawn(["true"])
   await ended.exited
   const records = join(snapshots.store, "rewinds")
   mkdirSync(records, { recursive: true })
-  writeFileSync(join(records, "live.json"), record(process.pid, "pending"))
-  writeFileSync(join(records, "dead.json"), record(ended.pid, "gone"))
+  writeFileSync(join(records, "running.json"), record(process.pid, "running", now - 40 * day))
+  writeFileSync(join(records, "left.json"), record(null, "left", now - 2 * day))
+  writeFileSync(join(records, "killed.json"), record(ended.pid, "killed", now - 2 * day))
+  writeFileSync(join(records, "gone.json"), record(null, "gone", now - 40 * day))
 
-  expect(await pruneStore(snapshots, 30, now)).toEqual({ manifests: 0, refs: 1, gc: "done" })
-  expect(await refsUnder(snapshots.store, "refs/yc/")).toEqual(["refs/yc/pending"])
-  expect(readdirSync(records)).toEqual(["live.json"])
+  const limits = { cutoff: now - 30 * day, redoCutoff: now - 30 * day, open: new Set<string>(), now }
+  expect(await pruneStore(snapshots.store, limits)).toEqual({ manifests: 0, refs: 1, gc: "done", removed: false })
+  const kept = ["killed", "left", "running"]
+  expect(await refsUnder(snapshots.store, "refs/yc/")).toEqual(kept.map((id) => `refs/yc/${id}`))
+  expect(readdirSync(records).toSorted()).toEqual(kept.map((id) => `${id}.json`))
 })

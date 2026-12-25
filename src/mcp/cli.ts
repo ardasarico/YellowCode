@@ -1,5 +1,6 @@
 import { tildePath } from "../rewind/common.ts"
 import { configText } from "../source/safe-text.ts"
+import { folderTrusted } from "../trust/folder.ts"
 import { printable } from "../ui/format.ts"
 import {
   findProjectFile,
@@ -26,6 +27,19 @@ export const MCP_USAGE = [
 
 const ENV_KEY = /^[A-Za-z_][A-Za-z0-9_]*$/
 const HEADER_NAME = /^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/
+
+const SECRET_QUERY = /(?:key|token|secret|password|passwd|pwd|auth|signature|credential)s?$|^sig$/i
+
+// Whether a url holds a key or password itself: as user info, or as a long value under a name such as api_key.
+function carriesSecret(url: string): boolean {
+  const user = /^[a-z][a-z0-9+.-]*:\/\/([^/?#]*)@/i.exec(url)?.[1]
+  // The password, or a token given alone. A ${VAR:-default} before it has a colon of its own.
+  const password = user && (/^(?:\$\{[^}]*\}|[^:]*):(.*)$/.exec(user)?.[1] ?? user)
+  if (password && !hasReference(password)) return true
+  return [...url.matchAll(/[?&]([^=&#]+)=([^&#]+)/g)].some(
+    ([, name = "", value = ""]) => SECRET_QUERY.test(name) && value.length >= 8 && !hasReference(value),
+  )
+}
 
 const say = (line: string) => process.stdout.write(`${line}\n`)
 
@@ -86,6 +100,11 @@ export function parseAdd(args: string[]): AddRequest | { problem: string } | "us
     if (envs.length > 0) return { problem: "-e is for a command; a URL server takes -H." }
     const type = transport ?? "http"
     if (type !== "http" && type !== "sse") return { problem: "--transport takes http or sse." }
+    if (carriesSecret(url))
+      return {
+        problem:
+          "The key or password in the URL would be written into the file; export it and write it as ${VAR}, like --url 'https://host/mcp?key=${API_KEY}'.",
+      }
     const parsed: Record<string, string> = {}
     for (const header of headers) {
       const colon = header.indexOf(":")
@@ -142,7 +161,9 @@ function add(args: string[], cwd: string): number {
   say(
     `${written.replaced ? "Replaced" : "Added"} ${request.name} ${written.replaced ? "in" : "to"} ${tildePath(path)}.`,
   )
-  if (request.project && !trusted) say("YellowCode asks you about this project's .mcp.json before it uses its servers.")
+  if (request.project && !folderTrusted(cwd)) say("YellowCode uses it once you trust this folder.")
+  else if (request.project && !trusted)
+    say("YellowCode asks you about this project's .mcp.json before it uses its servers.")
   return 0
 }
 
@@ -168,6 +189,7 @@ const TRUST_TEXT: Record<TrustState, string> = {
   new: "new, not used until you say yes in YellowCode",
   changed: "changed since you said yes, not used until you say yes again",
   refused: "you said no, not used",
+  folder: "you have not trusted this folder, not used",
 }
 
 const shown = (word: string) => {

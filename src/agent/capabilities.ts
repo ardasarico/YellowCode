@@ -41,6 +41,8 @@ export type Capabilities = {
   // An agent that went away can go on with the same session.
   restart: boolean
   subagents: boolean
+  // An open session can start or stop asking before every edit and shell command.
+  switchesAsks?: boolean
   backgroundTasks: boolean
   // Ctrl+B: what runs in the foreground goes on in the background.
   backgroundNow: boolean

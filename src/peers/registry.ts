@@ -2,6 +2,7 @@ import { chmodSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs
 import { sessionsDir } from "../paths.ts"
 import { join } from "node:path"
 import { z } from "zod"
+import { appVersion } from "../build-info.ts"
 import { parseJson } from "../json.ts"
 import { alive, writeJson } from "../rewind/common.ts"
 
@@ -17,10 +18,12 @@ const RECORD = z.object({
   status: z.enum(["busy", "idle"]),
   hidden: z.boolean(),
   socket: z.string(),
+  // The app version the window runs, which the updater keeps on disk. Older versions did not record it.
+  version: z.string().optional(),
 })
 
 export type PeerRecord = z.infer<typeof RECORD>
-export type PeerState = Omit<PeerRecord, "pid" | "socket">
+export type PeerState = Omit<PeerRecord, "pid" | "socket" | "version">
 export type Registry = { readonly socket: string; update(patch: Partial<PeerState>): void; remove(): void }
 
 export const defaultPeersDir = sessionsDir
@@ -46,7 +49,7 @@ export function openRegistry(start: PeerState, dir = defaultPeersDir()): Registr
   ensureDir(dir)
   const pid = process.pid
   const socket = join(dir, `${pid}.sock`)
-  let record: PeerRecord = { ...start, pid, socket }
+  let record: PeerRecord = { ...start, pid, socket, version: appVersion }
   writeJson(join(dir, `${pid}.json`), record)
   return {
     socket,

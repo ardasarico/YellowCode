@@ -45,7 +45,20 @@ import { createDelivery } from "./steer.ts"
 import { contextReport, limitsOf } from "./usage.ts"
 import { answerOnce } from "./titles.ts"
 import { createTranslator } from "./translate.ts"
-import { queue, rpcClient, RpcError, stdioTransport, type Rpc, type Transport } from "./transport.ts"
+import { folderTrusted } from "../../trust/folder.ts"
+import { trustArgs } from "./trust.ts"
+import {
+  Crashed,
+  crashOf,
+  queue,
+  rpcClient,
+  RpcError,
+  startFailure,
+  stdioTransport,
+  type Incoming,
+  type Rpc,
+  type Transport,
+} from "./transport.ts"
 import { mcpStartup, oauthDone, oauthLogin, skillsWriteResult } from "./wire/lists.ts"
 import { createNotificationReader, type Notification } from "./wire/notifications.ts"
 import { collaborationModes, permissionProfiles, type CodexModel, type ThreadSettings } from "./wire/settings.ts"
@@ -82,6 +95,8 @@ export type Deps = {
   spawn(cwd: string): Transport
   // What YellowCode tells app-server it is.
   appVersion: string
+  // Whether the folder has the user's yes; without it Codex's own MCP servers start outside of it.
+  trusted(cwd: string): boolean
   // Opens an MCP server's login page in the browser; false when it could not.
   openUrl(url: string): Promise<boolean>
 }
@@ -93,14 +108,14 @@ function spawnServer(cwd: string): Transport {
     Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined),
   )
   // stderr is Codex's own log; it is left unread.
-  return stdioTransport({ command: [binary, "app-server"], cwd, env })
+  return stdioTransport({ command: [binary, "app-server", ...trustArgs(cwd)], cwd, env })
 }
 
 const OPENER = process.platform === "darwin" ? "open" : "xdg-open"
 
 async function openUrl(url: string): Promise<boolean> {
   try {
-    return (await Bun.spawn([OPENER, url], { stdout: "ignore", stderr: "ignore" }).exited) === 0
+    return (await Bun.spawn([OPENER, url], { env: process.env, stdout: "ignore", stderr: "ignore" }).exited) === 0
   } catch {
     return false
   }
@@ -116,7 +131,13 @@ function webPage(url: string): boolean {
   }
 }
 
-const realDeps: Deps = { detect: () => detect(), spawn: spawnServer, appVersion: appVersion, openUrl }
+const realDeps: Deps = {
+  detect: () => detect(),
+  spawn: spawnServer,
+  appVersion: appVersion,
+  trusted: (cwd) => folderTrusted(cwd),
+  openUrl,
+}
 
 const notYet = (what: string): Outcome => ({ ok: false, problem: `Codex ${what} is not built yet` })
 const later = (what: string) => () => Promise.resolve(notYet(what))
@@ -181,8 +202,9 @@ async function connect(
     }
     return { rpc, version: versionOf(init.value.userAgent), limited }
   } catch (error) {
+    const failure = error instanceof SignInNeeded ? error : await startFailure("Codex", rpc.exited, error)
     await rpc.close()
-    throw error
+    throw failure
   }
 }
 
@@ -203,9 +225,9 @@ function withConfig(...parts: Record<string, unknown>[]) {
 const UNREAD = (name: string) => `Codex did not say which MCP servers it has, so ${name} is off here.`
 
 // The thread's MCP overrides: ours over Codex's own servers, which are read for it first.
-async function mcpConfig(rpc: Rpc, options: StartOptions): Promise<Record<string, unknown>> {
+async function mcpConfig(rpc: Rpc, options: StartOptions, untrusted: boolean): Promise<Record<string, unknown>> {
   const { mcpServers, ownMcp, cwd } = options
-  if (!needsOwn(mcpServers, ownMcp)) return {}
+  if (!untrusted && !needsOwn(mcpServers, ownMcp)) return {}
   const reply = await rpc.request("config/read", { cwd, includeLayers: true }).then(
     (read) => ({ read }),
     (error: unknown) => {
@@ -214,10 +236,17 @@ async function mcpConfig(rpc: Rpc, options: StartOptions): Promise<Record<string
       return null
     },
   )
+  // They would run in the folder as Codex has them.
+  if (!reply && untrusted) throw new Error("Codex did not say which MCP servers it has")
   // Without Codex's own servers a shared one cannot be made safe against a namesake. A mod's has a name of its own.
   const mods = mcpServers.filter((server) => server.name.startsWith(MOD_SERVER_PREFIX))
-  const { config, held, replaced } = reply
-    ? threadMcp(mcpServers, ownServers(reply.read), ownMcp, cwd)
+  const {
+    config,
+    held,
+    replaced,
+    left = [],
+  } = reply
+    ? threadMcp(mcpServers, ownServers(reply.read), ownMcp, cwd, untrusted)
     : {
         ...threadMcp(mods, new Map(), undefined, cwd),
         held: mcpServers
@@ -229,15 +258,16 @@ async function mcpConfig(rpc: Rpc, options: StartOptions): Promise<Record<string
     options.mcpHeld?.(name, problem)
   }
   for (const { name, different } of replaced) options.mcpReplaced?.(name, different)
+  for (const name of left) options.mcpOff?.(name)
   return config
 }
 
 // The thread `start` makes, resumes or copies, with Codex's reply. A new one starts in `mode` and on the model asked
 // for, when they are given.
-async function openThread(rpc: Rpc, options: StartOptions, mode: ModeId | null = null) {
+async function openThread(rpc: Rpc, options: StartOptions, deps: Deps, mode: ModeId | null = null) {
   const { resume, model } = options
   if (options.ephemeral && resume !== null) throw new Error("A session Codex does not keep cannot resume")
-  const mcp = await mcpConfig(rpc, options)
+  const mcp = await mcpConfig(rpc, options, !deps.trusted(options.cwd))
   const off = options.ownPlugins === false ? NO_PLUGINS : {}
   const developerInstructions = instructionsFor(options.instructions)
   const memory = options.ownMemory === false ? MEMORY_OFF : {}
@@ -319,9 +349,10 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
   const connected = await connect(deps, options.cwd, true, options.skills)
   let { rpc, version } = connected
   const chosen = options.mode ?? (options.resume ? null : options.defaultMode)
-  const opened = await openThread(rpc, options, chosen === PLAN ? null : chosen).catch(async (error: unknown) => {
+  const opened = await openThread(rpc, options, deps, chosen === PLAN ? null : chosen).catch(async (error: unknown) => {
+    const failure = await startFailure("Codex", rpc.exited, error)
     await rpc.close()
-    throw error
+    throw failure
   })
   // A cut in a legacy thread moves the session to a copy.
   let session = opened.thread.id
@@ -353,6 +384,11 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
   const config = createSettings(() => rpc, opened.cwd)
   // A prompt sent right after a settings change waits for it, so it runs with the new settings.
   let settling: Promise<unknown> = Promise.resolve()
+  // Taken at once, so a change that reads a list first is waited for too.
+  function changing<T>(change: Promise<T>): Promise<T> {
+    settling = Promise.allSettled([settling, change])
+    return change
+  }
   // Until Codex refuses one, a change made during a turn goes to that turn too.
   let turnUpdates = true
   const tell = (...events: AgentEvent[]) => {
@@ -401,6 +437,7 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
     const params: object = notification.params
     const main = "threadId" in params && params.threadId === session
     if (main && notification.method === "turn/completed") {
+      starting = null
       const ours = interrupting === notification.params.turn.id
       if (ours) interrupting = null
       const shells = await background()
@@ -426,43 +463,61 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
     return translator.backgrounded(listed.kind === "ok" ? listed.value.data : [], lastAt)
   }
 
+  async function handle(own: Rpc, message: Incoming): Promise<void> {
+    if (message.type === "request") {
+      asks.request(own, message.id, message.method, message.params)
+      tell({ type: "seen", at: lastAt })
+      return
+    }
+    if (message.type === "unreadable") {
+      tell({ type: "unreadable", what: "codex", at: lastAt })
+      return
+    }
+    lastAt = message.at ?? lastAt
+    if (listChanged(message.method, message.params)) {
+      tell({ type: "seen", at: lastAt })
+      return
+    }
+    const found = read(message.method, message.params, message.at)
+    if (
+      found.kind === "notification" &&
+      found.notification.method === "thread/settings/updated" &&
+      found.notification.params.threadId === session
+    ) {
+      const events = settled(found.notification.params.threadSettings)
+      tell(...(events.length > 0 ? events : [{ type: "seen" as const, at: lastAt }]))
+      return
+    }
+    if (found.kind === "notification" && found.notification.method === "serverRequest/resolved")
+      asks.resolved(own, found.notification.params.requestId)
+    if (found.kind === "notification") {
+      tell(...(await turnEvents(found.notification)))
+      stopStarted()
+    } else if (found.kind === "unreadable") tell({ type: "unreadable", what: found.what, at: lastAt })
+    else tell({ type: "seen", at: lastAt })
+  }
+
   async function pump(own: Rpc): Promise<void> {
     for await (const message of own.incoming) {
-      if (message.type === "request") {
-        asks.request(own, message.id, message.method, message.params)
-        tell({ type: "seen", at: lastAt })
-        continue
-      }
-      if (message.type === "unreadable") {
+      try {
+        // oxlint-disable-next-line no-await-in-loop -- in the order Codex sent them
+        await handle(own, message)
+      } catch (error) {
+        // A turn whose end is lost would stay open for good, so that one still ends the session.
+        if (message.type === "notification" && message.method === "turn/completed") throw error
+        log.error("codex: cannot translate a message", error)
+        // Codex waits for an answer to what it asks.
+        if (message.type === "request") own.fail(message.id, -32603, "YellowCode could not read the request")
         tell({ type: "unreadable", what: "codex", at: lastAt })
-        continue
       }
-      lastAt = message.at ?? lastAt
-      if (listChanged(message.method, message.params)) {
-        tell({ type: "seen", at: lastAt })
-        continue
-      }
-      const found = read(message.method, message.params, message.at)
-      if (
-        found.kind === "notification" &&
-        found.notification.method === "thread/settings/updated" &&
-        found.notification.params.threadId === session
-      ) {
-        const events = settled(found.notification.params.threadSettings)
-        tell(...(events.length > 0 ? events : [{ type: "seen" as const, at: lastAt }]))
-        continue
-      }
-      if (found.kind === "notification" && found.notification.method === "serverRequest/resolved")
-        asks.resolved(own, found.notification.params.requestId)
-      if (found.kind === "notification") tell(...(await turnEvents(found.notification)))
-      else if (found.kind === "unreadable") tell({ type: "unreadable", what: found.what, at: lastAt })
-      else tell({ type: "seen", at: lastAt })
     }
     if (closed || own !== rpc) return
     ended = true
+    const problem = await crashOf("Codex", own.exited)
+    if (closed) return
     asks.gone()
     delivery.gone()
-    tell(...translator.gone(lastAt), { type: "ended", problem: GONE, at: lastAt })
+    tell(...translator.gone(lastAt), { type: "ended", problem, at: lastAt })
   }
 
   const follow = (own: Rpc) =>
@@ -499,6 +554,8 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
   }
   // Codex's turn our interrupt stops.
   let interrupting: string | null = null
+  // A turn asked for that has not begun: there is none to interrupt yet, so an Esc waits for it.
+  let starting: { stop: boolean } | null = null
   const delivery = createDelivery({ rpc: () => rpc, thread: () => session, running: () => translator.running() })
   const cuts = createCuts({
     developerInstructions: instructionsFor(options.instructions),
@@ -548,7 +605,7 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
     const sent = rpc.request("thread/settings/update", { threadId: session, ...fields })
     const inTurn =
       turn === null ? null : rpc.request("turn/settings/update", { threadId: session, turnId: turn, ...fields })
-    settling = Promise.allSettled([sent, inTurn])
+    void changing(Promise.allSettled([sent, inTurn]))
     try {
       await sent
     } catch (error) {
@@ -696,7 +753,7 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
   }
 
   // Plan keeps the access; an access switch leaves Plan. The mode itself is told when Codex says it changed.
-  async function setMode(id: ModeId): Promise<Outcome> {
+  async function switchMode(id: ModeId): Promise<Outcome> {
     if (ended || closed) return { ok: false, problem: DOWN }
     const listed = fixedMode(id) || (modes ?? (await readModes())).some((row) => row.id === id && row.available)
     const fields = id === PLAN || id === access() ? {} : accessFields(id, now.access.profile !== null)
@@ -708,7 +765,7 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
     return update({ ...fields, ...leaving })
   }
 
-  async function setModel(choice: ModelRef): Promise<Outcome> {
+  async function switchModel(choice: ModelRef): Promise<Outcome> {
     if (ended || closed) return { ok: false, problem: DOWN }
     if (choice.provider !== null && choice.provider !== now.provider)
       return { ok: false, problem: `Codex runs another provider's models in a new session only` }
@@ -719,7 +776,7 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
   }
 
   // No level is the model's own default.
-  async function setEffort(level: EffortId | null): Promise<Outcome> {
+  async function switchEffort(level: EffortId | null): Promise<Outcome> {
     if (ended || closed) return { ok: false, problem: DOWN }
     if (catalog === null) await tellModels()
     const model = catalog?.find((row) => row.id === now.model)
@@ -729,6 +786,10 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
       return { ok: false, problem: `Codex has no effort ${wanted} for this model` }
     return update({ effort: wanted }, true)
   }
+
+  const setMode = (id: ModeId) => changing(switchMode(id))
+  const setModel = (choice: ModelRef) => changing(switchModel(choice))
+  const setEffort = (level: EffortId | null) => changing(switchEffort(level))
 
   // Shown thinking is Codex's reasoning summary, for this session only.
   async function setThinking(shown: boolean): Promise<Outcome> {
@@ -740,10 +801,20 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
 
   if (chosen === PLAN || (chosen !== null && options.resume && chosen !== mode())) await setMode(chosen)
 
-  // Text and images; commands and kept text wait for their caps. Thinking shows as Codex's reasoning summary. During
-  // a turn the prompt is steered into it, or queued.
   async function send(prompt: Prompt): Promise<Outcome> {
     if (ended || closed) return { ok: false, problem: DOWN }
+    const own = translator.running() === null && starting === null ? (starting = { stop: false }) : null
+    const sent = await deliver(prompt)
+    if (!sent.ok && own !== null && starting === own) {
+      starting = null
+      if (own.stop) tell({ type: "interrupt", state: "refused", at: lastAt })
+    }
+    return sent
+  }
+
+  // Text and images; commands and kept text wait for their caps. Thinking shows as Codex's reasoning summary. During
+  // a turn the prompt is steered into it, or queued.
+  async function deliver(prompt: Prompt): Promise<Outcome> {
     if (cuts.pending() !== null) {
       const back = await cuts.goBack(null)
       if (!back.ok) return back
@@ -795,13 +866,30 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
     }
   }
 
-  // The turn's end comes as its own notification.
   async function interrupt(): Promise<Outcome> {
     if (ended || closed) return { ok: false, problem: DOWN }
     const turn = translator.running()
-    if (turn === null) return { ok: false, problem: IDLE }
-    interrupting = turn
+    if (turn === null && starting === null) {
+      tell({ type: "interrupt", state: "refused", at: lastAt })
+      return { ok: false, problem: IDLE }
+    }
     tell({ type: "interrupt", state: "asked", at: lastAt })
+    if (turn !== null) return stopTurn(turn)
+    if (starting !== null) starting.stop = true
+    return { ok: true, note: null }
+  }
+
+  function stopStarted(): void {
+    const turn = translator.running()
+    if (turn === null || starting === null) return
+    const { stop } = starting
+    starting = null
+    if (stop) void stopTurn(turn)
+  }
+
+  // The turn's end comes as its own notification.
+  async function stopTurn(turn: string): Promise<Outcome> {
+    interrupting = turn
     try {
       await within(rpc.request("turn/interrupt", { threadId: session, turnId: turn }), "Codex")
       tell({ type: "interrupt", state: "answered", at: lastAt })
@@ -853,13 +941,18 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
       let reopened
       try {
         if (saved.mcpServers) options = { ...options, mcpServers: saved.mcpServers, ownMcp: saved.ownMcp }
-        reopened = await openThread(next.rpc, {
-          ...options,
-          resume: { ref: { agent: CODEX, id: session }, fork: false, at: null },
-        })
+        reopened = await openThread(
+          next.rpc,
+          {
+            ...options,
+            resume: { ref: { agent: CODEX, id: session }, fork: false, at: null },
+          },
+          deps,
+        )
       } catch (error) {
+        const failure = await startFailure("Codex", next.rpc.exited, error)
         await next.rpc.close()
-        throw error
+        throw failure
       }
       if (closed) {
         await next.rpc.close()
@@ -868,6 +961,7 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
       rpc = next.rpc
       version = next.version ?? version
       ended = false
+      starting = null
       Object.assign(now, runsWith(reopened))
       tell({ type: "ready", at: lastAt }, ...changes())
       follow(rpc)
@@ -875,7 +969,8 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
       return { ok: true, note: null }
     } catch (error) {
       const problem = problemOf(error)
-      tell({ type: "ended", problem: { text: problem, detail: [] }, at: lastAt })
+      const end = error instanceof Crashed ? error.end : { text: problem, detail: [] }
+      tell({ type: "ended", problem: end, at: lastAt })
       return { ok: false, problem }
     }
   }

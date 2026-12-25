@@ -84,7 +84,11 @@ function planTurn(path: string) {
   const translator = createTranslator()
   translator.within("/work")
   const rows = [row("build", "auto"), row("plan", "plan"), row("review", "other")]
-  translator.modes({ rows, planFolders: ["/home/.opencode/plan/*"], models: new Map() }, "review", 0)
+  translator.modes(
+    { rows, planFolders: ["/home/.opencode/plan/*"], models: new Map(), permissions: new Map() },
+    "review",
+    0,
+  )
   const data = { sessionID: "ses_1", agent: "plan", previous: "review" }
   translator.event({ id: "evt_1", created: 1, type: "session.agent.selected", data }, 1)
   translator.event({ ...started, id: "evt_2", created: 2 }, 2)

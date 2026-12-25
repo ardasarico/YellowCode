@@ -3,6 +3,7 @@ import { dirname } from "node:path"
 import { z } from "zod"
 import { parseJson } from "../../json.ts"
 import { cachePath } from "../../paths.ts"
+import { log } from "../../log/log.ts"
 import { Agents, MOD_ID, Version } from "../manifest.ts"
 
 const LIST_URL = "https://raw.githubusercontent.com/ardasarico/YellowCode/main/mods.json"
@@ -29,24 +30,46 @@ const Revoked = z.object({
   reason: z.string().min(1),
 })
 
-const ModList = z.object({ mods: z.array(ListedMod), revoked: z.array(Revoked) }).superRefine((list, context) => {
-  const seen = new Set<string>()
-  for (const [index, mod] of list.mods.entries()) {
-    if (seen.has(mod.id)) context.addIssue({ code: "custom", path: ["mods", index, "id"], message: "is listed twice" })
-    seen.add(mod.id)
-  }
-})
+// What is left of a revoke that cannot be read but still names its mod.
+const Named = z.object({ id: Revoked.shape.id, reason: Revoked.shape.reason.catch("its revoke entry cannot be read") })
+
+// mods.json also has a "format" number, raised when its meaning changes; nothing is refused over it.
+const ListFile = z.object({ mods: z.array(z.unknown()), revoked: z.array(z.unknown()) })
 
 export type ListedMod = z.output<typeof ListedMod>
-export type ModList = z.output<typeof ModList>
-export type ListResult = { ok: true; list: ModList } | { ok: false; problem: string }
+type Revoked = z.output<typeof Revoked>
+export type ModList = { mods: ListedMod[]; revoked: Revoked[] }
+// `problems` names the entries that could not be read.
+export type ListResult = { ok: true; list: ModList; problems: string[] } | { ok: false; problem: string }
 
+function describe(path: PropertyKey[], error: z.ZodError): string {
+  const issue = error.issues[0]
+  const where = [...path, ...(issue?.path ?? [])].map(String).join(".") || "list"
+  return `mods.json: ${where}: ${issue?.message ?? "invalid"}`
+}
+
+// Unknown fields are ignored, and one entry that cannot be read leaves the others.
 export function parseList(value: unknown): ListResult {
-  const parsed = ModList.safeParse(value)
-  if (parsed.success) return { ok: true, list: parsed.data }
-  const issue = parsed.error.issues[0]
-  const path = issue?.path.join(".") || "list"
-  return { ok: false, problem: `mods.json: ${path}: ${issue?.message ?? "invalid"}` }
+  const file = ListFile.safeParse(value)
+  if (!file.success) return { ok: false, problem: describe([], file.error) }
+  const problems: string[] = []
+  const mods: ListedMod[] = []
+  for (const [index, entry] of file.data.mods.entries()) {
+    const parsed = ListedMod.safeParse(entry)
+    if (!parsed.success) problems.push(describe(["mods", index], parsed.error))
+    else if (mods.some((mod) => mod.id === parsed.data.id))
+      problems.push(`mods.json: mods.${index}.id: is listed twice`)
+    else mods.push(parsed.data)
+  }
+  const revoked = file.data.revoked.flatMap((entry, index): Revoked[] => {
+    const parsed = Revoked.safeParse(entry)
+    if (parsed.success) return [parsed.data]
+    problems.push(describe(["revoked", index], parsed.error))
+    // Dropping it would turn a revoked mod back on, so it takes every version off.
+    const named = Named.safeParse(entry).data
+    return named ? [{ ...named, versions: "all" }] : []
+  })
+  return { ok: true, list: { mods, revoked }, problems }
 }
 
 export async function fetchList(): Promise<ListResult> {
@@ -61,7 +84,9 @@ export async function fetchList(): Promise<ListResult> {
   }
   const json = parseJson(text)
   if (!json.ok) return { ok: false, problem: "mods.json is not valid JSON" }
-  return parseList(json.value)
+  const parsed = parseList(json.value)
+  if (parsed.ok) for (const problem of parsed.problems) log.warn(`mod list: ${problem}`)
+  return parsed
 }
 
 const fetchedListeners = new Set<(list: ModList) => void>()
@@ -84,9 +109,9 @@ export async function refreshList(now = Date.now()): Promise<ListResult> {
 
 const cacheFile = () => cachePath("mods.json")
 
-const CachedList = z.object({ fetchedAt: z.number(), list: ModList })
+const CachedList = z.object({ fetchedAt: z.number(), list: z.unknown() })
 
-export type CachedList = z.output<typeof CachedList>
+export type CachedList = { fetchedAt: number; list: ModList }
 
 export function readCachedList(): CachedList | null {
   let text: string
@@ -97,8 +122,9 @@ export function readCachedList(): CachedList | null {
   }
   const json = parseJson(text)
   if (!json.ok) return null
-  const parsed = CachedList.safeParse(json.value)
-  return parsed.success ? parsed.data : null
+  const cached = CachedList.safeParse(json.value).data
+  const parsed = cached ? parseList(cached.list) : null
+  return cached && parsed?.ok ? { fetchedAt: cached.fetchedAt, list: parsed.list } : null
 }
 
 export function writeCachedList(list: ModList, fetchedAt = Date.now()): void {

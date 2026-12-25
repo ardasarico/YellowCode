@@ -5,7 +5,7 @@ import type { ModeKind, ModeRow } from "../agent/lists.ts"
 import { follow, showEarly } from "../session/follow.ts"
 import { createSession, type SessionStore } from "../session/session.ts"
 import type { Definition } from "./definitions.ts"
-import { childMode } from "./mode.ts"
+import { childMode, narrower, type Permissions } from "./mode.ts"
 
 export type ChildState = "queued" | "running" | "idle" | "failed" | "stopped" | "closed"
 
@@ -40,7 +40,14 @@ export type Child = {
 }
 
 // At each turn end. `files`: what the child's edit and write calls changed; a shell command's changes are missed.
-export type ChildResult = { text: string; files: string[]; durationMs: number; error: string | null }
+// `stopped`: why YellowCode stopped the turn itself.
+export type ChildResult = {
+  text: string
+  files: string[]
+  durationMs: number
+  error: string | null
+  stopped?: string
+}
 
 export type SpawnRequest = {
   launcher: Launcher
@@ -50,7 +57,6 @@ export type SpawnRequest = {
   task: string
   prompt: string
   cwd: string
-  parentMode: ModeKind
   // The provider's modes, to pick the child's from.
   modes: ModeRow[]
   // Called when the user is asked first, so the caller need not wait for the answer.
@@ -60,14 +66,20 @@ export type SpawnRequest = {
 export type ChildrenOptions = {
   // How many children may run at once.
   limit(): number
+  // Read again for every prompt a child gets.
+  parentMode(): ModeKind
   // The user's yes for a child whose narrowest mode is wider than allowed.
   confirm(text: string, task: string): Promise<boolean>
   onResult(child: Child, result: ChildResult): void
   onChange?(child: Child): void
+  // The child's work is being stopped, so its open asks go now.
+  halted?(child: Child): void
   // True when the event stays out of the child's store, as its asks do.
   take?(child: Child, event: AgentEvent, launcher: Launcher): boolean
   close?(agent: Agent): Promise<void>
   now?(): number
+  // Calls `beat` every BEAT_MS until the function it gives back is called; a test has a clock of its own.
+  every?: (beat: () => void) => () => void
   relay?: StartOptions["relay"]
   skills?: string[]
   // The shared MCP servers, which a child gets when it keeps the user's own.
@@ -76,20 +88,105 @@ export type ChildrenOptions = {
   plugins?(): boolean
 }
 
+type Allowed = { mode: ModeRow; asks: boolean; parent: ModeKind }
+
+// A prompt that went out and whose turn has not ended.
+type Out = {
+  id: string
+  // The provider took it in, so the next turn that ends is its turn.
+  taken: boolean
+  // How a turn ended that came before the provider took it in, most likely one the child began itself.
+  ended: { error: string | null } | null
+}
+
+// The child's work is being stopped.
+type Halt = {
+  // The background work and turns of its own too, for a narrower mode; else the prompt's turn, for the user.
+  all: boolean
+  // What was asked to stop since the last beat.
+  asked: Set<string>
+  done: PromiseWithResolvers<Outcome>
+}
+
+type Switch = {
+  to: Allowed
+  answered: boolean
+  problem: string | null
+}
+
+type Wait = "stop" | "narrow" | "mode" | "turn" | "answer"
+
 type Run = {
   launcher: Launcher
   options: StartOptions
-  // The prompt waiting for a free slot.
+  // The prompt that waits for a free slot, or for the child to be ready for it.
   pending: string | null
   // The instructions, for a provider that takes none at start.
   preface: string | null
   // Where the turn's items begin in the store.
   mark: number
+  // With the provider's modes, what each prompt's mode is worked out from again.
+  permissions: Permissions
+  modes: ModeRow[]
+  // The widest the child may go back to, and the parent's mode that was allowed under.
+  allowed: Allowed
+  // The mode it runs in. While a switch is not confirmed `id` is null and `kind` the widest it can be in. `own`: it went
+  // there by itself.
+  actual: { id: ModeId | null; kind: ModeKind; own: boolean }
+  // The mode it was started in or last said; some say nothing when they are in the one asked for.
+  said: ModeId | null
+  // Its session may have rules that ask before every edit and command. They are made from the mode's, which can change,
+  // so they are set again for each message (`stale`).
+  asks: boolean
+  stale: boolean
+  switching: Switch | null
+  // The last switch failed; an idle child is not switched again until something changes.
+  stuck: boolean
+  // The agent has a turn open, ours or one it began by itself.
+  open: boolean
+  prompt: Out | null
+  // The provider says when it takes a prompt in; when not, the prompt's own event says so. Known after the first prompt,
+  // which no turn of the child's own can come before.
+  tells: boolean | null
+  halt: Halt | null
+  // Its work was stopped for a narrower mode, and it has had no message since.
+  halted: boolean
+  // Why that was, until the main agent is told.
+  untold: string | null
+  // It began a turn by itself in a mode too wide, and has not been switched since.
+  itself: boolean
+  // Its provider's calls that are not answered yet.
+  calls: Set<string>
+  waiting: { what: Wait; beats: number; end: () => void } | null
+  woken: boolean
 }
 
 type Entry = { child: Child; run: Run }
 
 const EDITS = new Set(["edit", "write"])
+// What lets a child go on.
+const WAKES = new Set<AgentEvent["type"]>([
+  "turn.open",
+  "turn.end",
+  "task.start",
+  "task.end",
+  "tasks.background",
+  "reset",
+])
+// A child that is waited for is looked at again each beat, and one that stops is asked again.
+const BEAT_MS = 1000
+const STOP_BEATS = 5
+const SWITCH_BEATS = 10
+const TURN = "turn"
+const MOVED_TO: Record<ModeKind, string> = {
+  readonly: "read-only mode",
+  plan: "plan mode",
+  default: "manual mode",
+  edits: "accept edits mode",
+  auto: "auto mode",
+  bypass: "bypass mode",
+  other: "a narrower mode",
+}
 
 export const modelText = (ref: ModelRef) => (ref.provider ? `${ref.provider}/${ref.id}` : ref.id)
 
@@ -121,8 +218,71 @@ function confirmText(launcher: Launcher, name: string, mode: ModeRow): string {
   return `${launcher.name} runs ${name} ${how}. Run it anyway?`
 }
 
+// From the parent's mode now, never past what the child was allowed; null when the provider has no mode that narrow.
+function modeFor({ launcher, permissions, modes, allowed }: Run, parent: ModeKind): Allowed | null {
+  if (!narrower(parent, allowed.parent) || !narrower(parent, allowed.mode.kind)) return allowed
+  const fit = childMode(parent, permissions, modes, launcher.asking)
+  return fit.fit === "ok" ? { mode: fit.mode, asks: fit.asks, parent } : null
+}
+
+const noMode = (launcher: Launcher) => `${launcher.name} has no mode as narrow as your session's`
+
+// The mode an open child's next prompt runs in, or why it cannot run one.
+function nextMode(run: Run, parent: ModeKind): Allowed | string {
+  const next = modeFor(run, parent)
+  if (!next) return noMode(run.launcher)
+  // Plan denies edits but runs commands, so a child that asks goes on asking in it.
+  if (run.launcher.caps.switchesAsks) return { ...next, asks: next.asks || (run.asks && next.mode.kind === "plan") }
+  // Elsewhere the asks for every edit and command are set when the session starts.
+  if (next.asks !== run.asks) return `${run.launcher.name} cannot switch an open subagent to your session's mode`
+  return next
+}
+
+// How wide a mode of the child's is. One of unknown width counts as the widest.
+function widthOf({ launcher, modes }: Run, id: ModeId, asks: boolean): ModeKind {
+  // The asking mode is a free one until the session's rules make it ask.
+  if (asks && id === launcher.asking) return "default"
+  const kind = modes.find((row) => row.id === id)?.kind ?? "other"
+  return kind === "other" ? "bypass" : kind
+}
+
+const wider = (one: ModeKind, other: ModeKind) => (narrower(one, other) ? other : one)
+
+// Wider than both the parent's mode and what the child may run in under it.
+const tooWide = (run: Run, parent: ModeKind) =>
+  narrower(parent, run.actual.kind) && narrower(modeFor(run, parent)?.mode.kind ?? parent, run.actual.kind)
+
+// Its background shells and nested agents, and whatever its turn runs.
+const tasksRunning = (store: SessionStore) =>
+  Object.values(store.state.tasks)
+    .filter((task) => task.state === "running")
+    .map((task) => task.id)
+
+const gone = ({ state }: Child) => state === "failed" || state === "stopped" || state === "closed"
+
+// Codex's Plan keeps the access the thread has, so a child is made read-only before it goes into it.
+const accessBefore = (mode: ModeRow, modes: ModeRow[]) =>
+  mode.kind === "plan" ? modes.find((row) => row.kind === "readonly" && row.available && row.group === null) : undefined
+
+const reasonFor = ({ actual }: Run, parent: ModeKind) =>
+  actual.own ? `it went past the session's ${MOVED_TO[parent]}` : `the session moved to ${MOVED_TO[parent]}`
+
+const notSent = (problem: string) => `${problem}, so the message was not sent`
+const problemOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
+const OK: Outcome = { ok: true, note: null }
+
+const late = ({ waiting }: Run, what: Wait, beats: number) => waiting?.what === what && waiting.beats >= beats
+
+const newHalt = (all: boolean): Halt => ({ all, asked: new Set(), done: Promise.withResolvers() })
+
+function everyBeat(beat: () => void): () => void {
+  const timer = setInterval(beat, BEAT_MS)
+  return () => clearInterval(timer)
+}
+
 export function createChildren(options: ChildrenOptions) {
   const now = () => (options.now ? options.now() : Date.now())
+  const every = options.every ?? everyBeat
   const closeAgent = (agent: Agent) => (options.close ? options.close(agent) : agent.close())
   const entries: Entry[] = []
   let count = 0
@@ -133,40 +293,230 @@ export function createChildren(options: ChildrenOptions) {
 
   function pump(): void {
     for (const entry of entries) {
-      if (entries.filter(({ child }) => child.state === "running").length >= options.limit()) return
-      if (entry.child.state === "queued")
-        void begin(entry).catch((error: unknown) =>
-          fail(entry, `${entry.run.launcher.name} failed: ${error instanceof Error ? error.message : String(error)}`),
-        )
+      const { child } = entry
+      if (entries.filter((one) => one.child.state === "running").length >= options.limit()) return
+      if (child.state !== "queued") continue
+      child.state = "running"
+      child.startedAt = now()
+      child.endedAt = null
+      changed(child)
+      wake(entry)
     }
   }
 
-  async function begin({ child, run }: Entry): Promise<void> {
-    child.state = "running"
-    child.startedAt = now()
-    child.endedAt = null
-    changed(child)
-    if (!child.agent) {
-      let agent: Agent
+  // Everything that happens to a child only asks for a pass over it, and the pass alone calls its provider. It comes
+  // after the events that were told together.
+  function wake(entry: Entry): void {
+    const { child, run } = entry
+    if (run.woken) return
+    run.woken = true
+    queueMicrotask(() => {
+      run.woken = false
+      if (gone(child)) return
       try {
-        agent = await run.launcher.start(run.options, child.store)
+        waitFor(entry, pass(entry))
       } catch (error) {
-        fail(
-          { child, run },
-          `${run.launcher.name} did not start: ${error instanceof Error ? error.message : String(error)}`,
-        )
-        return
+        fail(entry, `${run.launcher.name} failed: ${problemOf(error)}`)
       }
-      child.agent = agent
-      // Stopped or closed while it started.
-      if (child.state !== "running") {
-        await closeAgent(agent)
-        return
-      }
-      void follow(agent.events, child.store, run.launcher.name)
+    })
+  }
+
+  // One wait at a time; its beats start over when it waits for something else.
+  function waitFor(entry: Entry, what: Wait | null): void {
+    const { run } = entry
+    if (gone(entry.child) || (run.waiting?.what ?? null) === what) return
+    run.waiting?.end()
+    run.waiting = null
+    if (what === null) return
+    const waiting = { what, beats: 0, end: () => {} }
+    waiting.end = every(() => {
+      waiting.beats++
+      run.halt?.asked.clear()
+      wake(entry)
+    })
+    run.waiting = waiting
+  }
+
+  function call(entry: Entry, key: string, work: () => Promise<Outcome>, then?: (outcome: Outcome) => void): void {
+    const { calls } = entry.run
+    calls.add(key)
+    void Promise.try(work)
+      .catch((error: unknown): Outcome => ({ ok: false, problem: problemOf(error) }))
+      .then((outcome) => {
+        calls.delete(key)
+        if (gone(entry.child)) return
+        then?.(outcome)
+        wake(entry)
+      })
+  }
+
+  // Takes the child one step on: its work is stopped first, then its mode switched, then its message sent. What it gives
+  // back is waited for with a deadline.
+  function pass(entry: Entry): Wait | null {
+    const { child, run } = entry
+    const { agent } = child
+    const { name } = run.launcher
+    if (!agent) {
+      if (child.state === "running" && run.calls.size === 0) start(entry)
+      return null
     }
+    // claude answers a switch before it has made it, so the child has to be known to be in the mode too.
+    if (run.switching?.answered && run.said === run.switching.to.mode.id) {
+      const { mode, asks } = run.switching.to
+      run.actual = { id: mode.id, kind: widthOf(run, mode.id, asks), own: false }
+      Object.assign(run, { switching: null, asks, stale: false, itself: false })
+    }
+    const parent = options.parentMode()
+    const tasks = tasksRunning(child.store)
+    const busy = run.open || run.prompt !== null
+    const wide = tooWide(run, parent)
+    if ((wide || run.halted) && (busy || tasks.length > 0) && !run.halt?.all) stopWork(entry, reasonFor(run, parent))
+    if (run.halt) return halting(entry, agent, run.halt, tasks)
+    if (run.switching) {
+      if (run.switching.problem === null && !late(run, "mode", SWITCH_BEATS)) return "mode"
+      notSwitched(entry, run.switching)
+      return null
+    }
+
+    const { prompt } = run
+    const waits = child.state === "running" && prompt === null
+    if (prompt?.ended && !run.open) {
+      if (late(run, "turn", STOP_BEATS)) finish(entry, prompt.ended.error)
+      return "turn"
+    }
+    if (busy) return null
+    if (run.calls.size > 0) {
+      if (!waits) return null
+      if (late(run, "answer", SWITCH_BEATS)) hold(entry, `${name} did not answer`)
+      return "answer"
+    }
+    const next = nextMode(run, parent)
+    if (typeof next === "string") {
+      if (wide && run.itself) shut(entry, next)
+      else if (waits) hold(entry, next)
+      else tellStopped(entry)
+      return null
+    }
+    const right = run.actual.id === next.mode.id && run.asks === next.asks && !(run.stale && next.asks)
+    if (waits ? !right : wide && !run.stuck) {
+      askMode(entry, agent, next)
+      return "mode"
+    }
+    tellStopped(entry)
+    if (waits) sendOut(entry, agent)
+    return null
+  }
+
+  function start(entry: Entry): void {
+    const { child, run } = entry
+    const { launcher } = run
+    // The parent's mode may have changed while it waited for a slot.
+    const first = modeFor(run, options.parentMode())
+    if (!first) return fail(entry, noMode(launcher))
+    // One that needs the access switched first is put in its mode once it runs.
+    const mode = accessBefore(first.mode, run.modes) ? null : first.mode.id
+    run.asks = first.asks
+    run.said = mode
+    run.actual = { id: mode, kind: mode === null ? "bypass" : first.mode.kind, own: false }
+    const begin = async () => {
+      // claude goes to bypass later only when it is told of it at the start.
+      const defaultMode = mode === null ? null : run.allowed.mode.id
+      const agent = await launcher.start({ ...run.options, mode, defaultMode, asks: first.asks }, child.store)
+      // Stopped or closed while it started.
+      if (gone(child)) await closeAgent(agent)
+      else {
+        child.agent = agent
+        void follow(agent.events, child.store, launcher.name)
+      }
+      return OK
+    }
+    call(entry, "start", begin, (started) => {
+      if (!started.ok) fail(entry, `${launcher.name} did not start: ${started.problem}`)
+    })
+  }
+
+  // All the child runs has to stop. A child stopped before stays so until it gets a message, which is not told again.
+  function stopWork({ child, run }: Entry, reason: string): void {
+    run.halt ??= newHalt(true)
+    run.halt.all = true
+    run.itself = run.open && run.prompt === null
+    if (run.halted) return
+    run.halted = true
+    run.untold = reason
+    options.halted?.(child)
+    child.store.event({ type: "notice", level: "warning", text: `Stopped: ${reason}`, at: now() })
+  }
+
+  // Asks for the stop, and again each beat and for each turn that opens: right after a prompt there may be no turn to
+  // interrupt yet. It is over once nothing runs and no interrupt is left on its way to hit the next turn.
+  function halting(entry: Entry, agent: Agent, halt: Halt, tasks: string[]): Wait | null {
+    const { run } = entry
+    const { prompt } = run
+    const { name } = run.launcher
+    const { all } = halt
+    const what = all ? "narrow" : "stop"
+    const left = prompt || (all && run.open) ? [TURN] : []
+    if (all) left.push(...tasks)
+    if (left.length === 0 && run.calls.size === 0) {
+      run.halt = null
+      halt.done.resolve(OK)
+    } else if (!late(run, what, STOP_BEATS)) {
+      for (const key of left) {
+        if (halt.asked.has(key) || run.calls.has(key) || (key === TURN && prompt?.ended && !run.open)) continue
+        halt.asked.add(key)
+        call(entry, key, () => (key === TURN ? agent.interrupt() : agent.tasks.stop(key)))
+      }
+      return what
+    } else if (prompt?.ended && !run.open && left.length === 1 && run.calls.size === 0)
+      finish(entry, prompt.ended.error)
+    else if (all) {
+      shut(entry, `${name} did not stop`)
+      return null
+    } else {
+      run.halt = null
+      halt.done.resolve({ ok: false, problem: `${name} did not stop` })
+    }
+    wake(entry)
+    return null
+  }
+
+  function askMode(entry: Entry, agent: Agent, to: Allowed): void {
+    const { run } = entry
+    const { mode } = to
+    const before = accessBefore(mode, run.modes)
+    const asks = run.asks || to.asks ? to.asks : undefined
+    // Counts as asking until the switch is through, so that one that failed halfway is set again.
+    run.asks ||= to.asks
+    run.actual = { id: null, kind: wider(run.actual.kind, widthOf(run, mode.id, to.asks)), own: run.actual.own }
+    const change: Switch = { to, answered: false, problem: null }
+    run.switching = change
+    const ask = async () => {
+      const first = before ? await agent.setMode(before.id, asks) : OK
+      return first.ok ? agent.setMode(mode.id, asks) : first
+    }
+    call(entry, "mode", ask, (done) => {
+      if (done.ok) change.answered = true
+      else change.problem = `: ${done.problem}`
+    })
+  }
+
+  function notSwitched(entry: Entry, { to, problem }: Switch): void {
+    const { child, run } = entry
+    run.switching = null
+    wake(entry)
+    const parent = options.parentMode()
+    const next = nextMode(run, parent)
+    // The parent's mode changed meanwhile, which asks for another switch.
+    if (typeof next === "string" || next.mode.id !== to.mode.id) return
+    run.stuck = true
+    const why = `${run.launcher.name} did not switch to ${to.mode.label}${problem ?? ""}`
+    if (run.itself && tooWide(run, parent)) shut(entry, why)
+    else if (child.state === "running") hold(entry, why)
+  }
+
+  function sendOut(entry: Entry, agent: Agent): void {
+    const { child, run } = entry
     const text = run.pending ?? ""
-    run.pending = null
     const prompt: Prompt = {
       id: crypto.randomUUID(),
       text: run.preface ? `${run.preface}\n\n${text}` : text,
@@ -178,67 +528,151 @@ export function createChildren(options: ChildrenOptions) {
       context: null,
       shells: [],
     }
-    run.preface = null
+    Object.assign(run, { pending: null, preface: null, halted: false, itself: false })
     run.mark = child.store.state.items.length
+    run.prompt = { id: prompt.id, taken: false, ended: null }
     if (run.launcher.show) run.launcher.show(child.store, prompt)
     else showEarly(child.store, prompt)
-    const sent = await child.agent.send(prompt)
-    if (!sent.ok) fail({ child, run }, sent.problem)
-  }
-
-  function finish({ child, run }: Entry, error: string | null): void {
-    child.state = "idle"
-    child.endedAt = now()
-    changed(child)
-    options.onResult(child, {
-      text: lastText(child.store, run.mark),
-      files: changedFiles(child.store, run.mark),
-      durationMs: child.endedAt - (child.startedAt ?? child.endedAt),
-      error,
+    const go = () => agent.send(prompt)
+    call(entry, "send", go, (sent) => {
+      if (!sent.ok) fail(entry, sent.problem)
     })
-    // A message the user sent while it ran.
-    if (run.pending !== null) {
-      child.state = "queued"
-      changed(child)
-    }
-    pump()
   }
 
-  function fail({ child, run }: Entry, problem: string): void {
-    if (child.state === "failed" || child.state === "stopped" || child.state === "closed") return
-    const wasRunning = child.state === "running"
-    const lost = run.pending !== null
+  // What the child did for the prompt that is out, once it took it in.
+  const done = ({ child, run }: Entry) => ({
+    text: run.prompt?.taken ? lastText(child.store, run.mark) : "",
+    files: run.prompt?.taken ? changedFiles(child.store, run.mark) : [],
+    durationMs: child.state === "running" ? (child.endedAt ?? 0) - (child.startedAt ?? 0) : 0,
+  })
+
+  // The child gives its slot back, and waits for one again when it has a message.
+  function rest(entry: Entry, result: ChildResult): void {
+    const { child, run } = entry
+    child.state = run.pending === null ? "idle" : "queued"
+    changed(child)
+    options.onResult(child, result)
+    pump()
+    wake(entry)
+  }
+
+  function finish(entry: Entry, error: string | null): void {
+    const { child, run } = entry
+    const stopped = run.untold
+    run.untold = null
+    if (run.prompt) run.prompt.taken = true
+    child.endedAt = now()
+    const result = { ...done(entry), error: stopped === null ? error : null, ...(stopped !== null && { stopped }) }
+    run.prompt = null
+    rest(entry, result)
+  }
+
+  // The prompt does not go out, and the child stays open.
+  function hold(entry: Entry, problem: string): void {
+    const { child, run } = entry
+    tellStopped(entry)
     run.pending = null
+    child.endedAt = now()
+    child.store.event({ type: "notice", level: "warning", text: notSent(problem), at: now() })
+    rest(entry, { text: "", files: [], durationMs: 0, error: notSent(problem) })
+  }
+
+  // For a child whose background work alone was stopped, or a turn it began itself.
+  function tellStopped({ child, run }: Entry): void {
+    const { untold } = run
+    run.untold = null
+    if (untold !== null) options.onResult(child, { text: "", files: [], durationMs: 0, error: null, stopped: untold })
+  }
+
+  function fail(entry: Entry, what: string): void {
+    const { child, run } = entry
+    if (gone(child)) return
+    const problem = run.untold === null ? what : `${run.untold}, and ${what}`
+    const lost = run.pending !== null && child.agent !== null
+    // An idle child that goes away took nothing with it.
+    const tell = child.state !== "idle" || run.untold !== null
+    child.endedAt = now()
+    const result = { ...done(entry), error: lost ? notSent(problem) : problem }
     child.state = "failed"
     child.problem = problem
-    child.endedAt = now()
+    over(entry)
     if (child.agent) void closeAgent(child.agent)
     changed(child)
-    if (wasRunning)
-      options.onResult(child, {
-        text: lastText(child.store, run.mark),
-        files: changedFiles(child.store, run.mark),
-        durationMs: child.endedAt - (child.startedAt ?? child.endedAt),
-        error: problem,
-      })
-    else if (lost) options.onResult(child, { text: "", files: [], durationMs: 0, error: problem })
+    if (tell) options.onResult(child, result)
     pump()
+  }
+
+  // Closes a child that cannot be kept within the parent's mode, which ends everything under it.
+  function shut(entry: Entry, problem: string): void {
+    const { run } = entry
+    const parent = options.parentMode()
+    if (tooWide(run, parent)) run.untold ??= reasonFor(run, parent)
+    fail(entry, `${problem}, so it was closed`)
+  }
+
+  function over({ run }: Entry): void {
+    run.pending = null
+    run.waiting?.end()
+    run.waiting = null
+    run.halt?.done.resolve(OK)
+  }
+
+  function sawMode(entry: Entry, id: ModeId): void {
+    const { run } = entry
+    const { actual } = run
+    wake(entry)
+    run.said = id
+    // The one asked for is counted already.
+    if (actual.id === id || run.switching?.to.mode.id === id) return
+    run.stuck = false
+    // Whether it asks is not known until a switch is through.
+    if (run.switching || (actual.id === null && run.launcher.asking !== undefined))
+      run.actual = { id: null, kind: wider(actual.kind, widthOf(run, id, false)), own: actual.own }
+    else run.actual = { id, kind: widthOf(run, id, run.asks), own: true }
   }
 
   function seen(entry: Entry, event: AgentEvent): void {
-    const { state } = entry.child
-    if (event.type === "turn.end" && !event.local && state === "running") finish(entry, event.error)
-    else if (event.type === "ended" && state !== "closed" && state !== "stopped")
-      fail(entry, event.problem?.text ?? `${entry.run.launcher.name} stopped`)
+    const { child, run } = entry
+    const { name } = run.launcher
+    if (gone(child)) return
+    const { prompt } = run
+    const took = "prompts" in event && prompt !== null && event.prompts.includes(prompt.id)
+    if (prompt && took) {
+      prompt.taken = true
+      run.tells ??= true
+    } else if (prompt && event.type === "user" && event.prompt === prompt.id && run.tells !== true) prompt.taken = true
+    if (event.type === "mode") sawMode(entry, event.mode)
+    else if (event.type === "turn.open") {
+      run.open = true
+      run.stuck = false
+      run.halt?.asked.delete(TURN)
+      if (prompt?.ended) {
+        prompt.ended = null
+        // What came before was not the prompt's.
+        run.mark = child.store.state.items.length
+      }
+    } else if (event.type === "turn.end") {
+      run.open = false
+      if (prompt?.taken) {
+        run.tells ??= false
+        finish(entry, event.error)
+      } else if (prompt) prompt.ended = { error: event.error }
+    } else if ((event.type === "user.dropped" || event.type === "user.withdrawn") && event.prompt === prompt?.id)
+      finish(entry, `${name} dropped the message`)
+    else if (event.type === "ask.open" && run.halted) options.halted?.(child)
+    else if (event.type === "ended") fail(entry, event.problem?.text ?? `${name} stopped`)
     // A child keeps nothing to go on with, so one whose provider starts again is gone.
-    else if (event.type === "starting") fail(entry, `${entry.run.launcher.name} restarted`)
+    else if (event.type === "starting") fail(entry, `${name} restarted`)
+    if (WAKES.has(event.type)) wake(entry)
   }
 
   async function spawn(request: SpawnRequest): Promise<{ ok: true; child: Child } | { ok: false; problem: string }> {
     const { launcher, definition } = request
     const name = definition?.name ?? "bare"
     const shown = definition?.name ?? request.model.id
-    const fit = childMode(request.parentMode, definition?.permissions ?? "inherit", request.modes, launcher.asking)
+    const permissions = definition?.permissions ?? "inherit"
+    const parent = options.parentMode()
+    const fit = childMode(parent, permissions, request.modes, launcher.asking)
     if (fit.fit === "none") return { ok: false, problem: `${launcher.name} has no mode to run ${shown} in` }
     if (fit.fit === "confirm") request.asking?.()
     if (fit.fit === "confirm" && !(await options.confirm(confirmText(launcher, shown, fit.mode), request.task)))
@@ -275,6 +709,11 @@ export function createChildren(options: ChildrenOptions) {
           if (!options.take?.(child, event, launcher)) store.event(event)
           seen(entry, event)
         },
+        // claude's answer to a switch comes this way.
+        setPermissionMode(mode) {
+          store.setPermissionMode(mode)
+          sawMode(entry, mode)
+        },
       },
       agent: null,
     }
@@ -302,6 +741,25 @@ export function createChildren(options: ChildrenOptions) {
       pending: request.prompt,
       preface: !own && instructions ? instructions : null,
       mark: 0,
+      permissions,
+      modes: request.modes,
+      allowed: { mode: fit.mode, asks: fit.asks, parent },
+      actual: { id: null, kind: fit.mode.kind, own: false },
+      said: null,
+      asks: fit.asks,
+      stale: false,
+      switching: null,
+      stuck: false,
+      open: false,
+      prompt: null,
+      tells: null,
+      halt: null,
+      halted: false,
+      untold: null,
+      itself: false,
+      calls: new Set(),
+      waiting: null,
+      woken: false,
     }
     const entry = { child, run }
     entries.push(entry)
@@ -314,17 +772,18 @@ export function createChildren(options: ChildrenOptions) {
     const entry = entryOf(id)
     if (!entry) return { ok: false, problem: `no subagent ${id}` }
     const { child, run } = entry
-    // A running child takes it once its turn ends, a queued one with the prompt it waits with.
-    if (child.state === "running" || child.state === "queued") {
-      run.pending = run.pending === null ? text : `${run.pending}\n\n${text}`
-      return { ok: true, note: null }
+    if (gone(child)) return { ok: false, problem: `${nameOf(child)} is ${child.state}` }
+    if (child.state === "idle") {
+      const next = nextMode(run, options.parentMode())
+      if (typeof next === "string") return { ok: false, problem: notSent(next) }
+      child.state = "queued"
+      changed(child)
     }
-    if (child.state !== "idle") return { ok: false, problem: `${nameOf(child)} is ${child.state}` }
-    run.pending = text
-    child.state = "queued"
-    changed(child)
+    // A running child takes it once its turn ends, a queued one with the prompt it waits with.
+    run.pending = run.pending === null ? text : `${run.pending}\n\n${text}`
+    run.stale = true
     pump()
-    return { ok: true, note: null }
+    return OK
   }
 
   // A running child is interrupted and stays open; a queued one is dropped.
@@ -332,27 +791,29 @@ export function createChildren(options: ChildrenOptions) {
     const entry = entryOf(id)
     if (!entry) return { ok: false, problem: `no subagent ${id}` }
     const { child, run } = entry
-    if (child.state === "running" && child.agent) {
-      run.pending = null
-      return child.agent.interrupt()
+    if (child.state !== "queued" && child.state !== "running")
+      return { ok: false, problem: `${nameOf(child)} is ${child.state}` }
+    run.pending = null
+    if (run.prompt) {
+      run.halt ??= newHalt(false)
+      wake(entry)
+      return run.halt.done.promise
     }
-    if (child.state === "queued" && child.agent) {
-      run.pending = null
-      child.state = "idle"
-    } else if (child.state === "queued" || child.state === "running") {
-      child.state = "stopped"
-      child.endedAt = now()
-    } else return { ok: false, problem: `${nameOf(child)} is ${child.state}` }
+    child.endedAt = now()
+    child.state = child.agent ? "idle" : "stopped"
+    if (gone(child)) over(entry)
     changed(child)
     pump()
-    return { ok: true, note: null }
+    return OK
   }
 
   async function close(id: string): Promise<void> {
-    const child = entryOf(id)?.child
-    if (!child || child.state === "closed") return
+    const entry = entryOf(id)
+    if (!entry || entry.child.state === "closed") return
+    const { child } = entry
     child.state = "closed"
     child.endedAt = now()
+    over(entry)
     changed(child)
     pump()
     if (child.agent) await closeAgent(child.agent)
@@ -363,6 +824,14 @@ export function createChildren(options: ChildrenOptions) {
     send,
     stop,
     close,
+    // The parent's mode changed.
+    modeChanged: () => {
+      for (const entry of entries) {
+        entry.run.stuck = false
+        entry.run.actual.own = false
+        wake(entry)
+      }
+    },
     // For a parent session that is replaced, cleared or quit; a spawn still waiting for the user's yes is refused.
     closeAll: () => {
       closed = true

@@ -1,4 +1,5 @@
 import { log } from "../log/log.ts"
+import { folderTrusted } from "../trust/folder.ts"
 
 // `code` is null when claude did not end in time and was stopped.
 export type CliResult = { code: number | null; stdout: string; stderr: string }
@@ -29,6 +30,10 @@ export function hostEnv(env: Record<string, string | undefined> = process.env): 
     if (value !== undefined && !SESSION_MARKERS.has(key)) kept[key] = value
   return kept
 }
+
+// In a folder without the user's yes only their own settings load: no project hook, env, helper, plugin, MCP server, skill
+// or CLAUDE.md. --safe-mode alone still takes the project's env and apiKeyHelper, which can name another API address.
+export const projectArgs = (cwd: string): string[] => (folderTrusted(cwd) ? [] : ["--setting-sources=user"])
 
 // The editors do not lock their files, so two runs at once could lose a write.
 let queue: Promise<unknown> = Promise.resolve()

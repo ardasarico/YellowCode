@@ -72,15 +72,18 @@ type Command = Item<"commandExecution">
 const SINGLE = /^(?:\S*\/)?(?:ba|z)?sh -l?c '((?:[^']|'\\'')*)'$/s
 const DOUBLE = /^(?:\S*\/)?(?:ba|z)?sh -l?c "((?:[^"\\]|\\.)*)"$/s
 
-// Codex runs a command as `/bin/zsh -lc '<command>'` (or in double quotes); the row shows the command. One action
-// names it as the user wrote it.
+// Codex runs a command as `/bin/zsh -lc '<command>'` (or in double quotes).
+export function unwrapped(command: string): string {
+  const single = SINGLE.exec(command)
+  if (single) return (single[1] ?? "").replaceAll(`'\\''`, "'")
+  const double = DOUBLE.exec(command)
+  return double ? (double[1] ?? "").replace(/\\([$`"\\])/g, "$1") : command
+}
+
+// The row shows the command; one action names it as the user wrote it.
 function commandOf(item: Command): string {
   const [action, more] = item.commandActions
-  if (action && !more) return action.command
-  const single = SINGLE.exec(item.command)
-  if (single) return (single[1] ?? "").replaceAll(`'\\''`, "'")
-  const double = DOUBLE.exec(item.command)
-  return double ? (double[1] ?? "").replace(/\\(.)/g, "$1") : item.command
+  return action && !more ? action.command : unwrapped(item.command)
 }
 
 function commandKind(item: Command): { kind: ToolKind; title: string } {

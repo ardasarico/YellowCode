@@ -2,8 +2,10 @@ import { expect, test } from "bun:test"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { z } from "zod"
 import { instructionsFor } from "../../agent/yellowcode-prompt.ts"
-import type { StartOptions } from "../../agent/agent.ts"
+import type { Prompt, StartOptions } from "../../agent/agent.ts"
+import type { AgentEvent } from "../../agent/events.ts"
 import { memoryLaunch } from "../../memory/server.ts"
 import { MEMORY_SERVER } from "../../memory/tools.ts"
 import { queue, type Transport } from "../codex/transport.ts"
@@ -92,7 +94,6 @@ test("a rewind to a prompt known only by pi's entry id forks there, and the prom
     prompts,
     extensions: join(dir, "extensions"),
     env: { PI_CODING_AGENT_DIR: dir },
-    firstUntrusted: () => false,
   })
   const agent = await kind.start({
     ...OPTIONS,
@@ -120,4 +121,170 @@ test("a rewind to a prompt known only by pi's entry id forks there, and the prom
     await agent.close()
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test("a message sent right after a model switch goes out once the switch and its thinking level are set", async () => {
+  const messages = queue<unknown>()
+  const sent: string[] = []
+  const replies: Record<string, unknown> = {
+    get_state: { sessionId: "s1", thinkingLevel: "high" },
+    get_available_thinking_levels: { levels: ["off", "high"] },
+  }
+  const transport: Transport = {
+    messages: messages.items,
+    send(message) {
+      const { id, type } = z.object({ id: z.string(), type: z.string() }).parse(message)
+      sent.push(type)
+      // pi handles its commands side by side, so an answer comes later than the next command.
+      setTimeout(() => messages.push({ type: "response", id, command: type, success: true, data: replies[type] }), 1)
+    },
+    exited: new Promise(() => undefined),
+    close: () => Promise.resolve(messages.end()),
+  }
+  const dir = mkdtempSync(join(tmpdir(), "yc-pi-agent-"))
+  const kind = piKind({
+    detect: () => Promise.resolve({ installed: true, version: "1.4.0", blocked: null, signedIn: null }),
+    spawn: () => transport,
+    prompts: promptMap(join(dir, "prompts")),
+    extensions: join(dir, "extensions"),
+    env: { PI_CODING_AGENT_DIR: dir },
+  })
+  const agent = await kind.start({ ...OPTIONS, plain: true })
+  try {
+    const picked = agent.setModel({ provider: "lab", id: "m" })
+    const prompted = agent.send({
+      id: "p1",
+      text: "hi",
+      images: [],
+      command: null,
+      to: null,
+      delivery: "steer",
+      kept: [],
+      context: null,
+      shells: [],
+    })
+    await Promise.all([picked, prompted])
+    expect(sent.slice(1)).toEqual(["set_model", "get_available_thinking_levels", "set_thinking_level", "prompt"])
+  } finally {
+    await agent.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+// A pi the test drives: it answers every command, `say` sends its events and `exit` ends its output.
+function scripted() {
+  const messages = queue<unknown>()
+  const sent: string[] = []
+  const state = { closes: 0, gate: Promise.resolve() }
+  const exited = Promise.withResolvers<{ code: number; signal: null; stderr: string[] }>()
+  const exit = () => {
+    messages.end()
+    exited.resolve({ code: 1, signal: null, stderr: ["extension broke"] })
+  }
+  const transport: Transport = {
+    messages: messages.items,
+    send(message) {
+      const { id, type } = z.object({ id: z.string(), type: z.string() }).parse(message)
+      sent.push(type)
+      const data = type === "get_state" ? { sessionId: "s1" } : {}
+      void state.gate.then(() => messages.push({ type: "response", id, command: type, success: true, data }))
+    },
+    exited: exited.promise,
+    close: () => {
+      state.closes += 1
+      return Promise.resolve(messages.end())
+    },
+  }
+  return { transport, sent, state, say: (event: unknown) => messages.push(event), exit }
+}
+
+async function started(...pis: ReturnType<typeof scripted>[]) {
+  const dir = mkdtempSync(join(tmpdir(), "yc-pi-agent-"))
+  const kind = piKind({
+    detect: () => Promise.resolve({ installed: true, version: "1.4.0", blocked: null, signedIn: null }),
+    spawn: () => {
+      const next = pis.shift()
+      if (!next) throw new Error("no pi left")
+      return next.transport
+    },
+    prompts: promptMap(join(dir, "prompts")),
+    extensions: join(dir, "extensions"),
+    env: { PI_CODING_AGENT_DIR: dir },
+  })
+  const agent = await kind.start({ ...OPTIONS, plain: true })
+  const events: AgentEvent[] = []
+  void (async () => {
+    for await (const event of agent.events) events.push(event)
+  })()
+  return { agent, events, done: () => rmSync(dir, { recursive: true, force: true }) }
+}
+
+const prompt = (id: string): Prompt => ({
+  id,
+  text: id,
+  images: [],
+  command: null,
+  to: null,
+  delivery: "steer",
+  kept: [],
+  context: null,
+  shells: [],
+})
+
+test("an Esc before agent_start stops that run once it starts, and no later one", async () => {
+  const pi = scripted()
+  const { agent, events, done } = await started(pi)
+  await agent.send(prompt("p1"))
+  await agent.interrupt()
+  expect(pi.sent).not.toContain("abort")
+  pi.say({ type: "agent_start" })
+  await Bun.sleep(5)
+  expect(pi.sent).toContain("abort")
+  pi.say({ type: "agent_settled", aborted: true })
+  await Bun.sleep(5)
+
+  await agent.send(prompt("p2"))
+  pi.say({ type: "agent_start" })
+  pi.say({ type: "agent_settled" })
+  await Bun.sleep(5)
+  expect(pi.sent.filter((type) => type === "abort")).toHaveLength(1)
+  // With nothing to stop, the chat hears that too.
+  await agent.interrupt()
+  await Bun.sleep(5)
+  expect(events.findLast((event) => event.type === "interrupt")).toMatchObject({ state: "refused" })
+  await agent.close()
+  done()
+})
+
+test("a close during a restart leaves no pi running", async () => {
+  const first = scripted()
+  const second = scripted()
+  const { agent, done } = await started(first, second)
+  first.exit()
+  await Bun.sleep(5)
+  const gate = Promise.withResolvers<void>()
+  second.state.gate = gate.promise
+  const restarting = agent.restart({ mode: null, defaultMode: null, thinking: false })
+  await Bun.sleep(5)
+  await agent.close()
+  gate.resolve()
+  expect(await restarting).toMatchObject({ ok: false })
+  expect(second.state.closes).toBe(1)
+  done()
+})
+
+test("a pi that exits as its turn settles ends the turn and the session at once", async () => {
+  const pi = scripted()
+  const { agent, events, done } = await started(pi)
+  await agent.send(prompt("p1"))
+  pi.say({ type: "agent_start" })
+  pi.say({ type: "agent_settled" })
+  pi.exit()
+  await Bun.sleep(20)
+  expect(events.find((event) => event.type === "turn.end")).toMatchObject({ error: null })
+  expect(events.find((event) => event.type === "ended")).toMatchObject({
+    problem: { text: "Pi exited with code 1", detail: ["extension broke"] },
+  })
+  await agent.close()
+  done()
 })

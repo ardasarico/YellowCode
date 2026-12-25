@@ -14,12 +14,22 @@ export type FileChange = {
   conflict: boolean
 }
 
+// A rewind to a prompt, run dry.
+export type RewindDry = {
+  // The files it would restore or delete, and the ones of them it would delete.
+  paths: string[]
+  deletes: string[]
+  // Files that hold work of someone other than the agent, which would be gone after it. It runs only once the user has
+  // seen these.
+  edited: string[]
+  // Files it would put back that changed while a command ran, so they may hold such work too.
+  unsure: string[]
+  // Files the undone prompts changed that it cannot bring back.
+  stays: string[]
+}
+
 // `hidden` marks a prompt an earlier rewind hid: it cannot be picked again, but a rewind to an earlier prompt
 // undoes it too.
-// A rewind to a prompt, run dry: the paths it would restore or delete, and the ones of them it would put back over a
-// change made between the undone prompts, such as the user's own edit.
-export type RewindDry = { paths: string[]; edited: string[] }
-
 export type RewindPoint = {
   userId: ItemId
   text: string
@@ -46,8 +56,8 @@ export type RewindPoint = {
 // background task from a kept prompt finished) stays in view.
 export type Rewound = { userId: ItemId; prompts: number; files: FileChange[]; keptFiles: boolean; last?: ItemId }
 
-// At Enter the files had changed since the dialog showed its ⚠: the ⚠ paths and the files a rewind would change now.
-export type RewindRecheck = { conflicts: string[]; paths: string[] }
+// At Enter a rewind would lose work of the user's that the dialog has not shown: what it would do now.
+export type RewindRecheck = RewindDry
 
 // What only the snapshots know, by prompt index: live from the manifests, in a replay from the recording's sidecar.
 export type RewindExtras = {
@@ -59,7 +69,7 @@ export type RewindExtras = {
   off?: string
   imported: number[]
   shells: { prompt: number; names: string[] }[]
-  restores: { prompt: number; paths: string[]; edited?: string[] }[]
+  restores: ({ prompt: number; paths: string[] } & Partial<RewindDry>)[]
   outside: { prompt: number; path: string }[]
   // Line counts of files the chat's calls wrote, for a call that reports no patch (a write over a whole file).
   counts?: { prompt: number; path: string; plus: number; minus: number }[]
@@ -167,7 +177,7 @@ export function rewindPoints(session: Session, extras: RewindExtras | null): Rew
       imported: imported.has(at),
       tasks: tasks[at] ?? [],
       shells: (extras?.shells ?? []).filter((shell) => shell.prompt === at).flatMap((shell) => shell.names),
-      restores: dry ? { paths: dry.paths, edited: dry.edited ?? [] } : null,
+      restores: dry ? { deletes: [], edited: [], unsure: [], stays: [], ...dry } : null,
       outside: (extras?.outside ?? []).filter((file) => file.prompt === at).map((file) => file.path),
     }
   })
@@ -263,7 +273,18 @@ const extrasFile = z.object({
   off: z.string().optional(),
   imported: z.array(z.number()).default([]),
   shells: z.array(z.object({ prompt: z.number(), names: z.array(z.string()) })).default([]),
-  restores: z.array(z.object({ prompt: z.number(), paths: z.array(z.string()) })).default([]),
+  restores: z
+    .array(
+      z.object({
+        prompt: z.number(),
+        paths: z.array(z.string()),
+        deletes: z.array(z.string()).default([]),
+        edited: z.array(z.string()).default([]),
+        unsure: z.array(z.string()).default([]),
+        stays: z.array(z.string()).default([]),
+      }),
+    )
+    .default([]),
   outside: z.array(z.object({ prompt: z.number(), path: z.string() })).default([]),
 })
 

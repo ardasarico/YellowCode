@@ -4,6 +4,7 @@ import { z } from "zod"
 import { homePath } from "../paths.ts"
 import { parseJson } from "../json.ts"
 import { log } from "../log/log.ts"
+import { folderTrusted } from "../trust/folder.ts"
 import {
   ancestorNames,
   EMPTY_CWD,
@@ -19,8 +20,9 @@ import {
 } from "./servers.ts"
 
 // A project's servers are used only after the user said yes to them. The answer holds for the fingerprint it was
-// given to; another fingerprint asks again. The global file is always trusted.
-export type TrustState = "trusted" | "changed" | "new" | "refused"
+// given to; another fingerprint asks again. The global file is always trusted. "folder": the project's folder has no yes,
+// so its file is not asked about either.
+export type TrustState = "trusted" | "changed" | "new" | "refused" | "folder"
 
 const Answer = z.object({ fingerprint: z.string(), trusted: z.boolean() })
 const Answers = z.record(z.string(), Answer)
@@ -71,16 +73,24 @@ export type SharedList = {
   project: McpFile | null
   trust: TrustState | null
   ancestors: string[] | null
+  // The session's folder while it has no yes: the servers then start outside of it.
+  untrusted: string | null
 }
 
-export function loadShared(cwd: string, store = trustFile(), global = globalFile()): SharedList {
+export function loadShared(
+  cwd: string,
+  store = trustFile(),
+  global = globalFile(),
+  trusted = folderTrusted(cwd),
+): SharedList {
   const projectPath = findProjectFile(cwd)
   const project = projectPath === null ? null : readMcpFile(projectPath)
   return {
     global: readMcpFile(global),
     project,
-    trust: project && trustState(project, store),
+    trust: project && (trusted ? trustState(project, store) : "folder"),
     ancestors: ancestorNames(cwd),
+    untrusted: trusted ? null : cwd,
   }
 }
 

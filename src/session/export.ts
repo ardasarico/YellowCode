@@ -50,10 +50,11 @@ export function conversationMarkdown(
     if (speaker !== who) parts.push(who === "you" ? "## You" : `## ${agent}`)
     speaker = who
   }
-  const refused = new Set(
+  // A call's last ask decides: one asked again leaves its earlier ask cancelled.
+  const answers = new Map(
     session.items.flatMap((id) => {
       const item = session.byId[id]
-      return item?.kind === "ask" && (item.status === "denied" || item.status === "cancelled") ? [item.toolUseId] : []
+      return item?.kind === "ask" ? [[item.toolUseId, item.status] as const] : []
     }),
   )
   for (const id of shownItems(session.items, session.rewound)) {
@@ -69,7 +70,8 @@ export function conversationMarkdown(
       parts.push(`! ${item.summary}`)
     } else if (item?.kind === "tool" && !item.quiet) {
       if (speaker !== "claude") say("claude")
-      tools.push(toolLine(item, cwd, !refused.has(item.id)))
+      const answer = answers.get(item.id)
+      tools.push(toolLine(item, cwd, answer !== "denied" && answer !== "cancelled"))
     }
   }
   flushTools()

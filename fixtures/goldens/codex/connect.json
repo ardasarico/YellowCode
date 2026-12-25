@@ -55,7 +55,7 @@
     "system-4": {
       "kind": "system",
       "id": "system-4",
-      "text": "Codex stopped responding",
+      "text": "Codex stopped (SIGKILL)",
       "level": "error",
       "detail": []
     },

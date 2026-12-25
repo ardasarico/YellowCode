@@ -12,7 +12,7 @@ import { queueDeleted, queuePage, resultOf } from "./wire/thread.ts"
 type Waiting = {
   input: unknown[]
   via: "start" | "steer" | "queue"
-  // A started prompt that may come in a turn other than its own, so the chat shows it waiting.
+  // A started prompt the chat shows waiting, such as one that may come in a turn other than its own.
   late: boolean
   // It left Codex's queue.
   left: boolean
@@ -44,7 +44,8 @@ export function createDelivery(deps: { rpc(): Rpc; thread(): string; running(): 
   const own = new Map<PromptId, Waiting>()
 
   async function start(prompt: Prompt, input: unknown[], summary: string): Promise<void> {
-    own.set(prompt.id, { input, via: "start", late: deps.running() !== null, left: false, flying: false, ended: null })
+    const late = prompt.waits === true || deps.running() !== null
+    own.set(prompt.id, { input, via: "start", late, left: false, flying: false, ended: null })
     try {
       await deps.rpc().request("turn/start", {
         threadId: deps.thread(),

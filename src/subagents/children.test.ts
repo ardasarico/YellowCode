@@ -3,6 +3,7 @@ import type { Agent, StartOptions } from "../agent/agent.ts"
 import type { AgentEvent } from "../agent/events.ts"
 import type { ModeRow } from "../agent/lists.ts"
 import { memoryCaps, memoryKind } from "../session/memory-kind.ts"
+import type { SessionStore } from "../session/session.ts"
 import { type ChildResult, createChildren, type Launcher, type SpawnRequest } from "./children.ts"
 
 const at = 1000
@@ -10,18 +11,27 @@ const ok = { ok: true as const, note: null }
 
 // Each started agent opens a turn per prompt and ends it only when the test says, after a write of `file`.
 function fakeLauncher() {
-  const started: { options: StartOptions; prompts: string[]; end(file?: string): void; die(): void }[] = []
+  const started: {
+    options: StartOptions
+    prompts: string[]
+    modes: string[]
+    end(file?: string): void
+    die(): void
+  }[] = []
   const launcher: Launcher = {
     id: "fake",
     name: "Fake",
     caps: { ...memoryCaps, instructions: true },
-    async start(options) {
+    async start(options, store) {
       const memory = memoryKind()
       const base: Agent = await memory.kind.start(options)
       const prompts: string[] = []
+      const modes: string[] = []
+      if (options.mode) store.event({ type: "mode", mode: options.mode, at })
       const entry = {
         options,
         prompts,
+        modes,
         end(file?: string) {
           const events: AgentEvent[] = [
             { type: "text.start", part: "t", parent: null, text: "done", local: false, quiet: false, at },
@@ -78,6 +88,15 @@ function fakeLauncher() {
       started.push(entry)
       return {
         ...base,
+        interrupt() {
+          entry.end()
+          return Promise.resolve(ok)
+        },
+        setMode(mode, asks) {
+          modes.push(asks === undefined ? mode : `${mode} ${asks ? "asking" : "free"}`)
+          store.event({ type: "mode", mode, at })
+          return Promise.resolve(ok)
+        },
         send(prompt) {
           entry.prompts.push(prompt.text)
           memory.push({ type: "turn.open", prompts: [prompt.id], endedTasks: [], at })
@@ -103,8 +122,10 @@ function setup(limit: number) {
   const fake = fakeLauncher()
   const results: ChildResult[] = []
   let clock = 0
+  const parent: { mode: ModeRow["kind"] } = { mode: "edits" }
   const children = createChildren({
     limit: () => limit,
+    parentMode: () => parent.mode,
     confirm: () => Promise.resolve(false),
     onResult: (_, result) => results.push(result),
     now: () => (clock += 10),
@@ -116,10 +137,9 @@ function setup(limit: number) {
     task,
     prompt: task,
     cwd: "/work",
-    parentMode: "edits",
     modes: [row("default"), row("edits")],
   })
-  return { ...fake, children, results, request }
+  return { ...fake, children, parent, results, request }
 }
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
@@ -156,6 +176,7 @@ test("a stopped queued child never starts", async () => {
   const { children, started, request } = setup(1)
   await children.spawn(request("a"))
   await children.spawn(request("b"))
+  await tick()
   expect((await children.stop("c2")).ok).toBe(true)
   started[0]?.end()
   await tick()
@@ -205,16 +226,293 @@ test("an idle child that dies with a message waiting says so", async () => {
   children.send("c1", "more")
   started[0]?.die()
   await tick()
-  expect(results[1]).toEqual({ text: "", files: [], durationMs: 0, error: "gone" })
+  expect(results[1]).toEqual({ text: "", files: [], durationMs: 0, error: "gone, so the message was not sent" })
 })
 
 test("a spawn waiting for the user's yes is refused once the session closes", async () => {
   const { request } = setup(1)
   const yes = Promise.withResolvers<boolean>()
-  const waiting = createChildren({ limit: () => 1, confirm: () => yes.promise, onResult: () => {} })
+  const waiting = createChildren({
+    limit: () => 1,
+    parentMode: () => "edits",
+    confirm: () => yes.promise,
+    onResult: () => {},
+  })
   const spawned = waiting.spawn({ ...request("a"), modes: [row("bypass")] })
   await waiting.closeAll()
   yes.resolve(true)
   expect(await spawned).toEqual({ ok: false, problem: "the session closed" })
   expect(waiting.list()).toHaveLength(0)
+})
+
+test("each prompt runs in the parent's mode of the moment, never past the one the child started in", async () => {
+  const { children, parent, started, request } = setup(1)
+  await children.spawn(request("a"))
+  await children.spawn(request("b"))
+  await tick()
+  parent.mode = "default"
+  children.send("c1", "narrowed")
+  started[0]?.end()
+  await tick()
+  await tick()
+  expect(started[0]?.modes).toEqual(["default"])
+  started[0]?.end()
+  await tick()
+  await tick()
+  // c2 waited for the slot, so it starts in the parent's mode of now.
+  expect(started[1]?.options.mode).toBe("default")
+  started[1]?.end()
+  await tick()
+
+  parent.mode = "bypass"
+  children.send("c1", "widened")
+  await tick()
+  expect(started[0]?.modes).toEqual(["default", "edits"])
+  expect(started[0]?.prompts).toEqual(["a", "narrowed", "widened"])
+})
+
+test("a prompt is not sent when the child cannot be switched to the parent's mode", async () => {
+  const { children, parent, started, request, results, launcher } = setup(1)
+  const stuck: Launcher = {
+    ...launcher,
+    start: async (options, store) => ({
+      ...(await launcher.start(options, store)),
+      setMode: () => Promise.resolve({ ok: false, problem: "no" }),
+    }),
+  }
+  await children.spawn({ ...request("a"), launcher: stuck })
+  await tick()
+  started[0]?.end()
+  await tick()
+  parent.mode = "default"
+  children.send("c1", "more")
+  await tick()
+  expect(results[1]?.error).toBe("Fake did not switch to default: no, so the message was not sent")
+  parent.mode = "plan"
+  expect(children.send("c1", "again")).toEqual({
+    ok: false,
+    problem: "Fake has no mode as narrow as your session's, so the message was not sent",
+  })
+  expect(states(children)).toEqual(["idle"])
+  expect(started[0]?.prompts).toEqual(["a"])
+})
+
+test("Plan goes on over read-only access, and a child whose asks are fixed cannot move to it", async () => {
+  const { children, parent, started, request, launcher } = setup(2)
+  await children.spawn({ ...request("a"), modes: [row("readonly"), row("plan"), row("edits")] })
+  parent.mode = "default"
+  await children.spawn({
+    ...request("b"),
+    launcher: { ...launcher, asking: "auto" },
+    modes: [row("plan"), row("auto")],
+  })
+  await tick()
+  started[0]?.end()
+  started[1]?.end()
+  await tick()
+  parent.mode = "plan"
+  children.send("c1", "more")
+  await tick()
+  expect(started[0]?.modes).toEqual(["readonly", "plan"])
+  expect(children.send("c2", "more").ok).toBe(false)
+})
+
+test("an open child whose asks can change follows the parent into asking, plan and back", async () => {
+  const { children, parent, started, request, launcher } = setup(1)
+  parent.mode = "bypass"
+  await children.spawn({
+    ...request("a"),
+    definition: null,
+    launcher: { ...launcher, asking: "auto", caps: { ...launcher.caps, switchesAsks: true } },
+    modes: [row("plan"), row("auto")],
+  })
+  await tick()
+  for (const mode of ["default", "plan", "bypass"] as const) {
+    started[0]?.end()
+    // oxlint-disable-next-line no-await-in-loop -- one prompt at a time
+    await tick()
+    parent.mode = mode
+    expect(children.send("c1", mode).ok).toBe(true)
+    // oxlint-disable-next-line no-await-in-loop -- one prompt at a time
+    await tick()
+  }
+  expect(started[0]?.options.asks).toBe(false)
+  expect(started[0]?.modes).toEqual(["auto asking", "plan asking", "auto free"])
+  expect(started[0]?.prompts).toEqual(["a", "default", "plan", "bypass"])
+})
+
+test("narrowing the parent stops a running child that is now too wide, and its waiting message goes on", async () => {
+  const { children, parent, started, request, results } = setup(2)
+  await children.spawn(request("a"))
+  await tick()
+  // c2 starts narrow enough to go on.
+  parent.mode = "default"
+  await children.spawn(request("b"))
+  await tick()
+  children.send("c1", "next")
+  children.modeChanged()
+  await tick()
+  expect(results).toMatchObject([{ error: null, stopped: "the session moved to manual mode" }])
+  expect(started[0]?.modes).toEqual(["default"])
+  expect(started[0]?.prompts).toEqual(["a", "next"])
+  expect(states(children)).toEqual(["running", "running"])
+})
+
+test("a narrowed idle child has its background work stopped, and a turn it starts after that is interrupted", async () => {
+  const { children, parent, started, request, results, launcher } = setup(1)
+  const stoppedTasks: string[] = []
+  let interrupted = 0
+  let store: SessionStore | null = null
+  const busy: Launcher = {
+    ...launcher,
+    start: async (options, own) => {
+      store = own
+      const agent = await launcher.start(options, own)
+      return {
+        ...agent,
+        interrupt: () => {
+          interrupted++
+          return agent.interrupt()
+        },
+        tasks: {
+          ...agent.tasks,
+          stop: (task) => {
+            stoppedTasks.push(task)
+            own.event({ type: "tasks.background", tasks: [], at })
+            return Promise.resolve(ok)
+          },
+        },
+      }
+    },
+  }
+  await children.spawn({ ...request("a"), launcher: busy })
+  await tick()
+  started[0]?.end()
+  await tick()
+  const shell = { id: "sh", kind: "shell" as const, taskType: "", description: "watch", parent: null }
+  store!.event({ type: "tasks.background", tasks: [shell], at })
+  parent.mode = "default"
+  children.modeChanged()
+  await tick()
+  expect(stoppedTasks).toEqual(["sh"])
+  expect(started[0]?.modes).toEqual(["default"])
+  expect(results[1]).toMatchObject({ stopped: "the session moved to manual mode" })
+
+  // It was stopped, so a turn it begins itself, as on the shell's end, is interrupted.
+  store!.event({ type: "turn.open", prompts: [], endedTasks: [], at })
+  await tick()
+  expect(interrupted).toBe(1)
+  expect(started[0]?.modes).toEqual(["default"])
+  expect(states(children)).toEqual(["idle"])
+})
+
+test("a turn an idle child starts itself in a wider mode than the parent's is interrupted and narrowed", async () => {
+  const { children, parent, started, request, launcher } = setup(1)
+  let store: SessionStore | null = null
+  const own: Launcher = {
+    ...launcher,
+    start: (options, given) => {
+      store = given
+      return launcher.start(options, given)
+    },
+  }
+  await children.spawn({ ...request("a"), launcher: own })
+  await tick()
+  started[0]?.end()
+  await tick()
+  // No word of the change reaches the children, so only the turn's start can catch it.
+  parent.mode = "default"
+  store!.event({ type: "turn.open", prompts: [], endedTasks: [], at })
+  await tick()
+  expect(started[0]?.modes).toEqual(["default"])
+  expect(states(children)).toEqual(["idle"])
+})
+
+// A child that has answered its first prompt, with the store its provider talks to.
+async function idleChild(modes: ModeRow[]) {
+  const made = setup(1)
+  made.parent.mode = "bypass"
+  let store: SessionStore | null = null
+  const launcher: Launcher = {
+    ...made.launcher,
+    start: (options, own) => {
+      store = own
+      return made.launcher.start(options, own)
+    },
+  }
+  await made.children.spawn({ ...made.request("a"), definition: null, launcher, modes })
+  await tick()
+  made.started[0]?.end()
+  await tick()
+  return { ...made, store: store! }
+}
+const turnEnd: AgentEvent = {
+  type: "turn.end",
+  error: null,
+  interrupted: false,
+  local: false,
+  durationMs: 1,
+  inputTokens: 0,
+  outputTokens: 0,
+  tokens: 0,
+  sessionCostUsd: null,
+  prompts: [],
+  at,
+}
+
+test("a child whose approved plan takes it past the parent's mode is stopped and put back", async () => {
+  const { children, parent, started, results, store } = await idleChild([row("plan"), row("bypass")])
+  parent.mode = "plan"
+  children.modeChanged()
+  children.send("c1", "plan it")
+  await tick()
+  // claude goes back to the mode it had before it planned, and says so apart from its events.
+  store.setPermissionMode("bypass")
+  await tick()
+  expect(started[0]?.modes).toEqual(["plan", "plan"])
+  expect(results[1]).toMatchObject({ error: null, stopped: "it went past the session's plan mode" })
+  expect(states(children)).toEqual(["idle"])
+})
+
+test("a turn the child began itself does not answer a message sent meanwhile, and a local command does", async () => {
+  const { children, results, store } = await idleChild([row("bypass")])
+  // Its own turn opened first, though the child had not heard of it.
+  const agent = children.get("c1")!.agent!
+  agent.send = (prompt) => {
+    store.event({ type: "turn.open", prompts: [], endedTasks: [], at })
+    store.event({ ...turnEnd })
+    void Bun.sleep(1).then(() => {
+      store.event({ type: "turn.open", prompts: [prompt.id], endedTasks: [], at })
+      store.event({ ...turnEnd, local: true })
+    })
+    return Promise.resolve(ok)
+  }
+  children.send("c1", "/clear")
+  await tick()
+  expect(states(children)).toEqual(["running"])
+  await Bun.sleep(5)
+  expect(states(children)).toEqual(["idle"])
+  expect(results).toHaveLength(2)
+})
+
+test("a child that starts while the parent is narrower gets its first prompt in the mode it was given", async () => {
+  const { children, parent, started, request, launcher } = setup(1)
+  parent.mode = "bypass"
+  const gate = Promise.withResolvers<void>()
+  const slow: Launcher = { ...launcher, start: (...args) => gate.promise.then(() => launcher.start(...args)) }
+  const spawned = children.spawn({
+    ...request("a"),
+    definition: null,
+    launcher: slow,
+    modes: [row("plan"), row("bypass")],
+  })
+  parent.mode = "plan"
+  await spawned
+  parent.mode = "bypass"
+  children.modeChanged()
+  gate.resolve()
+  await tick()
+  expect(started[0]?.options).toMatchObject({ mode: "plan", defaultMode: "bypass" })
+  expect(started[0]?.modes).toEqual(["bypass"])
+  expect(started[0]?.prompts).toEqual(["a"])
 })

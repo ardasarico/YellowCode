@@ -236,6 +236,8 @@ export function createTasks(tools: Tools, readBack: (task: TaskId) => ToolId | n
       // `opened` takes init.
       case "init":
       case "status":
+      case "hook_started":
+      case "hook_response":
       case "commands_changed":
       case "local_command_output":
       case "session_title_changed":

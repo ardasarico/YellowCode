@@ -86,6 +86,7 @@ test("/resume merges Codex threads with another agent's sessions, newest first",
     // The list's own app-server, the fourth the scenario spawned.
     spawn: () => replayTransport(fixture("sessions"), 3),
     appVersion: "0.0.0-recording",
+    trusted: () => true,
   })
   const other = {
     ...memoryKind("other", "Other").kind,
@@ -146,6 +147,7 @@ test("nobody signed in: start stops after the account read with the sign-in prob
     detect: () => Promise.resolve(DETECTED),
     spawn: () => transport,
     appVersion: "0.0.0-recording",
+    trusted: () => true,
   })
   const problem = await kind.start(START).then(
     () => null,
@@ -177,6 +179,7 @@ test("a session Codex does not keep starts an ephemeral thread, a plain one with
       },
     }),
     appVersion: "0.0.0-recording",
+    trusted: () => true,
   })
   const agent = await kind.start({ ...START, ephemeral: true, plain: true })
   await agent.close()
@@ -211,7 +214,7 @@ test("a killed app-server ends the session, and a restart goes on with the same 
         ? ["starting"]
         : [],
   )
-  expect(lifecycle).toEqual(["ended Codex stopped responding", "starting", "ended by us"])
+  expect(lifecycle).toEqual(["ended Codex stopped (SIGKILL)", "starting", "ended by us"])
   expect(events.some((event) => event.type === "unreadable")).toBe(false)
   golden("connect", store.state)
 })

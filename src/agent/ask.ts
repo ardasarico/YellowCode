@@ -92,8 +92,8 @@ export type Questions =
   | { form: { title: string; fields: FormField[] } }
 
 // A row shown as it is, a `warn` one in the band's warning colour. Rows of one `group` are one item when the band cuts
-// the list; a `whenCut` row shows only when the list is cut.
-export type AskLine = { text: string; warn: boolean; group?: number; whenCut?: boolean }
+// the list; a `whenCut` row shows only when the list is cut, a `whenWhole` one only when it is not.
+export type AskLine = { text: string; warn: boolean; group?: number; whenCut?: boolean; whenWhole?: boolean }
 
 // What the band shows under the main line, beyond text.
 export type AskPreview =
@@ -119,6 +119,8 @@ export type Ask = {
   input: unknown
   // The band's main line: a command, a path, a URL, a call's arguments.
   target: string
+  // The folder the command runs in, when it is not the session's.
+  folder?: string
   preview: AskPreview | null
   // The files the call will create, change or delete, spelled as its FileChange.path will be; empty when it writes
   // nothing.

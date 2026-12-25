@@ -14,6 +14,8 @@ const WIDEST: Record<Permissions, ModeKind> = { "read-only": "readonly", edits: 
 // A parent mode of unknown width counts as the narrowest.
 const rank = (kind: ModeKind) => Math.max(ORDER.indexOf(kind), 0)
 
+export const narrower = (mode: ModeKind, than: ModeKind) => rank(mode) < rank(than)
+
 // `asking`: a mode the provider can run with every edit and shell command asked, which then counts as a default mode.
 export function childMode(
   parent: ModeKind,

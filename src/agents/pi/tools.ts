@@ -4,7 +4,7 @@ import { homedir } from "node:os"
 import { isAbsolute, join } from "node:path"
 import type { AgentEvent } from "../../agent/events.ts"
 import type { ToolId } from "../../agent/ids.ts"
-import type { FileChange, ToolKind } from "../../agent/tools.ts"
+import type { FileChange, Image, ToolKind } from "../../agent/tools.ts"
 import { oneLine, SUMMARY_LENGTH } from "../../session/tool-summary.ts"
 import { hunksOf } from "../hunks.ts"
 import type { Part, ToolResult } from "./wire.ts"
@@ -97,6 +97,16 @@ export function calledOf(id: ToolId, name: string, input: unknown, at: number): 
 
 export const textOf = (content: Part[] | undefined): string =>
   (content ?? []).flatMap((part) => (part.type === "text" && part.text !== undefined ? [part.text] : [])).join("\n")
+
+export const imagesOf = (content: Part[] | undefined): Image[] =>
+  (content ?? [])
+    .flatMap((part) => (part.type === "image" && part.data !== undefined ? [part] : []))
+    .map((part, index) => ({
+      name: `Image ${index + 1}`,
+      mediaType: part.mimeType ?? "image/png",
+      data: part.data ?? "",
+      path: null,
+    }))
 
 const lines = (text: string) => (text === "" ? 0 : text.replace(/\n$/, "").split("\n").length)
 
