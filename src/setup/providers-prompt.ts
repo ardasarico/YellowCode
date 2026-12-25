@@ -1,16 +1,54 @@
 import type { AgentKindId } from "../agent/ids.ts"
+import { accent, bold, dim } from "../cli-style.ts"
+import { CAT_PALETTE } from "../ui/mascot.ts"
+import { smallWordmark } from "../ui/wordmark.ts"
 
 // A provider the list offers. `blocked` says why it cannot be added, such as "needs opencode 2".
 export type ProviderRow = { id: AgentKindId; name: string; version: string | null; blocked: string | null }
 
-const QUESTION = "Which providers should YellowCode use?"
-const HINT = "↑↓ move · space select · enter continue"
-const LATER = "You can change this later with /providers."
+const QUESTION = "Which providers do you want to use?"
+const LATER = "Your own installs and logins. /providers changes it later."
+const HINT = [
+  ["↑↓", "move"],
+  ["space", "select"],
+  ["enter", "continue"],
+]
 const NONE = "Select at least one provider."
 
 const UP = ["\x1b[A", "\x1bOA", "k"]
 const DOWN = ["\x1b[B", "\x1bOB", "j"]
-const dim = (text: string) => `\x1b[2m${text}\x1b[22m`
+const MARGIN = "  "
+
+const LOGO: Record<string, string | undefined> = {
+  L: CAT_PALETTE.L,
+  a: CAT_PALETTE.Y,
+  A: CAT_PALETTE.D,
+  M: "#f0f0ef",
+  b: "#e6e6e5",
+  B: "#b8b8b7",
+}
+const channels = (hex: string) => [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16)).join(";")
+
+// The wordmark, two pixel rows to a line. Its colors are its own, so where a terminal has no true color, or is too
+// narrow, the name stands in for it.
+function logo(columns: number): string[] {
+  const rows = smallWordmark()
+  const wide = MARGIN.length + (rows[0]?.length ?? 0) <= columns
+  if (!wide || process.env["NO_COLOR"] || !/^(truecolor|24bit)$/.test(process.env["COLORTERM"] ?? ""))
+    return [bold(accent("YellowCode"))]
+  const lines: string[] = []
+  for (let y = 0; y < rows.length; y += 2) {
+    const cell = (_: string, x: number) => {
+      const top = LOGO[rows[y]?.[x] ?? ""]
+      const bottom = LOGO[rows[y + 1]?.[x] ?? ""]
+      if (top && bottom) return `\x1b[38;2;${channels(top)};48;2;${channels(bottom)}m▀\x1b[39;49m`
+      if (top) return `\x1b[38;2;${channels(top)}m▀\x1b[39m`
+      return bottom ? `\x1b[38;2;${channels(bottom)}m▄\x1b[39m` : " "
+    }
+    lines.push(Array.from(rows[y] ?? "", cell).join(""))
+  }
+  return lines
+}
 
 // Asks in the plain terminal which providers to use, `checked` already selected; null when the user quits with Ctrl+C.
 export function askProviders(rows: ProviderRow[], checked: AgentKindId[]): Promise<AgentKindId[] | null> {
@@ -21,17 +59,31 @@ export function askProviders(rows: ProviderRow[], checked: AgentKindId[]): Promi
   let problem = false
   let drawn = 0
   const width = Math.max(...rows.map((row) => row.name.length))
+  const art = logo(stdout.columns)
 
   function line(row: ProviderRow, index: number): string {
-    const pointer = index === at ? "❯" : " "
+    const pointer = index === at ? accent("❯") : " "
     const version = row.version === null ? "" : `  ${row.version}`
-    const mark = selected.has(row.id) ? "◉" : "◯"
-    if (row.blocked !== null) return dim(`${pointer} ${mark} ${row.name.padEnd(width)}${version} · ${row.blocked}`)
-    return `${pointer} ${mark} ${row.name.padEnd(width)}${dim(version)}`
+    const name = row.name.padEnd(width)
+    if (row.blocked !== null) return `  ${dim(`◯ ${name}${version} · ${row.blocked}`)}`
+    const mark = selected.has(row.id) ? accent("●") : dim("◯")
+    return `${pointer} ${mark} ${index === at ? bold(name) : name}${dim(version)}`
   }
 
   function draw(): void {
-    const lines = [QUESTION, "", ...rows.map(line), "", dim(HINT), dim(LATER), ...(problem ? [NONE] : [])]
+    const hint = HINT.map(([key, action]) => `${key} ${dim(action ?? "")}`).join(dim(" · "))
+    const lines = [
+      "",
+      ...art,
+      "",
+      bold(QUESTION),
+      dim(LATER),
+      "",
+      ...rows.map(line),
+      "",
+      problem ? accent(NONE) : hint,
+      "",
+    ].map((text) => (text ? MARGIN + text : ""))
     stdout.write(`${drawn > 0 ? `\x1b[${drawn}F` : ""}\x1b[J${lines.join("\n")}\n`)
     drawn = lines.length
   }

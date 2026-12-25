@@ -9,21 +9,32 @@ const GLYPHS: Record<string, string[]> = {
   d: ["...#", "...#", "####", "#..#", "#..#", "#..#", "####", "...."],
 }
 
-// Palette keys: "yellow" is L (light), a, A (deep); "code" is M (light), b, B (deep).
-function tone(y: number, word: "yellow" | "code"): string {
-  if (y <= 2) return word === "yellow" ? "L" : "M"
-  if (y >= 5) return word === "yellow" ? "A" : "B"
-  return word === "yellow" ? "a" : "b"
+// A size down, for the plain terminal: row 0 is the ascender, 1-5 the x-height, and the y stays above the line.
+const SMALL: Record<string, string[]> = {
+  y: ["...", "#.#", "#.#", "###", "..#", "###"],
+  e: ["...", "###", "#.#", "###", "#..", "###"],
+  l: ["#", "#", "#", "#", "#", "#"],
+  o: ["...", "###", "#.#", "#.#", "#.#", "###"],
+  w: [".....", "#...#", "#...#", "#.#.#", "#.#.#", "#####"],
+  c: ["...", "###", "#..", "#..", "#..", "###"],
+  d: ["..#", "###", "#.#", "#.#", "#.#", "###"],
 }
 
-export function wordmark(): string[] {
-  const rows: string[] = Array.from({ length: 8 }, () => "")
+type Tone = 0 | 1 | 2
+// Palette keys: "yellow" is L (light), a, A (deep); "code" is M (light), b, B (deep).
+const TONES = { yellow: "LaA", code: "MbB" }
+
+function draw(glyphs: Record<string, string[]>, height: number, toneOf: (y: number) => Tone): string[] {
+  const rows: string[] = Array.from({ length: height }, () => "")
   "yellowcode".split("").forEach((letter, index) => {
-    const glyph = GLYPHS[letter] ?? []
-    const word = index < 6 ? "yellow" : "code"
+    const glyph = glyphs[letter] ?? []
+    const tones = index < 6 ? TONES.yellow : TONES.code
     rows.forEach((_, y) => {
-      rows[y] += (index === 0 ? "" : ".") + (glyph[y] ?? "").replaceAll("#", tone(y, word))
+      rows[y] += (index === 0 ? "" : ".") + (glyph[y] ?? "").replaceAll("#", tones.charAt(toneOf(y)))
     })
   })
   return rows
 }
+
+export const wordmark = () => draw(GLYPHS, 8, (y) => (y <= 2 ? 0 : y >= 5 ? 2 : 1))
+export const smallWordmark = () => draw(SMALL, 6, (y) => (y <= 1 ? 0 : y >= 4 ? 2 : 1))
