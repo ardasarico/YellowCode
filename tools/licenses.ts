@@ -5,7 +5,7 @@ import { z } from "zod"
 import { parseJson } from "../src/json.ts"
 
 const Manifest = z.object({ name: z.string(), version: z.string(), license: z.unknown().optional() })
-const LICENSE_FILE = /^(?:licen[cs]e|copying|notice|authors|patents)(?:[-_.].*)?$/i
+const LICENSE_FILE = /^(?:licen[cs]e|copying|notice|authors|patents|ffmpeg-source)(?:[-_.].*)?$/i
 
 const PARSERS = "src/ui/markdown/parsers"
 // OpenTUI ships its own parsers without licence files. These are the projects their grammars and queries come from,
