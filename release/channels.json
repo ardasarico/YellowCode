@@ -1,25 +1,25 @@
 {
   "format": 1,
   "stable": {
-    "version": "0.8.1",
-    "commit": "16f3047e7b84e9b75792c528a978999f0755038d",
-    "bundle": "ea9d6e6edb57f60d4ec319ca03f1b5b4dc62c9edc64f07a3940bbee0a1d3305e",
+    "version": "0.9.0",
+    "commit": "92736295415ca694e7324ad42ed4ce80966cf0c8",
+    "bundle": "6a7888a393e7da4d7bdd225c0c8afbceda8573846effa091f03fb2604e719574",
     "assets": {
       "darwin-arm64": {
-        "url": "https://github.com/ardasarico/YellowCode/releases/download/v0.8.1/yellowcode-darwin-arm64.tar.gz",
-        "sha256": "2fd4f135f81abea0eb65b7654826df48ba57eff1f5c8ef5196da9db6a16ef930"
+        "url": "https://github.com/ardasarico/YellowCode/releases/download/v0.9.0/yellowcode-darwin-arm64.tar.gz",
+        "sha256": "81f29862606f90c04e67eb83567581e85037b027f336dfaff8882f58332a23a4"
       },
       "darwin-x64": {
-        "url": "https://github.com/ardasarico/YellowCode/releases/download/v0.8.1/yellowcode-darwin-x64.tar.gz",
-        "sha256": "1e75de798c9f4497d21ff488c2366ed8de01e2fcc734e2d51f674f2890631579"
+        "url": "https://github.com/ardasarico/YellowCode/releases/download/v0.9.0/yellowcode-darwin-x64.tar.gz",
+        "sha256": "67013ce6d1c25a3ee20ddaf7c977eb647fe552b642d611ce923d538467a33916"
       },
       "linux-x64": {
-        "url": "https://github.com/ardasarico/YellowCode/releases/download/v0.8.1/yellowcode-linux-x64.tar.gz",
-        "sha256": "229274ce30ee1829f89dc591d6abc2ad70ce782c93ebffad5fff3734547e4519"
+        "url": "https://github.com/ardasarico/YellowCode/releases/download/v0.9.0/yellowcode-linux-x64.tar.gz",
+        "sha256": "5b0e6483f8e6e749ec30defc1743738fa48c42dca5083c8cf0c1cd3e3e25da95"
       },
       "linux-arm64": {
-        "url": "https://github.com/ardasarico/YellowCode/releases/download/v0.8.1/yellowcode-linux-arm64.tar.gz",
-        "sha256": "c5ad7f9eb61a3c12d9e34c5bb0a2affb16519ce61935dda8c74cfd5287744ceb"
+        "url": "https://github.com/ardasarico/YellowCode/releases/download/v0.9.0/yellowcode-linux-arm64.tar.gz",
+        "sha256": "a15bee9c26b319c78ded556f8aea98130376b8abd1bb8affdfe4c48a6e806206"
       }
     }
   },
