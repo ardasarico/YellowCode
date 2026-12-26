@@ -30,7 +30,7 @@ Claude Code, Codex, opencode, Pi, GitHub Copilot and Grok Build.
 - **Visual answers.** Diagrams, charts and images are drawn in the chat, and videos play in a large view.
 - **See what changed, and undo it.** Read the diffs of a turn or the whole session, put a file back, or go back to any
   message and the files go back with it.
-- **All your agents in one app.** Every provider's models are in one list. Pick another and the conversation moves there.
+- **All your agents in one app.** Every provider's models are in one list. Pick another and the chat moves there.
 - **One memory.** What the agent learns about your project stays when you switch models.
 - **Agents that team up.** Hand a task to an agent on another provider and get the result back. Your open sessions can
   send each other work too.

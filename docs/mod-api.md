@@ -256,8 +256,8 @@ mod's own stack frames. A failed mod loads again on the next start or a reload.
 | A timer, or a promise nobody waits for, throws in the mod's files                                               | The mod is turned off.                                                                              |
 | A tool throws                                                                                                   | The agent gets the message as the tool's result, and the mod stays on.                              |
 
-Two things YellowCode cannot contain. An error without a stack in a promise nobody waits for, as a failed `fetch` gives,
-cannot be told from the app's own: the user sees "Something went wrong" and the mod stays on, so catch those. And code
+Two things YellowCode can't contain. An error without a stack in a promise nobody waits for, as a failed `fetch` gives,
+can't be told from the app's own: the user sees "Something went wrong" and the mod stays on, so catch those. And code
 that never returns once the mod runs stops the whole window, as mods share its process.
 
 ## Settings
@@ -367,7 +367,7 @@ mod.keys.add({ key: "ctrl+l", when: "pane", run: () => save("") })
 
 A key of one character with no `ctrl` or `alt`, like `"g"`, is allowed but takes that character everywhere, the prompt
 included; `/mods` warns about it. The keys that leave a focused pane, Ctrl+G and Ctrl+] unless the user changed them,
-cannot be a mod's key there.
+can't be a mod's key there.
 
 A key with `when: "always"`, the default, works anywhere but in a dialog, also while a pane has the focus. While the
 agent asks something, shortcuts wait for the answer; only those of the mod whose pane has the focus work then, in that
@@ -680,7 +680,7 @@ export default defineMod({
 ```
 
 `langs` is a list of info strings, matched regardless of case, or a function that tests the lowercased one. `accept`, if
-given, gets `{ code, lang }` and returns false for a block the mod cannot draw, which then goes to the next mod and in
+given, gets `{ code, lang }` and returns false for a block the mod can't draw, which then goes to the next mod and in
 the end to the app. `view` gets `code`, `lang` and `width`.
 
 The block is drawn by the mod once it is finished; while it streams the app draws it as code. Copying a reply and
@@ -844,11 +844,11 @@ it, as in `"args": ["${modDir}/server.ts"]`. It is filled in `command`, `args`, 
 
 A server runs in the project's folder once the user trusts that folder, and in the home folder until then, so that it
 picks up nothing a cloned project left for it. Do not count on the working directory. An `sse` server reaches Claude
-Code, Copilot and Grok; Codex, opencode and Pi cannot connect to one, so prefer `http`.
+Code, Copilot and Grok; Codex, opencode and Pi can't connect to one, so prefer `http`.
 
-With Claude Code, if a server cannot connect, `/mods` shows the error on the mod's page. On an agent that takes no MCP servers or
-tools from YellowCode, a mod that adds them does not load, and `/mods` says why. Claude Code takes a mod's MCP servers
-while it runs; the others take them when a session starts, so a change reaches them in the next one.
+With Claude Code, if a server can't connect, `/mods` shows the error on the mod's page. On an agent that takes no MCP
+servers or tools from YellowCode, a mod that adds them does not load, and `/mods` says why. Claude Code takes a mod's
+MCP servers while it runs; the others take them when a session starts, so a change reaches them in the next one.
 
 ## Events
 
@@ -900,7 +900,7 @@ mod.window.away() // the user is not at the window, as YellowCode's own notifica
 The values of `mod.session` and `mod.window` are signals: read them in a view or an effect and it follows changes.
 `mode()` is the session's mode: `id` is the agent's own, `label` the name YellowCode shows, and `kind` what it does
 whatever the agent calls it: `"default"`, `"edits"`, `"plan"`, `"auto"`, `"bypass"`, `"readonly"` or `"other"`. `away()`
-is always true in a terminal that does not report its focus. A mod cannot send a message to the agent by itself.
+is always true in a terminal that does not report its focus. A mod can't send a message to the agent by itself.
 
 ## What stays the same
 
@@ -919,9 +919,9 @@ do not know, like a new `kind` or `status`, instead of assuming a list is comple
 
 - OpenTUI and Solid, which draw a mod's views: the elements and their props, their hooks and classes, and their types
   where this API names them (`JSX.Element`, `KeyEvent` in `ModKeyEvent.native`, the `RGBA` behind a theme color, the
-  `SyntaxStyle` of `syntaxStyle()`). A mod gets the versions YellowCode runs, and when YellowCode moves to a new OpenTUI, a
-  mod that draws may need an update. Until it has one it is turned off with the reason, and the app goes on. The kit's
-  parts and the built-in dialogs are the safe way to draw.
+  `SyntaxStyle` of `syntaxStyle()`). A mod gets the versions YellowCode runs, and when YellowCode moves to a new
+  OpenTUI, a mod that draws may need an update. Until it has one it is turned off with the reason, and the app keeps
+  running. The kit's parts and the built-in dialogs are the safe way to draw.
 - How the app looks: colors, texts, rows and spacing.
 - What comes from the agent as it is: `rawName`, the names of its own tools, `input`, `result`, `mode().id` and model
   ids.

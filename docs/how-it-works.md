@@ -64,8 +64,8 @@ subagents or to message other sessions. It does take MCP servers: the mods' and 
 messages. Questions from your Pi extensions open in YellowCode's own dialog, and their notices show as lines in the
 chat.
 
-`/compact` summarizes a Pi session, with anything you type after it as instructions for Pi. What you send meanwhile
-goes out once it is done, and Esc stops it.
+`/compact` summarizes a Pi session, with anything you type after it as instructions for Pi. What you send meanwhile is
+sent once it is done, and Esc stops it.
 
 ## GitHub Copilot and Grok Build
 
@@ -95,12 +95,11 @@ no list there yet, or a new version, YellowCode starts that provider briefly in 
 a session, and asks for its models. That sends no request to a model. It happens when `/model`, `/agents`, a subagent or
 `--model` first needs the list.
 
-A conversation moves to another provider as plain text: a new session starts there, and the text goes ahead of your
-next message, marked as earlier context and not a request. Your own newest four images whose bytes YellowCode still
-has go with that message. It is cut to fit the new model's context window, which comes from the provider's model list
-(opencode, Pi and Grok Build), from Claude Code for each model as the list is made, from Codex's own
-`~/.codex/models_cache.json`, or from a turn on that model that YellowCode has seen. A model with none of these cannot
-take a conversation.
+A chat moves to another provider as plain text. A new session starts there and gets the text ahead of your next message,
+marked as earlier context and not a request. Your newest four images go with that message, if YellowCode still has them.
+The text is cut to fit the new model's context window, which comes from the provider's model list (opencode, Pi and Grok
+Build), from Claude Code for each model as the list is made, from Codex's own `~/.codex/models_cache.json`, or from a
+turn on that model that YellowCode has seen. YellowCode can't move a chat to a model with none of these.
 
 ## Subagents
 
@@ -188,8 +187,8 @@ providers keep your plugins and how permissions work are in [Subagents and sessi
   the folder, which your other opencode screens there see, until the service restarts or reloads the folder.
 - Talk to a model provider itself.
 - Send your prompts, files or sessions anywhere but to your agent. When your agent messages another open session, the
-  message goes to that session on your machine and nowhere else. A moved conversation or a subagent's task goes only
-  to a provider you added.
+  message goes to that session on your machine and nowhere else. A moved chat or a subagent's task goes only to a
+  provider you added.
 
 The only requests YellowCode makes on its own are for updates and mods. It reads `release/channels.json` from the repo
 on GitHub when it starts, if the last check was an hour ago or more, and every hour after, and downloads a new

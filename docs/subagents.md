@@ -6,8 +6,8 @@ sessions, which you or your agent hand work to. Both work across providers.
 ## Subagents
 
 Your agent can run subagents: sessions of their own, on any provider you added, that work on a task while your session
-goes on. Ask for one, for example "have a Codex model write the tests for this". Your agent runs one of your
-[agent files](#agent-files), or names a model directly; then you are asked first which model runs, if any.
+continues. Ask for one, for example "have a Codex model write the tests for this". Your agent runs one of your [agent
+files](#agent-files), or names a model directly; then you are asked first which model runs, if any.
 
 To name the model, type `@` and part of its name: the models and agents a subagent can run as show above the files,
 favorites first. Picking one writes its shortest unique name, such as `@deepseek-v4-flash`, or the provider in front
@@ -20,23 +20,23 @@ an agent file, for a model you named with `@`, and where a rule or a hook of you
 
 Every provider's session gets the tools to run subagents but Pi's, and Pi can run as a subagent of another session.
 
-- A subagent works in the same folder as your session. Its sessions are not saved and do not show in `/resume`.
-  Copilot cannot delete one, so its own list still shows it.
+- A subagent works in the same folder as your session. Its sessions are not saved and do not show in `/resume`. Copilot
+  can't delete one, so its own list still shows it.
 - It never gets a wider permission mode than your session's. If its provider has no mode narrower than your session's,
   as with Pi (which asks for nothing), you are asked once in your chat whether it may run. With your session in auto or
   bypass and the agent's permissions on `inherit`, it runs without that ask. An opencode subagent under a session that
   asks runs in build mode and asks you before each edit and shell command.
 - Its mode is worked out again for every message it gets, and it never goes past the mode it was given at first.
-- When you or your agent narrows your session's mode, every open subagent that is now wider than it is switched at
-  once, the idle ones too. One that is working is stopped: its turn, its background commands and the subagents of its
-  own, and its open asks close. It takes no turn by itself after that. It stays open: the next message goes on in the
-  new mode, and one already waiting runs right away. A subagent that will not stop within 5 seconds, or that starts
-  turns by itself and cannot be switched, is closed, which ends all it runs.
-- The same happens to a subagent that goes past your session's mode by itself, as a Claude Code one may when you approve
-  its plan: with your session in plan mode it is stopped and put back in plan mode.
-- Where its provider cannot switch an open subagent that far, as with Pi, a message is not sent: close it and start a
-  new one. An opencode subagent that has been asking you goes on asking before shell commands in plan mode. A Codex
-  subagent in plan mode also reads only.
+- When you or your agent narrows your session's mode, every open subagent that is now wider than it is switched at once,
+  the idle ones too. One that is working is stopped: its turn, its background commands and the subagents of its own, and
+  its open asks close. It takes no turn on its own after that. It stays open: the next message runs in the new mode, and
+  one already waiting runs right away. A subagent that will not stop within 5 seconds, or that starts turns by itself
+  and can't be switched, is closed, which ends all it runs.
+- The same happens to a subagent that goes past your session's mode on its own, as a Claude Code one may when you
+  approve its plan: with your session in plan mode it is stopped and put back in plan mode.
+- Where its provider can't switch an open subagent that far, as with Pi, a message is not sent: close it and start a new
+  one. An opencode subagent that has been asking you keeps asking before shell commands in plan mode. A Codex subagent
+  in plan mode also reads only.
 - Its permission asks and questions show in your chat, marked with its name. They offer no "always" option or other
   answer that would outlive the subagent; a yes for this session covers the subagent's own session.
 - When it finishes, its last message, the files it edited and how long it took come back to your agent as a message.
@@ -138,7 +138,7 @@ tool.
 
 Two settings under Other sessions in `/settings` apply to the open session only:
 
-- **Incoming messages**: Run right away, or Ask first. With Ask first, each message waits for you and is asked like a permission.
+- **Incoming messages**: Run right away, or Ask first. With Ask first, each message waits until you say yes.
 - **Show them this session**: No hides the session from the others, and it takes no messages. It can still send.
 
 Only sessions open in YellowCode on this machine take part. Closed sessions, sessions started outside YellowCode and

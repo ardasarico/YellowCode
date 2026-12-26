@@ -11,7 +11,7 @@ without a restart.
 
 The built-in themes are files in the same format, in this repo's [`themes/`](../themes) folder. Copying one is the
 quickest way to start. Give your copy a new file name: a file named like a built-in theme, such as `dusk.json` or
-`terminal.json`, shows as a broken row ("a built-in theme has this name") and cannot be picked.
+`terminal.json`, shows as a broken row ("a built-in theme has this name") and can't be picked.
 
 ## Themes from the list
 
@@ -90,7 +90,7 @@ The mark your provider shows after each answer, like Claude Code's orange Clawd,
 ## When a theme does not load
 
 A file that is not valid JSON, misses a key or has a value of the wrong kind stays in the list, in the warning color
-with what is wrong, and cannot be picked:
+with what is wrong, and can't be picked:
 
 - `Moss · dark.tile missing`
 - `Moss · dark.accent is not a color`

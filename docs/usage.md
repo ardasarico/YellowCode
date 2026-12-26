@@ -53,7 +53,7 @@ yellowcode mcp <command>
 - `--report` has versions, the terminal, YellowCode settings and the last lines of the log. `/report` inside the app
   copies the same text.
 - `--version` prints the versions of YellowCode, its mod API and every provider, `not found` for one that is not
-  installed, or `unknown` for one whose version it cannot read.
+  installed, or `unknown` for one whose version it can't read.
 - `YELLOWCODE_RECORDING=1` hides the key hints above the prompt and the version on the welcome screen, for a screen
   recording.
 - `yellowcode providers` opens the list of providers in the terminal. See [Providers](#providers).
@@ -100,8 +100,8 @@ A program found by name can be the project's too: in the project's folder, `npx 
 - Your [shared MCP servers](#shared-mcp-servers) and the mods' start in your home folder. A server that works on the
   folder it starts in sees that one. A server whose `command` or `cwd` is relative or in the project is off.
 - Your MCP servers in Codex's and Pi's own config are treated the same way. Pi older than 1.4 runs none of them.
-- Your MCP servers in Claude Code's and opencode's own config that start a program are off, and so is a shared one of the
-  same name, since those cannot be started elsewhere. The ones with a URL stay on. Put a server in the shared list to
+- Your MCP servers in Claude Code's and opencode's own config that start a program are off, and so is a shared one of
+  the same name, since those can't be started elsewhere. The ones with a URL stay on. Put a server in the shared list to
   have it in every folder. In Copilot's own config they are off too, and a shared one of the same name runs.
 - Grok starts the servers of its own config in the project's folder, and nothing turns them off for one session. So with
   one there that starts a program, YellowCode starts Grok only after a yes, and after a No it stays off in that folder.
@@ -153,8 +153,8 @@ PageUp, PageDown, Home and End jump through a long list. Esc clears a search fir
 While a dialog is open every key is the dialog's: your own shortcuts, the app's and the mods', wait until it closes.
 While the agent asks something, the keys are the question's, and the mods' shortcuts and Ctrl+O wait for the answer.
 
-Ctrl+F searches the whole conversation: messages, replies, thoughts and tool output. What is folded opens while the
-search is at a match inside it. A long conversation from `/resume` is read on as far as the search needs.
+Ctrl+F searches the whole chat: messages, replies, thoughts and tool output. What is folded opens while the search is at
+a match inside it. A long chat from `/resume` is loaded as far back as the search needs.
 
 The sidebar sits beside the chat in a terminal at least 90 columns wide; in a narrower one Ctrl+S lays it over the chat
 instead. Drag its edge with the mouse to resize it. Sidebar in `/settings` set to hidden starts sessions without it.
@@ -196,9 +196,9 @@ It does not open while the agent waits for your answer or another dialog is open
 - `!` on an empty prompt enters shell mode, and Esc leaves it. A line that starts with `!` runs as a shell command in
   your project. Its output goes to the agent with your next message, and Claude Code also reads it at once when it is
   idle. A command that still runs stops when another session starts.
-- Ctrl+V pastes an image, a file or text. A long paste folds into one line: Ctrl+X unfolds it and Ctrl+Z folds it
-  back. On Linux this needs `wl-clipboard` on Wayland or `xclip` on X11; your terminal's own paste works without them,
-  for text. Over SSH it is the only way, as YellowCode cannot read the clipboard of your computer.
+- Ctrl+V pastes an image, a file or text. A long paste folds into one line: Ctrl+X unfolds it and Ctrl+Z folds it back.
+  On Linux this needs `wl-clipboard` on Wayland or `xclip` on X11; your terminal's own paste works without them, for
+  text. Over SSH it is the only way, as YellowCode can't read your computer's clipboard.
 - A video file you drop or paste stays in the prompt as its path. On opencode 2.4.6 or newer, with a model that takes
   video such as Gemini, it becomes `[Video 1]` and goes to the model: MP4, MOV or WebM, up to 20 MB each. Ctrl+Z turns
   the label back into the path.
@@ -265,10 +265,10 @@ or leaving plan mode gives back the access you had.
 | `/permissions` | The rules you allowed for good (opencode)                           |
 | `/report`      | Copy a summary of your setup for a bug report                       |
 
-`/btw` asks a copy of the session that the agent does not keep, so the answer never enters the conversation. The copy
-cannot change files: Claude Code, opencode and Pi get no tools, and Codex reads only. The band under the answer takes
-your next question, which knows the ones before it. Ctrl+Y copies the last answer and Esc closes them all. On Copilot
-and Grok Build it works [a little differently](#github-copilot-and-grok-build).
+`/btw` asks a copy of the session that the agent does not keep, so the answer never enters the chat. The copy can't
+change files: Claude Code, opencode and Pi get no tools, and Codex reads only. The band under the answer takes your next
+question, which knows the ones before it. Ctrl+Y copies the last answer and Esc closes them all. On Copilot and Grok
+Build it works [a little differently](#github-copilot-and-grok-build).
 
 Without a name, `/rename` makes one from your messages; with Copilot and Grok Build, type it. `/export [file]` saves
 straight to that file, relative to the folder you started in, and never replaces an existing one.
@@ -285,7 +285,7 @@ With Claude Code and Codex, `/reload-skills` reloads the skills.
 `/resume` lists the sessions of this project folder, from every provider you have. Type to search: first come the
 sessions with your words in their title or first prompt, then those where you or the agent said them, with the line that
 has them. What tools printed is not searched. YellowCode reads the providers' own files for this, or asks the provider,
-and keeps no index of your conversations.
+and keeps no index of your chats.
 
 Ctrl+F pins a session to the top of the list, or takes it off.
 
@@ -303,37 +303,37 @@ except those of prompts a copy still has. Your project's files are not touched.
 A terminal with the Program Resume Protocol (OSC 7577), such as Rex, can open your session again after it restarts.
 Quitting YellowCode yourself ends that.
 
-A session that is open in another YellowCode window cannot be deleted, nor one open in Claude Code or Codex itself.
-opencode tells only of a session it is working in, so close it there first. Pi tells of none: a Pi session is not deleted
-while a `pi` of your own runs in its folder, but one that opened it from another folder is not seen.
+A session that is open in another YellowCode window can't be deleted, nor one open in Claude Code or Codex itself.
+opencode tells only of a session it is working in, so close it there first. Pi tells of none: a Pi session is not
+deleted while a `pi` of your own runs in its folder, but one that opened it from another folder is not seen.
 
 ### Copies of a session
 
-`/fork` opens a copy of the session in the same window, and what you send next goes to the copy. To go another way from
-an earlier message, open the timeline (`/rewind`), press Enter on the message and choose "Open a copy from here": the copy
-has what came before the message, and the message waits in the prompt for you to change. The original stays as it was, in
-`/resume`. A copy has the same title there, so a "copy" stands next to it, also when a session opened as one because
+`/fork` opens a copy of the session in the same window, and what you send next goes to the copy. To branch off from an
+earlier message, open the timeline (`/rewind`), press Enter on the message and choose "Open a copy from here". The copy
+has what came before the message, and the message waits in the prompt for you to change. The original stays as it was,
+in `/resume`. A copy has the same title there and is marked "copy". So is a session that opened as a copy because
 another process had it open.
 
-Only the conversation is copied. Your files stay as they are now, also in a copy from an earlier message; to take them
-back too, rewind. A copy you leave without a message is deleted. In opencode, a copy cannot bring back files from before
-it was made.
+Only the chat is copied. Your files stay as they are now, even in a copy from an earlier message. To take them back too,
+rewind. A copy you leave without a message is deleted. In opencode, a copy can't bring back files from before it was
+made.
 
 ### Usage limits
 
-`/usage` opens on All: what is left of each limit and when it starts over, for every provider you added that has
-limits to show, the one in use first. ← and → (or Tab and Shift+Tab) go to one provider, which shows the time of each
-reset and your plan where it tells one, and for the one in use also what this session used. With one provider there are no
-tabs. Claude Code, Codex, opencode (OpenCode Go) and Grok Build are asked when `/usage` opens, which takes a moment and
-sends no prompt; when one does not answer you see what it last told since YellowCode started. Nothing is kept for later.
-GitHub Copilot tells its limits only in a session of its own, and Pi tells none.
+`/usage` opens on All: how much of each limit is left and when it resets, for every provider you added that has limits.
+The one in use comes first. ← and → (or Tab and Shift+Tab) switch to a single provider. It shows the time of each reset
+and, if the provider says, your plan. The one in use also shows what this session used. With one provider there are no
+tabs. YellowCode asks Claude Code, Codex, opencode (OpenCode Go) and Grok Build when `/usage` opens. That takes a moment
+and sends no prompt. If one does not answer, you see the last answer it gave since YellowCode started. Nothing is saved.
+GitHub Copilot reports its limits only in a session of its own, and Pi reports none.
 
-When a limit cuts your turn off, YellowCode stops there. Set When a limit runs out in `/settings` to Continue after
-reset, and it counts down to the reset instead, then sends the refused message again in the same session. When the agent had
-already started on it, "Continue where you stopped." goes out instead. Esc cancels, and so does a message of your own.
-A reset that moved is waited for too, and a computer that slept goes on once it is awake. Closing the window ends the
-wait: nothing is sent after that. Pi has no such setting, as it tells no reset time, and Copilot none, as its limits last
-a month.
+When a limit cuts your turn off, YellowCode stops there. To have it continue, set When a limit runs out in `/settings`
+to Continue after reset. It then counts down to the reset and sends the refused message again in the same session. If
+the agent had already started on it, YellowCode sends "Continue where you stopped." instead. Esc stops the wait, and so
+does a message of your own. If the reset moves, YellowCode waits for the new time, and a computer that was asleep
+continues once it wakes up. Closing the window ends the wait, and nothing is sent after that. Pi and Copilot don't have
+this setting: Pi reports no reset time, and Copilot's limits last a month.
 
 ## Settings
 
@@ -346,12 +346,12 @@ provider's own.
 | Sidebar                    | Whether a session starts with it: auto, shown or hidden                                         |
 | Thinking                   | Show the agent's thinking as a summary, or hide it                                              |
 | Finished turns             | Fold a finished turn's tool rows into one line, or show them all                                |
-| Motion                     | Reduced keeps running marks, the cat, the window title and GIFs still                           |
+| Motion                     | Reduced stops animations and GIFs, the cat and the window title included                        |
 | Session title              | Who names the session. See [How it works](how-it-works.md#what-yellowcode-adds-to-your-session) |
 | Permission mode            | The mode new sessions start in. See [Starting](#starting)                                       |
 | Open files in              | The editor or app that files open in                                                            |
 | Notifications              | See [Notifications](#notifications)                                                             |
-| When a limit runs out      | Stop, or [wait and go on](#usage-limits)                                                        |
+| When a limit runs out      | Stop, or [continue after the reset](#usage-limits)                                              |
 | Subagents at once          | See [Subagents](subagents.md#subagents)                                                         |
 | Providers' own MCP servers | See [Shared MCP servers](#shared-mcp-servers)                                                   |
 | Providers' plugins         | See [Plugins](#plugins)                                                                         |
@@ -382,22 +382,22 @@ With `NO_COLOR` set in the environment, YellowCode draws every theme in greys. P
 
 ## Rewind and undo
 
-Rewind takes the conversation back to before one of your prompts, and the project's files with it. Press Esc twice on an
-empty prompt, or type `/rewind`. While the agent works, the list of prompts opens, but rewinding waits.
+Rewind takes the chat back to an earlier prompt, and the project's files with it. Press Esc twice on an empty prompt, or
+type `/rewind`. While the agent works, the list of prompts opens, but rewinding waits.
 
 The timeline lists your prompts, newest first, and says what going back to the selected one undoes.
 
-- `r` rewinds the conversation and the files.
-- `c` rewinds the conversation and keeps the files.
+- `r` rewinds the chat and the files.
+- `c` rewinds the chat and keeps the files.
 - Enter offers both, and Open a copy from here, Go here and Copy.
 
 The prompt you went back to returns to the input. When files hold changes the agent did not make, YellowCode lists them
 and asks before it takes them.
 
-`/redo` brings back what the rewind undid, until your next message. A rewind is final only once you send something.
-Until then, what would reach the agent by itself waits: a subagent's result, a late answer, a message from another
-session and the output of a `!` command. It goes after your next message, or at `/redo`. What came out of a rewound turn
-goes only with `/redo`. A subagent working for a rewound turn is stopped, and `/redo` does not start it again.
+`/redo` undoes the rewind, until you send your next message. Until then, anything that would reach the agent on its own
+waits: a subagent's result, a late answer, a message from another session and the output of a `!` command. It is sent
+after your next message, or when you use `/redo`. What came out of a rewound turn is sent only with `/redo`. A subagent
+working for a rewound turn is stopped, and `/redo` does not start it again.
 
 To bring files back, `git` must be installed; your project does not have to be a repository. A file YellowCode has no
 copy of stays as it is: one git ignores, a large one git does not track (over 10 MB), or one a command changed outside
@@ -406,7 +406,7 @@ tracked at all. The timeline says so.
 
 The copies are deleted after 7 days; **Keep rewind backups** in `/settings` changes that.
 
-To undo one file and keep the conversation, use `x` in [What changed](#what-changed).
+To undo one file and keep the chat, use `x` in [What changed](#what-changed).
 
 ## What changed
 
@@ -439,16 +439,17 @@ listed without its lines.
 ## Providers
 
 Claude Code, Codex, opencode, Pi, GitHub Copilot and Grok Build are providers. The first time you run `yellowcode`, it
-lists the installed ones in the terminal: space selects, Enter goes on. `yellowcode providers` opens the same list later.
+lists the installed ones in the terminal: space selects, Enter continues. `yellowcode providers` opens the same list
+later.
 
 Inside the app, `/providers` lists the installed providers, and space adds or removes one. The provider in use and the
-last one left cannot be removed. A newly installed provider is not added until you add it. Sessions of a removed
-provider stay in `/resume` and still open. opencode's are listed then only while its service runs, as YellowCode does not
-start it for a provider you have not added.
+last one left can't be removed. A newly installed provider is not added until you add it. Sessions of a removed provider
+stay in `/resume` and still open. opencode's are listed then only while its service runs, as YellowCode does not start
+it for a provider you have not added.
 
-When the provider meant to open cannot start, for example because you are not signed in to it, the next added one
-that is installed opens instead and says why. With none left, YellowCode exits. When you are not signed in, it says
-what to run; otherwise it prints `Couldn't start` with the provider's name and its error.
+When the provider YellowCode opens with can't start, for example because you are not signed in to it, the next
+installed one you added opens and says why. With none left, YellowCode exits. When you are not signed in, it says what to run;
+otherwise it prints `Couldn't start` with the provider's name and its error.
 
 ### GitHub Copilot and Grok Build
 
@@ -460,11 +461,11 @@ A few things work differently in **GitHub Copilot**:
 
 - It runs the hooks in a project's `.github/hooks` in every folder, trusted or not. So in a project that has some, your
   first message waits for the question about the folder, and after a No Copilot takes no message there.
-- It cannot go back in a session or copy one. After a rewind, and in a copy, it goes on in a new session that has the
-  conversation as text: it knows what was said, and reads files again. The session before stays in `/resume`.
+- It can't rewind a session or copy one. After a rewind, and in a copy, the chat continues in a new session. Copilot
+  gets the earlier messages as text and reads files again. The old session stays in `/resume`.
 - "Always" for a command counts for every command of that name, for the session.
-- It tells its limits, requests in a month, only with an answer, so `/usage` is empty until the first one.
-- While a command it left in the background runs, its turn goes on. Your messages go into it, and Esc stops both.
+- It reports its limits, a number of requests a month, only with an answer, so `/usage` is empty until the first one.
+- While a command it left in the background runs, its turn stays open. Your messages go into it, and Esc stops both.
 - It does not give the images of old messages back when a session opens again, and its own list shows the sessions of
   its subagents.
 
@@ -480,15 +481,15 @@ And in **Grok Build**:
 - What makes it ask is loaded only into sessions YellowCode starts. In one that was made or copied in Grok itself, your
   Claude Code modes `acceptEdits` and `bypassPermissions` hold, and the prompt and a line in the chat say so.
 - It starts the servers of a trusted project's `.mcp.json` itself, and those of every such file up to the git root.
-  While one has no yes, or has a server YellowCode cannot ask you about, Grok leaves all of the project's files off.
-- It can go on by itself, such as when a command it left in the background ended. That shows as a turn of its own, which
-  Esc stops.
+  While one has no yes, or has a server YellowCode can't ask you about, Grok leaves all of the project's files off.
+- It can start a turn on its own, for example when a command it left in the background ends. The turn shows in the chat,
+  and Esc stops it.
 
 A `/btw` question and a [memory](#memory) tidy-up run in a process of their own, outside of your project's folder. They can
 change nothing and run nothing there, whatever you allowed. Each one counts against your limit.
 
-- **Copilot** cannot copy or delete a session, so each one is a new session that gets the conversation as text. It stays
-  in Copilot's own list as "YellowCode side request", with that text. YellowCode never shows it, also not in a search.
+- **Copilot** can't copy or delete a session, so each one is a new session that gets the chat as text. It stays in
+  Copilot's own list as "YellowCode side request", with that text. YellowCode never shows it, also not in a search.
 - **Grok** answers `/btw` from a copy of the session. The copy, or the session of a tidy-up, is deleted after the answer,
   and at the next start when YellowCode was killed before that. What was asked stays in Grok's own history of prompts, for a
   tidy-up the text of the project's memories.
@@ -510,28 +511,28 @@ opencode and Pi models carry their own provider as a prefix, as in `anthropic/cl
 Shift+← and Shift+→ walk your favorites across providers, or the models of the provider in use while you have none.
 
 The prompt shows the model with its provider's logo, and the provider's name while you switch to another one. A terminal
-that cannot draw images, tmux included, shows the name instead of the logo.
+that can't draw images, tmux included, shows the name instead of the logo.
 
-A model of the provider in use switches in place. A model of another provider starts a new session on that provider,
-and the conversation moves there as text with your next message:
+A model of the provider in use switches in place. A model of another provider starts a new session on that provider, and
+the chat moves there as text with your next message:
 
 - Your messages and the agent's replies, and shell commands with their output.
 - File changes as the file name, other tools as one line each.
 - The images you pasted or attached, the newest four, attached to your next message. Images from tools do not move,
   and neither do those of a resumed session that YellowCode no longer has.
-- When the conversation is too long for the new model, the oldest messages are left out. The first one stays.
+- When the chat is too long for the new model, the oldest messages are left out. The first one stays.
 
-A session in a mode that changes nothing, plan or read only, stays in one on the new provider. Where YellowCode cannot
+A session in a mode that changes nothing, plan or read only, stays in one on the new provider. Where YellowCode can't
 start it in such a mode, it says so and your message stays in the prompt. `/clear` keeps the model, effort and
 permission mode of the session it clears.
 
 The old session stays in `/resume`. When Shift+← or Shift+→ lands on another provider's model, the prompt shows it and
-nothing switches yet. Once the conversation has messages, sending one asks first, with what will move, and switches
-only on Switch and send.
+nothing switches yet. If the chat already has messages, YellowCode asks before it sends yours, says what will move, and
+switches only on Switch and send.
 
-A model whose context window YellowCode does not know cannot take a conversation. Picking it says so and the session
-stays where it is. A new conversation can start on it. [How it works](how-it-works.md#models-of-other-providers) says
-where the windows come from.
+YellowCode can't move a chat to a model whose context window it does not know. It says so when you pick one, and the
+session stays where it is. You can still start a new chat on it. [How it
+works](how-it-works.md#models-of-other-providers) says where the windows come from.
 
 ## Shared MCP servers
 
@@ -573,30 +574,30 @@ provider gets them in a new session, which starts at once if you have not sent a
 
 A name has 1 to 32 letters, digits, `-` or `_`. `yellowcode`, `yellowcode-sessions`, `yellowcode-agents`,
 `yellowcode-memory` and names that start with `mod-` are YellowCode's own, in any letter case. A project server with
-another name, or an entry YellowCode cannot read, is left out, for Claude Code too. Servers with
-different names are never merged or dropped. When a shared server has the name of one of your provider's own, the
-shared one wins and the provider's own is off for the session. When Claude Code's or Codex's own runs another program or URL, a notice says so,
+another name, or an entry YellowCode can't read, is left out, for Claude Code too. Servers with different names are
+never merged or dropped. When a shared server has the name of one of your provider's own, the shared one wins and the
+provider's own is off for the session. When Claude Code's or Codex's own runs another program or URL, a notice says so,
 once for each name.
 
 Providers' own MCP servers in `/settings` decides what else runs. On, the default, each provider also runs the servers
 of its own config. Off, it runs only the shared servers, the mods' and YellowCode's own tools. It applies from the next
 session.
 
-`/mcp` lists the shared servers first, under Shared, with the state the provider reports. A server that could not be
+`/mcp` lists the shared servers first, under Shared, with the state the provider reports. A server that couldn't be
 given shows why in place of its state. `→` opens a server's actions, where the provider has them: log in, restart or
 reconnect, turn on or off. `Space` turns one of the provider's own servers on or off and `Ctrl+R` reconnects. A shared
-server cannot be turned off there. The footer shows the keys that work for the selected row.
+server can't be turned off there. The footer shows the keys that work for the selected row.
 
 What each provider does with them:
 
-| Provider       | Shared servers                                                                                                                                                                                                                                                                                                                                                                       |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Claude Code    | Takes them at any time. A command server that sets its own folder (`cwd`) runs through `/bin/sh`, which goes into that folder first.                                                                                                                                                                                                                                                 |
-| Codex          | Takes them when a session starts. It cannot connect to an SSE server, and cannot replace one of its own of another kind, or with settings the shared one cannot override; that server is off. When Codex does not say which servers it has, the shared ones are off for that session. With the setting Off, its plugins' servers stay on while [Providers' plugins](#plugins) is On. |
-| opencode       | Takes them when a session starts, and cannot connect to an SSE server. The servers it gets, and its own switched off, apply to the whole folder in opencode's running service, your other opencode screens there included, until it restarts or reloads the folder.                                                                                                                  |
-| Pi             | Takes them when a session starts, through a small extension YellowCode keeps in `~/.yellowcode/pi-extensions/`. It cannot connect to an SSE server. With the setting On, Pi's own server of the same name wins, and `/mcp` says so.                                                                                                                                                  |
-| GitHub Copilot | Takes them when a session starts. Its own server of the same name is off, and the shared one is called `<name>-shared` there. With the setting Off, its built-in GitHub server is off too, and its plugins' servers stay on while Providers' plugins is On.                                                                                                                          |
-| Grok Build     | Takes them when a session starts. It has no switch for its own servers, so the setting is not shown there and they run beside the shared ones; of two with one name the shared one answers.                                                                                                                                                                                          |
+| Provider       | Shared servers                                                                                                                                                                                                                                                                                                                                                                    |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Claude Code    | Takes them at any time. A command server that sets its own folder (`cwd`) runs through `/bin/sh`, which goes into that folder first.                                                                                                                                                                                                                                              |
+| Codex          | Takes them when a session starts. It can't connect to an SSE server, and can't replace one of its own of another kind, or with settings the shared one can't override; that server is off. When Codex does not say which servers it has, the shared ones are off for that session. With the setting Off, its plugins' servers stay on while [Providers' plugins](#plugins) is On. |
+| opencode       | Takes them when a session starts, and can't connect to an SSE server. The servers it gets, and its own switched off, apply to the whole folder in opencode's running service, your other opencode screens there included, until it restarts or reloads the folder.                                                                                                                |
+| Pi             | Takes them when a session starts, through a small extension YellowCode keeps in `~/.yellowcode/pi-extensions/`. It can't connect to an SSE server. With the setting On, Pi's own server of the same name wins, and `/mcp` says so.                                                                                                                                                |
+| GitHub Copilot | Takes them when a session starts. Its own server of the same name is off, and the shared one is called `<name>-shared` there. With the setting Off, its built-in GitHub server is off too, and its plugins' servers stay on while Providers' plugins is On.                                                                                                                       |
+| Grok Build     | Takes them when a session starts. It has no switch for its own servers, so the setting is not shown there and they run beside the shared ones; of two with one name the shared one answers.                                                                                                                                                                                       |
 
 [Subagents](subagents.md#subagents) get the shared servers when they keep the provider's own: on Codex, Pi and Copilot,
 only with `plugins: true`.
@@ -613,7 +614,7 @@ only with `plugins: true`.
 | `off · replaced by the shared …`   | A shared server has the same name as this one of your provider's.                |
 | `starts with the next session`     | You said yes after the session started. `/clear` starts a new one.               |
 
-Other reasons say what is wrong themselves, such as an SSE server on a provider that cannot connect to one.
+Other reasons say what is wrong themselves, such as an SSE server on a provider that can't connect to one.
 
 ## Plugins
 
@@ -623,14 +624,14 @@ Off, the default, a session starts without them, so their skills, commands, hook
 there. Your own skills, the hooks in your settings files, your own MCP servers and the shared ones stay. On, each
 provider loads its plugins as it does by itself. It applies from the next session.
 
-| Provider       | With the setting Off                                                                                                                                                              |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Claude Code    | Every installed plugin is off for the session, and the folders in `CLAUDE_CODE_PLUGIN_DIRS` are not loaded. Its built-in plugins and the skills synced with your account stay.    |
-| Codex          | Plugins are off for the session. Your hooks and apps stay.                                                                                                                        |
-| opencode       | Nothing changes. opencode loads plugins in its service, which your other opencode screens share, so YellowCode cannot leave them off for one session. The row is not shown there. |
-| Pi             | Pi starts with `--no-extensions`. Its built-in extensions (MCP, local models, codemode and tool search) and the skills of a package stay. Needs Pi 1.4 or later.                  |
-| GitHub Copilot | Plugins are off for the session.                                                                                                                                                  |
-| Grok Build     | Nothing changes, as Grok has no switch for it. The row is not shown there.                                                                                                        |
+| Provider       | With the setting Off                                                                                                                                                             |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Claude Code    | Every installed plugin is off for the session, and the folders in `CLAUDE_CODE_PLUGIN_DIRS` are not loaded. Its built-in plugins and the skills synced with your account stay.   |
+| Codex          | Plugins are off for the session. Your hooks and apps stay.                                                                                                                       |
+| opencode       | Nothing changes. opencode loads plugins in its service, which your other opencode screens share, so YellowCode can't leave them off for one session. The row is not shown there. |
+| Pi             | Pi starts with `--no-extensions`. Its built-in extensions (MCP, local models, codemode and tool search) and the skills of a package stay. Needs Pi 1.4 or later.                 |
+| GitHub Copilot | Plugins are off for the session.                                                                                                                                                 |
+| Grok Build     | Nothing changes, as Grok has no switch for it. The row is not shown there.                                                                                                       |
 
 YellowCode has no list of plugins. Install, remove and update them in the provider's own CLI, such as `claude plugin`
 or `pi install`. One installed while a session runs is left off from the next session on.
@@ -705,8 +706,8 @@ Notifications in `/settings`, under Session, says which ones you get:
 | Only when waiting | Not the one for a finished turn. Errors, permissions and questions still notify. |
 | Off               | None.                                                                            |
 
-The window title shows a spinner while the agent works, whatever the setting, and `(!)` in front after a notification
-or a bell went out, until you focus the terminal again. In a terminal that does not report focus, `(!)` stays until the
+The window title shows a spinner while the agent works, whatever the setting, and `(!)` in front after a notification or
+a bell was sent, until you focus the terminal again. In a terminal that does not report focus, `(!)` stays until the
 agent works again.
 
 For a notification on your phone, add the [Notify mod](mods.md#examples) and type `/notify`.
@@ -718,7 +719,7 @@ somewhere else.
 
 | In `~/.yellowcode`                         | Holds                                                                                                                                                                                                                                                                                                                        |
 | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `settings.json`                            | Your settings from `/settings`, your providers and each one's start mode, favorite and hidden models, the model you used last, the mods you turned off and your keys. `settings.json.bak` is the backup of a settings file YellowCode could not read; later ones are numbered.                                               |
+| `settings.json`                            | Your settings from `/settings`, your providers and each one's start mode, favorite and hidden models, the model you used last, the mods you turned off and your keys. `settings.json.bak` is the backup of a settings file YellowCode couldn't read; later ones are numbered.                                                |
 | `state.json`                               | Screen state, such as the sidebar width.                                                                                                                                                                                                                                                                                     |
 | `mcp.json`                                 | Your [shared MCP servers](#shared-mcp-servers). A project's own are in its `.mcp.json`.                                                                                                                                                                                                                                      |
 | `projects/`                                | The provider, model, effort and permission mode each project was last used with.                                                                                                                                                                                                                                             |
@@ -762,11 +763,11 @@ opencode's own service for opencode, `~/.pi/agent` for Pi, `~/.copilot` for Copi
 ## Updating and uninstalling
 
 YellowCode updates itself in the background, however you installed it. At start it checks for a new version if the last
-check was an hour ago or more, and then every hour while it runs. It installs what it finds, and the new version
-runs from the next start. When an update cannot be installed, for example because npm's global folder needs `sudo`, a
-note in the bottom right shows the command to run by hand until the update goes through. Click the note to copy the
-command. Run with `npx`, `bunx` or `pnpm dlx`, YellowCode installs nothing: the note names the new version and the
-command that runs it.
+check was an hour ago or more, and then every hour while it runs. It installs what it finds, and the new version runs
+from the next start. When an update can't be installed, for example because npm's global folder needs `sudo`, a note in
+the bottom right shows the command to run by hand until the update goes through. Click the note to copy the command. Run
+with `npx`, `bunx` or `pnpm dlx`, YellowCode installs nothing: the note names the new version and the command that runs
+it.
 
 The first start on a new version says so in the same place, once, with the address of the release notes. Click it to
 open them.
@@ -775,9 +776,9 @@ There are two channels: Stable and Beta. Pick one in `/settings` under Updates. 
 Moving back to Stable keeps the beta you have until a stable release is newer.
 
 `yellowcode update` installs the newest version now. `yellowcode update 0.2.1` switches to that version. After going
-back to an older version, YellowCode does not install the one you left again, and updates go on once a newer one is
-out. The install script given a version (`bash -s 0.2.1`) holds it the same way, until a release newer than both the
-one you left and the newest one then out. Set `YELLOWCODE_DISABLE_AUTOUPDATE=1` to turn the background updates off;
+back to an older version, YellowCode does not install the one you left again, and updates continue once a newer one is
+out. The install script given a version (`bash -s 0.2.1`) holds it the same way, until a release newer than both the one
+you left and the newest one then out. Set `YELLOWCODE_DISABLE_AUTOUPDATE=1` to turn the background updates off;
 `yellowcode update` still works.
 
 To remove YellowCode, uninstall it the way you installed it:
