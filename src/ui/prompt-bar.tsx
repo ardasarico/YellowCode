@@ -288,7 +288,7 @@ function shellsLabel(count: number): string {
 
 export type StatusLineProps = {
   model: string | null
-  // The agent's id, which colors the model's name.
+  // The id of the agent the shown model belongs to, which colors its name.
   agent?: string
   context: Usage["context"]
   frame: number

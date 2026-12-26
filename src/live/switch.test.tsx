@@ -17,6 +17,7 @@ import { DEFAULT_SETTINGS } from "../settings/settings-file.ts"
 import { createSession, type SessionStore } from "../session/session.ts"
 import type { Subagents } from "../subagents/tool.ts"
 import { startTheme } from "../theme/theme.ts"
+import { agentColor } from "../ui/agent-color.ts"
 import { App } from "../ui/app.tsx"
 import type { Live, Runner } from "./live.ts"
 import { createSends } from "./send.ts"
@@ -265,6 +266,7 @@ async function app() {
     type,
     enter,
     screen,
+    spans: () => setup.captureSpans().lines.flatMap((line) => line.spans),
     texts,
     pickOther,
     answers,
@@ -280,6 +282,19 @@ const entry = {
   model: null,
   modified: 0,
 }
+
+test("a pending model of another provider has that provider's name and color in the prompt", async () => {
+  const { pickOther, screen, spans } = await app()
+  expect(await screen()).toContain("Message One")
+  await pickOther()
+  expect(await screen()).toContain("Message Two")
+  expect(agentColor("Two").equals(agentColor("One"))).toBe(false)
+  expect(
+    spans()
+      .find((span) => span.text.includes("big · Two"))
+      ?.fg.equals(agentColor("Two")),
+  ).toBe(true)
+})
 
 test("what is sent right after /clear waits, and goes to the new session once and in order", async () => {
   const { agents, starts, enter, type, screen, texts } = await app()
@@ -308,7 +323,8 @@ test("what is sent right after /clear waits, and goes to the new session once an
     },
     at: 0,
   })
-  await settle()
+  // oxlint-disable-next-line no-await-in-loop
+  for (let tries = 0; tries < 60 && (texts()[1]?.length ?? 0) < 3; tries++) await settle()
   expect(texts()).toEqual([[], ["hello", "/note this", "bye"]])
   expect(agents[1]?.sent[1]?.command).toEqual({ name: "note", args: "this" })
   expect(agents[1]?.sent[2]?.context).toContain("shell-output")

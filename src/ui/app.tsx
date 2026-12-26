@@ -2151,7 +2151,7 @@ export function App(props: AppProps) {
   }
 
   const input = () => ({
-    agent: agentId(),
+    agent: models.nextAgent().id,
     focused:
       focus() === "input" && dialog() === null && recent() === null && agentView() === null && focusedPane() === null,
     messageTo: messageTo(),
@@ -2185,7 +2185,7 @@ export function App(props: AppProps) {
               ? props.onRestart
                 ? `${props.agent.name} is not running · Enter restarts it`
                 : `${props.agent.name} is not running`
-              : `Message ${props.agent.name}`,
+              : `Message ${models.nextAgent().name}`,
     model: models.pendingText() ?? settings.model ?? props.model(),
     provider: models.promptProvider(),
     onSubmit: submit,

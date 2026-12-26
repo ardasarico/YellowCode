@@ -54,7 +54,7 @@ export type InputBlockProps = {
   history?: Accessor<Draft[]>
   // The running session's permission mode; auto shows nothing.
   permissionMode?: string | null
-  // The agent's id, which colors the model's name.
+  // The id of the agent the shown model belongs to, which colors its name.
   agent?: string
 }
 

@@ -228,11 +228,15 @@ export function useModels(
       toModel(pickModel(next.id))
     } else setPending(next)
   }
+  // The provider the next message goes to.
+  const nextAgent = (): { id: AgentKindId; name: string } => {
+    const model = pendingModel()
+    if (!model) return props.agent
+    return props.models?.added().find(({ id }) => id === model.provider) ?? { id: model.provider, name: model.provider }
+  }
   const pendingText = () => {
     const model = pendingModel()
-    if (!model) return null
-    const name = props.models?.added().find(({ id }) => id === model.provider)?.name ?? model.provider
-    return `${model.label} · ${name}`
+    return model && `${model.label} · ${nextAgent().name}`
   }
   // The levels of the model the session uses; `levels` leaves out the ones the agent sets from a message.
   const efforts = () => effortsOf(props.provider.models(), settings.model ?? props.model())
@@ -269,6 +273,7 @@ export function useModels(
     // Another provider's model, which the next message switches to.
     pending: pendingModel,
     pendingText,
+    nextAgent,
     current: currentModel,
     // By provider, for a list on the screen; `known` reads the catalog again.
     groups: () => modelGroups(catalogs()),

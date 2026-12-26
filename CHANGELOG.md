@@ -14,6 +14,7 @@
 ### Fixed
 
 - When an update through pnpm fails, YellowCode says why.
+- After you pick another provider's model, the prompt shows that provider's name and color.
 
 ## 0.9.0
 
