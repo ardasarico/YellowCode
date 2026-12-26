@@ -60,6 +60,17 @@
   more than 5 GB, YellowCode asks whether to delete the oldest.
 - The accents of the light themes are darker.
 
+### Security
+
+Update if you open projects that others wrote. In earlier versions:
+
+- A project's hooks, plugins and MCP servers could run as soon as a session started in its folder. They now wait for your
+  yes to the folder. The same goes for agent files.
+- A permission could be given without seeing all of it: a long command or change was cut with no way to read the rest, an
+  "always" named only the first of its rules, and Codex could show another command than the one it asked about.
+- Ctrl+Enter or Alt+Enter, or an Enter meant for the prompt, could answer a permission with yes.
+- A subagent kept its wider permission mode after you narrowed your session's.
+
 ### Lost with this update
 
 - A project's memory starts empty. The old files stay in `~/.yellowcode/memory/`, in folders named the old way.
