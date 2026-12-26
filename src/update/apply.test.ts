@@ -126,7 +126,7 @@ test("a failed pnpm update says why, though pnpm tells it in its normal output",
   const script = "echo ' ERR_PNPM_SOME_CODE  No room left'; echo; echo 'Run it again.'; exit 1"
   const spawn = spyOn(Bun, "spawn").mockReturnValue(real(["sh", "-c", script], { stdout: "pipe", stderr: "pipe" }))
   try {
-    await expect(installPackage("pnpm", "0.0.0-never")).rejects.toThrow("exited with 1: No room left")
+    expect(await failure(installPackage("pnpm", "0.0.0-never"))).toContain("exited with 1: No room left")
   } finally {
     spawn.mockRestore()
   }
