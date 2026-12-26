@@ -9,7 +9,7 @@ import { thirdPartyLicenses } from "./licenses.ts"
 const GITHUB = "ardasarico/YellowCode"
 const REPO = join(import.meta.dir, "..")
 const LICENSE = join(REPO, "LICENSE")
-const DESCRIPTION = "Terminal UI for coding agents"
+const DESCRIPTION = "A terminal app for coding agents"
 const LICENSES = "THIRD_PARTY_LICENSES.txt"
 const COMMON = {
   description: DESCRIPTION,
