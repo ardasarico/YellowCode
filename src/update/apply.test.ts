@@ -111,11 +111,22 @@ test("the lock of an update that was quit is taken over, a running one's is not"
 test("a package manager runs in the home folder, not in the one YellowCode was opened in", async () => {
   // Stood in for by `true`, so no package manager runs. The version does not exist, in case one ever did.
   const real = Bun.spawn
-  const standIn = real(["true"], { stderr: "pipe" })
+  const standIn = real(["true"], { stdout: "pipe", stderr: "pipe" })
   const spawn = spyOn(Bun, "spawn").mockReturnValue(standIn)
   try {
     await installPackage("pnpm", "0.0.0-never")
     expect(spawn.mock.calls[0]?.[1]).toMatchObject({ cwd: homedir() })
+  } finally {
+    spawn.mockRestore()
+  }
+})
+
+test("a failed pnpm update says why, though pnpm tells it in its normal output", async () => {
+  const real = Bun.spawn
+  const script = "echo ' ERR_PNPM_SOME_CODE  No room left'; echo; echo 'Run it again.'; exit 1"
+  const spawn = spyOn(Bun, "spawn").mockReturnValue(real(["sh", "-c", script], { stdout: "pipe", stderr: "pipe" }))
+  try {
+    await expect(installPackage("pnpm", "0.0.0-never")).rejects.toThrow("exited with 1: No room left")
   } finally {
     spawn.mockRestore()
   }

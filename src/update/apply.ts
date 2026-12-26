@@ -279,10 +279,12 @@ function alreadyInstalled(version: string): boolean {
   }
 }
 
-// npm ends with where its log is; what went wrong is its first line after the codes. Others say it last.
-function reasonIn(stderr: string): string {
+// npm ends with where its log is; what went wrong is its first line after the codes. pnpm says it in its normal
+// output, on the line with its code. Others say it last.
+function reasonIn(stderr: string, stdout: string): string {
   const npm = /^npm (?:error|ERR!) (?!code |syscall |errno |path |dest )(.+)$/m.exec(stderr)?.[1]
-  return npm ?? stderr.trim().split("\n").at(-1) ?? ""
+  const pnpm = /ERR_PNPM_\w+\s+(.+)$/m.exec(`${stderr}\n${stdout}`)?.[1]
+  return npm ?? pnpm ?? stderr.trim().split("\n").at(-1) ?? ""
 }
 
 export async function installPackage(method: Method, version: string): Promise<void> {
@@ -292,13 +294,17 @@ export async function installPackage(method: Method, version: string): Promise<v
     cwd: homedir(),
     env: process.env,
     stdin: "ignore",
-    stdout: "ignore",
+    stdout: "pipe",
     stderr: "pipe",
   })
   const timer = setTimeout(() => child.kill(), 10 * 60 * 1000)
-  const [code, stderr] = await Promise.all([child.exited, new Response(child.stderr).text()])
+  const [code, stderr, stdout] = await Promise.all([
+    child.exited,
+    new Response(child.stderr).text(),
+    new Response(child.stdout).text(),
+  ])
   clearTimeout(timer)
-  if (code !== 0) throw new Error(`${command.join(" ")} exited with ${code}: ${reasonIn(stderr)}`)
+  if (code !== 0) throw new Error(`${command.join(" ")} exited with ${code}: ${reasonIn(stderr, stdout)}`)
 }
 
 // Installs the release with the tool YellowCode came from; the new version runs from the next start.
