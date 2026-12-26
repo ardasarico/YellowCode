@@ -509,6 +509,9 @@ opencode and Pi models carry their own provider as a prefix, as in `anthropic/cl
 
 Shift+← and Shift+→ walk your favorites across providers, or the models of the provider in use while you have none.
 
+The prompt shows the model with its provider's logo, and the provider's name while you switch to another one. A terminal
+that cannot draw images, tmux included, shows the name instead of the logo.
+
 A model of the provider in use switches in place. A model of another provider starts a new session on that provider,
 and the conversation moves there as text with your next message:
 

@@ -1,4 +1,4 @@
-import { type BoxRenderable, type KeyBinding, type RGBA, TextAttributes } from "@opentui/core"
+import type { BoxRenderable, KeyBinding, RGBA } from "@opentui/core"
 import { type Accessor, createSignal, onMount, Show } from "solid-js"
 import { readClipboard } from "../input/clipboard.ts"
 import { loadImage } from "../input/image-file.ts"
@@ -10,10 +10,8 @@ import { settings } from "../settings/settings.ts"
 import { effortColor } from "../theme/brand.ts"
 import { syntaxStyle, theme } from "../theme/theme.ts"
 import { type Submission, useCompletion } from "./completion.ts"
-import { agentColor } from "./agent-color.ts"
-import { modelName } from "./format.ts"
-import { cut } from "../text.ts"
 import { ImageStrip } from "./image-strip.tsx"
+import { ModelLabel, modelLabelParts, type ModelOwner } from "./provider-mark.tsx"
 import { filledPadding, SuggestionList } from "./suggestion-list.tsx"
 import { animated, useTicker } from "./ticker.ts"
 import { InputEdge, UltracodeWord } from "./ultracode.tsx"
@@ -54,8 +52,8 @@ export type InputBlockProps = {
   history?: Accessor<Draft[]>
   // The running session's permission mode; auto shows nothing.
   permissionMode?: string | null
-  // The id of the agent the shown model belongs to, which colors its name.
-  agent?: string
+  // The provider the shown model belongs to.
+  owner?: ModelOwner
 }
 
 // `modes` are the agent's, which say what kind of mode it is.
@@ -123,15 +121,14 @@ export function InputBlock(props: InputBlockProps) {
     if (props.draft) completion.restore(props.draft)
   })
   const modelLabel = () => {
-    if (!props.model) return ""
     const word = modeWord(props.permissionMode ?? null, props.provider.modes())
     const modeWidth = word ? Bun.stringWidth(word.text) + 2 : 0
-    return cut(modelName(props.model), props.width - 2 * TILE_PADDING - rightWidth() - modeWidth)
+    return modelLabelParts(props.model, props.owner, props.width - 2 * TILE_PADDING - rightWidth() - modeWidth)
   }
   const unfold = () =>
     completion.unfoldable() &&
     unfoldHint() !== "" &&
-    Bun.stringWidth(modelLabel()) + 2 + unfoldHint().length + rightWidth() <= props.width - 2 * TILE_PADDING
+    modelLabel().width + 2 + unfoldHint().length + rightWidth() <= props.width - 2 * TILE_PADDING
 
   return (
     <box ref={(element) => (block = element)} flexDirection="column" flexShrink={0} width={props.width}>
@@ -196,9 +193,7 @@ export function InputBlock(props: InputBlockProps) {
                   </text>
                 )}
               </Show>
-              <text fg={agentColor(props.agent ?? "")} attributes={TextAttributes.BOLD} wrapMode="none">
-                {modelLabel()}
-              </text>
+              <ModelLabel parts={modelLabel()} owner={props.owner} background={theme.tile ?? theme.background} />
             </box>
             <box flexDirection="row">
               <Show when={unfold()}>

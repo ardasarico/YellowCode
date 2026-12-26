@@ -35,7 +35,7 @@ export function createModelSource(deps: {
 }): ModelSource {
   const { live, asks, switcher, sends, knobs, definitions } = deps
   return {
-    added: deps.added,
+    added: () => deps.added().map(({ id, name }) => ({ id, name, shortName: deps.runnerById(id)?.kind.shortName })),
     listed: listedRows,
     ensure: deps.ensure,
     agents: () => definitions().filter((one) => one.active),

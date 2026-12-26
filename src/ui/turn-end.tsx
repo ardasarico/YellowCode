@@ -1,10 +1,4 @@
 import { overridable } from "../mods/overridable.tsx"
-import { NativeImage } from "@opentui/core"
-import { readFileSync } from "node:fs"
-import clawdPng from "../../assets/claude-clawd.png" with { type: "file" }
-import codexPng from "../../assets/codex-mark.png" with { type: "file" }
-import ocDarkPng from "../../assets/opencode-mark-dark.png" with { type: "file" }
-import ocLightPng from "../../assets/opencode-mark-light.png" with { type: "file" }
 import { createContext, createSignal, Match, Show, Switch, useContext } from "solid-js"
 import type { Totals } from "../changes/changed-file.ts"
 import type { TurnEnd } from "../session/types.ts"
@@ -14,18 +8,8 @@ import { Counts } from "./changes/file-row.tsx"
 import { countText } from "./changes/rows.ts"
 import { formatClock, formatDuration, plural } from "./format.ts"
 import { cut } from "../text.ts"
-import { blank, drawsMarks, onBackground, trackImage } from "./images.ts"
-
-// Each mark belongs to the agent's maker and is shown only to say which agent answered. YellowCode is not a product of
-// Anthropic, OpenAI or opencode.
-const asset = (path: string) => NativeImage.decode(readFileSync(path))
-const CLAWD = asset(clawdPng)
-const CODEX = asset(codexPng)
-const MARKS: Record<string, { dark: NativeImage; light: NativeImage }> = {
-  claude: { dark: CLAWD, light: CLAWD },
-  codex: { dark: CODEX, light: CODEX },
-  opencode: { dark: asset(ocDarkPng), light: asset(ocLightPng) },
-}
+import { drawsMarks } from "./images.ts"
+import { ProviderMark } from "./provider-mark.tsx"
 
 // The id of the agent whose chat this is.
 export const AgentOfChat = createContext<() => string>()
@@ -66,12 +50,6 @@ function TurnEndRowBase(props: TurnEndRowProps) {
     return `${retries > 0 ? ` · after ${retries} ${retries === 1 ? "retry" : "retries"}` : ""} · ${duration()}`
   }
   const agent = useContext(AgentOfChat)
-  const mark = () => {
-    const marks = MARKS[agent?.() ?? ""]
-    if (!marks) return null
-    const { r, g, b } = theme.canvas
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.5 ? marks.light : marks.dark
-  }
   const error = () => {
     const part = last()
     return part && !part.interrupted && part.error ? (part.error.split("\n")[0] ?? "") : null
@@ -88,19 +66,7 @@ function TurnEndRowBase(props: TurnEndRowProps) {
         fallback={
           <box flexDirection="row" gap={1}>
             <Show when={drawsMarks()} fallback={<text fg={theme.success}>✓</text>}>
-              <Show when={mark()}>
-                {(image) => (
-                  <Show when={!blank()} fallback={<box width={2} height={1} flexShrink={0} />}>
-                    <image
-                      ref={trackImage}
-                      source={onBackground(image(), theme.background)}
-                      width={2}
-                      height={1}
-                      flexShrink={0}
-                    />
-                  </Show>
-                )}
-              </Show>
+              <ProviderMark provider={agent?.() ?? ""} background={theme.background} />
             </Show>
             <text fg={theme.text}>{`done in ${duration()} · ${clock()}`}</text>
           </box>

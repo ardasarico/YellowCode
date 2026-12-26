@@ -1,6 +1,6 @@
 import type { ModMode } from "../mods/api.ts"
 import { overridable } from "../mods/overridable.tsx"
-import { RGBA, TextAttributes } from "@opentui/core"
+import { RGBA } from "@opentui/core"
 import { useTerminalDimensions } from "@opentui/solid"
 import {
   type Accessor,
@@ -24,10 +24,9 @@ import { modeOf } from "../agent/modes.ts"
 import type { Usage } from "../session/types.ts"
 import { effortColor } from "../theme/brand.ts"
 import { syntaxStyle, theme } from "../theme/theme.ts"
-import { agentColor } from "./agent-color.ts"
 import { useCompletion } from "./completion.ts"
 import { ContextRing } from "./figures.tsx"
-import { formatTokens, modelName } from "./format.ts"
+import { formatTokens } from "./format.ts"
 import { cut } from "../text.ts"
 import { ImageStrip } from "./image-strip.tsx"
 import {
@@ -41,6 +40,7 @@ import {
 import { levelColor } from "./meters.tsx"
 import { type NewLines, NewLinesPill } from "./new-lines-pill.tsx"
 import type { Notice, Span } from "./notice.ts"
+import { ModelLabel, modelLabelParts, type ModelOwner } from "./provider-mark.tsx"
 import { SuggestionList } from "./suggestion-list.tsx"
 import { animated, useTicker } from "./ticker.ts"
 import { EDGE_GAP } from "./layout.ts"
@@ -288,8 +288,7 @@ function shellsLabel(count: number): string {
 
 export type StatusLineProps = {
   model: string | null
-  // The id of the agent the shown model belongs to, which colors its name.
-  agent?: string
+  owner?: ModelOwner
   context: Usage["context"]
   frame: number
   width: number
@@ -304,29 +303,26 @@ export type StatusLineProps = {
 function InfoLineBase(props: StatusLineProps) {
   const mode = () => modeWord(props.mode?.id ?? null, props.modes)
   const modeWidth = () => (mode() ? Bun.stringWidth(mode()?.text ?? "") + 2 : 0)
-  const label = () =>
-    props.model ? cut(modelName(props.model), props.width - 2 - modeWidth() - contextWidth(props.context)) : ""
+  const room = () => props.width - 2 - modeWidth() - contextWidth(props.context)
   const shells = () => (props.shells && props.shells.count > 0 ? props.shells : null)
   const counterWidth = () => {
     const counter = shells()
     if (!counter) return 0
     return SHELLS_GAP.length + shellsLabel(counter.count).length + (counter.selected ? SELECTED_HINT.length : 0)
   }
-  // The effort goes first when the line is too narrow, so the model name is cut only when it does not fit alone.
+  // The provider's name goes first when the line is too narrow, then the effort, so the model name is cut only when it
+  // does not fit alone.
   const effort = () => {
     const level = settings.effort
     if (!level) return null
-    const fits =
-      modeWidth() + Bun.stringWidth(label()) + `  effort ${level}`.length + 2 + contextWidth(props.context) <=
-      props.width
-    return fits ? level : null
+    return modelLabelParts(props.model, props.owner, room(), 0).width + `  effort ${level}`.length <= room()
+      ? level
+      : null
   }
-  const leftWidth = () =>
-    modeWidth() +
-    Bun.stringWidth(label()) +
-    (effort() ? `  effort ${effort()}`.length : 0) +
-    (settings.ultracode ? "  ultracode".length : 0) +
-    counterWidth()
+  const afterWidth = () =>
+    (effort() ? `  effort ${effort()}`.length : 0) + (settings.ultracode ? "  ultracode".length : 0) + counterWidth()
+  const label = () => modelLabelParts(props.model, props.owner, room(), room() - afterWidth())
+  const leftWidth = () => modeWidth() + label().width + afterWidth()
   const hint = () => {
     if (props.asking) return null
     const counter = shells()
@@ -350,9 +346,7 @@ function InfoLineBase(props: StatusLineProps) {
             </text>
           )}
         </Show>
-        <text fg={agentColor(props.agent ?? "")} attributes={TextAttributes.BOLD} wrapMode="none">
-          {label()}
-        </text>
+        <ModelLabel parts={label()} owner={props.owner} background={theme.background} />
         <Show when={effort()}>
           {(level) => (
             <text wrapMode="none">
@@ -490,7 +484,7 @@ function PromptBarBase(props: PromptBarProps) {
       </Show>
       <InfoLine
         model={props.model}
-        agent={props.agent}
+        owner={props.owner}
         context={props.context}
         frame={frame()}
         width={inner()}

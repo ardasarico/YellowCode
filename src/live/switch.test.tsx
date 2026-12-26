@@ -287,11 +287,13 @@ test("a pending model of another provider has that provider's name and color in 
   const { pickOther, screen, spans } = await app()
   expect(await screen()).toContain("Message One")
   await pickOther()
-  expect(await screen()).toContain("Message Two")
+  const switching = await screen()
+  expect(switching).toContain("Message Two")
+  expect(switching).toContain("big · Two")
   expect(agentColor("Two").equals(agentColor("One"))).toBe(false)
   expect(
     spans()
-      .find((span) => span.text.includes("big · Two"))
+      .find((span) => span.text.trim() === "big")
       ?.fg.equals(agentColor("Two")),
   ).toBe(true)
 })

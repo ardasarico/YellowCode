@@ -27,7 +27,7 @@ export type KnobActions = Pick<Agent, "setMode" | "setModel" | "setEffort" | "se
 
 export type ModelSource = {
   // In /providers order.
-  added: () => { id: AgentKindId; name: string }[]
+  added: () => { id: AgentKindId; name: string; shortName?: string | undefined }[]
   // Null while the catalog has no list of the provider.
   listed: (id: AgentKindId) => ModelRow[] | null
   // Lists the provider's models into the catalog; never rejects.
@@ -229,14 +229,10 @@ export function useModels(
     } else setPending(next)
   }
   // The provider the next message goes to.
-  const nextAgent = (): { id: AgentKindId; name: string } => {
+  const nextAgent = (): { id: AgentKindId; name: string; shortName?: string | undefined } => {
     const model = pendingModel()
     if (!model) return props.agent
     return props.models?.added().find(({ id }) => id === model.provider) ?? { id: model.provider, name: model.provider }
-  }
-  const pendingText = () => {
-    const model = pendingModel()
-    return model && `${model.label} · ${nextAgent().name}`
   }
   // The levels of the model the session uses; `levels` leaves out the ones the agent sets from a message.
   const efforts = () => effortsOf(props.provider.models(), settings.model ?? props.model())
@@ -272,7 +268,6 @@ export function useModels(
   return {
     // Another provider's model, which the next message switches to.
     pending: pendingModel,
-    pendingText,
     nextAgent,
     current: currentModel,
     // By provider, for a list on the screen; `known` reads the catalog again.
