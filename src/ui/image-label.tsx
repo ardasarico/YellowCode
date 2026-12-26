@@ -43,7 +43,7 @@ let cached = 0
 const found = new Map<string, boolean>()
 // When a file was last not there; it is read again after RETRY_MS, as the agent may write it later.
 const missing = new Map<string, number>()
-const RETRY_MS = 5000
+export const RETRY_MS = 5000
 
 function read(image: ChatImage): Uint8Array | null {
   try {
@@ -137,15 +137,17 @@ export function loadImage(image: ChatImage): ImageFile {
   return { bytes: entry.bytes, size: entry.shrinking() ? null : (entry.size ?? null) }
 }
 
-// A video is only named in the chat, and plays from its file in the large view.
+// The chat shows a video's first frame, and it plays from its file in the large view.
 export const isVideo = (image: ChatImage): image is ChatImage & { path: string } =>
   !image.data && image.path !== null && isVideoPath(image.path)
 
-// Null when the file is not there.
-export function videoSize(path: string): number | null {
+// Null when the file is not there. `key` changes when the file is written again.
+export function videoFile(path: string): { bytes: number; key: string } | null {
   const stat = statSync(path, { throwIfNoEntry: false })
-  return stat?.isFile() ? stat.size : null
+  return stat?.isFile() ? { bytes: stat.size, key: `${path}:${stat.mtimeMs}:${stat.size}` } : null
 }
+
+export const videoSize = (path: string): number | null => videoFile(path)?.bytes ?? null
 
 export const sizeText = (bytes: number) =>
   bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`

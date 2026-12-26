@@ -4,7 +4,7 @@ import { theme } from "../theme/theme.ts"
 import { decodeImage } from "./image-label.tsx"
 import { blank, type Cell, cellOf, createShown, sameCell, trackImage } from "./images.ts"
 
-const TILE_ROWS = 6
+export const TILE_ROWS = 6
 const OPEN = "↵ enlarge"
 
 export function ImageTile(props: {

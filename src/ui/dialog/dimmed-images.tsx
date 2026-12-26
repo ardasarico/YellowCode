@@ -1,29 +1,7 @@
-import { type ImageRenderable, type NativeImage, RGBA } from "@opentui/core"
+import { type NativeImage, RGBA } from "@opentui/core"
 import { createMemo, createSignal, For, onCleanup, Show } from "solid-js"
 import { theme } from "../../theme/theme.ts"
-import { filled, SCRIM, tracked, underScrim } from "../images.ts"
-
-type Rect = { x: number; y: number; width: number; height: number }
-
-function intersect(a: Rect, b: Rect): Rect {
-  const x = Math.max(a.x, b.x)
-  const y = Math.max(a.y, b.y)
-  const width = Math.max(0, Math.min(a.x + a.width, b.x + b.width) - x)
-  const height = Math.max(0, Math.min(a.y + a.height, b.y + b.height) - y)
-  return { x, y, width, height }
-}
-
-const area = (rect: Rect) => rect.width * rect.height
-
-// The image's box as far as it is on screen: every ancestor that clips its children clips it too.
-function shownRect(element: ImageRenderable): Rect {
-  let rect: Rect = { x: element.screenX, y: element.screenY, width: element.width, height: element.height }
-  for (let parent = element.parent; parent; parent = parent.parent) {
-    if (parent.overflow === "visible") continue
-    rect = intersect(rect, { x: parent.screenX, y: parent.screenY, width: parent.width, height: parent.height })
-  }
-  return rect
-}
+import { area, filled, intersect, type Rect, SCRIM, shownRect, tracked, underScrim } from "../images.ts"
 
 // The parts of `rect` the panel leaves free, without overlap: a terminal image is drawn above cells, so it must not
 // reach the panel. Above and below take the whole width, left and right the rows beside the panel.

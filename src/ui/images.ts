@@ -66,6 +66,28 @@ export function cellOf(element: Renderable): Cell | null {
 
 export const sameCell = (a: Cell | null, b: Cell | null) => a?.width === b?.width && a?.height === b?.height
 
+export type Rect = { x: number; y: number; width: number; height: number }
+
+export function intersect(a: Rect, b: Rect): Rect {
+  const x = Math.max(a.x, b.x)
+  const y = Math.max(a.y, b.y)
+  const width = Math.max(0, Math.min(a.x + a.width, b.x + b.width) - x)
+  const height = Math.max(0, Math.min(a.y + a.height, b.y + b.height) - y)
+  return { x, y, width, height }
+}
+
+export const area = (rect: Rect) => rect.width * rect.height
+
+// An element's box as far as it is on screen: every ancestor that clips its children clips it too.
+export function shownRect(element: Renderable): Rect {
+  let rect: Rect = { x: element.screenX, y: element.screenY, width: element.width, height: element.height }
+  for (let parent = element.parent; parent; parent = parent.parent) {
+    if (parent.overflow === "visible") continue
+    rect = intersect(rect, { x: parent.screenX, y: parent.screenY, width: parent.width, height: parent.height })
+  }
+  return rect
+}
+
 // An image goes to the terminal with the pixels it is shown with; a larger one is megabytes per image.
 export function createShown(
   image: () => NativeImage | undefined,

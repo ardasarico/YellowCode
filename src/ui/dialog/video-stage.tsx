@@ -2,19 +2,13 @@ import type { MouseEvent, VideoRenderable } from "@opentui/core"
 import { createSignal, onMount, Show } from "solid-js"
 import { log } from "../../log/log.ts"
 import { theme } from "../../theme/theme.ts"
+import { formatPosition } from "../format.ts"
 import { animated } from "../ticker.ts"
 import { PAD_X } from "./list-view.tsx"
 
 const STEP_S = 5
 
 type Meta = { width: number; height: number; duration: number; hasAudio: boolean }
-
-const clock = (seconds: number) => {
-  const whole = Math.floor(seconds)
-  const [hours, minutes, rest] = [Math.floor(whole / 3600), Math.floor(whole / 60) % 60, whole % 60]
-  const tail = String(rest).padStart(2, "0")
-  return hours > 0 ? `${hours}:${String(minutes).padStart(2, "0")}:${tail}` : `${minutes}:${tail}`
-}
 
 // The player's state and controls. It starts silent, and opens no sound device until the sound is first turned on.
 export function createPlayer(onNotice: (text: string) => void) {
@@ -94,9 +88,9 @@ export function VideoStage(props: { path: string; player: Player; width: number 
   const [source, setSource] = createSignal<string>()
   onMount(() => setSource(props.path))
   const duration = () => props.player.meta()?.duration ?? 0
-  const left = () => ` ${props.player.playing() ? "▶" : "‖"} ${clock(props.player.second())} `
+  const left = () => ` ${props.player.playing() ? "▶" : "‖"} ${formatPosition(props.player.second())} `
   const right = () =>
-    ` ${clock(duration())}${props.player.meta()?.hasAudio ? (props.player.muted() ? "  sound off" : "  sound on") : ""}`
+    ` ${formatPosition(duration())}${props.player.meta()?.hasAudio ? (props.player.muted() ? "  sound off" : "  sound on") : ""}`
   const bar = () => Math.max(0, props.width - Bun.stringWidth(left()) - Bun.stringWidth(right()))
   const filled = () => (duration() > 0 ? Math.min(bar(), Math.round((props.player.second() / duration()) * bar())) : 0)
   return (

@@ -212,13 +212,14 @@ It does not open while the agent waits for your answer or another dialog is open
 
 ## Images and videos
 
-Images an agent writes in its reply show in the chat, and Enter or a click opens one in a large view. A video shows as a
-line with its name and size, `▶ demo.mp4 · 14 MB`, and plays only in the large view: Space plays and pauses, ←→ go 5
-seconds back and forward, a click on the line under the video goes to that place, and `m` turns the sound on, which is off
-at first. `o` opens the file in your own player, and Esc closes the view and stops the video.
+Images an agent writes in its reply show in the chat, and Enter or a click opens one in a large view. A video shows its
+first frame with its name, length and size under it, `▶ demo.mp4 · 0:42 · 14 MB`, and plays in the large view: Space
+plays and pauses, ←→ go 5 seconds back and forward, a click on the line under the video goes to that place, and `m`
+turns the sound on, which is off at first. `o` opens the file in your own player, and Esc closes the view and stops the
+video.
 
-MP4 and MOV files with H.264 video play, with AAC sound. Others, such as the HEVC videos most phones record, open with
-`o`. With Motion on Reduced a video waits for Space.
+MP4 and MOV files with H.264 video play, with AAC sound. Others, such as the HEVC videos most phones record, show as a
+line without a picture and open with `o`. With Motion on Reduced a video waits for Space.
 
 ## When the agent asks
 

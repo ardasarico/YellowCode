@@ -17,6 +17,8 @@
   take the text color.
 - Many texts in the app are easier to read: notes in `/settings`, descriptions of commands, `/help` and errors. When a
   limit runs out can now be set to Continue after reset, which was called Wait and go on.
+- A video in the chat shows its first frame, with its length and size under it. Enter or a click plays it in the large
+  view.
 
 ### Fixed
 

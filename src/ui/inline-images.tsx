@@ -2,8 +2,9 @@ import type { ImageRenderable, NativeImage } from "@opentui/core"
 import { createSignal, Index, Show } from "solid-js"
 import type { ChatImage } from "../session/types.ts"
 import { theme } from "../theme/theme.ts"
-import { createDecoded, ImageLabel, labelId, loadImage } from "./image-label.tsx"
+import { createDecoded, ImageLabel, isVideo, labelId, loadImage } from "./image-label.tsx"
 import { blank, type Cell, cellOf, covered, createShown, sameCell, trackImage } from "./images.ts"
+import { InlineVideo } from "./inline-video.tsx"
 
 const MAX_ROWS = 16
 const GAP = 2
@@ -89,6 +90,8 @@ export function InlineImages(props: {
   lines: ChatImage[][]
   offset: number
   width: number
+  // The most rows a video takes.
+  rows?: number
   selection?: string | null
   onOpen?: (id: string) => void
 }) {
@@ -118,14 +121,20 @@ export function InlineImages(props: {
                   const value = id()
                   if (value) props.onOpen?.(value)
                 }
+                const shared = () => ({
+                  id: id(),
+                  width: slot(),
+                  selected: id() !== undefined && props.selection === id(),
+                  onOpen: props.onOpen && id() ? open : undefined,
+                })
+                const video = () => {
+                  const shown = image()
+                  return isVideo(shown) ? shown : null
+                }
                 return (
-                  <InlineImage
-                    id={id()}
-                    image={image()}
-                    width={slot()}
-                    selected={id() !== undefined && props.selection === id()}
-                    onOpen={props.onOpen && id() ? open : undefined}
-                  />
+                  <Show when={video()} fallback={<InlineImage image={image()} {...shared()} />}>
+                    {(shown) => <InlineVideo image={shown()} rows={props.rows ?? MAX_ROWS} {...shared()} />}
+                  </Show>
                 )
               }}
             </Index>

@@ -1,6 +1,6 @@
 import { overridable } from "../mods/overridable.tsx"
 import type { BorderCharacters, TextRenderable } from "@opentui/core"
-import { createEffect, createSignal, Index, mergeProps, onCleanup, onMount, Show } from "solid-js"
+import { createEffect, createMemo, createSignal, Index, mergeProps, onCleanup, onMount, Show } from "solid-js"
 import type { SettingChange } from "../agent/settings.ts"
 import type { Command } from "../input/commands.ts"
 import { highlightRanges } from "../input/token.ts"
@@ -9,11 +9,14 @@ import { theme } from "../theme/theme.ts"
 import { agentColor } from "./agent-color.ts"
 import { FoldHint } from "./fold-hint.tsx"
 import { printable } from "../text.ts"
-import { ImageLabels, labelId, videosOf } from "./image-label.tsx"
+import { labelId, videosOf } from "./image-label.tsx"
 import { withoutVideoPaths } from "../input/video.ts"
-import { ImageTile } from "./image-tile.tsx"
+import { ImageTile, TILE_ROWS } from "./image-tile.tsx"
+import { InlineImages } from "./inline-images.tsx"
 
 const COLLAPSED_ROWS = 8
+// A first guess, until the row knows its own.
+const VIDEO_WIDTH = 40
 const BAR = "▌"
 export const barChars: BorderCharacters = {
   topLeft: BAR,
@@ -92,6 +95,10 @@ function UserMessageRowBase(props: UserMessageRowProps) {
   onCleanup(() => text?.off("line-info-change", update))
   createEffect(() => props.onOverflow(props.item.id, overflowing()))
 
+  const videos = createMemo(() => {
+    const sent = videosOf(props.item.text)
+    return sent.length > 0 ? [sent] : []
+  })
   const queued = () => (props.item.queue ? `  ${[props.item.queue, props.hint].filter(Boolean).join(" · ")}` : "")
   const change = () => (props.item.images.length === 0 ? (props.settingChange?.(props.item.text.trim()) ?? null) : null)
 
@@ -148,10 +155,12 @@ function UserMessageRowBase(props: UserMessageRowProps) {
             </Index>
           </box>
         </Show>
-        <ImageLabels
+        <InlineImages
           itemId={props.item.id}
-          images={videosOf(props.item.text)}
+          lines={videos()}
           offset={props.item.images.length}
+          width={VIDEO_WIDTH}
+          rows={TILE_ROWS}
           selection={props.selection}
           onOpen={props.onOpenImage}
         />
