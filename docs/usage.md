@@ -3,7 +3,7 @@
 ## Requirements
 
 - macOS or Linux. On Windows, run it inside WSL. Linux with musl, such as Alpine, is not supported yet.
-- At least one [supported provider](../README.md#supported-providers), installed and logged in. For Claude Code, that
+- At least one [supported provider](#providers), installed and logged in. For Claude Code, that
   means `claude` is on your `PATH`; for Codex, `codex`; for opencode, `opencode` 2 or newer; for Pi, `pi`; for GitHub
   Copilot, `copilot` 1.0.129 or newer; for Grok Build, `grok` 2.0.25 or newer.
 - YellowCode is tested with Claude Code 2.1.293, Codex 0.165.0, opencode 2.2.0, Pi 1.4.0 and newer. An older one still
