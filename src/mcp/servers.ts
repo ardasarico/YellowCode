@@ -119,7 +119,7 @@ function readText(path: string): string | null | { problem: string } {
     fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK)
   } catch (error) {
     if (error instanceof Error && "code" in error && error.code === "ENOENT") return null
-    return { problem: `${path} cannot be read` }
+    return { problem: `${path} can't be read` }
   }
   try {
     const stat = fstatSync(fd)
@@ -133,7 +133,7 @@ function readText(path: string): string | null | { problem: string } {
     if (read > MAX_BYTES) return { problem: `${path} is larger than 1 MB` }
     return buffer.toString("utf8", 0, read)
   } catch {
-    return { problem: `${path} cannot be read` }
+    return { problem: `${path} can't be read` }
   } finally {
     closeSync(fd)
   }
@@ -265,6 +265,6 @@ export function writeServer(path: string, name: string, entry: Record<string, un
     saveFile(target, `${JSON.stringify(json, null, 2)}\n`, mode === undefined ? undefined : mode & 0o777)
     return { ok: true, replaced, fingerprint: fingerprintOf(servers) }
   } catch (error) {
-    return { ok: false, problem: `cannot write ${path}: ${errorText(error)}` }
+    return { ok: false, problem: `couldn't write ${path}: ${errorText(error)}` }
   }
 }

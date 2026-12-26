@@ -60,7 +60,7 @@ const ENDS: Record<string, "done" | "error"> = { completed: "done", failed: "err
 const STOPS: Record<string, string> = {
   max_tokens: "stopped: the answer reached the model's length limit",
   max_turn_requests: "stopped: the turn reached its limit of model requests",
-  refusal: "refused to go on with this message",
+  refusal: "refused to continue with this message",
 }
 
 // Every line of the agent gives at least one event.

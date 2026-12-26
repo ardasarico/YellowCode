@@ -10,7 +10,7 @@ import { type Rpc } from "./transport.ts"
 import { RpcError } from "../shared/json-rpc.ts"
 import { page, resultOf, threadStartResult, turn, type ThreadStart } from "./wire/thread.ts"
 
-const REFUSED = "Cannot rewind the conversation to this prompt"
+const REFUSED = "Can't rewind the chat to this prompt"
 // app-server's words for a thread with legacy history.
 const LEGACY = /only supports paginated threads/
 

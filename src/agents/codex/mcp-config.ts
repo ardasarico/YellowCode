@@ -103,8 +103,8 @@ export function ownServers(reply: unknown): Map<string, OwnServer> {
 const otherKind = (name: string) =>
   `Codex has its own ${name} of another kind, so ${name} is off here. Remove it from Codex's config to use the shared one.`
 const unreplaceable = (name: string) =>
-  `Codex has its own ${name} with settings the shared one cannot replace, so ${name} is off here. Remove it from Codex's config to use the shared one.`
-const noSse = (name: string) => `Codex cannot connect to an SSE server, so ${name} is off here.`
+  `Codex has its own ${name} with settings the shared one can't replace, so ${name} is off here. Remove it from Codex's config to use the shared one.`
+const noSse = (name: string) => `Codex can't connect to an SSE server, so ${name} is off here.`
 
 // An empty value is the nearest to taking a key away: an env variable or header goes out empty, and an
 // env_http_headers entry with no variable name sends no header.

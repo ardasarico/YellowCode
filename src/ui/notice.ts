@@ -102,7 +102,7 @@ function waitText(state: NoticeState, until: number): Span {
   const left = until - state.now
   const time = left < 60_000 ? `${Math.max(0, Math.ceil(left / 1000))}s` : formatUntil(left)
   const limit = warning ? `${limitName(warning.type)} limit` : "Limit"
-  return { text: `${limit} reached · goes on in ${time} · esc cancels`, fg: theme.warning }
+  return { text: `${limit} reached · continues in ${time} · esc cancels`, fg: theme.warning }
 }
 
 function warningText(usage: Usage, now: number): Span | null {
@@ -122,7 +122,7 @@ function warningText(usage: Usage, now: number): Span | null {
 
 function leftSpans(state: NoticeState): Span[] {
   if (state.quitArmed)
-    return [quitHint(), ...(state.limitWait === null ? [] : [{ text: " · nothing goes on then", fg: theme.muted }])]
+    return [quitHint(), ...(state.limitWait === null ? [] : [{ text: " · this also stops the wait", fg: theme.muted }])]
   if (state.rewindArmed) return [rewindHint()]
   if (state.note) return [{ text: state.note, fg: theme.muted }]
   if (state.held) return [{ text: `${state.agent} withdrew the request`, fg: theme.muted }]
@@ -138,9 +138,8 @@ function leftSpans(state: NoticeState): Span[] {
   const warning = state.limits ? warningText(state.usage, state.now) : null
   if (warning) return [warning]
   if (state.asking) return []
-  if (live && state.goingBack) return [{ text: "Going back in the conversation…", fg: theme.muted }]
-  if (live && state.compacting !== null)
-    return [{ text: `Compacting conversation… ${state.compacting}s`, fg: theme.muted }]
+  if (live && state.goingBack) return [{ text: "Going back in the chat…", fg: theme.muted }]
+  if (live && state.compacting !== null) return [{ text: `Compacting chat… ${state.compacting}s`, fg: theme.muted }]
   if (state.readOnly !== null) return [{ text: `${state.readOnly} · read-only transcript`, fg: theme.muted }]
   if (live) return state.status === "starting" ? [startingNotice(state.agent)] : []
   const replay = state.replay

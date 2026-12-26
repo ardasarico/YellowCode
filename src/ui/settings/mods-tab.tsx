@@ -405,7 +405,7 @@ export function ModsTab(props: { api: TabApi; host: ModHost; agent: AgentOption;
     else if (mod && id === "install") void install(mod)
     else if (mod && id === "folder")
       void openPath(`${homePath("mods")}/${mod.id}`).then((opened) => {
-        if (!opened) props.api.notify("Could not open the folder")
+        if (!opened) props.api.notify("Couldn't open the folder")
       })
   }
 
@@ -428,7 +428,7 @@ export function ModsTab(props: { api: TabApi; host: ModHost; agent: AgentOption;
           ? props.host.reload(entry.id)
           : id === "folder"
             ? openPath(entry.folder).then((opened) => {
-                if (!opened) props.api.notify("Could not open the folder")
+                if (!opened) props.api.notify("Couldn't open the folder")
               })
             : null
     done?.catch((error: unknown) => props.api.notify(errorText(error)))
@@ -452,7 +452,7 @@ export function ModsTab(props: { api: TabApi; host: ModHost; agent: AgentOption;
         const mod = listedFor(row)
         if (mod) return listedDetail(mod, width, props.agent, props.agents)
         return row.id === RETRY
-          ? [text("retry", [{ text: "The mod list could not be fetched and none is cached.", fg: theme.text }])]
+          ? [text("retry", [{ text: "The mod list couldn't be fetched and none is cached.", fg: theme.text }])]
           : []
       }}
       actions={(row) => {

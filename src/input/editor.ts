@@ -133,7 +133,7 @@ export async function editText(
     const start = performance.now()
     const code = await runEditor(editor, file)
     if (stopped) return { problem: `Stopped waiting for ${editor.name}, the ${what} is unchanged` }
-    if (code === null) return { problem: `Could not start ${editor.name}, see $VISUAL and $EDITOR` }
+    if (code === null) return { problem: `Couldn't start ${editor.name}, see $VISUAL and $EDITOR` }
     if (code !== 0) return { problem: `${editor.name} ended with an error, the ${what} is unchanged` }
     const text = readFileSync(file, "utf8")
     if (text === before && !known(editor) && performance.now() - start < AT_ONCE_MS)

@@ -314,7 +314,7 @@ async function replayMode(file: string) {
   const speed = parseSpeed(values.speed ?? "1")
   if (speed === null) fail(`Invalid speed "${values.speed}"; see yellowcode --help`)
   const recording = await loadRecording(file).catch((error: unknown) => {
-    fail(error instanceof RecordingError ? `Cannot load replay: ${error.message}` : String(error))
+    fail(error instanceof RecordingError ? `Couldn't load replay: ${error.message}` : String(error))
   })
   // A replay is a Claude recording.
   const replay = claude.replay(recording, speed, firstSession)
@@ -368,7 +368,7 @@ const startAsks = createStartAsks({
   settled: (outcome) =>
     noticeRewind(
       outcome.kind === "failed"
-        ? `Cannot put the files back: ${outcome.reason}`
+        ? `Couldn't put the files back: ${outcome.reason}`
         : outcome.kind === "done"
           ? keptNotice(outcome.kept)
           : null,
@@ -543,7 +543,7 @@ const limitWait = createRoot(() =>
       live.store.event({
         type: "notice",
         level: "warning",
-        text: "The limit is still out after its reset, so nothing goes out by itself any more",
+        text: "The limit is still full after its reset, so YellowCode stopped waiting. Send your message again later.",
         at: Date.now(),
       }),
   }),
@@ -620,7 +620,7 @@ const forkLive: NonNullable<AppProps["onFork"]> = ({ title, typed, at }) => {
     })
     .catch((error: unknown) => {
       log.error("cannot open a copy", error)
-      setControlProblem({ text: `Cannot open a copy: ${errorText(error)}` })
+      setControlProblem({ text: `Couldn't open a copy: ${errorText(error)}` })
     })
   return true
 }
@@ -679,7 +679,7 @@ function rename(session: SessionStore, title: string): void {
 
 function notEarlier(error: unknown): void {
   log.error("cannot load earlier conversation", error)
-  setControlProblem({ text: `Cannot read the earlier messages: ${errorText(error)}` })
+  setControlProblem({ text: `Couldn't read the earlier messages: ${errorText(error)}` })
 }
 
 // One read at a time: the top of the chat and the search in it both ask for what comes before. The search asks for many

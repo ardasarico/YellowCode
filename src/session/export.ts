@@ -84,7 +84,7 @@ export function exportFileName(title: string, date: Date): string {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 48)
-  return `${slug || "conversation"}-${date.toISOString().slice(0, 10)}.md`
+  return `${slug || "chat"}-${date.toISOString().slice(0, 10)}.md`
 }
 
 // The name, or the first `<stem>-<n><ext>` from 2 on that no file in `cwd` has.

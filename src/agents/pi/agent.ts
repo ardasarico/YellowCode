@@ -93,7 +93,7 @@ const now = () => Date.now()
 const later = notBuilt("Pi")
 
 // Pi runs /compact over its own RPC command; get_commands does not list it.
-const COMPACT = commandRow("compact", "Summarize the conversation to free up context", {
+const COMPACT = commandRow("compact", "Summarize the chat to free up context", {
   argumentHint: "[instructions]",
   builtin: true,
 })
@@ -166,7 +166,7 @@ async function open(
   const pi = client(deps.spawn(cwd, args, env))
   try {
     const state = stateOf(await pi.command("get_state"))
-    if (!state) throw new Error("Pi gave a state YellowCode cannot read")
+    if (!state) throw new Error("Pi gave a state YellowCode can't read")
     return { pi, state }
   } catch (error) {
     const failure = await startFailure("Pi", pi.exited, error)
@@ -530,7 +530,7 @@ async function start(options: StartOptions, deps: Deps): Promise<PiAgent> {
       const copied =
         entry === null ? null : forked.safeParse(await pi.command("fork", { entryId: entry }).catch(() => null))
       const reopened = copied?.success && !copied.data.cancelled ? stateOf(await pi.command("get_state")) : null
-      if (!reopened) throw new Error("Pi could not copy the session at that prompt")
+      if (!reopened) throw new Error("Pi couldn't copy the session at that prompt")
       deps.prompts.add(reopened.sessionId, [...deps.prompts.read(session)])
       state = reopened
       session = reopened.sessionId
@@ -594,7 +594,7 @@ async function start(options: StartOptions, deps: Deps): Promise<PiAgent> {
     const copied = forked.safeParse(await pi.command("fork", { entryId: entry }))
     if (!copied.success || copied.data.cancelled) throw new Error("Pi did not go back")
     const next = stateOf(await pi.command("get_state"))
-    if (!next) throw new Error("Pi gave a state YellowCode cannot read")
+    if (!next) throw new Error("Pi gave a state YellowCode can't read")
     deps.prompts.add(next.sessionId, [...deps.prompts.read(session)])
     session = next.sessionId
     told = []
@@ -774,7 +774,7 @@ async function start(options: StartOptions, deps: Deps): Promise<PiAgent> {
   // The same session goes on in a new pi.
   async function restart(saved: RestartOptions): Promise<Outcome> {
     if (!ended || closed) return { ok: false, problem: "Pi is still running" }
-    if (options.ephemeral) return { ok: false, problem: "Pi kept no copy of this session to go on with" }
+    if (options.ephemeral) return { ok: false, problem: "Pi has no saved copy of this session to continue" }
     tell({ type: "starting", at: now() })
     try {
       if (saved.mcpServers) options = { ...options, mcpServers: saved.mcpServers, ownMcp: saved.ownMcp }

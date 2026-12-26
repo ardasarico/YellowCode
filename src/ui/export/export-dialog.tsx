@@ -31,7 +31,7 @@ export function ExportDialog(props: {
   })
   return (
     <Dialog
-      title={naming() ? "Export conversation › Save to file" : "Export conversation"}
+      title={naming() ? "Export chat › Save to file" : "Export chat"}
       sections={
         naming()
           ? [{ title: "File name", rows: [{ id: "save", label: `${name()}▏`, typing: true }] }]

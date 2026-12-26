@@ -187,14 +187,14 @@ export function addProvider(provider: AgentKindId): void {
 export function removeProvider(provider: AgentKindId, inUse: AgentKindId): string | null {
   const added = settings.providers ?? []
   if (!added.includes(provider)) return null
-  if (provider === inUse) return "cannot remove the provider in use"
-  if (added.length === 1) return "cannot remove the last provider"
+  if (provider === inUse) return "can't remove the provider in use"
+  if (added.length === 1) return "can't remove the last provider"
   // Another window may have removed the others.
   change("providers", (saved = added) => {
     const left = saved.filter((one) => one !== provider)
     return left.length > 0 ? left : saved
   })
-  return settings.providers?.includes(provider) === true ? "cannot remove the last provider" : null
+  return settings.providers?.includes(provider) === true ? "can't remove the last provider" : null
 }
 
 // The model a start opens. A provider that is not added runs only the session it was opened for, so its models are

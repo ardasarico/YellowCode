@@ -194,7 +194,7 @@ export function ContextDialog(props: { load: () => Promise<ContextReport>; total
         if (shown && props.total !== undefined) return totalOf(shown, props.total, bar())
         if (shown) return sectionsOf(shown, open(), bar())
         const failed = problem()
-        return message(failed ? `Could not read the context: ${failed}` : "Reading the context…")
+        return message(failed ? `Couldn't read the context: ${failed}` : "Reading the context…")
       })()}
       footer={
         props.total === undefined

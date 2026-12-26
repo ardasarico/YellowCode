@@ -71,7 +71,7 @@ export function createPutBack(capture: Capture, cwd: string) {
   const inTurn = (work: () => Promise<PutBack>): Promise<PutBack> => {
     const next = queue.then(work).catch((error: unknown): PutBack => {
       log.warn("file not put back", String(error))
-      return { kind: "failed", reason: "could not read the snapshots" }
+      return { kind: "failed", reason: "couldn't read the snapshots" }
     })
     queue = next
     return next
@@ -91,7 +91,7 @@ export function createPutBack(capture: Capture, cwd: string) {
     const beforeAt = Date.now()
     const point = capture.snapshot()
     const safety = await point
-    if (!safety) return { kind: "failed", reason: "could not take a snapshot" }
+    if (!safety) return { kind: "failed", reason: "couldn't take a snapshot" }
     let used = false
     try {
       const found = await work(snapshots, safety)

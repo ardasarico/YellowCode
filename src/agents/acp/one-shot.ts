@@ -55,7 +55,7 @@ async function answer(
   const { branches } = profile
   // The conversation as it is now: the session goes on meanwhile.
   const carried = from && !branches ? options.copy?.() : undefined
-  if (from && !branches && !carried) throw new Error("there is no conversation to ask about")
+  if (from && !branches && !carried) throw new Error("there is no chat to ask about")
   const folder = ownFolder()
 
   let over = false

@@ -8,7 +8,7 @@ import { resultOf } from "./wire/thread.ts"
 
 // Codex has no command list of its own; these are the ones YellowCode runs through its requests. Skills join them.
 export const CODEX_COMMANDS: CommandRow[] = [
-  commandRow("compact", "Summarize the conversation to free up context", { builtin: true }),
+  commandRow("compact", "Summarize the chat to free up context", { builtin: true }),
 ]
 
 const GROUPS: Record<string, SkillRow["group"]> = {

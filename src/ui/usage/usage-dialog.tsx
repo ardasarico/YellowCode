@@ -227,7 +227,7 @@ export function UsageDialog(props: {
       plan: last?.limits.plan ?? null,
       asOf: !fresh && last && limits.length > 0 ? formatClock(last.at) : null,
       pending: result === undefined && (reads === "now" || (id === props.inUse && props.report !== undefined)),
-      failed: typeof result === "string" ? `Could not read them: ${result}` : null,
+      failed: typeof result === "string" ? `Couldn't read them: ${result}` : null,
       reads,
       fresh,
     }

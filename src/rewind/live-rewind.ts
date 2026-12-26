@@ -439,7 +439,7 @@ export function createCapture(cwd: string): Capture {
     },
     (error: unknown) => {
       log.warn("snapshots off", String(error))
-      reason = "could not set up the snapshot store"
+      reason = "couldn't set up the snapshot store"
       return null
     },
   )

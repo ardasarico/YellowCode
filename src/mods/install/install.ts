@@ -152,7 +152,7 @@ function tarLinks(tar: Uint8Array): string[] {
   for (let at = 0; at + 512 <= tar.length && tar[at] !== 0;) {
     const written = field(at + 124, 12).trim() || "0"
     // Past a size that does not read, the headers after it are not found, links among them.
-    if (!/^[0-7]+$/.test(written)) throw new Error("the download's file list cannot be read")
+    if (!/^[0-7]+$/.test(written)) throw new Error("the download's file list can't be read")
     const size = Number.parseInt(written, 8)
     const type = tar[at + 156]
     if (type === 0x31 || type === 0x32) {

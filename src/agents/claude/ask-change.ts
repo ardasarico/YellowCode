@@ -18,7 +18,7 @@ const WHY: Record<Problem, string> = {
   missing: "is not there",
   binary: "is binary",
   large: "is too large to compare",
-  unreadable: "cannot be read",
+  unreadable: "can't be read",
 }
 
 const unix = (text: string) => text.replaceAll("\r\n", "\n")
@@ -131,7 +131,7 @@ function cell({ new_source, cell_id, edit_mode = "replace" }: z.output<typeof ce
   if (edit_mode === "delete") {
     const notes = [`deletes ${named}`]
     return old === null
-      ? { hunks: null, notes: [...notes, "no diff: the cell cannot be read"] }
+      ? { hunks: null, notes: [...notes, "no diff: the cell can't be read"] }
       : { hunks: wholeFile(old, "-"), notes }
   }
   const notes = [`replaces ${named}`]

@@ -149,7 +149,7 @@ export function useShownTitle(props: TitleProps, runsBuiltin: (text: string) => 
         // A name for the conversation before a /clear would name the new one.
         if (asked !== props.session.conversation) return
         if (next) setName(next.title)
-        else say("Could not make a name · type one after /rename")
+        else say("Couldn't make a name · type one after /rename")
       })
     return true
   }

@@ -158,7 +158,7 @@ export function RewindDialog(
       note("shells", `Keeps later changes from ${plural(shells.length, "background shell")}: ${shells.join(", ")}`)
     const outside = [...new Set(later.flatMap((point) => point.outside))]
     if (dry && dry.stays.length > 0)
-      note("stays", named(`Cannot bring back ${plural(dry.stays.length, "file")}`, dry.stays, inner()))
+      note("stays", named(`Can't bring back ${plural(dry.stays.length, "file")}`, dry.stays, inner()))
     else if (!dry && outside.length > 0)
       note("outside", `Keeps ${plural(outside.length, "file")} outside the project: ${outside.join(", ")}`)
     if (dry && dry.unsure.length > 0) note("unsure", named("Changed while a command ran", dry.unsure, inner()))
@@ -171,7 +171,7 @@ export function RewindDialog(
         ],
       })
     if (unchecked().has(at)) {
-      const text = "Could not check the files · Enter checks them again"
+      const text = "Couldn't check the files · Enter checks them again"
       lines.push({ id: "unchecked", spans: [{ text: cut(text, inner()), fg: theme.warning }] })
     }
     if (waiting()) note("waiting", "Checking files…")
@@ -237,7 +237,7 @@ export function RewindDialog(
             ...fileLines(lost.paths, MAX_LOST, inner()),
             blank("gap"),
             { id: "cancel", label: "Cancel" },
-            { id: "keep", label: "Rewind, keep files", value: "conversation only" },
+            { id: "keep", label: "Rewind, keep files", value: "chat only" },
             { id: "lose", label: "Rewind and lose them", value: "/redo until your next message" },
           ],
         },
@@ -247,8 +247,8 @@ export function RewindDialog(
           {
             title: "",
             rows: [
-              { id: "rewind", label: "Rewind", value: `conversation and ${fileCount()}` },
-              { id: "keep", label: "Rewind, keep files", value: "conversation only" },
+              { id: "rewind", label: "Rewind", value: `chat and ${fileCount()}` },
+              { id: "keep", label: "Rewind, keep files", value: "chat only" },
               // Before the first prompt there is nothing to copy.
               ...(props.onFork && index() > 0
                 ? [{ id: "fork", label: "Open a copy from here", value: "files stay as they are now" }]

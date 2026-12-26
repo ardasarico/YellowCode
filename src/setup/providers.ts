@@ -71,6 +71,6 @@ export async function runProvidersCommand(known: KnownProvider[]): Promise<numbe
     return [...picked.filter((id) => next.includes(id)), ...next.filter((id) => !picked.includes(id))]
   }
   if (!saveChange("providers", update, settings).saved)
-    exit("Could not save settings.json, so the providers did not change.")
+    exit("Couldn't save settings.json, so the providers did not change.")
   return 0
 }

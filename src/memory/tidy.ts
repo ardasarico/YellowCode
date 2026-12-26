@@ -91,7 +91,7 @@ export function applyTidy(folder: string, answer: string): Tidied {
     if (saved.ok) continue
     restore(folder)
     rmSync(join(folder, BEFORE), { recursive: true, force: true })
-    return { ok: false, problem: `${memory.name} could not be written: ${saved.problem}` }
+    return { ok: false, problem: `${memory.name} couldn't be written: ${saved.problem}` }
   }
   return { ok: true, written: written.size, deleted: deleted.length }
 }

@@ -72,7 +72,7 @@ export function createPlayer(onNotice: (text: string) => void) {
         if (audio()) {
           setAudio(false)
           setMuted(true)
-          onNotice("The sound could not be turned on")
+          onNotice("The sound couldn't be turned on")
           if (!video?.ready) video?.play()
           return
         }
@@ -104,7 +104,7 @@ export function VideoStage(props: { path: string; player: Player; width: number 
       when={!props.player.failed()}
       fallback={
         <box flexGrow={1} paddingX={PAD_X} justifyContent="center" alignItems="center">
-          <text fg={theme.text}>This video cannot be played here</text>
+          <text fg={theme.text}>This video can't be played here</text>
           <text fg={theme.panelMuted}>
             YellowCode plays MP4 and MOV files with H.264 video. Press o to open it in your player.
           </text>

@@ -101,7 +101,7 @@ test("a window's saves keep what another one put in the same lists, and take it 
 
 test("the last provider another window left stays", () => {
   anotherSaved({ providers: ["codex"] })
-  expect(removeProvider("codex", "claude")).toBe("cannot remove the last provider")
+  expect(removeProvider("codex", "claude")).toBe("can't remove the last provider")
   expect(loadSettings().settings.providers).toEqual(["codex"])
 })
 

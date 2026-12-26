@@ -132,7 +132,7 @@ export function ImageView(props: {
       if (shown) {
         setNotice("")
         void openImage(shown).then((opened) => {
-          if (!opened) setNotice("Could not open it")
+          if (!opened) setNotice("Couldn't open it")
         })
       }
     } else if (key.name === "escape") props.onClose()

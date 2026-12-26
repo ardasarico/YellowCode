@@ -108,7 +108,7 @@ export function createKnobs(deps: {
     const kept = keptAcross(from, rows)
     if (kept === null) return { ok: true, note: null }
     if (kept.id !== null) return set(kept.id)
-    return { ok: false, problem: `YellowCode cannot start ${kind.name} in ${from?.label.toLowerCase()} mode` }
+    return { ok: false, problem: `YellowCode can't start ${kind.name} in ${from?.label.toLowerCase()} mode` }
   }
 
   return {

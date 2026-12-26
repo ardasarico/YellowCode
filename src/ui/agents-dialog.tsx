@@ -57,7 +57,7 @@ export function AgentsDialog(props: {
       writeModel(agent.name, model.provider, modelText(model.ref), props.cwd)
       setNotice("")
     } catch (error) {
-      setNotice(`Could not save the model: ${errorText(error)}`)
+      setNotice(`Couldn't save the model: ${errorText(error)}`)
     }
     setDefinitions(read())
   }
@@ -67,7 +67,7 @@ export function AgentsDialog(props: {
     try {
       path = fileOf(agent.name, props.cwd)
     } catch (error) {
-      setNotice(`Could not make the file: ${errorText(error)}`)
+      setNotice(`Couldn't make the file: ${errorText(error)}`)
       return
     }
     setDefinitions(read())

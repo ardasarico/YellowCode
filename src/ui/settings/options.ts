@@ -88,7 +88,7 @@ const defaultMode = (agent: AgentKindId, modes: ModeRow[]): SettingDefinition =>
   section: "Session",
   label: "Permission mode",
   options: [
-    { value: LAST_MODE, label: "Last used here", note: "The one this project was last used in, except bypass." },
+    { value: LAST_MODE, label: "Last used here", note: "Starts in this project's last mode, but never in bypass." },
     ...modes.map(({ id, label, description }) => ({
       value: id,
       label: /^[a-z]+([A-Z][a-z]+)*$/.test(label) ? capital(label) : label,
@@ -140,7 +140,7 @@ const MOTION = stored<"motion">({
   label: "Motion",
   options: [
     { value: "full", label: "Full" },
-    { value: "reduced", label: "Reduced", note: "Marks, the cat, the title and GIFs stand still." },
+    { value: "reduced", label: "Reduced", note: "Stops animations and GIFs, the cat included." },
   ],
 })
 
@@ -201,11 +201,11 @@ function sessionSetting<K extends keyof SessionSettings>(
 }
 
 const PEER_MESSAGES = sessionSetting("peerMessages", "Incoming messages", [
-  { value: "run", label: "Run" },
+  { value: "run", label: "Run right away" },
   { value: "ask", label: "Ask first" },
 ])
 
-const PEER_VISIBLE = sessionSetting("peerVisible", "Visible to them", [
+const PEER_VISIBLE = sessionSetting("peerVisible", "Show them this session", [
   { value: "yes", label: "Yes" },
   { value: "no", label: "No" },
 ])
@@ -255,7 +255,11 @@ const LIMIT_WAIT = stored<"limitWait">({
   label: "When a limit runs out",
   options: [
     { value: "off", label: "Stop" },
-    { value: "on", label: "Wait and go on", note: "Your message goes out again by itself once the limit is free." },
+    {
+      value: "on",
+      label: "Continue after reset",
+      note: "When the limit resets, YellowCode picks up where it stopped.",
+    },
   ],
 })
 
@@ -266,11 +270,11 @@ const OWN_MCP = stored<"ownMcpServers">({
   section: "Session",
   label: "Providers' own MCP servers",
   options: [
-    { value: "on", label: "On", note: `Each provider also runs the servers in its own config. ${NEXT_SESSION}` },
+    { value: "on", label: "On", note: `Also uses the servers in each provider's own config.\n${NEXT_SESSION}` },
     {
       value: "off",
       label: "Off",
-      note: `Only the shared servers, the mods' and YellowCode's own tools. ${NEXT_SESSION}`,
+      note: `Uses only shared servers, plus tools from YellowCode and your mods.\n${NEXT_SESSION}`,
     },
   ],
 })
@@ -280,8 +284,8 @@ const PLUGINS = stored<"providerPlugins">({
   section: "Session",
   label: "Providers' plugins",
   options: [
-    { value: "on", label: "On", note: `Each provider loads the plugins installed in it. ${NEXT_SESSION}` },
-    { value: "off", label: "Off", note: `Your own skills, hooks and MCP servers stay. ${NEXT_SESSION}` },
+    { value: "on", label: "On", note: `Each provider loads its own plugins.\n${NEXT_SESSION}` },
+    { value: "off", label: "Off", note: `Your own skills, hooks and MCP servers still work.\n${NEXT_SESSION}` },
   ],
 })
 
@@ -293,10 +297,10 @@ const MEMORY = stored<"memory">({
     {
       value: "on",
       label: "On",
-      note: `One memory for this project, shared by every provider; their own stay off. ${NEXT_SESSION}`,
+      note: `One memory for this project, shared by every provider;\ntheir own stay off. ${NEXT_SESSION}`,
     },
-    { value: "provider", label: "Provider's own", note: `Each provider keeps its own memory. ${NEXT_SESSION}` },
-    { value: "off", label: "Off", note: `No memory, neither YellowCode's nor a provider's. ${NEXT_SESSION}` },
+    { value: "provider", label: "Provider's own", note: `Each provider keeps its own memory.\n${NEXT_SESSION}` },
+    { value: "off", label: "Off", note: `No memory, neither YellowCode's nor a provider's.\n${NEXT_SESSION}` },
   ],
 })
 

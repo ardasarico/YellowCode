@@ -70,10 +70,10 @@ export function PlanBand(props: AskViewProps) {
     if (editing) return stopWaiting()
     editing = true
     if (program.wait !== null)
-      setNotice(`Close the file in ${program.name} to go on · ${keyHint("editor") ?? ""} stops waiting`)
+      setNotice(`Close the file in ${program.name} to continue · ${keyHint("editor") ?? ""} stops waiting`)
     const result = await editText(program, `${changed() ?? sent()}\n`, "plan").catch((error: unknown) => {
       log.warn("editing the plan failed", String(error))
-      return { problem: `Could not open ${program.name}` }
+      return { problem: `Couldn't open ${program.name}` }
     })
     editing = false
     if (gone) return

@@ -1,7 +1,7 @@
 import { cut, oneLine } from "../text.ts"
 
 // What an action the agent would run says when no agent is running (a replay or a saved conversation).
-export const SAVED_NOTICE = "Not available in a saved conversation"
+export const SAVED_NOTICE = "Not available in a saved chat"
 // Shown in place of a title when a session has no words to name it by.
 export const NO_PROMPT = "(no prompt)"
 

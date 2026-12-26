@@ -131,7 +131,7 @@ export function MemoryDialog(props: {
             if (!memory) return false
             if (key.name === "e") {
               void openFile(join(props.folder, `${memory.name}.md`)).then((opened) => {
-                if (!opened) setSaid(`${editorName(settings.editor)} could not open it`)
+                if (!opened) setSaid(`${editorName(settings.editor)} couldn't open it`)
               })
               return true
             }

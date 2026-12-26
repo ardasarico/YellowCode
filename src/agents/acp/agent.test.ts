@@ -513,7 +513,7 @@ test("a rewind on Copilot goes on in a new session, with the conversation as tex
   await settle()
   expect(run.texts().at(-1)).toBe("THE CONVERSATION\n\nthree")
   expect(events.flatMap((one) => (one.type === "user" ? [one.text] : [])).at(-1)).toBe("three")
-  expect(notices(events).join()).toContain("goes on in a new one with the conversation as text")
+  expect(notices(events).join()).toContain("this chat continues in a new one")
   await agent.close()
 })
 

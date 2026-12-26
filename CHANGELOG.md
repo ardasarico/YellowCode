@@ -15,9 +15,12 @@
   Copilot and Grok Build have their logo at the end of a turn too.
 - Every provider's model has its maker's brand color, where only Claude Code's had. OpenCode and Grok Build have none and
   take the text color.
+- Many texts in the app are easier to read: notes in `/settings`, descriptions of commands, `/help` and errors. When a
+  limit runs out can now be set to Continue after reset, which was called Wait and go on.
 
 ### Fixed
 
+- The notes of Memory, Providers' own MCP servers and Providers' plugins in `/settings` are no longer cut off.
 - When an update through pnpm fails, YellowCode says why.
 - After you pick another provider's model, the prompt shows that provider's name and color.
 

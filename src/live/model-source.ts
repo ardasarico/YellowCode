@@ -43,9 +43,9 @@ export function createModelSource(deps: {
     carry: (id, model) => {
       const window = rowIn(id, model)?.window
       const label = labelOf(id, model)
-      if (!window) return { ok: false, problem: `${label} has no known context window, so the conversation stays here` }
+      if (!window) return { ok: false, problem: `${label} has no known context window, so the chat stays here` }
       if (handoffBudget(window) === 0)
-        return { ok: false, problem: `${label}'s context window is too small for this conversation` }
+        return { ok: false, problem: `${label}'s context window is too small for this chat` }
       return { ok: true, handoff: buildHandoff(live().store.state, window, deps.cwd) }
     },
     confirm: (id, model, handoff) =>
@@ -62,7 +62,7 @@ export function createModelSource(deps: {
       const old = live()
       // A session left before its first message hands on the conversation it was given.
       const carried = handoff ?? sends.carriedBy(old.store)
-      const said = handoff ? movedNote(handoff, old.runner.kind.name) : "The moved conversation came along"
+      const said = handoff ? movedNote(handoff, old.runner.kind.name) : "The moved chat came along"
       switcher
         .startNew(runner, {
           waits: `switch to ${runner.kind.name}`,

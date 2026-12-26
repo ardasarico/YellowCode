@@ -86,7 +86,7 @@ export function handover(shared: SharedList, ownOn: boolean, env: NodeJS.Process
 // Linux takes at most 128 KB in one argument, and claude gets these names in one.
 const MAX_NAMES_CHARS = 32 * 1024
 
-const UNREAD_NOTICE = "A .mcp.json here could not be read, so Claude Code's own MCP servers are off in this session."
+const UNREAD_NOTICE = "A .mcp.json here couldn't be read, so Claude Code's own MCP servers are off in this session."
 const TOO_MANY_NOTICE =
   "The .mcp.json files here name too many servers, so Claude Code's own MCP servers are off in this session."
 

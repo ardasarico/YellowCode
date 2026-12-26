@@ -54,7 +54,7 @@ export function createRewinds(deps: {
     const session = target.store
     const refused = deps.files.refused(session.state)
     if (refused) {
-      noticeRewind(`Cannot rewind the files: ${refused}`)
+      noticeRewind(`Couldn't rewind the files: ${refused}`)
       return false
     }
     // What comes after it is a turn a kept task started, not one the rewind hides.
@@ -76,7 +76,7 @@ export function createRewinds(deps: {
     const halted = await target.subagents.rewound(undone)
     const agentsStopped = halted.length > 0 ? `Stopped ${halted.join(", ")}, which /redo does not start again` : null
     const stoppedCount = stops.length - failed.length
-    const notStopped = failed.length > 0 ? `Could not stop: ${failed.join(", ")}` : null
+    const notStopped = failed.length > 0 ? `Couldn't stop: ${failed.join(", ")}` : null
     const tasksStopped =
       stoppedCount > 0 ? `Stopped ${stoppedCount} background task${stoppedCount === 1 ? "" : "s"}` : null
     const files = await deps.files.rewind(session.state, rewound.userId, new Set(seen))
@@ -85,7 +85,7 @@ export function createRewinds(deps: {
     // still pending is staged again by goBack on the next send.
     if (files.kind === "failed" || files.kind === "changed") void target.agent.undoCut()
     if (files.kind === "failed") {
-      noticeRewind(sentences([`Cannot rewind the files: ${files.reason}`, tasksStopped, agentsStopped, notStopped]))
+      noticeRewind(sentences([`Couldn't rewind the files: ${files.reason}`, tasksStopped, agentsStopped, notStopped]))
       return false
     }
     if (files.kind === "changed") {
@@ -115,14 +115,14 @@ export function createRewinds(deps: {
     log.info("redo files", files.kind === "done" ? { changed: files.paths.length, kept: files.kept.length } : files)
     if (files.kind === "failed" && redoFailed !== target.store) {
       redoFailed = target.store
-      return noticeRewind(`Cannot bring the files back: ${files.reason} · /redo tries again`)
+      return noticeRewind(`Couldn't bring the files back: ${files.reason} · /redo tries again`)
     }
     redoFailed = null
     target.store.redo()
     const undone = await target.agent.undoCut()
     sends.redone()
     const notUndone = undone.ok ? null : undone.problem
-    if (files.kind === "failed") noticeRewind(sentences([`Cannot bring the files back: ${files.reason}`, notUndone]))
+    if (files.kind === "failed") noticeRewind(sentences([`Couldn't bring the files back: ${files.reason}`, notUndone]))
     else noticeRewind(sentences([files.kind === "done" ? keptNotice(files.kept) : null, notUndone]))
   }
 
@@ -161,7 +161,7 @@ export function createRewinds(deps: {
         .queueRewind(() => redoIn(target))
         .catch((error: unknown) => {
           log.error("redo failed", error)
-          noticeRewind("Cannot bring the conversation back")
+          noticeRewind("Couldn't bring the chat back")
         })
     },
     resume: resumeRewind,

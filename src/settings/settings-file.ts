@@ -194,8 +194,8 @@ export type LoadedSettings = {
   backup: string | null
 }
 
-export const SAVE_PROBLEM = "cannot save settings.json, changes last until you quit"
-export const UNREADABLE_PROBLEM = "cannot read settings.json, changes last until you quit"
+export const SAVE_PROBLEM = "Couldn't save settings.json. Your changes last until you quit."
+export const UNREADABLE_PROBLEM = "Couldn't read settings.json. Your changes last until you quit."
 // Counts failed saves, so every failure can show the notice again after it was cleared.
 const [failedSaves, setFailedSaves] = createSignal(0)
 export { failedSaves }
@@ -333,7 +333,7 @@ export function loadSettings(path = homePath("settings.json"), repair = true): L
   const { settings } = readStored(objectInBroken(text))
   if (!repair) return { settings, problem: "settings.json is broken", backup: null }
   const { saved, backup } = rewrite(path, (raw) => raw ?? {})
-  if (!saved) return { settings, problem: "settings.json is broken, cannot repair it", backup: null }
+  if (!saved) return { settings, problem: "settings.json is broken, couldn't repair it", backup: null }
   // Another window repaired it first.
   if (backup === null) return loadSettings(path)
   return { settings, problem: "settings.json repaired", backup }

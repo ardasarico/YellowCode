@@ -73,11 +73,11 @@ const ULTRACODE_UNAVAILABLE = "Ultracode is not available for this model"
 type Knob = "model" | "effort" | "ultracode" | "thinking" | "permission"
 
 const FAILURES: Record<Knob, string> = {
-  model: "Cannot switch the model",
-  effort: "Cannot change the effort",
-  ultracode: "Cannot change ultracode",
-  thinking: "Cannot change the thinking display",
-  permission: "Cannot set the permission mode",
+  model: "Couldn't switch the model",
+  effort: "Couldn't change the effort",
+  ultracode: "Couldn't change ultracode",
+  thinking: "Couldn't change the thinking display",
+  permission: "Couldn't set the permission mode",
 }
 
 // claude's own text may already say what failed ("Cannot set permission mode to auto: …").

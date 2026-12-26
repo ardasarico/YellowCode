@@ -138,8 +138,8 @@ tool.
 
 Two settings under Other sessions in `/settings` apply to the open session only:
 
-- **Incoming messages**: Run, or Ask first. With Ask first, each message waits for you and is asked like a permission.
-- **Visible to them**: No hides the session from the others, and it takes no messages. It can still send.
+- **Incoming messages**: Run right away, or Ask first. With Ask first, each message waits for you and is asked like a permission.
+- **Show them this session**: No hides the session from the others, and it takes no messages. It can still send.
 
 Only sessions open in YellowCode on this machine take part. Closed sessions, sessions started outside YellowCode and
 other machines do not.

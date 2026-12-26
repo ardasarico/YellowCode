@@ -245,7 +245,7 @@ export function createFileRewind(capture: Capture | null, cwd: string): FileRewi
           return outcome
         } catch (error) {
           log.warn("redo restore failed", String(error))
-          return { kind: "failed", reason: "could not read the snapshots" }
+          return { kind: "failed", reason: "couldn't read the snapshots" }
         }
       }),
 
@@ -304,7 +304,7 @@ export function createFileRewind(capture: Capture | null, cwd: string): FileRewi
           return outcome
         } catch (error) {
           log.warn("unfinished restore not put back", String(error))
-          return { kind: "failed", reason: "could not read the snapshots" }
+          return { kind: "failed", reason: "couldn't read the snapshots" }
         }
       }),
   }
@@ -322,7 +322,7 @@ export function createFileRewind(capture: Capture | null, cwd: string): FileRewi
     const at = prompts.findIndex((item) => item.id === userId)
 
     const safety = await hold()
-    if (!safety) return { kind: "failed", reason: "could not take a snapshot" }
+    if (!safety) return { kind: "failed", reason: "couldn't take a snapshot" }
     const folder = session.info?.cwd || cwd
     const shown = chatPaths(snapshots.root, folder)
     try {
@@ -382,7 +382,7 @@ export function createFileRewind(capture: Capture | null, cwd: string): FileRewi
       }
       if (!save(snapshots, next)) {
         letGo(safety)
-        return { kind: "failed", reason: "could not save what /redo needs" }
+        return { kind: "failed", reason: "couldn't save what /redo needs" }
       }
 
       rewinds = next
@@ -412,7 +412,7 @@ export function createFileRewind(capture: Capture | null, cwd: string): FileRewi
     } catch (error) {
       log.warn("rewind restore failed", String(error))
       if (rewinds?.done.at(-1)?.safety !== safety) letGo(safety)
-      return { kind: "failed", reason: "could not read the snapshots" }
+      return { kind: "failed", reason: "couldn't read the snapshots" }
     }
   }
 
@@ -422,7 +422,7 @@ export function createFileRewind(capture: Capture | null, cwd: string): FileRewi
     if (!snapshots) return { kind: "failed", reason: "the snapshots are gone" }
     const after = lastAfter(state)
     const safety = await hold()
-    if (!safety) return { kind: "failed", reason: "could not take a snapshot" }
+    if (!safety) return { kind: "failed", reason: "couldn't take a snapshot" }
     try {
       // Each path's target, from the R its source names; one the R could not read stays out, so it is kept.
       const files = new Map<string, TreeEntry | null>()

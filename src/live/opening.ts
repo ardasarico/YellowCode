@@ -149,9 +149,9 @@ export function createOpening(deps: {
         await modsFor(runner.kind)
         // oxlint-disable-next-line no-await-in-loop
         const live = await starter.start(runner, starter.options(runner, null), next)
-        const why = error instanceof SignInNeeded ? "is not signed in" : "could not start"
+        const why = error instanceof SignInNeeded ? "is not signed in" : "couldn't start"
         if (said.detail.length > 0) {
-          const text = `Cannot start ${name}: ${said.text}`
+          const text = `Couldn't start ${name}: ${said.text}`
           tellOnce(next, { type: "notice", level: "error", text, detail: said.detail, at: Date.now() })
         }
         return { live, notice: `${name} ${why} · opened ${runner.kind.name}` }
@@ -161,7 +161,7 @@ export function createOpening(deps: {
     }
     if (error instanceof SignInNeeded)
       return fail(`${name} is not signed in. Run \`${error.command}\`, then start YellowCode again.`)
-    return fail([`Cannot start ${name}: ${said.text}`, ...said.detail.map((line) => `  ${line}`)].join("\n"))
+    return fail([`Couldn't start ${name}: ${said.text}`, ...said.detail.map((line) => `  ${line}`)].join("\n"))
   }
 
   return { asked, pick, start }

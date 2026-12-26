@@ -327,7 +327,7 @@ export function createSwitch(deps: SwitchDeps) {
       const said = deps.startProblem(error)
       log.error(`cannot start ${kind.id}`, said.text)
       following?.()
-      const text = `Cannot start ${kind.name}: ${said.text}`
+      const text = `Couldn't start ${kind.name}: ${said.text}`
       setControlProblem({ text })
       // The old session's chat gets the row a crash later in a session has.
       if (said.detail.length > 0)

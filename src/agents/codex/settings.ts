@@ -179,7 +179,7 @@ export function createSettings(rpc: () => Pick<Rpc, "request">, cwd: string) {
       const setting = SETTINGS.find((row) => row.id === id)
       if (!setting) return { ok: false, problem: `Codex has no setting ${id}` }
       const wire = wireOf(setting, value)
-      if (wire === undefined) return { ok: false, problem: `${setting.label} cannot be ${String(value)}` }
+      if (wire === undefined) return { ok: false, problem: `${setting.label} can't be ${String(value)}` }
       try {
         if (version === null) await read()
         return await send(setting, wire)

@@ -87,7 +87,7 @@ export function createSessionList(deps: {
     open: (entry: SessionEntry): void => {
       deps.open(entry).catch((error: unknown) => {
         log.error("cannot open session", error)
-        setControlProblem({ text: `Cannot open the session: ${errorText(error)}` })
+        setControlProblem({ text: `Couldn't open the session: ${errorText(error)}` })
       })
     },
   }

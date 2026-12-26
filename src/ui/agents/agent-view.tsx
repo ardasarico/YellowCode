@@ -295,7 +295,7 @@ export function AgentView(props: {
   const stop = (target: TreeNode, taskId: string) => {
     if (!props.tasks) return showNotice(SAVED_NOTICE)
     void props.tasks.stop(taskId).then((outcome) => {
-      if (!outcome.ok) showNotice(`Cannot stop ${target.name}: ${outcome.problem}`)
+      if (!outcome.ok) showNotice(`Can't stop ${target.name}: ${outcome.problem}`)
     })
   }
 
@@ -346,7 +346,7 @@ export function AgentView(props: {
       const id = current ? childIdOf(current) : null
       if (current && id !== null && stoppable(current))
         void props.childActions?.stop(id).then((outcome) => {
-          if (!outcome.ok) showNotice(`Cannot stop ${current.name}: ${outcome.problem}`)
+          if (!outcome.ok) showNotice(`Can't stop ${current.name}: ${outcome.problem}`)
         })
     } else if (key.name === "x" && props.canStop) {
       const current = node()

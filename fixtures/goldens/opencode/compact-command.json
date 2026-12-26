@@ -89,7 +89,7 @@
           },
           {
             "name": "compact",
-            "description": "Summarize the conversation to free up context",
+            "description": "Summarize the chat to free up context",
             "argumentHint": "",
             "aliases": [],
             "builtin": true,
@@ -152,7 +152,7 @@
           },
           {
             "name": "compact",
-            "description": "Summarize the conversation to free up context",
+            "description": "Summarize the chat to free up context",
             "argumentHint": "",
             "aliases": [],
             "builtin": true,

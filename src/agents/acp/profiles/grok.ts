@@ -66,7 +66,7 @@ function tool(call: Call): Named {
 
 type Loads = { servers: string[] } | { why: string }
 const NO_YES = "its .mcp.json has no yes"
-const UNASKED = "it has MCP servers YellowCode cannot ask you about"
+const UNASKED = "it has MCP servers YellowCode can't ask you about"
 
 // Whether Grok may load the project's things, with the servers it then starts itself: those of every .mcp.json from the
 // session's folder up. The question is about the nearest one, and only about what YellowCode takes of it.

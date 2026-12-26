@@ -416,7 +416,7 @@ function MermaidBlock(props: { token: Tokens.Code; streaming: boolean; width: nu
         <box flexDirection="column">
           <Code token={props.token} streaming={props.streaming} />
           <Show when={known()}>
-            <Note>diagram cannot be drawn</Note>
+            <Note>diagram can't be drawn</Note>
           </Show>
         </box>
       }

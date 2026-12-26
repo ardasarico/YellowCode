@@ -41,13 +41,13 @@ test("a rewind whose files stay takes its cut back, and the conversation stays t
     answer: false,
     calls: [],
     hidden: false,
-    said: "Cannot rewind the files: not now",
+    said: "Couldn't rewind the files: not now",
   })
   expect(await rewound({ kind: "failed", reason: "disk full" })).toEqual({
     answer: false,
     calls: ["cut", "undo"],
     hidden: false,
-    said: "Cannot rewind the files: disk full",
+    said: "Couldn't rewind the files: disk full",
   })
   const changed = { kind: "changed" as const, paths: ["a.txt"], deletes: [], edited: ["a.txt"], unsure: [], stays: [] }
   expect(await rewound(changed)).toMatchObject({ answer: changed, calls: ["cut", "undo"], hidden: false })

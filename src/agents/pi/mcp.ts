@@ -48,7 +48,7 @@ function configOf(server: McpLaunch): Record<string, unknown> {
   }
 }
 
-const noSse = (name: string) => `Pi cannot connect to an SSE server, so ${name} is off here.`
+const noSse = (name: string) => `Pi can't connect to an SSE server, so ${name} is off here.`
 
 // Own list Off takes our stand-in, and with no servers of ours just --no-mcp. A plain start has neither. `untrusted`: the
 // folder, while it has no yes; an older pi then runs none of its own.
@@ -80,7 +80,7 @@ const reported = z.array(z.object({ name: z.string(), why: z.enum(["own", "refus
 const PROBLEMS = {
   own: (name: string) => `Pi's own ${name} is used here; remove it from Pi's mcp.json to use the shared one.`,
   refused: (name: string) => `Pi did not take the settings of ${name}, so it is off here.`,
-  unsupported: (name: string) => `This Pi cannot take the shared servers, so ${name} is off here.`,
+  unsupported: (name: string) => `This Pi can't take the shared servers, so ${name} is off here.`,
 }
 
 // The servers our extension tells of in a notice; null for any other notice.

@@ -140,7 +140,7 @@ test("an ignored file the turn made visible is kept", async () => {
   expect(await rewind(snapshots, [undone])).toEqual({
     restored: [".gitignore"],
     deleted: [],
-    kept: [{ path: "secret.txt", reason: "could not tell it is new" }],
+    kept: [{ path: "secret.txt", reason: "couldn't tell it is new" }],
   })
   expect(read(dir, "secret.txt")).toBe("other key\n")
 })
@@ -151,7 +151,7 @@ test("a file Write reported as an update is not deleted, though no snapshot held
 
   const result = await rewind(snapshots, [undone], { writes: [{ path: "w.txt", kind: "update" }] })
 
-  expect(result.kept).toEqual([{ path: "w.txt", reason: "could not tell it is new" }])
+  expect(result.kept).toEqual([{ path: "w.txt", reason: "couldn't tell it is new" }])
   expect(read(dir, "w.txt")).toBe("written\n")
 })
 
@@ -178,7 +178,7 @@ test("a moved file goes back to its old name, and a moved file edited after the 
   expect(await rewind(snapshots, [undone])).toEqual({
     restored: ["a.txt", "c.txt"],
     deleted: ["b.txt"],
-    kept: [{ path: "d.txt", reason: "could not tell it is new" }],
+    kept: [{ path: "d.txt", reason: "couldn't tell it is new" }],
   })
   expect([read(dir, "a.txt"), read(dir, "c.txt"), read(dir, "d.txt")]).toEqual(["a\n", "c\n", "edited\n"])
 })
@@ -188,7 +188,7 @@ test("an ignored file moved to a name git sees is kept", async () => {
   writeFileSync(join(dir, ".env"), "KEY=1\n")
   const undone = await turn(snapshots, () => renameSync(join(dir, ".env"), join(dir, ".env.bak")))
 
-  expect((await rewind(snapshots, [undone])).kept).toEqual([{ path: ".env.bak", reason: "could not tell it is new" }])
+  expect((await rewind(snapshots, [undone])).kept).toEqual([{ path: ".env.bak", reason: "couldn't tell it is new" }])
   expect(read(dir, ".env.bak")).toBe("KEY=1\n")
 })
 
@@ -201,7 +201,7 @@ test("a .gitignore the turn created is gone before git is asked what is ignored"
   expect(await rewind(snapshots, [undone], { targetAt: 0 })).toEqual({
     restored: [],
     deleted: ["sub/.gitignore"],
-    kept: [{ path: "sub/secret.txt", reason: "could not tell it is new" }],
+    kept: [{ path: "sub/secret.txt", reason: "couldn't tell it is new" }],
   })
 })
 
@@ -279,7 +279,7 @@ test("a file under a folder a snapshot could not read is kept", async () => {
 
   const result = await rewind(snapshots, [undone], { unknown: ["lib/"] })
 
-  expect(result.kept).toEqual([{ path: "lib/new.txt", reason: "could not read it" }])
+  expect(result.kept).toEqual([{ path: "lib/new.txt", reason: "couldn't read it" }])
   expect(read(dir, "lib/new.txt")).toBe("new\n")
 })
 

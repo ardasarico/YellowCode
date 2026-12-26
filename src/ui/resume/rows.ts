@@ -90,6 +90,6 @@ export function resumeSections(
   })
   return [
     { title: found.length > 0 ? "Titles" : "", rows: titles.map(row) },
-    { title: "Conversations", rows: found },
+    { title: "Chats", rows: found },
   ].filter(titled)
 }

@@ -149,7 +149,7 @@ async function start(profile: Profile, options: AcpStart, deps: Deps): Promise<A
     if (!options.copy) throw new Error(`${profile.name} has nothing to copy the session from`)
     copy = options.copy(COPY_WINDOW)
     source = null
-    const text = `${profile.shortName} has the conversation of this copy as text: it knows what was said, and reads files again`
+    const text = `${profile.shortName} gets this copy as text. It knows what was said and reads files again.`
     tell([{ type: "notice", level: "info", text, at: now() }])
   }
 
@@ -327,7 +327,7 @@ async function start(profile: Profile, options: AcpStart, deps: Deps): Promise<A
         const read = opened.safeParse(reply.result)
         const session = read.data?.sessionId ?? id
         if (!read.success || session === null)
-          return reject(new Error(`${profile.name} opened a session YellowCode cannot read`))
+          return reject(new Error(`${profile.name} opened a session YellowCode can't read`))
         const kept =
           id === null ? { binds: launch.binds ?? null, prompts: [], hidden: options.ephemeral } : readKept(session)
         if (id === null) writeKept(session, kept)
@@ -386,7 +386,7 @@ async function start(profile: Profile, options: AcpStart, deps: Deps): Promise<A
   // The agent's own copy of a session, with the prompt ids that go with it.
   async function copied(client: AcpClient, id: string): Promise<string> {
     const made = await profile.branches?.copy(asker(profile, client), id, cwd, cwd)
-    if (!made) throw new Error(`${profile.name} could not copy the session`)
+    if (!made) throw new Error(`${profile.name} couldn't copy the session`)
     writeKept(made, { binds: null, prompts: readKept(id).prompts, hidden: options.ephemeral })
     return made
   }
@@ -605,7 +605,7 @@ async function start(profile: Profile, options: AcpStart, deps: Deps): Promise<A
     if (effort !== null) await pickEffort(next, effort).catch((error: unknown) => untaken("effort", error))
     await pickMode(next, modeOf(before, at.held))
     client.request("session/close", { sessionId: session }).catch(() => undefined)
-    const text = `${profile.shortName} cannot go back in a session, so this goes on in a new one with the conversation as text: it knows what was said, and reads files again. The one before is in /resume`
+    const text = `${profile.shortName} can't rewind a session, so this chat continues in a new one. ${profile.shortName} gets the earlier messages as text and reads files again. The old session is in /resume.`
     tell([{ type: "notice", level: "info", text, at: now() }])
   }
 
@@ -918,7 +918,7 @@ export function acpKind(
     ...(profile.branches
       ? {
           remove: {
-            loses: `${profile.shortName} deletes the conversation for good.`,
+            loses: `${profile.shortName} deletes the chat for good.`,
             run: (ref) => removeSession(profile, merged, ref.id),
             shared: (ref, prompts) => Promise.try(() => sharedWith(ref.id, prompts)),
           },

@@ -82,7 +82,7 @@ function readTheme(path: string, source: ThemeSource): ThemeEntry {
   try {
     text = readFileSync(path, "utf8")
   } catch {
-    return { id, name: id, source, definition: null, problem: "cannot be read" }
+    return { id, name: id, source, definition: null, problem: "can't be read" }
   }
   const json = parseJson(text)
   if (!json.ok) return { id, name: id, source, definition: null, problem: "is not valid JSON" }

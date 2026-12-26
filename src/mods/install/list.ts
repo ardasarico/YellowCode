@@ -33,7 +33,7 @@ const Revoked = z.object({
 })
 
 // What is left of a revoke that cannot be read but still names its mod.
-const Named = z.object({ id: Revoked.shape.id, reason: Revoked.shape.reason.catch("its revoke entry cannot be read") })
+const Named = z.object({ id: Revoked.shape.id, reason: Revoked.shape.reason.catch("its revoke entry can't be read") })
 
 // mods.json also has a "format" number, raised when its meaning changes; nothing is refused over it.
 const ListFile = z.object({ mods: z.array(z.unknown()), revoked: z.array(z.unknown()) })

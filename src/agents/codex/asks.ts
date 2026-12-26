@@ -503,7 +503,7 @@ function elicitationAsk(params: Elicitation, context: Context): Opened {
   if (params.mode === "form" || params.mode === "openai/form" || params.mode === "openaiForm")
     return formAsk(params, context)
   const what = params.mode === "openai/userVerification" ? "to verify who you are" : `a ${params.mode} answer`
-  const notice = `The ${params.serverName} MCP server asked ${what}. YellowCode cannot answer that, so it said no.`
+  const notice = `The ${params.serverName} MCP server asked ${what}. YellowCode can't answer that, so it said no.`
   return { now: DECLINE, events: [{ type: "notice", level: "warning", text: notice, at: 0 }] }
 }
 

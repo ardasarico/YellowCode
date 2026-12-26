@@ -15,7 +15,7 @@ test("own Off replaces pi's MCP only where our stand-in is checked; values stay 
       servers: { S: { command: "node", args: ["s.js"], env: { TOKEN: "$$HOME!x", CMD: "$!rm" } } },
       replace: true,
     },
-    held: [{ name: "E", problem: "Pi cannot connect to an SSE server, so E is off here." }],
+    held: [{ name: "E", problem: "Pi can't connect to an SSE server, so E is off here." }],
   })
   expect(piMcp(given, "2.0.0")).toMatchObject({ flags: ["--no-mcp"], extension: { replace: true } })
   expect(piMcp(given, "1.3.2")).toMatchObject({ flags: [], extension: { replace: false } })

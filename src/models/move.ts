@@ -20,14 +20,14 @@ export function movedNote(handoff: Handoff, from: string): string {
 
 // Asked before a message on a model of another provider moves the conversation. Esc cancels.
 export function moveAsk(id: string, handoff: Handoff, from: string, to: string, model: string): Ask {
-  const left = handoff.leftOut > 0 ? `, ${handoff.leftOut} left out` : ""
+  const left = handoff.leftOut > 0 ? ` (${handoff.leftOut} left out)` : ""
   const { what, stay } = moving(handoff)
   return appAsk("switch", {
     id: `move-${id}`,
     title: `Switch to ${model} · ${to}`,
     target:
-      `A new ${to} session takes over. This conversation goes along as text ahead of your message: ` +
-      `${what}${left}. ${stay ? "Images do not move; tools" : "Tools"} go as summaries. The ${from} session stays in /resume.`,
+      `This chat continues in a new ${to} session. It takes ${what} along as text${left}, and tools as summaries. ` +
+      `${stay ? "Images do not move. " : ""}The ${from} session stays in /resume.`,
     options: [onceOption("switch", "allow", "Switch and send"), onceOption("cancel", "deny", "Cancel")],
   })
 }

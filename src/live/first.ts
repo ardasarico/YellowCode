@@ -75,7 +75,7 @@ export function startFirst({ open, list, send }: FirstStart, deps: Deps): void {
       .open(open)
       .catch((error: unknown) => {
         log.error("cannot open session", error)
-        setControlProblem({ text: `Cannot open the session: ${String(error)}` })
+        setControlProblem({ text: `Couldn't open the session: ${String(error)}` })
       })
       .then(() => {
         if (!send) return
@@ -132,6 +132,6 @@ export function modelNamed(
   const said = near.length > 0 ? `Close: ${list(near)}.` : "/model in YellowCode lists them."
   // Such as one that is not signed in: the name may be its.
   const unread = groups.filter((group) => !group.models?.length).map((group) => group.name)
-  const also = unread.length > 0 ? ` The models of ${unread.join(" and ")} could not be listed.` : ""
+  const also = unread.length > 0 ? ` The models of ${unread.join(" and ")} couldn't be listed.` : ""
   return { problem: `No provider in use has a model ${name}. ${said}${also}` }
 }

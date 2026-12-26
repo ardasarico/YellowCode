@@ -184,14 +184,14 @@ export function CodeView(props: {
       if (shown && shown.text === undefined) {
         setNotice("")
         void openFile(shown.path, shown.line).then((inEditor) => {
-          if (!inEditor) setNotice(`${editorName(settings.editor)} could not open it`)
+          if (!inEditor) setNotice(`${editorName(settings.editor)} couldn't open it`)
         })
       }
     } else if (key.name === "c") {
       const content = text()
       if (content !== null && props.onCopy) {
         setNotice("")
-        void props.onCopy(content).then((copied) => setNotice(copied ? "Copied" : "Could not copy it"))
+        void props.onCopy(content).then((copied) => setNotice(copied ? "Copied" : "Couldn't copy it"))
       }
     } else if (key.name === "escape") props.onClose()
   })
@@ -201,7 +201,7 @@ export function CodeView(props: {
       <box height={1} flexDirection="row" paddingX={PAD_X} flexShrink={0}>
         <text wrapMode="none" flexGrow={1} flexShrink={1}>
           <span style={{ fg: theme.text, bold: true }}>{cutPath(name(), Math.max(10, inner() - 40))}</span>
-          <span style={{ fg: theme.panelMuted }}>{text() === null ? " · cannot be read" : details()}</span>
+          <span style={{ fg: theme.panelMuted }}>{text() === null ? " · can't be read" : details()}</span>
         </text>
         <text wrapMode="none" flexShrink={0} fg={theme.panelMuted}>
           esc

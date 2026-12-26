@@ -12,10 +12,10 @@ const KEY_COLUMN = 12
 
 const COMMANDS: [name: string, what: string][] = [
   ["model", "Another model, of any provider you added"],
-  ["resume", "Go on with an earlier session"],
+  ["resume", "Continue an earlier session"],
   ["diff", "What a turn, the session or git changed"],
-  ["usage", "What is left of your limits"],
-  ["settings", "Settings, and keys of your own"],
+  ["usage", "Your usage limits and when they reset"],
+  ["settings", "Settings and your own shortcuts"],
 ]
 
 // An action without a key has no line.
@@ -44,10 +44,10 @@ export function HelpDialog(props: {
 }) {
   const keys = (): DialogItem[] => [
     ...actionLine("palette", "Search everything you can do and open"),
-    ...actionLine("focus", "To the chat and back, to open or fold what is there"),
+    ...actionLine("focus", "Move between the prompt and the chat"),
     ...actionLine("search", "Search in the chat"),
     ...(props.rewinds ? keyLine("esc esc", "Go back to an earlier prompt, with the files") : []),
-    ...keyLine("↑", "Edit a waiting message, else your earlier ones"),
+    ...keyLine("↑", "Edit a queued message, or bring back an earlier one"),
     ...keyLine("/  @  !", "A command, a file or model, a shell command"),
   ]
   const commands = (): DialogItem[] =>

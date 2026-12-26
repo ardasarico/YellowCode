@@ -224,7 +224,7 @@ export async function installScript(
       stdout: "ignore",
       stderr: "pipe",
     })
-    if (tar.exitCode !== 0) throw new Error(`cannot unpack: ${tar.stderr.toString().trim()}`)
+    if (tar.exitCode !== 0) throw new Error(`couldn't unpack: ${tar.stderr.toString().trim()}`)
     rmSync(join(temp, "release.tar.gz"))
     if (!existsSync(join(temp, "yellowcode"))) throw new Error("the archive holds no yellowcode binary")
     chmodSync(join(temp, "yellowcode"), 0o755)

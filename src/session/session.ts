@@ -1423,12 +1423,12 @@ export function createSession(options?: { idPrefix?: string; starting?: boolean;
     if (!seen) {
       const id = newId("system")
       invalid.set(key, { id, count: 1 })
-      add({ kind: "system", id, text: `Could not read a ${key} message`, level: "warning" }, null)
+      add({ kind: "system", id, text: `Couldn't read a ${key} message`, level: "warning" }, null)
       return
     }
     seen.count += 1
     update(seen.id, (item) => {
-      if (item.kind === "system") item.text = `Could not read ${key} messages (×${seen.count})`
+      if (item.kind === "system") item.text = `Couldn't read ${key} messages (×${seen.count})`
     })
   }
 

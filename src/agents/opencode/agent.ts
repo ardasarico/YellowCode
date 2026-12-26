@@ -924,14 +924,14 @@ async function connect(options: StartOptions, deps: Deps, side = false): Promise
 
   const cut = (before: PromptId) =>
     queueRevert(() =>
-      revert({ type: "staged", message: translator.messageFor(before) }, "opencode did not cut the conversation"),
+      revert({ type: "staged", message: translator.messageFor(before) }, "opencode couldn't cut the chat"),
     )
 
   const undoCut = () =>
     queueRevert(() =>
       cuts.staged() === null
         ? Promise.resolve({ ok: true as const, note: null })
-        : revert({ type: "cleared" }, "opencode did not bring the conversation back"),
+        : revert({ type: "cleared" }, "opencode couldn't bring the chat back"),
     )
 
   // The cut goes in at `before`, staged again if opencode does not hold it (it refused it, or the stage was cleared
@@ -941,13 +941,13 @@ async function connect(options: StartOptions, deps: Deps, side = false): Promise
     return queueRevert(async () => {
       const staged = cuts.staged()
       if (before === null && staged !== null && cuts.opened() === null) {
-        const cleared = await revert({ type: "cleared" }, "opencode did not bring the conversation back")
+        const cleared = await revert({ type: "cleared" }, "opencode couldn't bring the chat back")
         return cleared.ok ? { ok: true } : cleared
       }
       const target = before === null ? staged : translator.messageFor(before)
       // Another client may have committed it already.
       if (target === null || cuts.deleted(target)) return { ok: true }
-      const refused = "Cannot rewind the conversation to this prompt"
+      const refused = "Can't rewind the chat to this prompt"
       if (staged !== target) {
         const done = await revert({ type: "staged", message: target }, refused)
         if (!done.ok) return done
@@ -1492,7 +1492,7 @@ export function opencodeKind(deps: Partial<Deps> = {}): Omit<AgentKind, "start">
       return found ? listSessions(merged.transport(found, cwd), cwd) : []
     },
     remove: {
-      loses: "opencode deletes the conversation for good, with its subagents.",
+      loses: "opencode deletes the chat for good, with its subagents.",
       async run(ref) {
         const transport = await service(process.cwd())
         if (await works(transport, ref.id)) return { ok: false, problem: "opencode is working in this session" }

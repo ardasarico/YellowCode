@@ -703,7 +703,7 @@ export function ChatView(props: ChatViewProps) {
         </Show>
         <Show when={props.earlier}>
           <box marginTop={1}>
-            <Divider text="earlier conversation" />
+            <Divider text="earlier chat" />
           </box>
         </Show>
         <For each={rowIds()}>

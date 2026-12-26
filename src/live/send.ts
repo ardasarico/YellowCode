@@ -191,7 +191,7 @@ export function createSends(deps: SendDeps) {
       .catch((error: unknown) => {
         log.error("cannot send the message", error)
         unsent()
-        setControlProblem({ text: "The message did not go out" })
+        setControlProblem({ text: "Couldn't send your message. Try again." })
       })
     if (startsTurn) turnSend = sending
   }
@@ -264,7 +264,7 @@ export function createSends(deps: SendDeps) {
     }).catch((error: unknown) => {
       log.error("cannot send after the rewind", error)
       giveBack()
-      setControlProblem({ text: "The message did not go out" })
+      setControlProblem({ text: "Couldn't send your message. Try again." })
     })
   }
 

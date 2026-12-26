@@ -121,7 +121,7 @@ export async function runUpdateCommand(args: string[]): Promise<number> {
   const method = installMethod()
   if (method === "none") {
     return fail(
-      "This YellowCode was not installed with install.sh, npm, bun, pnpm or Homebrew, so it cannot update itself.",
+      "This YellowCode was not installed with install.sh, npm, bun, pnpm or Homebrew, so it can't update itself.",
       `Install it with: ${accent(`curl -fsSL ${INSTALL_SCRIPT} | bash`)}`,
     )
   }

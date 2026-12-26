@@ -1141,7 +1141,7 @@ export function App(props: AppProps) {
   const startMessage = (id: string): string | null => {
     const child = children().find((entry) => entry.id === id)
     if (child) {
-      if (!childTakes(child)) return `${child.name} is ${childWord(child)}; it cannot take messages`
+      if (!childTakes(child)) return `${child.name} is ${childWord(child)}; it can't take messages`
       setMessageTo({ id, name: child.name })
       setAgentView(null)
       setFocus("input")
@@ -1152,7 +1152,7 @@ export function App(props: AppProps) {
     const node = topNodes(props.session).find((entry) => entry.id === id)
     if (!node || node.kind !== "agent" || tool?.kind !== "tool") return null
     if (!live()) return SAVED_NOTICE
-    if (!messageable(props.session, node)) return `${node.name} was stopped; it cannot take messages`
+    if (!messageable(props.session, node)) return `${node.name} was stopped; it can't take messages`
     const taskId = taskIdOf(props.session, node)
     if (!taskId) return null
     setMessageTo({ id: taskId, name: node.name })
@@ -1242,7 +1242,7 @@ export function App(props: AppProps) {
   let previewing = false
   const exportText = () =>
     conversationMarkdown(props.session, {
-      title: title()?.title || "Conversation",
+      title: title()?.title || "Chat",
       model: modelName(settings.model ?? props.model() ?? ""),
       cwd: process.cwd(),
       date: new Date(),
@@ -1256,13 +1256,13 @@ export function App(props: AppProps) {
       await Bun.write(path, exportText())
       waitNotice(`Exported to ${relative(path, process.cwd())}`)
     } catch (error) {
-      waitNotice(`Could not save ${name}: ${errorText(error)}`)
+      waitNotice(`Couldn't save ${name}: ${errorText(error)}`)
     }
   }
   const exportToClipboard = async () => {
     setDialog(null)
     const copied = await copyText(exportText())
-    waitNotice(copied ? "Conversation copied" : "Could not copy the conversation")
+    waitNotice(copied ? "Chat copied" : "Couldn't copy the chat")
   }
   // ctrl+o shows the copied report.
   let copiedReport = ""
@@ -1270,7 +1270,7 @@ export function App(props: AppProps) {
     const text = await sessionReport(props, { problem: settingsProblem(), terminal: renderer.capabilities })
     const copied = await copyText(text)
     copiedReport = copied ? text : ""
-    waitNotice(copied ? [REPORT_COPIED, ...hinted("report", "view")].join(" · ") : "Could not copy the report")
+    waitNotice(copied ? [REPORT_COPIED, ...hinted("report", "view")].join(" · ") : "Couldn't copy the report")
   }
   const busy = () =>
     props.rewind !== undefined && props.replay === null && !props.readOnly && props.session.status === "running"
@@ -1299,7 +1299,7 @@ export function App(props: AppProps) {
     const text = selection.getSelectedText()
     if (!text.trim()) return
     void copyText(text).then((copied) => {
-      if (!copied) return waitNotice("Could not copy the selection")
+      if (!copied) return waitNotice("Couldn't copy the selection")
       showToast("Copied")
     })
   }
@@ -1424,7 +1424,7 @@ export function App(props: AppProps) {
       return null
     }
     if (props.rewind?.working?.()) {
-      waitNotice("Rewind waits until the files are back")
+      waitNotice("Your files are still being restored. Try again in a moment.")
       return null
     }
     timelineFrom = null
@@ -1439,7 +1439,7 @@ export function App(props: AppProps) {
   const forkFrom = (userId: string) => {
     const index = userItems().findIndex((item) => item.id === userId)
     const user = userItems()[index]
-    if (!user?.uuid) return waitNotice("This prompt cannot be copied from")
+    if (!user?.uuid) return waitNotice("Can't open a copy from this prompt")
     closeTimeline()
     props.onFork?.({
       title: title()?.title ?? "",
@@ -1690,7 +1690,7 @@ export function App(props: AppProps) {
       key.preventDefault()
       key.stopPropagation()
       props.limitWait?.cancel()
-      waitNotice("Nothing goes on by itself · ↑ brings your message back")
+      waitNotice("Stopped waiting · ↑ brings your message back")
       return
     }
     if (key.name === "escape" && !listOpen() && interruptible()) {
@@ -1882,7 +1882,7 @@ export function App(props: AppProps) {
     // A mod changed a checked text, which makes it no command.
     const command = to || checked ? "" : text.trim()
     if (to && images.length > 0) {
-      waitNotice("Images cannot go to an agent")
+      waitNotice("You can't send images to a subagent")
       return false
     }
     if (to && !text.trim()) return false
@@ -1890,7 +1890,7 @@ export function App(props: AppProps) {
     if (to && child) {
       const given = props.children?.send(childIdOf(child) ?? "", text.trim())
       if (!given?.ok) {
-        waitNotice(given ? `Cannot message ${child.name}: ${given.problem}` : SAVED_NOTICE)
+        waitNotice(given ? `Can't message ${child.name}: ${given.problem}` : SAVED_NOTICE)
         return false
       }
       setMessageTo(null)
@@ -1940,7 +1940,7 @@ export function App(props: AppProps) {
       void props.extensions.skills
         .reload()
         .then((done) =>
-          waitNotice(done.ok ? (done.note ?? "Skills reloaded") : `Could not reload the skills: ${done.problem}`),
+          waitNotice(done.ok ? (done.note ?? "Skills reloaded") : `Couldn't reload the skills: ${done.problem}`),
         )
       return true
     }
@@ -2182,7 +2182,7 @@ export function App(props: AppProps) {
       : messageTo()
         ? `Message @${messageTo()?.name}…`
         : props.readOnly
-          ? "Read-only · a saved conversation"
+          ? "Read-only · a saved chat"
           : props.replay
             ? "Enter sends the next recorded message"
             : ended()
@@ -2209,7 +2209,7 @@ export function App(props: AppProps) {
         width={promptInnerWidth(chatWidth())}
         onCopy={(text) =>
           void copyText(text).then((copied) => {
-            if (!copied) return waitNotice("Could not copy the answer")
+            if (!copied) return waitNotice("Couldn't copy the answer")
             showToast("Copied")
           })
         }
@@ -2807,7 +2807,7 @@ export function App(props: AppProps) {
               }}
               onCopy={(text) => {
                 closeTimeline()
-                void copyText(text).then((copied) => waitNotice(copied ? "Prompt copied" : "Could not copy the prompt"))
+                void copyText(text).then((copied) => waitNotice(copied ? "Prompt copied" : "Couldn't copy the prompt"))
               }}
               onFork={props.onFork && forkFrom}
               onClose={closeTimeline}

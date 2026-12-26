@@ -445,7 +445,7 @@ function startClaude(options: StartOptions, store: SessionStore, bridge: Bridge)
       })
     } catch (error) {
       log.error("cannot start claude", error)
-      endSession(store, { text: "Cannot start Claude Code", detail: [errorText(error)] })
+      endSession(store, { text: "Couldn't start Claude Code", detail: [errorText(error)] })
       return failed(error)
     }
     restartSession(store)
@@ -486,7 +486,7 @@ function startClaude(options: StartOptions, store: SessionStore, bridge: Bridge)
     const id = sessionId(live)
     const first = prompts.at(-1)
     const at = id && first ? await promptParent(transcriptPath(cwd, id), first) : undefined
-    if (!id || at === undefined) return { ok: false, problem: "Cannot rewind the conversation to this prompt" }
+    if (!id || at === undefined) return { ok: false, problem: "Can't rewind the chat to this prompt" }
     log.info("conversation rewound by a restart", { at })
     if (!(await leave(live))) return { ok: false, problem: null }
     const spawn = at === null ? { sessionId: crypto.randomUUID() } : { resume: id, at }
@@ -689,7 +689,7 @@ function startClaude(options: StartOptions, store: SessionStore, bridge: Bridge)
       },
     },
     // Not known yet whether claude takes a rule removal, so every rule reads as not removable.
-    permissions: { remove: () => Promise.resolve({ ok: false, problem: "Claude Code rules cannot be removed here" }) },
+    permissions: { remove: () => Promise.resolve({ ok: false, problem: "Claude Code rules can't be removed here" }) },
     settings: {
       rows: () =>
         current.requests

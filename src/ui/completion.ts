@@ -404,10 +404,10 @@ export function useCompletion(options: CompletionOptions) {
     promptEditing = true
     close()
     if (editor.wait !== null)
-      tellPrompt(`Close the file in ${editor.name} to go on · ${keyHint("editor") ?? ""} stops waiting`, true)
+      tellPrompt(`Close the file in ${editor.name} to continue · ${keyHint("editor") ?? ""} stops waiting`, true)
     const result = await editDraft(editor, chips.draft()).catch((error: unknown) => {
       log.warn("editing the prompt failed", String(error))
-      return `Could not open ${editor.name}`
+      return `Couldn't open ${editor.name}`
     })
     promptEditing = false
     if (typeof result === "string") return tellPrompt(result)

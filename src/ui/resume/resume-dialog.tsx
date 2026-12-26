@@ -128,7 +128,7 @@ export function ResumeDialog(props: { sessions: ResumeSessions; onClose: () => v
     const on = !now.pinned?.some((ref) => rowId(ref) === rowId(entry.ref))
     const problem = props.sessions.manage.pin(entry, on)
     if (problem !== null) {
-      setSaid({ text: `Could not pin it: ${problem}`, bad: true })
+      setSaid({ text: `Couldn't pin it: ${problem}`, bad: true })
       return
     }
     const others = (now.pinned ?? []).filter((ref) => rowId(ref) !== rowId(entry.ref))
@@ -214,7 +214,7 @@ export function ResumeDialog(props: { sessions: ResumeSessions; onClose: () => v
       ...(told || count !== null || left.length > 0 ? [{ id: "gap-said", spans: [] }] : []),
       ...(told ? [line("said", cut(told.text, inner()), told.bad ? theme.warning : theme.panelMuted)] : []),
       ...left.map((why) => line(`skipped-${why}`, cut(why, inner()))),
-      ...(count !== null ? [line("looked", `Searching the conversations… ${count} of ${entries()?.length ?? 0}`)] : []),
+      ...(count !== null ? [line("looked", `Searching the chats… ${count} of ${entries()?.length ?? 0}`)] : []),
     ]
   }
 
@@ -268,7 +268,7 @@ export function ResumeDialog(props: { sessions: ResumeSessions; onClose: () => v
       }
       view={removing() ? "delete" : "resume"}
       search={!removing()}
-      searchPlaceholder={props.sessions.manage ? "Search titles and conversations" : "Search"}
+      searchPlaceholder={props.sessions.manage ? "Search titles and chats" : "Search"}
       initialQuery={kept()}
       initialSelected={removing() ? "cancel" : selected()}
       onQuery={(text) => {
@@ -292,8 +292,8 @@ export function ResumeDialog(props: { sessions: ResumeSessions; onClose: () => v
       }}
       empty={(text) => {
         if (entries() === null) return "Reading the sessions…"
-        if (failed()) return "Could not read the sessions."
-        if (looked() !== null) return "Searching the conversations…"
+        if (failed()) return "Couldn't read the sessions."
+        if (looked() !== null) return "Searching the chats…"
         return text === "" ? "No sessions in this project." : `No sessions match "${text}".`
       }}
     />

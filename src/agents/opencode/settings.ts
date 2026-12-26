@@ -291,7 +291,7 @@ export async function settingRows(transport: Transport, directory: string): Prom
 export async function writeSetting(transport: Transport, id: string, value: SettingValue): Promise<Outcome> {
   const setting = READ_ONLY.find((row) => row.id === id)
   if (id !== "shell" || typeof value !== "string")
-    return { ok: false, problem: setting ? `${setting.label} cannot be changed here` : `opencode has no setting ${id}` }
+    return { ok: false, problem: setting ? `${setting.label} can't be changed here` : `opencode has no setting ${id}` }
   const path = "/api/experimental/config"
   const answer = await act(transport, { method: "PATCH", path, body: { shell: value === OWN_SHELL ? null : value } })
   if (answer?.kind === "ok") return { ok: true, note: null }

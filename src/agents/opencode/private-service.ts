@@ -27,7 +27,7 @@ function keepsProjectOff(version: string): boolean {
 }
 
 const tooOld = (version: string) =>
-  `${version === UNKNOWN_VERSION ? "YellowCode cannot read opencode's version" : `opencode ${version} is installed`}; ` +
+  `${version === UNKNOWN_VERSION ? "YellowCode can't read opencode's version" : `opencode ${version} is installed`}; ` +
   `${OLDEST.join(".")} or newer is needed in a folder you have not trusted. Run \`opencode upgrade\`.`
 
 // The stream is left open: closing it could end a server that writes later.

@@ -195,7 +195,7 @@ export function ChangesWindow(props: {
         .then((diff) => {
           if (mine !== diffs || closed) return
           const next = diff ? diffRows(diff.hunks, CONTEXT) : []
-          const none = diff === null ? "It cannot be read any more." : next.length === 0 ? noLines(now) : null
+          const none = diff === null ? "It can't be read any more." : next.length === 0 ? noLines(now) : null
           const line = same ? lineAt(before.rows, untrack(cursor)) : undefined
           const found = line ? next.findIndex((row) => row.kind !== "gap" && sameLine(row, line)) : -1
           setShown({ file: now, rows: next, left: diff?.left ?? 0, none })
@@ -261,7 +261,7 @@ export function ChangesWindow(props: {
       void load()
     } catch (error) {
       log.warn("file not put back", String(error))
-      notify("Could not do that")
+      notify("Couldn't change the file. Try again.")
     } finally {
       working = false
     }
@@ -279,7 +279,7 @@ export function ChangesWindow(props: {
     if (now.letter === "D") return notify("The file is deleted")
     const at = focus() === "diff" ? line() : undefined
     void openFile(now.full, at && at.kind !== "del" ? at.number : undefined).then((inEditor) => {
-      if (!inEditor) notify(`${editorName(settings.editor)} could not open it`)
+      if (!inEditor) notify(`${editorName(settings.editor)} couldn't open it`)
     })
   }
   const send = () => {
@@ -543,7 +543,7 @@ export function ChangesWindow(props: {
 
   const empty = () => {
     const now = loaded()
-    if (!now) return failed() ? ["Git could not say what changed."] : []
+    if (!now) return failed() ? ["Git couldn't say what changed."] : []
     return view() === "uncommitted" || now.empty.length > 1
       ? now.empty
       : [...now.empty, "", "tab shows the other views"]
@@ -622,5 +622,5 @@ function movedText(done: Exclude<PutBack, { kind: "asks" }>, bringing: boolean):
   if (done.kind === "untracked") return `${not}: a later turn was not tracked`
   if (done.kind !== "done") return `${not}: ${done.reason}`
   if (bringing) return "Brought back"
-  return done.undoable ? "Put back · x brings it back" : "Put back, but x cannot bring it back"
+  return done.undoable ? "Put back · x brings it back" : "Put back, but x can't bring it back"
 }

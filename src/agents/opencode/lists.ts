@@ -168,7 +168,7 @@ export async function readSkills(transport: Transport, project: string): Promise
 const command = z.looseObject({ name: z.string(), description: z.string().optional() })
 
 // opencode lists no /compact; YellowCode runs it through the session's compact request.
-export const COMPACT = commandRow("compact", "Summarize the conversation to free up context", { builtin: true })
+export const COMPACT = commandRow("compact", "Summarize the chat to free up context", { builtin: true })
 
 // opencode does not say which commands are its own. /compact is always the session's summary, as in opencode's TUI.
 export async function readCommands(transport: Transport): Promise<CommandRow[] | null> {

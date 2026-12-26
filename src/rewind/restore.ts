@@ -175,7 +175,7 @@ function folders(disk: Disk, root: string, path: string, create: boolean): strin
     if (stat?.isDirectory() && !named(disk, dir, part)) return NOT_FILE
     if (!stat?.isDirectory()) {
       if (!create) return null
-      if (stat) return "could not write it"
+      if (stat) return "couldn't write it"
       if (disk.dry) disk.made.add(next)
       else mkdirSync(next)
       disk.names.get(dir)?.add(part.normalize())
@@ -192,7 +192,7 @@ function read(disk: Disk, full: string): Found | null | string {
   try {
     stat = lstatSync(full)
   } catch (error) {
-    return gone(error) ? null : "could not read it"
+    return gone(error) ? null : "couldn't read it"
   }
   if (!stat.isFile() || !named(disk, dirname(full), basename(full))) return NOT_FILE
   if (stat.nlink !== 1) return "hard link"
@@ -219,10 +219,10 @@ function check(
     if (typeof now === "string") return { reason: now }
     if (step.target && !REGULAR.has(step.target.mode)) return { reason: NOT_FILE }
     if (now && !holds(now.bytes, step.safety)) return { reason: "changed just now" }
-    if (step.unread) return { reason: "could not read it" }
+    if (step.unread) return { reason: "couldn't read it" }
     return { reason: null, now }
   } catch {
-    return { reason: "could not read it" }
+    return { reason: "couldn't read it" }
   }
 }
 
@@ -285,7 +285,7 @@ function put(disk: Disk, root: string, step: Step, bytes: Uint8Array, mode: numb
   try {
     const parents = folders(disk, root, step.path, true)
     if (parents) return parents
-    if (disk.dry) return changeable(disk, full) ? check(disk, root, step).reason : "could not write it"
+    if (disk.dry) return changeable(disk, full) ? check(disk, root, step).reason : "couldn't write it"
     temp = writeBeside(full, bytes, mode)
     const { reason } = check(disk, root, step)
     if (reason) {
@@ -297,7 +297,7 @@ function put(disk: Disk, root: string, step: Step, bytes: Uint8Array, mode: numb
     return null
   } catch {
     if (temp) rmSync(temp, { force: true })
-    return "could not write it"
+    return "couldn't write it"
   }
 }
 
@@ -331,7 +331,7 @@ export async function applyRestore(plan: RestorePlan, options: { dryRun?: boolea
     for (const { step, entry, mode } of ready) {
       const bytes = blobs.get(entry.sha)
       const failed = bytes ? put(disk, root, step, bytes, mode) : "snapshot incomplete"
-      if (failed === "could not write it" && bytes) retry.push({ step, bytes, mode })
+      if (failed === "couldn't write it" && bytes) retry.push({ step, bytes, mode })
       if (failed) kept.set(step.path, failed)
       else {
         restored.push(step.path)
@@ -362,7 +362,7 @@ export async function applyRestore(plan: RestorePlan, options: { dryRun?: boolea
       // bytes are the safety blob.
       const moved = step.safety !== null && written.has(step.safety)
       if (!isNew || (!moved && (step.updated || older))) {
-        kept.set(step.path, "could not tell it is new")
+        kept.set(step.path, "couldn't tell it is new")
         continue
       }
       const full = join(root, step.path)
@@ -376,7 +376,7 @@ export async function applyRestore(plan: RestorePlan, options: { dryRun?: boolea
           disk.names.get(dirname(full))?.delete(basename(full).normalize())
           deleted.push(step.path)
         } catch {
-          kept.set(step.path, "could not delete it")
+          kept.set(step.path, "couldn't delete it")
         }
       }
     }

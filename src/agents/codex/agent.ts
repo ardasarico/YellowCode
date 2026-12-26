@@ -698,7 +698,7 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
     } else if (method === "mcpServer/oauthLogin/completed") {
       const done = oauthDone.safeParse(params)
       if (done.success && !done.data.success)
-        tell({ type: "notice", level: "warning", text: `Codex could not log in to ${done.data.name}`, at: lastAt })
+        tell({ type: "notice", level: "warning", text: `Codex couldn't log in to ${done.data.name}`, at: lastAt })
       void tellServers()
     } else return false
     return true
@@ -1135,7 +1135,7 @@ export function codexKind(deps: Partial<Deps> = {}): Omit<AgentKind, "start"> & 
     start: (options) => start(options, merged),
     sessions: (cwd) => reading(cwd, (rpc) => listSessions(rpc, cwd)),
     remove: {
-      loses: "Codex deletes the conversation for good.",
+      loses: "Codex deletes the chat for good.",
       run: (ref) => reading(process.cwd(), (rpc) => removeThread(rpc, ref.id)),
       shared: (ref, prompts) => reading(process.cwd(), (rpc) => sharedPrompts(rpc, ref.id, prompts)),
     },

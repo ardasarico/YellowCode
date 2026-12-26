@@ -242,21 +242,21 @@ or leaving plan mode gives back the access you had.
 | -------------- | ------------------------------------------------------------------- |
 | `/help`        | The main keys and commands, on one screen                           |
 | `/clear`       | Start a new session. This one stays in `/resume`                    |
-| `/rewind`      | [Go back](#rewind-and-undo) to before a prompt, with your files     |
-| `/redo`        | Bring back what the last rewind undid, until your next message      |
+| `/rewind`      | [Go back](#rewind-and-undo) to an earlier prompt, with your files   |
+| `/redo`        | Undo the last rewind, until your next message                       |
 | `/diff`        | See [what changed](#what-changed) in your files                     |
 | `/resume`      | Open, search, pin or delete [earlier sessions](#earlier-sessions)   |
-| `/fork`        | Go on in a [copy of this session](#copies-of-a-session)             |
+| `/fork`        | Continue in a [copy of this session](#copies-of-a-session)          |
 | `/providers`   | Add or remove providers                                             |
 | `/model`       | Pick a model of any provider you added                              |
 | `/agents`      | Assign models to [subagents](subagents.md#agent-files)              |
 | `/memory`      | See and manage this project's [memory](#memory)                     |
 | `/trust`       | [Trust this folder](#trusting-a-folder), or stop trusting it        |
 | `/rename`      | Name the session (`/rename [name]`)                                 |
-| `/export`      | Copy the conversation, or save it as Markdown (`/export [file]`)    |
+| `/export`      | Copy the chat, or save it as Markdown (`/export [file]`)            |
 | `/btw`         | Ask a side question (`/btw <question>`), even while the agent works |
 | `/context`     | How full the context is                                             |
-| `/usage`       | What is left of your [limits](#usage-limits), on every provider     |
+| `/usage`       | Your [usage limits](#usage-limits) and when they reset              |
 | `/settings`    | [Settings](#settings), keys, mods and an overview of the session    |
 | `/theme`       | Pick a theme                                                        |
 | `/mods`        | See and manage your mods                                            |
@@ -328,8 +328,8 @@ tabs. Claude Code, Codex, opencode (OpenCode Go) and Grok Build are asked when `
 sends no prompt; when one does not answer you see what it last told since YellowCode started. Nothing is kept for later.
 GitHub Copilot tells its limits only in a session of its own, and Pi tells none.
 
-When a limit cuts your turn off, YellowCode stops there. Set When a limit runs out in `/settings` to Wait and go on, and
-it counts down to the reset instead, then sends the refused message again in the same session. When the agent had
+When a limit cuts your turn off, YellowCode stops there. Set When a limit runs out in `/settings` to Continue after
+reset, and it counts down to the reset instead, then sends the refused message again in the same session. When the agent had
 already started on it, "Continue where you stopped." goes out instead. Esc cancels, and so does a message of your own.
 A reset that moved is waited for too, and a computer that slept goes on once it is awake. Closing the window ends the
 wait: nothing is sent after that. Pi has no such setting, as it tells no reset time, and Copilot none, as its limits last
@@ -358,7 +358,7 @@ provider's own.
 | Memory                     | See [Memory](#memory)                                                                           |
 | Keep rewind backups        | See [Rewind and undo](#rewind-and-undo)                                                         |
 | Incoming messages          | See [Sessions working together](subagents.md#sessions-working-together)                         |
-| Visible to them            | See [Sessions working together](subagents.md#sessions-working-together)                         |
+| Show them this session     | See [Sessions working together](subagents.md#sessions-working-together)                         |
 | Channel                    | See [Updating](#updating-and-uninstalling)                                                      |
 
 A setting that does nothing with your provider is left out, and its saved value stays for the others.
@@ -448,7 +448,7 @@ start it for a provider you have not added.
 
 When the provider meant to open cannot start, for example because you are not signed in to it, the next added one
 that is installed opens instead and says why. With none left, YellowCode exits. When you are not signed in, it says
-what to run; otherwise it prints `Cannot start` with the provider's name and its error.
+what to run; otherwise it prints `Couldn't start` with the provider's name and its error.
 
 ### GitHub Copilot and Grok Build
 

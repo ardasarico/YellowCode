@@ -36,7 +36,7 @@ export function configOf(server: McpLaunch): Config {
       },
     }
   if (server.type === "sse")
-    return { problem: `opencode cannot connect to an SSE server, so ${server.name} is off here.` }
+    return { problem: `opencode can't connect to an SSE server, so ${server.name} is off here.` }
   const signed = Object.keys(server.headers).length > 0
   return { config: { type: "remote", url: server.url, ...(signed && { headers: server.headers, oauth: false }) } }
 }

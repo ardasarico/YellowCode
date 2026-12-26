@@ -284,7 +284,7 @@ export async function openSnapshots(cwd: string, onOff?: (reason: string) => voi
     root = found.root
     home = realpathSync(process.env["HOME"] || homedir())
   } catch (error) {
-    return off("could not read the folder", String(error))
+    return off("couldn't read the folder", String(error))
   }
   if (root === "/") return off("the folder is /")
   if (root === home) return off("the folder is the home directory")
@@ -571,7 +571,7 @@ export async function openSnapshots(cwd: string, onOff?: (reason: string) => voi
     }
   })
   if (stopped !== null) return null
-  if (prepared !== null) return off("could not set up the snapshot store", prepared)
+  if (prepared !== null) return off("couldn't set up the snapshot store", prepared)
 
   // Paths add left out because it could not read them, apart from the ones left out on purpose.
   const unread = async (deliberate: Set<string>): Promise<string[]> => {
