@@ -22,6 +22,7 @@
 
 - The notes of Memory, Providers' own MCP servers and Providers' plugins in `/settings` are no longer cut off.
 - When an update through pnpm fails, YellowCode says why.
+- The large view of an image or a video is no longer empty in a terminal that does not tell its colors.
 - After you pick another provider's model, the prompt shows that provider's name and color.
 
 ## 0.9.0

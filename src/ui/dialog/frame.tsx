@@ -24,6 +24,39 @@ export function useViewPanel(): () => Rect {
 // The panels on the screen, the lowest first: a dialog over another one must not show the images that one hides.
 const [panels, setPanels] = createSignal<(() => Rect)[]>([])
 
+// Without a dim the panel is framed instead, on its padding cells. One box with a border would cover the whole panel, and
+// no image or video under a box is drawn.
+function Border(props: { panel: Rect }) {
+  const row = (left: string, right: string) => `${left}${"─".repeat(Math.max(0, props.panel.width - 2))}${right}`
+  const right = () => props.panel.x + props.panel.width - 1
+  const bottom = () => props.panel.y + props.panel.height - 1
+  const Side = (side: { left: number }) => (
+    <box
+      position="absolute"
+      top={props.panel.y + 1}
+      left={side.left}
+      zIndex={12}
+      width={1}
+      height={Math.max(0, props.panel.height - 2)}
+      border={["left"]}
+      borderColor={theme.panelMuted}
+    />
+  )
+  const Edge = (edge: { top: number; text: string }) => (
+    <text position="absolute" top={edge.top} left={props.panel.x} zIndex={12} wrapMode="none" fg={theme.panelMuted}>
+      {edge.text}
+    </text>
+  )
+  return (
+    <>
+      <Edge top={props.panel.y} text={row("┌", "┐")} />
+      <Side left={props.panel.x} />
+      <Side left={right()} />
+      <Edge top={bottom()} text={row("└", "┘")} />
+    </>
+  )
+}
+
 // A panel over the dimmed app.
 export function Frame(props: { panel: Rect; children: JSX.Element }) {
   const renderer = useRenderer()
@@ -79,18 +112,8 @@ export function Frame(props: { panel: Rect; children: JSX.Element }) {
       >
         {props.children}
       </box>
-      {/* Without a dim the panel is framed instead; the frame sits on the panel's padding cells. */}
       <Show when={!theme.dim}>
-        <box
-          position="absolute"
-          top={props.panel.y}
-          left={props.panel.x}
-          zIndex={12}
-          width={props.panel.width}
-          height={props.panel.height}
-          border
-          borderColor={theme.panelMuted}
-        />
+        <Border panel={props.panel} />
       </Show>
     </>
   )

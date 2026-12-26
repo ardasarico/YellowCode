@@ -26,6 +26,8 @@ test("a video opens silent and plays, and its keys pause it and go on", async ()
   try {
     await until("64×36")
     await until("▶ 0:01")
+    // The picture itself, in blocks; the frame around the view must not cover it.
+    expect(setup.captureCharFrame()).toMatch(/[▀▄█▌▐]/)
     setup.mockInput.pressKey(" ")
     await until("space play")
     setup.mockInput.pressArrow("left")
