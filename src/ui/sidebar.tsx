@@ -407,7 +407,7 @@ function SectionOf(props: SectionProps) {
 const TASKS_ORDER = 10
 const CHANGES_ORDER = 15
 const MCP_ORDER = 20
-// The official Git mod lists the same files, so its section stands in for the built-in one.
+// examples/git lists the same files, so its section stands in for the built-in one.
 const GIT_MOD = "git"
 
 type BodyEntry = { order: number; builtin: "tasks" | "changes" | "mcp" } | { order: number; section: RegisteredSection }

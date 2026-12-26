@@ -2,17 +2,6 @@
   "format": 1,
   "mods": [
     {
-      "id": "git",
-      "name": "Git",
-      "description": "The files changed in this session, in the sidebar and in /git, with notes on diff lines for the agent.",
-      "repo": "ardasarico/yellowcode-git",
-      "version": "0.3.1",
-      "sha": "aba763cf91f6e4874c610d67cb45e2504119b56a",
-      "treeHash": "sha256-eMFcN4JBxIKI0BDSwLPwHFxWlPWHqEih1hVx+skh/5s=",
-      "api": "^0.2.2",
-      "agents": "any"
-    },
-    {
       "id": "terminal",
       "name": "Terminal",
       "description": "Your shells in a pane next to the chat.",

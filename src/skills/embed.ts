@@ -5,7 +5,7 @@ import { join, relative } from "node:path"
 
 const DOCS = ["usage.md", "how-it-works.md", "subagents.md", "mods.md", "themes.md"]
 const EXAMPLES = {
-  git: "official/mods/git",
+  git: "examples/git",
   csv: "examples/csv",
   terminal: "official/mods/terminal",
   notify: "official/mods/notify",

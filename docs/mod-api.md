@@ -146,8 +146,8 @@ The snippets in this guide go inside `setup(mod)` of a `defineMod` call, as in t
 
 These mods in this repo are complete examples:
 
-- `official/mods/git`: a sidebar section with the changed files, refreshed on events, and a diff dialog on click that draws its
-  own rows, takes notes on lines and puts them in the prompt.
+- `examples/git`: a sidebar section with the changed files, refreshed on events, and a diff dialog on click that draws its
+  own rows, takes notes on lines and puts them in the prompt. YellowCode's own changes window does the same.
 - `examples/csv`: a fence that draws `csv` and `tsv` blocks as tables.
 - `official/mods/terminal`: shells in a pane, settings, shortcuts read from settings, two tools for the agent and rows for them.
 - `official/mods/notify`: a request to a server on an event, only while the user is away, with settings, storage and a
@@ -607,7 +607,7 @@ export default defineMod({
 The view gets the room for its content (`width`, `height`), `onKey`, which gets [every key](#keys), and `close()`. Esc
 closes the dialog, unless the `onKey` handler returns `true` for it, as a view does to leave an input of its own. `open`
 returns `{ shown, close(), closed }`, where `shown` is false when the dialog was refused, and `closed` is a promise that resolves
-when the dialog closes. The Git mod's diff dialog draws its own rows instead of `Diff`, so it can keep a cursor on a
+when the dialog closes. The diff dialog of `examples/git` draws its own rows instead of `Diff`, so it can keep a cursor on a
 line.
 
 ## Tool rows
@@ -874,7 +874,7 @@ while it runs; the others take them when a session starts, so a change reaches t
   and not for the first session.
 - `window-focused` needs a terminal that reports focus changes.
 
-`tool-done` and `turn-end` fire only while a turn runs, not for a session loaded from history. The Git mod refreshes its
+`tool-done` and `turn-end` fire only while a turn runs, not for a session loaded from history. `examples/git` refreshes its
 file list on them and on `window-focused`; the Notify mod listens to `ask-opened` and `turn-end`.
 
 ## The app and the session

@@ -3,9 +3,9 @@ name: yellowcode-mods
 description: Write, change or debug a YellowCode mod — a TypeScript add-on that adds commands, shortcuts, panes, sidebar sections, dialogs, tool rows, code fences, overrides, agent tools or MCP servers to YellowCode. Use when the user wants YellowCode itself to do or show something new.
 ---
 
-`mod-api.md` is the full API of the installed version; read the parts you need before writing code. `examples/` holds the official Git, Notify and Terminal mods and a csv one.
+`mod-api.md` is the full API of the installed version; read the parts you need before writing code. `examples/` holds the official Notify and Terminal mods, a Git one and a csv one.
 
-`mod-api.md` is copied from the YellowCode repo: where it names `official/mods/<name>` or `examples/csv`, read `examples/<name>` here. Its `../` links point into the repo (https://github.com/ardasarico/YellowCode), and `mods.md` is in the `yellowcode-docs` skill.
+`mod-api.md` is copied from the YellowCode repo: where it names `official/mods/<name>` or `examples/<name>`, read `examples/<name>` here. Its `../` links point into the repo (https://github.com/ardasarico/YellowCode), and `mods.md` is in the `yellowcode-docs` skill.
 
 Work like this:
 

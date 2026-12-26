@@ -75,12 +75,12 @@ remove the mod with `yellowcode mod remove <id>`, or move its folder out of the 
 ## Examples
 
 This repo has four mods you can copy into your mods folder, the official ones in
-[`official/mods/`](../official/mods) and an example in [`examples/`](../examples):
+[`official/mods/`](../official/mods) and examples in [`examples/`](../examples):
 
-- `git`: the changed files in the sidebar, with a diff on click, and `/git` to pick one by keyboard. In a diff, `n`
-  writes a note on a line and `s` puts every note in the prompt for the agent. YellowCode does this
-  [by itself](usage.md#what-changed) now; while the mod is installed, its section takes the place of the built-in one.
-- `csv`: draws `csv` and `tsv` blocks as tables.
 - `terminal`: shells in a pane.
 - `notify`: a notification on your phone, through [ntfy](https://ntfy.sh), when the agent needs an answer or a long
   turn ends while you are away. `/notify` sets it up.
+- `csv`, an example: draws `csv` and `tsv` blocks as tables.
+- `git`, an example: the changed files in the sidebar, with a diff on click and notes on its lines for the agent.
+  YellowCode does this [by itself](usage.md#what-changed); with the mod in place, its section stands in for the
+  built-in one.

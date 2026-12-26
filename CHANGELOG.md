@@ -9,6 +9,7 @@
 
 ### Changed
 
+- The Git mod left the mod list, as the changes window does the same. Its code is an example now, in `examples/git`.
 - The permission to start a subagent on Claude Code says which agent or model starts, and shows its task.
 
 ### Fixed

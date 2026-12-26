@@ -1,4 +1,4 @@
-// Checks mods.json for review: the schema; that no mod left mods[] since origin/main without a revoke of every version;
+// Checks mods.json for review: the schema; that no mod left mods[] since origin/main without a revoke of every version, or a mod API that is past;
 // then every entry added or changed against origin/main (all with --all) is installed at its SHA into a throwaway mods
 // folder, which checks the tree hash, symlinks, the manifest and the dependency install, and its manifest must match
 // the entry. Prints the link to read for each entry; exits 1 on any failure. YELLOWCODE_CODELOAD overrides the
@@ -8,6 +8,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { parseArgs } from "node:util"
+import { apiMatches } from "../src/mods/install/checks.ts"
 import { type Manifest, readManifest } from "../src/mods/manifest.ts"
 import { installAt } from "../src/mods/install/install.ts"
 import { type ListedMod, type ModList, parseList } from "../src/mods/install/list.ts"
@@ -31,10 +32,11 @@ function mainList(): ListedMod[] {
   return show.exitCode === 0 ? load(show.stdout.toString(), "origin/main:").mods : []
 }
 
-// A mod that leaves mods[] would keep loading where it is installed and never update again, so it must be revoked.
+// A mod that leaves mods[] would keep loading where it is installed and never update again, so it must be revoked. One
+// made for an older mod API is off by itself in this version.
 export function droppedProblems(before: readonly ListedMod[], list: ModList): string[] {
   return before
-    .filter((old) => !list.mods.some((mod) => mod.id === old.id))
+    .filter((old) => !list.mods.some((mod) => mod.id === old.id) && apiMatches(old.api))
     .filter((old) => !list.revoked.some((entry) => entry.id === old.id && entry.versions === "all"))
     .map(
       (old) =>

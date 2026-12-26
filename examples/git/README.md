@@ -9,11 +9,5 @@ what to change line by line.
 
 It works with every agent.
 
-## Install
-
-```sh
-yellowcode mod add git
-```
-
-The source lives in [YellowCode's `official/mods/git`](https://github.com/ardasarico/YellowCode/tree/main/official/mods/git);
-this repo is the published copy. Open issues and pull requests there.
+YellowCode's own changes window does the same, so this is an example to read or to build on. To try it, copy the folder
+to `~/.yellowcode/mods/git`.

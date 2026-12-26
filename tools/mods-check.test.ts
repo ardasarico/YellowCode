@@ -25,6 +25,7 @@ test("a mod taken out of mods[] needs a revoke of every version", () => {
     droppedProblems(before, { mods, revoked: [{ id: "dropped", versions: ["1.0.0"], reason: "bad" }] }),
   ).toHaveLength(1)
   expect(droppedProblems(before, { mods, revoked: [{ id: "dropped", versions: "all", reason: "bad" }] })).toEqual([])
+  expect(droppedProblems([mod("kept"), { ...mod("old"), api: "^0.2.2" }], { mods, revoked: [] })).toEqual([])
 })
 
 test("the list entry must match the manifest's name and description too", () => {
