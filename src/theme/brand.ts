@@ -36,8 +36,23 @@ const ULTRACODE_HEX = [
 ]
 const GRADIENT_HEX = ["#6A4FD0", "#9A6CF5", "#C98EFF", "#F2A4DA", "#C98EFF", "#9A6CF5"]
 
-export function claudeColor(rgb: boolean, light: boolean): RGBA {
-  return rgb ? hex(light ? "#a84c2a" : "#d97757") : index(3)
+type Brand = { dark: string; light: string; ansi: number }
+// From the makers' own brand pages and logos, on a light background darker where the color itself is hard to read.
+// Codex names no color for text, so its two are from its logo. OpenCode's and Grok's logos have no color.
+const PROVIDER_BRANDS: Record<string, Brand | "text"> = {
+  claude: { dark: "#d97757", light: "#a84c2a", ansi: 3 },
+  codex: { dark: "#789aff", light: "#3d47ff", ansi: 12 },
+  copilot: { dark: "#c898fd", light: "#8534f3", ansi: 5 },
+  pi: { dark: "#4d9abf", light: "#2b6c8a", ansi: 6 },
+  opencode: "text",
+  grok: "text",
+}
+
+// "text": drawn in the text color. Null for a provider that is not known.
+export function providerColor(id: string, rgb: boolean, light: boolean): RGBA | "text" | null {
+  const brand = Object.hasOwn(PROVIDER_BRANDS, id) ? PROVIDER_BRANDS[id] : undefined
+  if (brand === undefined || brand === "text") return brand ?? null
+  return rgb ? hex(light ? brand.light : brand.dark) : index(brand.ansi)
 }
 
 // `light`: for text on a light background.

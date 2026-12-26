@@ -1,7 +1,6 @@
 import { type NativeResourceOwner, RGBA, SyntaxStyle } from "@opentui/core"
 import { createSignal } from "solid-js"
 import { createStore } from "solid-js/store"
-import { claudeColor } from "./brand.ts"
 import { tone } from "./no-color.ts"
 import { isDark, mix, readable, readableGrey, type TerminalLook, type Tints } from "./palette.ts"
 import { readThemes, type ThemeEntry } from "./theme-file.ts"
@@ -42,7 +41,6 @@ export type Theme = {
   diffDel: RGBA | null
   diffAddText: RGBA
   diffDelText: RGBA
-  claude: RGBA
   agents: RGBA[]
   rgb: boolean
   // The canvas is light, so brand colours need their dark tones.
@@ -65,7 +63,6 @@ export type ThemeColors = {
       | "warningLine"
       | "errorBand"
       | "errorLine"
-      | "claude"
       | "agents"
       | "syntax"
       | "rgb"
@@ -132,7 +129,6 @@ function terminalTheme(terminal: Terminal): Theme {
     diffDel: tint("diffDel"),
     diffAddText: ansi(2),
     diffDelText: ansi(1),
-    claude: claudeColor(terminal.rgb, !isDark(terminal.background)),
     agents: [6, 5, 2, 3, 4].map((index) => ansi(index)),
     rgb: terminal.rgb,
     light: !isDark(terminal.background),
@@ -172,7 +168,6 @@ export function paintedTheme(c: ThemeColors): Theme {
     diffDel: hex(c.diffDel),
     diffAddText: hex(c.diffAddText),
     diffDelText: hex(c.diffDelText),
-    claude: claudeColor(true, !isDark(c.background)),
     agents: c.agents.map((value) => hex(value)),
     rgb: true,
     light: !isDark(c.background),

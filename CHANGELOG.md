@@ -13,6 +13,8 @@
 - The permission to start a subagent on Claude Code says which agent or model starts, and shows its task.
 - The prompt shows the provider's logo next to the model, or its name where the terminal draws no images. Pi, GitHub
   Copilot and Grok Build have their logo at the end of a turn too.
+- Every provider's model has its maker's brand color, where only Claude Code's had. OpenCode and Grok Build have none and
+  take the text color.
 
 ### Fixed
 
