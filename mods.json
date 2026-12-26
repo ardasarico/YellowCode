@@ -17,9 +17,9 @@
       "name": "Terminal",
       "description": "Your shells in a pane next to the chat.",
       "repo": "ardasarico/yellowcode-terminal",
-      "version": "0.2.0",
-      "sha": "fb62e03baaa811de366ba8e5bd77d66d0e633a6d",
-      "treeHash": "sha256-n+whcLKfU74nqAoAdOm/SPSKQZoHLIxejlzNsrX+ETw=",
+      "version": "0.2.1",
+      "sha": "9bd9b24f388c2e906b53bf968b236e3863b3ddac",
+      "treeHash": "sha256-Kn9XhvZixRyAyF7GW9EZyNkjZICF1LaDCCSo9SEW2pc=",
       "api": "^1",
       "agents": "any"
     },
@@ -28,9 +28,9 @@
       "name": "Notify",
       "description": "A notification on your phone, through ntfy, when the agent needs an answer or a long turn ends while you are away.",
       "repo": "ardasarico/yellowcode-notify",
-      "version": "0.1.0",
-      "sha": "8b97a315b54ad971e7d4c63d5b5a73df546fc29a",
-      "treeHash": "sha256-knVIIKKS4HYon4fWDB70HhLi4QZ1M9/1flMDbYqngEE=",
+      "version": "0.1.1",
+      "sha": "24b2250ae774146774253d59f5e3632005af3ce5",
+      "treeHash": "sha256-5lb9WMZ3cx2O8vof9xMR8WIFM59DbhL+vPAGuGUmnA8=",
       "api": "^1",
       "agents": "any"
     }
