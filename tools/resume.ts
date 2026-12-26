@@ -100,3 +100,19 @@ export function recordedProblem(recorded: Release, release: Release): string | n
 
 // What `npm view <name>@<version> version` printed.
 export const isPublished = (output: string, version: string) => output.trim() === version
+
+// Looks again after each wait, at most `waits` times, and gives the names that are still not there.
+export async function stillMissing(
+  names: string[],
+  isThere: (name: string) => boolean,
+  waits: number,
+  wait: () => Promise<void>,
+): Promise<string[]> {
+  let missing = names.filter((name) => !isThere(name))
+  for (let left = waits; missing.length > 0 && left > 0; left--) {
+    // oxlint-disable-next-line no-await-in-loop
+    await wait()
+    missing = missing.filter((name) => !isThere(name))
+  }
+  return missing
+}

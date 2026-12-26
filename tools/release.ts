@@ -27,6 +27,7 @@ import {
   betaTagProblem,
   isPublished,
   recordedProblem,
+  stillMissing,
   SUMS,
   tagProblem,
   tarball,
@@ -87,6 +88,23 @@ function onNpm(name: string, version: string): boolean {
   const view = attempt(["npm", "view", `${name}@${version}`, "version"])
   if (!view.ok && !view.error.includes("E404")) fail(`npm view ${name}@${version} failed:\n${view.error}`)
   return view.ok && isPublished(view.out, version)
+}
+
+const NPM_WAIT_MS = 10_000
+const NPM_WAITS = 120
+
+// npm says a package is published minutes before anyone can install it. A look that fails counts as not there yet.
+async function waitForNpm(names: string[], version: string): Promise<void> {
+  console.log(`Waiting until npm shows ${names.join(", ")}`)
+  const shown = (name: string) => {
+    const view = attempt(["npm", "view", `${name}@${version}`, "version"])
+    return view.ok && isPublished(view.out, version)
+  }
+  const missing = await stillMissing(names, shown, NPM_WAITS, () => Bun.sleep(NPM_WAIT_MS))
+  if (missing.length > 0)
+    fail(
+      `npm still does not show ${missing.join(", ")}; once it does, run the release again with --version ${version} to finish it`,
+    )
 }
 
 // The formula the tap has now, or null when it has none.
@@ -473,7 +491,7 @@ const toTap = channel === "stable" && hasTap && isPublic && tapFormula() !== for
 
 const done = (step: string, isDone: boolean) => (isDone ? `${step}: already done` : step)
 const githubStep = `publish the GitHub ${channel === "beta" ? "prerelease" : "release"} ${tag} with ${files.length} files`
-const npmStep = `publish ${npmPackages.length} npm packages under the ${npmTag} tag`
+const npmStep = `publish ${npmPackages.length} npm packages under the ${npmTag} tag and wait until npm shows them`
 steps.push(
   done(`tag ${tag} on ${commit.slice(0, 7)}`, tagged !== null),
   done(channel === "beta" ? "push main and the tag to origin" : "push the tag to origin", tagged !== null),
@@ -519,9 +537,13 @@ if (!uploaded) {
 } else if (missing.length > 0) {
   run(["gh", "release", "upload", tag, ...missing, "--repo", GITHUB], REPO)
 }
-// The platform packages go first, so the main package never points at a version that is not there yet.
+// The platform packages go first and the main package waits for them, so it never points at a version that is not there
+// yet.
 // npm signs in through the workflow's identity (trusted publishing) and adds provenance.
+const npmNames = npmPackages.map(({ name }) => name)
 for (const { name, folder: cwd } of unpublished) {
+  // oxlint-disable-next-line no-await-in-loop
+  if (name === "yellowcode") await waitForNpm(npmNames.slice(0, npmNames.indexOf(name)), version)
   const publish = Bun.spawnSync(["npm", "publish", "--access", "public", "--tag", npmTag], {
     cwd,
     stdio: ["inherit", "inherit", "inherit"],
@@ -530,6 +552,7 @@ for (const { name, folder: cwd } of unpublished) {
   if (publish.exitCode !== 0 && !onNpm(name, version))
     fail(`npm publish of ${name} failed; run the release again with --version ${version} to publish the rest`)
 }
+if (unpublished.length > 0) await waitForNpm(npmNames, version)
 if (toTap) {
   const tap = join(DIST, ".tap")
   rmSync(tap, { recursive: true, force: true })

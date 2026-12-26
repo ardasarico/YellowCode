@@ -4,6 +4,7 @@ import {
   assetPlan,
   betaTagProblem,
   recordedProblem,
+  stillMissing,
   SUMS,
   tagProblem,
   unfinishedBeta,
@@ -84,4 +85,16 @@ test("a rerun never changes the release channels.json records", () => {
   expect(recordedProblem(recorded, release("1.0.0", "2"))).toContain("other hashes")
   expect(recordedProblem(recorded, { ...recorded, bundle: "c".repeat(64) })).toContain("differs")
   expect(recordedProblem(recorded, { ...recorded, commit: "c".repeat(40) })).toContain("records")
+})
+
+test("a release waits for packages npm shows late, and names the ones that never come", async () => {
+  const shownAfter: Record<string, number> = { here: 0, late: 2, never: 9 }
+  let waited = 0
+  const missing = await stillMissing(
+    Object.keys(shownAfter),
+    (name) => waited >= (shownAfter[name] ?? 0),
+    3,
+    () => Promise.resolve(void waited++),
+  )
+  expect({ missing, waited }).toEqual({ missing: ["never"], waited: 3 })
 })
