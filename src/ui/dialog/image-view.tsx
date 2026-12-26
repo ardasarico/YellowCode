@@ -2,16 +2,17 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { useKeyboard } from "@opentui/solid"
-import { createEffect, createSignal, on, Show } from "solid-js"
+import { createEffect, createMemo, createSignal, on, Show } from "solid-js"
 import { log } from "../../log/log.ts"
 import { tildePath } from "../../files.ts"
 import type { ChatImage } from "../../session/types.ts"
 import { theme } from "../../theme/theme.ts"
 import { cutPath } from "../format.ts"
-import { createDecoded, loadImage } from "../image-label.tsx"
+import { createDecoded, isVideo, loadImage, sizeText, videoSize } from "../image-label.tsx"
 import { Frame, useViewPanel } from "./frame.tsx"
 import { openPath } from "./open-file.ts"
 import { Footer, PAD_X } from "./list-view.tsx"
+import { createPlayer, VideoStage } from "./video-stage.tsx"
 
 let viewedDir: string | undefined
 
@@ -67,6 +68,15 @@ export function ImageView(props: {
   const panel = useViewPanel()
   const inner = () => Math.max(0, panel().width - PAD_X * 2)
   const image = () => props.images[props.index] ?? props.images[0]
+  const video = () => {
+    const shown = image()
+    return shown && isVideo(shown) ? shown.path : null
+  }
+  // A player of its own for each video, so one that is left stops.
+  const playing = createMemo(() => {
+    const path = video()
+    return path === null ? null : { path, player: createPlayer(setNotice) }
+  })
   const file = () => {
     const shown = image()
     return shown ? loadImage(shown) : null
@@ -74,14 +84,27 @@ export function ImageView(props: {
   const pixels = createDecoded(image, () => true)
   const several = () => props.images.length > 1
   const details = () => {
+    const path = video()
+    if (path !== null) {
+      const meta = playing()?.player.meta()
+      const bytes = videoSize(path)
+      return ` ${[meta ? `${meta.width}×${meta.height}` : "", bytes === null ? "not found" : sizeText(bytes)].filter(Boolean).join(" · ")}`
+    }
     const loaded = file()
     if (!loaded) return " not found"
     const size = loaded.size ? `${loaded.size.width}×${loaded.size.height} · ` : ""
-    return ` ${size}${Math.max(1, Math.round(loaded.bytes.length / 1024))} KB`
+    return ` ${size}${sizeText(loaded.bytes.length)}`
   }
   const counter = () => (several() ? `${props.index + 1} / ${props.images.length}  esc` : "esc")
   const actions = () => [
-    ...(several() ? [{ key: "←→", action: "previous/next" }] : []),
+    ...(video() !== null && !playing()?.player.failed()
+      ? [
+          { key: "space", action: playing()?.player.playing() ? "pause" : "play" },
+          { key: "←→", action: "5 s back/forward" },
+          { key: "m", action: "sound" },
+        ]
+      : []),
+    ...(several() ? [{ key: video() === null ? "←→" : "↑↓", action: "previous/next" }] : []),
     { key: "o", action: "open" },
     { key: "esc", action: "close" },
   ]
@@ -96,8 +119,14 @@ export function ImageView(props: {
     key.stopPropagation()
     key.preventDefault()
     if (key.ctrl || key.meta) return
-    if (key.name === "left") props.onIndex(Math.max(0, props.index - 1))
-    else if (key.name === "right") props.onIndex(Math.min(props.images.length - 1, props.index + 1))
+    const player = playing()?.player
+    if (key.name === "up" || (key.name === "left" && !player)) props.onIndex(Math.max(0, props.index - 1))
+    else if (key.name === "down" || (key.name === "right" && !player))
+      props.onIndex(Math.min(props.images.length - 1, props.index + 1))
+    else if (key.name === "left") player?.step(-1)
+    else if (key.name === "right") player?.step(1)
+    else if (key.name === "space") player?.toggle()
+    else if (key.name === "m") player?.sound()
     else if (key.name === "o") {
       const shown = image()
       if (shown) {
@@ -121,9 +150,17 @@ export function ImageView(props: {
         </text>
       </box>
       <Rule width={inner()} />
-      <box flexGrow={1} flexDirection="column" paddingX={PAD_X}>
-        <Show when={pixels()}>{(decoded) => <image source={decoded()} fit="fit" flexGrow={1} />}</Show>
-      </box>
+      <Show
+        when={playing()}
+        keyed
+        fallback={
+          <box flexGrow={1} flexDirection="column" paddingX={PAD_X}>
+            <Show when={pixels()}>{(decoded) => <image source={decoded()} fit="fit" flexGrow={1} />}</Show>
+          </box>
+        }
+      >
+        {(one) => <VideoStage path={one.path} player={one.player} width={inner()} />}
+      </Show>
       <Rule width={inner()} />
       <box height={1} flexDirection="row" paddingRight={PAD_X}>
         <Footer items={actions()} width={inner()} />

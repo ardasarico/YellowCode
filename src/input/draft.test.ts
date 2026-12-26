@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 import { measureEditText } from "@opentui/core"
 import { type Draft, draftFromMessage, expandDraft, imagePath, stringIndexes, toBufferOffset } from "./draft.ts"
+import { videoMentions, withoutVideoPaths } from "./video.ts"
 
 const measure = (text: string) => measureEditText(text, { widthMethod: "unicode" })
 const image = { mediaType: "image/png" as const, base64: "AAAA" }
@@ -39,6 +40,26 @@ test("an image known only by its file is recalled as its path, never as an empty
     text: "/a/shot.png next to [Image 1]",
     images: [{ mediaType: "image/png", base64: "BB" }],
   })
+})
+
+test("a video goes out as its path in a label and comes back as the same chip", () => {
+  const path = "/a/my [new] demo.mp4"
+  const text = "[Image 1] and [Video 3], ok"
+  const draft: Draft = {
+    text,
+    chips: [
+      { start: 0, end: 9, chip: { kind: "image", n: 1, image } },
+      { start: 14, end: 23, chip: { kind: "video", n: 3, path } },
+    ],
+  }
+  const sent = expandDraft(draft)
+  expect(sent.text).toBe(`[Image 1] and [Video 1: ${path}], ok`)
+  expect(videoMentions(sent.text).map((one) => one.path)).toEqual([path])
+  expect(withoutVideoPaths(sent.text)).toBe("[Image 1] and [Video 1], ok")
+  const back = draftFromMessage(sent.text, [{ name: "a", mediaType: "image/png", data: "AAAA", path: null }])
+  expect(back.text).toBe("[Image 1] and [Video 1], ok")
+  expect(back.chips.map(({ start, end }) => back.text.slice(start, end))).toEqual(["[Image 1]", "[Video 1]"])
+  expect(expandDraft(back)).toEqual(sent)
 })
 
 test("imagePath accepts one escaped or quoted image path", () => {

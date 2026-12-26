@@ -13,6 +13,7 @@ import { forWalk } from "../session/walk.ts"
 import { shownText } from "../session/agent-message.ts"
 import { type Todo, todoList } from "../session/todos.ts"
 import { todoMark } from "./todos/todo-row.tsx"
+import { withoutVideoPaths } from "../input/video.ts"
 import { theme } from "../theme/theme.ts"
 import { cutPath, formatAgo, formatClock, formatSpan, formatUntil, plural, wrapLines } from "./format.ts"
 import { cut, plain, shownText as oneRow } from "../text.ts"
@@ -135,7 +136,7 @@ function Title(props: {
     return started === null ? "" : formatSpan(props.now - started)
   }
   const description = () => {
-    const text = plain(props.title?.summary || firstUserLine(props.session))
+    const text = plain(withoutVideoPaths(props.title?.summary || firstUserLine(props.session)))
     return text === plain(props.title?.title ?? "") ? [] : wrapLines(text, props.width, 2)
   }
   return (

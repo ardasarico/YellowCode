@@ -1,8 +1,12 @@
 import { homedir } from "node:os"
 import type { PromptImage } from "../agent/agent.ts"
 import type { ChatImage } from "../session/types.ts"
+import { isVideoPath, videoLabel, videoMention, videoMentions } from "./video.ts"
 
-export type Chip = { kind: "text"; n: number; content: string } | { kind: "image"; n: number; image: PromptImage }
+export type Chip =
+  | { kind: "text"; n: number; content: string }
+  | { kind: "image"; n: number; image: PromptImage }
+  | { kind: "video"; n: number; path: string }
 export type PlacedChip = { start: number; end: number; chip: Chip }
 // `to` is the agent a draft was written to.
 export type Draft = { text: string; chips: PlacedChip[]; to?: { id: string; name: string } }
@@ -33,12 +37,14 @@ export function collapses(text: string): boolean {
 
 export function chipLabel(chip: Chip): string {
   if (chip.kind === "image") return `[Image ${chip.n}]`
+  if (chip.kind === "video") return videoLabel(chip.n)
   const count = newlines(chip.content)
   if (count === 0) return `[Pasted text ${chip.n}]`
   return `[Pasted text ${chip.n} +${count} ${count === 1 ? "line" : "lines"}]`
 }
 
-export function imagePath(paste: string): string | null {
+// The path a paste is, as a terminal writes one dropped file; null for any other text.
+function droppedPath(paste: string): string | null {
   const line = paste.replace(/\n$/, "")
   if (line.includes("\n")) return null
   let path = line.trim()
@@ -46,17 +52,30 @@ export function imagePath(paste: string): string | null {
   if (path.length >= 2 && (quote === "'" || quote === '"') && path.endsWith(quote)) path = path.slice(1, -1)
   path = path.replaceAll(/\\(.)/g, "$1")
   if (path.startsWith("~/")) path = homedir() + path.slice(1)
-  return path.startsWith("/") && /\.(png|jpe?g|gif|webp)$/i.test(path) ? path : null
+  return path.startsWith("/") ? path : null
+}
+
+export function imagePath(paste: string): string | null {
+  const path = droppedPath(paste)
+  return path && /\.(png|jpe?g|gif|webp)$/i.test(path) ? path : null
+}
+
+export function videoPath(paste: string): string | null {
+  const path = droppedPath(paste)
+  return path && isVideoPath(path) ? path : null
 }
 
 export function expandDraft(draft: Draft): { text: string; images: PromptImage[] } {
   const images: PromptImage[] = []
+  let videos = 0
   let text = ""
   let at = 0
   for (const { start, end, chip } of draft.chips.toSorted((a, b) => a.start - b.start)) {
     text += draft.text.slice(at, start)
     if (chip.kind === "text") {
       text += chip.content
+    } else if (chip.kind === "video") {
+      text += videoMention(++videos, chip.path)
     } else {
       images.push(chip.image)
       text += chipLabel({ ...chip, n: images.length })
@@ -81,6 +100,21 @@ export function draftFromMessage(text: string, images: ChatImage[], to?: Draft["
     if (full.includes(label)) full = full.replaceAll(label, () => shown)
     else full = [full, shown].filter(Boolean).join(" ")
   }
+  // Written last, so the places of their labels stay right.
+  const videos: PlacedChip[] = []
+  let short = ""
+  let at = 0
+  for (const { start, end, n, path } of videoMentions(full)) {
+    short += full.slice(at, start)
+    videos.push({
+      start: short.length,
+      end: short.length + videoLabel(n).length,
+      chip: { kind: "video", n, path },
+    })
+    short += videoLabel(n)
+    at = end
+  }
+  full = short + full.slice(at)
   const chips = images.flatMap(({ mediaType: type, data }, index): PlacedChip[] => {
     if (!data) return []
     const label = `[Image ${index + 1}]`
@@ -88,7 +122,7 @@ export function draftFromMessage(text: string, images: ChatImage[], to?: Draft["
     const image = { mediaType: mediaType(type), base64: data }
     return [{ start, end: start + label.length, chip: { kind: "image", n: index + 1, image } }]
   })
-  return { text: full, chips: chips.toSorted((a, b) => a.start - b.start), ...(to ? { to } : {}) }
+  return { text: full, chips: [...chips, ...videos].toSorted((a, b) => a.start - b.start), ...(to ? { to } : {}) }
 }
 
 // A draft typed in shell mode, as the prompt takes it outside of it.

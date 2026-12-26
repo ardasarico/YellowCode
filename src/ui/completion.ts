@@ -181,6 +181,7 @@ export function useCompletion(options: CompletionOptions) {
     focused: options.focused,
     readClipboard: options.readClipboard,
     loadImage: options.loadImage,
+    takesVideo: () => options.provider().videos?.() ?? false,
     place: (text) => (placed = text),
     onChange: paint,
   })

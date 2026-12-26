@@ -25,6 +25,8 @@ export type InputProvider = {
   // The subscription the account is on, such as "Claude Pro"; null when the agent has not said.
   plan: Accessor<string | null>
   files(query: string): Promise<string[]>
+  // Whether a video dropped into the prompt goes to the model; without it the prompt keeps its path.
+  videos?: () => boolean
   // The models and agents a `@` lists above the files, for a session that can start subagents.
   mentionables?(query: string): Mentionable[]
 }

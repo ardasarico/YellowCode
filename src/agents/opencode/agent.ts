@@ -22,6 +22,7 @@ import type { SettingValue } from "../../agent/settings.ts"
 import type { ListName, Lists, ModelGroup, ModeRow } from "../../agent/lists.ts"
 import { log } from "../../log/log.ts"
 import { defaultPeersDir, listPeers } from "../../peers/registry.ts"
+import { UNKNOWN_VERSION } from "../shared/version.ts"
 import { formReply, permissionReply } from "./asks.ts"
 import { OPENCODE, OPENCODE_CAPS, OPENCODE_NAME } from "./caps.ts"
 import { createCuts, type Revert } from "./cut.ts"
@@ -185,6 +186,9 @@ async function usable(deps: Deps): Promise<{ version: string; binary: string }> 
   if (found.blocked) throw new Error(found.blocked)
   return { version: found.version, binary: deps.binary() ?? notInstalled() }
 }
+
+// An older opencode takes a video with a prompt and drops it without a word on the way to the model.
+const handsVideos = (version: string) => version !== UNKNOWN_VERSION && Bun.semver.order(version, "2.4.6") !== -1
 
 const OFF_WITH_OWN = "off with opencode's own of this name, as you have not trusted this folder"
 
@@ -815,7 +819,7 @@ async function connect(options: StartOptions, deps: Deps, side = false): Promise
     translator.sending(prompt.id)
     const answer = await ask(
       transport,
-      { method: "POST", path: `/api/session/${session}/prompt`, body: promptBody(prompt) },
+      { method: "POST", path: `/api/session/${session}/prompt`, body: promptBody(prompt, takesVideos()) },
       accepted,
     )
     if (answer?.kind !== "ok") {
@@ -862,7 +866,7 @@ async function connect(options: StartOptions, deps: Deps, side = false): Promise
     const answer = await act(transport, {
       method: "POST",
       path: `/api/session/${session}/command`,
-      body: commandBody(prompt, command),
+      body: commandBody(prompt, command, takesVideos()),
     })
     if (answer?.kind === "ok") return { ok: true, note: null }
     translator.unsent(prompt.id)
@@ -1073,7 +1077,7 @@ async function connect(options: StartOptions, deps: Deps, side = false): Promise
   // With the list, the model the session runs: its pick, else its mode's, else opencode's default.
   // `changed`: the folder opencode said changed, whose list is told only when it differs.
   async function tellModels(changed?: Query): Promise<void> {
-    const read = await readModels(transport, changed)
+    const read = await readModels(transport, changed, handsVideos(found.version))
     if (!read || ended || closed) return
     if (changed && JSON.stringify(read) === JSON.stringify(models)) return
     models = read
@@ -1123,6 +1127,11 @@ async function connect(options: StartOptions, deps: Deps, side = false): Promise
   const runningModel = (): ModelRef | null => {
     const now = translator.model()
     return now ? { provider: now.providerID, id: now.id } : null
+  }
+
+  const takesVideos = () => {
+    const now = runningModel()
+    return now !== null && listedModel(now)?.videos === true
   }
 
   // opencode takes any model and variant and fails the next turn on one it lacks, so only listed ones go out. The variant

@@ -13,11 +13,13 @@ import {
   normalizePaste,
   type PlacedChip,
   type ReadClipboard,
+  videoPath,
   stringIndexes,
   toBufferOffset,
 } from "../input/draft.ts"
 import { NoClipboard } from "../input/clipboard.ts"
 import { ImageTooLarge } from "../input/image-file.ts"
+import { sendsVideo, VideoTooLarge } from "../input/video.ts"
 import { pressed } from "../keys/keymap.ts"
 
 export type ChipsOptions = {
@@ -25,6 +27,7 @@ export type ChipsOptions = {
   focused: Accessor<boolean>
   readClipboard: ReadClipboard
   loadImage: LoadImage
+  takesVideo: () => boolean
   // Called with the text an edit by code will leave, before the edit, so the edit opens no completion list.
   place: (text: string) => void
   // Called whenever the chips are read again, so they can be repainted.
@@ -44,10 +47,11 @@ export function tellPrompt(text: string | null, stays = false): void {
   if (!stays) noticeTimer = setTimeout(() => setPromptNotice(null), NOTICE_MS)
 }
 
-// A too large image is left out, with a notice; a pasted path then stays as text. A clipboard that cannot be read gets
-// one too.
+// A too large image or video is left out, with a notice; a pasted path then stays as text. A clipboard that cannot be
+// read gets one too.
 function noticeFor(error: unknown, suffix = ""): null {
-  if (!(error instanceof ImageTooLarge) && !(error instanceof NoClipboard)) throw error
+  const told = error instanceof ImageTooLarge || error instanceof VideoTooLarge || error instanceof NoClipboard
+  if (!told) throw error
   tellPrompt(error.message + suffix)
   return null
 }
@@ -70,8 +74,8 @@ export const measureIn =
 // A chip as the textarea holds it: an atomic extmark with buffer offsets.
 type Mark = { id: number; start: number; end: number; chip: Chip }
 
-// The `[Pasted text N …]` and `[Image N]` labels of a textarea. Each label is a virtual extmark carrying its chip;
-// the extmarks controller keeps the marks in place through edits and undo, and the cursor jumps over them.
+// The `[Pasted text N …]`, `[Image N]` and `[Video N]` labels of a textarea. Each label is a virtual extmark carrying
+// its chip; the extmarks controller keeps the marks in place through edits and undo, and the cursor jumps over them.
 export function useChips(options: ChipsOptions) {
   const [chips, setChips] = createSignal<PlacedChip[]>([])
   let pathUndo: { id: number; text: string } | null = null
@@ -209,12 +213,29 @@ export function useChips(options: ChipsOptions) {
     if (id !== null) pathUndo = { id, text }
   }
 
+  // False when the video does not go to the model; its path then stays as text.
+  const attachVideo = (path: string, text: string): boolean => {
+    if (gone || !options.takesVideo()) return false
+    try {
+      if (!sendsVideo(path)) return false
+    } catch (error) {
+      noticeFor(error, ", kept the path")
+      return false
+    }
+    const id = insert({ kind: "video", n: next("video"), path })
+    if (id !== null) pathUndo = { id, text }
+    return true
+  }
+
   const paste = (event: PasteEvent) => {
     const text = normalizePaste(stripAnsiSequences(decodePasteBytes(event.bytes)))
     const path = imagePath(text)
+    const video = videoPath(text)
     if (path) {
       event.preventDefault()
       void attachPath(path, text)
+    } else if (video && attachVideo(video, text)) {
+      event.preventDefault()
     } else if (collapses(text)) {
       event.preventDefault()
       pasteText(text)
@@ -227,7 +248,10 @@ export function useChips(options: ChipsOptions) {
     back()
     if (content?.kind === "image") insertImage(content.image)
     else if (content?.kind === "path") await attachPath(content.path, content.path)
-    else if (content?.kind === "text") pasteText(normalizePaste(content.text))
+    else if (content?.kind === "text") {
+      const video = videoPath(content.text)
+      if (!video || !attachVideo(video, content.text)) pasteText(normalizePaste(content.text))
+    }
   }
 
   createEffect(() => {

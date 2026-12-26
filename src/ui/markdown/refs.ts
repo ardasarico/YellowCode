@@ -3,6 +3,7 @@ import { homedir } from "node:os"
 import { resolve } from "node:path"
 import type { Token } from "marked"
 import { createSignal, untrack } from "solid-js"
+import { isVideoPath } from "../../input/video.ts"
 import { is } from "./blocks.ts"
 import { calloutOf } from "./callout.ts"
 import { columnsOf } from "./columns.ts"
@@ -38,13 +39,13 @@ export function forgetRefs(): void {
   setRefsEpoch((epoch) => epoch + 1)
 }
 
-// An image, or a text file small enough to preview: not a folder, not binary.
+// An image, a video, or a text file small enough to preview: not a folder, not binary.
 function isTarget(path: string): boolean {
   return remember(readable, 5000, path, () => {
     try {
       const stat = statSync(path, { throwIfNoEntry: false })
       if (!stat?.isFile()) return false
-      if (isImagePath(path)) return true
+      if (isMediaPath(path)) return true
       if (stat.size > MAX_BYTES) return false
       const fd = openSync(path, "r")
       try {
@@ -63,7 +64,8 @@ function isTarget(path: string): boolean {
 const IMAGE = /\.(png|jpe?g|gif|webp)$/i
 const POSITION = /^(.+?)(?::(\d+)(?:-(\d+)|:\d+)?|#L(\d+)(?:-L?(\d+))?)?$/
 
-export const isImagePath = (path: string) => IMAGE.test(path)
+// Opens in the large view rather than in the code preview.
+export const isMediaPath = (path: string) => IMAGE.test(path) || isVideoPath(path)
 
 export function parseRef(text: string, cwd: string): FileRef | null {
   const match = POSITION.exec(text)

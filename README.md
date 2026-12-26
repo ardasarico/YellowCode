@@ -30,7 +30,8 @@ servers and memory behind each.
 With one agent:
 
 - **Paste images.** Paste a screenshot or an image file into the prompt and see it before you send.
-- **Images and diagrams in the chat.** Mermaid diagrams, charts and images are drawn, not printed as text.
+- **Images and diagrams in the chat.** Mermaid diagrams, charts and images are drawn, not printed as text, and videos
+  play in a large view.
 - **Rewind with your files.** Go back to an earlier message and the project goes back too, on Codex as on Claude Code,
   whether an edit or a command changed it. `/redo` undoes the rewind.
 - **See what changed.** Read the diffs of a turn or of the whole session, put one file back, or note a line for the agent.

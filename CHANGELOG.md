@@ -19,6 +19,8 @@
 - Any waiting message can be edited or removed: Tab, then Enter or `x`.
 - `/btw` takes follow-up questions.
 - `/memory` has a search, on `/`.
+- Videos play in a large view: MP4 and MOV files with H.264 video that a reply shows or names, and those you sent. On
+  opencode 2.4.6 or newer, a video you drop into the prompt goes to a model that takes video, such as Gemini.
 - What you type while the chat has the focus goes to the prompt.
 - Forms of MCP servers can be filled in.
 - `NO_COLOR`, reduced motion and a terminal bell. Terminals without images get text marks, and are told once what is

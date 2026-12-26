@@ -73,6 +73,8 @@ export function useModels(
     sent: () => boolean
     // Puts a message that stays unsent back in the prompt.
     refill: (draft: Draft) => void
+    // Whether what the prompt holds goes to the model, and not to a shell or a subagent.
+    toModel: () => boolean
   },
 ) {
   // A pick goes to the agent only when it changed what the knobs show. One the agent turns down goes back to what the
@@ -160,7 +162,15 @@ export function useModels(
         .map((one) => ({ name: one.name, note: one.description })),
     ]
   }
-  const promptProvider = createMemo((): InputProvider => ({ ...props.provider, mentionables }))
+  const videos = () => {
+    if (!deps.toModel() || pendingModel()) return false
+    const now = sessionModel()
+    const ref = now ? modelRef(now) : null
+    return props.provider
+      .models()
+      .some((row) => row.videos === true && row.ref.id === ref?.id && row.ref.provider === ref.provider)
+  }
+  const promptProvider = createMemo((): InputProvider => ({ ...props.provider, mentionables, videos }))
   const listCatalogs = () => {
     const lists = readCatalogs()
     setCatalogs(lists)

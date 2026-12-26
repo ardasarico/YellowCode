@@ -9,7 +9,8 @@ import { theme } from "../theme/theme.ts"
 import { agentColor } from "./agent-color.ts"
 import { FoldHint } from "./fold-hint.tsx"
 import { printable } from "../text.ts"
-import { labelId } from "./image-label.tsx"
+import { ImageLabels, labelId, videosOf } from "./image-label.tsx"
+import { withoutVideoPaths } from "../input/video.ts"
 import { ImageTile } from "./image-tile.tsx"
 
 const COLLAPSED_ROWS = 8
@@ -31,7 +32,7 @@ export const barChars: BorderCharacters = {
 type Part = { text: string; kind: "plain" | "image" | "token" }
 
 function messageParts(text: string, commands: Command[]): Part[] {
-  const images = [...text.matchAll(/\[Image \d+\]/g)].map((match) => ({
+  const images = [...text.matchAll(/\[(?:Image|Video) \d+\]/g)].map((match) => ({
     start: match.index,
     end: match.index + match[0].length,
     kind: "image" as const,
@@ -147,6 +148,13 @@ function UserMessageRowBase(props: UserMessageRowProps) {
             </Index>
           </box>
         </Show>
+        <ImageLabels
+          itemId={props.item.id}
+          images={videosOf(props.item.text)}
+          offset={props.item.images.length}
+          selection={props.selection}
+          onOpen={props.onOpenImage}
+        />
         <text
           ref={(element) => (text = element)}
           fg={theme.text}
@@ -156,7 +164,7 @@ function UserMessageRowBase(props: UserMessageRowProps) {
           <Show when={props.item.to}>{(to) => <span style={{ fg: theme.accent }}>{`@${to().name} `}</span>}</Show>
           <Show
             when={/^\/goal\s+(\S[\s\S]*)$/.exec(props.item.text)?.[1]}
-            fallback={<MessageText text={printable(props.item.text)} commands={props.commands} />}
+            fallback={<MessageText text={printable(withoutVideoPaths(props.item.text))} commands={props.commands} />}
           >
             {(condition) => (
               <>

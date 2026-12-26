@@ -86,7 +86,7 @@ async function isText(path: string): Promise<boolean> {
 }
 
 // What may open with the file's own app. Anything else could run or install something there.
-const VIEWED = /\.(?:png|jpe?g|gif|webp|avif|bmp|tiff?|heic|pdf)$/i
+const VIEWED = /\.(?:png|jpe?g|gif|webp|avif|bmp|tiff?|heic|pdf|mp4|m4v|mov|webm|mkv)$/i
 
 async function openAsText(path: string): Promise<boolean> {
   if (MAC) return open(["-t", path])

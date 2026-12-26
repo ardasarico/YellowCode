@@ -199,6 +199,9 @@ It does not open while the agent waits for your answer or another dialog is open
 - Ctrl+V pastes an image, a file or text. A long paste folds into one line: Ctrl+X unfolds it and Ctrl+Z folds it
   back. On Linux this needs `wl-clipboard` on Wayland or `xclip` on X11; your terminal's own paste works without them,
   for text. Over SSH it is the only way, as YellowCode cannot read the clipboard of your computer.
+- A video file you drop or paste stays in the prompt as its path. On opencode 2.4.6 or newer, with a model that takes
+  video such as Gemini, it becomes `[Video 1]` and goes to the model: MP4, MOV or WebM, up to 20 MB each. Ctrl+Z turns
+  the label back into the path.
 - Ctrl+G opens what you typed in your editor, the one `$VISUAL` or `$EDITOR` names, and takes it back when you close the
   file. Labels such as `[Image 1]` and `[Pasted text 1 +12 lines]` stand for the pasted content there: it stays as long
   as its label does. A terminal editor takes over the screen meanwhile. For one with a window, such as VS Code or Zed,
@@ -206,6 +209,16 @@ It does not open while the agent waits for your answer or another dialog is open
 - Text you copy in YellowCode goes to the clipboard through `pbcopy` on macOS and `wl-copy`, `xclip` or `xsel` on Linux.
   Without them, and over SSH, YellowCode hands it to tmux when it runs there, else to your terminal (OSC 52). Some
   terminals ignore that until you allow it; tmux on your side of an SSH connection needs `set -g allow-passthrough on`.
+
+## Images and videos
+
+Images an agent writes in its reply show in the chat, and Enter or a click opens one in a large view. A video shows as a
+line with its name and size, `▶ demo.mp4 · 14 MB`, and plays only in the large view: Space plays and pauses, ←→ go 5
+seconds back and forward, a click on the line under the video goes to that place, and `m` turns the sound on, which is off
+at first. `o` opens the file in your own player, and Esc closes the view and stops the video.
+
+MP4 and MOV files with H.264 video play, with AAC sound. Others, such as the HEVC videos most phones record, open with
+`o`. With Motion on Reduced a video waits for Space.
 
 ## When the agent asks
 

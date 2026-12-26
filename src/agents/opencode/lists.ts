@@ -66,19 +66,21 @@ function effortsOf(listed: Listed): EffortRow[] {
   return [DEFAULT_VARIANT, ...variants.map((variant) => variant.id)].map((id) => ({ id, label: id }))
 }
 
-const rowOf = (listed: Listed): ModelRow => ({
+const rowOf = (listed: Listed, videos: boolean): ModelRow => ({
   ref: { provider: listed.providerID, id: listed.id },
   label: listed.name,
   note: "",
   resolves: null,
   efforts: effortsOf(listed),
   images: listed.capabilities?.input.includes("image") ?? false,
+  ...(videos && listed.capabilities?.input.includes("video") ? { videos: true } : {}),
   window: listed.limit?.context ?? null,
 })
 
 // One group per provider, in opencode's order, each with its models in opencode's order. A switch to another
-// provider's model takes effect in the running session. Null when opencode did not list its models.
-export async function readModels(transport: Transport, query?: Query): Promise<ModelGroup[] | null> {
+// provider's model takes effect in the running session. Null when opencode did not list its models. `videos`: this
+// opencode hands videos to a model that takes them.
+export async function readModels(transport: Transport, query?: Query, videos = false): Promise<ModelGroup[] | null> {
   const models = await readAllowed(transport, "/api/model", "the models", query)
   if (!Array.isArray(models)) return null
   const providers = await readAllowed(transport, "/api/provider", "the providers", query)
@@ -86,7 +88,7 @@ export async function readModels(transport: Transport, query?: Query): Promise<M
   const named = Array.isArray(providers) ? rowsOf(providers, provider, "provider") : []
   const ids = [...new Set([...named.map((row) => row.id), ...listed.map((row) => row.providerID)])]
   return ids.flatMap((id): ModelGroup[] => {
-    const rows = listed.filter((row) => row.providerID === id).map(rowOf)
+    const rows = listed.filter((row) => row.providerID === id).map((row) => rowOf(row, videos))
     if (rows.length === 0) return []
     const name = named.find((row) => row.id === id)?.name ?? id
     return [{ provider: { id, name }, applies: "now", models: rows }]

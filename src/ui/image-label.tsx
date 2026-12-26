@@ -1,3 +1,5 @@
+import { statSync } from "node:fs"
+import { basename } from "node:path"
 import { NativeImage, RGBA } from "@opentui/core"
 import { Resvg } from "@resvg/resvg-js"
 import {
@@ -12,6 +14,7 @@ import {
   Show,
 } from "solid-js"
 import { shrunkCopy } from "../input/image-file.ts"
+import { isVideoPath, videoMentions } from "../input/video.ts"
 import { log } from "../log/log.ts"
 import type { ChatImage, Item } from "../session/types.ts"
 import { theme } from "../theme/theme.ts"
@@ -134,8 +137,25 @@ export function loadImage(image: ChatImage): ImageFile {
   return { bytes: entry.bytes, size: entry.shrinking() ? null : (entry.size ?? null) }
 }
 
+// A video is only named in the chat, and plays from its file in the large view.
+export const isVideo = (image: ChatImage): image is ChatImage & { path: string } =>
+  !image.data && image.path !== null && isVideoPath(image.path)
+
+// Null when the file is not there.
+export function videoSize(path: string): number | null {
+  const stat = statSync(path, { throwIfNoEntry: false })
+  return stat?.isFile() ? stat.size : null
+}
+
+export const sizeText = (bytes: number) =>
+  bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`
+
+export const videosOf = (text: string): ChatImage[] =>
+  videoMentions(text).map(({ path }) => ({ name: basename(path), mediaType: "", data: null, path }))
+
 // Whether the image is there to select or open; remembered, as the keyboard selection asks on every key.
 export function hasImage(image: ChatImage): boolean {
+  if (isVideo(image)) return videoSize(image.path) !== null
   const key = keyOf(image)
   if (found.get(key) === false) found.delete(key)
   return remember(found, 5000, key, () => entryOf(image) !== null)
@@ -195,7 +215,8 @@ export function labelTarget(id: string): { itemId: string; index: number } | nul
 }
 
 export function itemImages(item: Item | undefined, cwd: string): ChatImage[] {
-  if (item?.kind === "tool" || item?.kind === "user") return item.images
+  if (item?.kind === "user") return [...item.images, ...videosOf(item.text)]
+  if (item?.kind === "tool") return item.images
   if (item?.kind === "text") return markdownImages(item.markdown, cwd)
   return []
 }
@@ -211,7 +232,9 @@ export function ImageLabel(props: {
   const file = createMemo(
     () => {
       tries()
-      return loadImage(props.image)
+      if (!isVideo(props.image)) return loadImage(props.image)
+      const bytes = videoSize(props.image.path)
+      return bytes === null ? null : { size: null, video: sizeText(bytes) }
     },
     undefined,
     { equals: false },
@@ -223,8 +246,11 @@ export function ImageLabel(props: {
   })
   const problem = () =>
     (props.image.path && !props.image.data ? localImageProblem(props.image.path) : null) ?? "unreadable"
+  const mark = () => (isVideo(props.image) ? "▶" : "▣")
   const size = () => {
-    const known = file()?.size
+    const shown = file()
+    if (shown && "video" in shown) return ` · ${shown.video}`
+    const known = shown?.size
     return known ? ` · ${known.width}×${known.height}` : ""
   }
   return (
@@ -242,17 +268,17 @@ export function ImageLabel(props: {
         fallback={
           <text wrapMode="none" fg={theme.muted}>
             <span style={{ fg: theme.frame }}>{props.prefix}</span>
-            {`▣ ${props.image.name} · ${problem()}`}
+            {`${mark()} ${props.image.name} · ${problem()}`}
           </text>
         }
       >
         <text wrapMode="none">
           <span style={{ fg: theme.frame }}>{props.prefix}</span>
-          <span style={{ fg: theme.accent }}>▣</span>
+          <span style={{ fg: theme.accent }}>{mark()}</span>
           <span style={{ fg: theme.text }}>{` ${props.image.name}`}</span>
           <span style={{ fg: theme.muted }}>{size()}</span>
           <Show when={props.selected && props.onOpen}>
-            <span style={{ fg: theme.accent }}>{"   ↵ open"}</span>
+            <span style={{ fg: theme.accent }}>{isVideo(props.image) ? "   ↵ play" : "   ↵ open"}</span>
           </Show>
         </text>
       </Show>

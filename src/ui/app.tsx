@@ -95,7 +95,7 @@ import { modelName, SAVED_NOTICE, windowTitle } from "./format.ts"
 import { HelpDialog } from "./help/help-dialog.tsx"
 import { hasImage, itemImages, labelId, labelTarget } from "./image-label.tsx"
 import { messageFolds } from "./markdown/folds.ts"
-import { imagesBefore, isImagePath, messageRefs, messageTargets, refId, refsEpoch, refTarget } from "./markdown/refs.ts"
+import { imagesBefore, isMediaPath, messageRefs, messageTargets, refId, refsEpoch, refTarget } from "./markdown/refs.ts"
 import {
   EDGE_GAP,
   MIN_CHAT_ROWS,
@@ -944,14 +944,14 @@ export function App(props: AppProps) {
       if (found) setDialog({ name: "image", ...found })
       return
     }
-    if (isImagePath(picked.ref.path)) {
+    if (isMediaPath(picked.ref.path)) {
       const { path } = picked.ref
       const name = path.split("/").at(-1) ?? path
       setDialog({ name: "image", images: [{ name, mediaType: "", data: null, path }], index: 0 })
       return
     }
     const files = all.flatMap((entry, index) =>
-      entry.kind === "file" && !isImagePath(entry.ref.path)
+      entry.kind === "file" && !isMediaPath(entry.ref.path)
         ? [{ ref: entry.ref, id: refId(target.itemId, index) }]
         : [],
     )
@@ -977,6 +977,7 @@ export function App(props: AppProps) {
   const models = useModels(props, {
     sent: () => !userItems().every((item) => item?.kind === "user" && item.held),
     refill: (draft) => refill(draft),
+    toModel: () => !shellMode() && !messageTo(),
   })
   // As the picker opens, a provider the catalog has no list of, or one listed by another version, is listed again.
   const openModels = (query = "") => {

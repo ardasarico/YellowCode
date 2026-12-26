@@ -42,6 +42,8 @@ export type ModelRow = {
   efforts: EffortRow[]
   // The model takes images (with caps.images).
   images: boolean
+  // The model takes videos, and the agent hands it the ones a prompt names.
+  videos?: boolean
   // The context window in tokens; null when the agent does not report it.
   window: number | null
 }
