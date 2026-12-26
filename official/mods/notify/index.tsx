@@ -109,7 +109,9 @@ export default defineMod({
                 </Show>
                 <text fg={theme.text}>3. Press t to send a test.</text>
                 <text fg={theme.muted} marginTop={1}>
-                  {`Sent while you are away from this window, when the agent needs an answer: this folder's name and that it does, nothing of what is asked. Whoever knows the topic can read it.${
+                  {`Sent while you are away from this window, when the agent needs an answer${
+                    mod.settings.get("turns") ? " or a long turn ends" : ""
+                  }: this folder's name and what happened, nothing of the conversation. Whoever knows the topic can read it.${
                     given === undefined ? "" : ` The topic comes from ${TOPIC_ENV}.`
                   }`}
                 </text>

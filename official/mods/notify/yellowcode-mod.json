@@ -1,9 +1,10 @@
 {
   "id": "notify",
   "name": "Notify",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A notification on your phone, through ntfy, when the agent needs an answer or a long turn ends while you are away.",
   "api": "^1",
   "agents": "any",
-  "entry": "index.tsx"
+  "entry": "index.tsx",
+  "screenshots": ["screenshots/notify-1.png"]
 }
