@@ -179,6 +179,7 @@ const TITLE_SPIN = ["◐", "◓", "◑", "◒"]
 const TITLE_SPIN_MS = 500
 // What "Yes, start" sends after a plan the agent reported without asking.
 const PLAN_START = "Implement the plan."
+const PLAN_CHANGED = "I changed the plan. Implement this version of it:"
 // YellowCode's own knob commands, for an agent that has none of its own.
 const OWN_KNOBS: Partial<Record<string, Knob>> = { model: "model", effort: "effort" }
 
@@ -1807,7 +1808,8 @@ export function App(props: AppProps) {
         return
       }
     }
-    submit({ text: PLAN_START, images: [], draft: { text: PLAN_START, chips: [] } })
+    const text = reply.plan === undefined ? PLAN_START : `${PLAN_CHANGED}\n\n${reply.plan}`
+    submit({ text, images: [], draft: { text, chips: [] } })
   }
   // An agent that reports plans by itself says how to leave plan mode once none came, when Shift+Tab goes to build.
   const planHint = () => {

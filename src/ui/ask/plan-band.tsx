@@ -1,8 +1,10 @@
 import { type InputRenderable, type ScrollBoxRenderable, TextAttributes } from "@opentui/core"
 import { useKeyboard } from "@opentui/solid"
-import { createSignal, Index, Show } from "solid-js"
+import { createSignal, Index, onCleanup, Show } from "solid-js"
+import { editText, stopWaiting, userEditor } from "../../input/editor.ts"
 import { keyHint, pressed } from "../../keys/keymap.ts"
 import { theme } from "../../theme/theme.ts"
+import { log } from "../../log/log.ts"
 import { cut } from "../../text.ts"
 import { covered } from "../images.ts"
 import { Markdown } from "../markdown/markdown.tsx"
@@ -22,10 +24,14 @@ const pageKeys = () => [keyHint("page-up"), keyHint("page-down")].filter((key) =
 
 // The agent finished a plan in plan mode and asks to start on it.
 export function PlanBand(props: AskViewProps) {
+  const sent = () => props.ask.plan?.text.trim() ?? ""
+  // The plan as the user left it in their editor.
+  const [changed, setChanged] = createSignal<string | null>(null)
+  const [notice, setNotice] = createSignal("")
   // The agent may send only the plan file's path.
   const plan = () => {
-    const sent = props.ask.plan?.text.trim()
-    if (sent) return sent
+    const text = changed() ?? sent()
+    if (text) return text
     const path = props.ask.plan?.path
     return path ? `_The plan is in ${path}._` : `_${props.agent} sent no plan text._`
   }
@@ -41,7 +47,8 @@ export function PlanBand(props: AskViewProps) {
   const takesNote = () => props.ask.options.find((option) => option.effect === "deny")?.note === true
   const send = (effect: "allow" | "deny", note: string | null) => {
     const option = optionId(effect)
-    if (option) props.onAnswer({ type: "option", option, note })
+    const text = effect === "allow" ? changed() : null
+    if (option) props.onAnswer({ type: "option", option, note, ...(text === null ? {} : { plan: text }) })
   }
   const respond = (index: number) => {
     if (index === 0) props.onPlanApproved?.()
@@ -51,11 +58,38 @@ export function PlanBand(props: AskViewProps) {
     const text = note.trim()
     if (text) send("deny", text)
   }
+  // Not for a plan whose text never came, nor where the agent takes no other version.
+  const editor = () => (sent() && !props.ask.plan?.fixed ? userEditor() : null)
+  let editing = false
+  let gone = false
+  onCleanup(() => {
+    gone = true
+    if (editing) stopWaiting()
+  })
+  const edit = async (program: NonNullable<ReturnType<typeof editor>>) => {
+    if (editing) return stopWaiting()
+    editing = true
+    if (program.wait !== null)
+      setNotice(`Close the file in ${program.name} to go on · ${keyHint("editor") ?? ""} stops waiting`)
+    const result = await editText(program, `${changed() ?? sent()}\n`, "plan").catch((error: unknown) => {
+      log.warn("editing the plan failed", String(error))
+      return { problem: `Could not open ${program.name}` }
+    })
+    editing = false
+    if (gone) return
+    if ("problem" in result) return setNotice(result.problem)
+    const text = result.text.trim()
+    setNotice(text === "" ? "The plan came back empty, so it is unchanged" : "")
+    if (text !== "") setChanged(text === sent() ? null : text)
+  }
   const hints = () => {
     const pages = overflows() ? pageKeys() : ""
-    return pages
-      ? fitHints(`${pages} scroll · ${HINTS}`, `${pages} · ${SHORT_HINTS}`, props.width - 4)
-      : fitHints(HINTS, SHORT_HINTS, props.width - 4)
+    const key = editor() ? keyHint("editor") : null
+    return fitHints(
+      [pages && `${pages} scroll`, key && `${key} edit`, HINTS].filter(Boolean).join(" · "),
+      [pages, key && `${key} edit`, SHORT_HINTS].filter(Boolean).join(" · "),
+      props.width - 4,
+    )
   }
   const keys = createAskKeys({ writing: noting })
   useKeyboard((key) => {
@@ -67,6 +101,15 @@ export function PlanBand(props: AskViewProps) {
       scroll?.scrollBy({ x: 0, y: page * Math.max(1, scroll.viewport.height - 1) })
       return
     }
+    if (pressed("editor", key) && !noting()) {
+      key.preventDefault()
+      const program = editor()
+      if (program) void edit(program)
+      else if (sent() && !props.ask.plan?.fixed) setNotice("Set $VISUAL or $EDITOR to change the plan in your editor")
+      return
+    }
+    // An answer now would leave out what is being written there.
+    if (editing) return key.preventDefault()
     if (isEnter(key) && !keys.mayAnswer(key)) return key.preventDefault()
     if (noting()) {
       if (key.name === "escape") setNoting(false)
@@ -107,7 +150,7 @@ export function PlanBand(props: AskViewProps) {
     >
       <text wrapMode="none" flexShrink={0}>
         <span style={{ fg: theme.accent, bold: true }}>Ready to code?</span>
-        <span style={{ fg: theme.muted }}>{from()}</span>
+        <span style={{ fg: theme.muted }}>{`${from()}${changed() === null ? "" : "  · changed by you"}`}</span>
       </text>
       <box flexDirection="column" flexShrink={100} minHeight={0} marginTop={1}>
         <AskScroll focus={null} scrollRef={(element) => (scroll = element)} onOverflow={setOverflows}>
@@ -146,7 +189,7 @@ export function PlanBand(props: AskViewProps) {
       </Show>
       <box flexDirection="row" justifyContent="flex-end" flexShrink={0}>
         <text fg={theme.muted} flexShrink={1}>
-          {noting() ? NOTE_HINTS : hints()}
+          {noting() ? NOTE_HINTS : notice() || hints()}
         </text>
       </box>
     </box>

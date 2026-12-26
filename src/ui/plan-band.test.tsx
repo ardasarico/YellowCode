@@ -1,4 +1,7 @@
 import { afterAll, afterEach, beforeAll, expect, setSystemTime, test } from "bun:test"
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { testRender } from "@opentui/solid"
 import { createSignal, Show } from "solid-js"
 import type { Ask as AgentAsk, AskReply } from "../agent/ask.ts"
@@ -6,6 +9,7 @@ import type { Capabilities } from "../agent/capabilities.ts"
 import type { ModeRow } from "../agent/lists.ts"
 import { CLAUDE_MODES } from "../agents/claude/lists.ts"
 import { withOwnCommands } from "../input/commands.ts"
+import { setEditorHost } from "../input/editor.ts"
 import type { InputProvider } from "../input/provider.ts"
 import { memoryCaps, memoryKind } from "../agent/memory-kind.ts"
 import { createSession, type SessionStore } from "../session/session.ts"
@@ -164,6 +168,39 @@ test("a plan the agent reported shows the band, and Yes, start switches to build
     expect(asks(store)).toMatchObject([{ ownPlan: { next: "build" }, status: "allowed" }])
   } finally {
     setup.renderer.destroy()
+  }
+})
+
+test("a plan changed in the editor is the one that starts", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "yellowcode-plan-test-"))
+  const visual = process.env["VISUAL"]
+  // An editor with a window by its name, which waits and leaves the terminal alone.
+  writeFileSync(join(folder, "zed"), '#!/bin/sh\nfor file; do :; done\necho "2. Test it" >> "$file"\n', { mode: 0o755 })
+  process.env["VISUAL"] = join(folder, "zed")
+  const store = planning()
+  const { setup, screen, sent } = await render(store, { ...memoryCaps, planSignal: "file" }, OPENCODE_MODES)
+  try {
+    setEditorHost(setup.renderer)
+    store.event({ type: "plan", text: "1. Add the flag", path: null, next: "build", at: 3 })
+    expect(await screen()).toContain("ctrl+g edit")
+    setup.mockInput.pressKey("g", { ctrl: true })
+    let band = ""
+    for (let tries = 0; tries < 40 && !band.includes("changed by you"); tries++) {
+      // oxlint-disable-next-line no-await-in-loop -- waits for the editor to close
+      band = await screen()
+    }
+    expect(band).toContain("2. Test it")
+    wait()
+    setup.mockInput.pressEnter()
+    await screen()
+    expect(sent.map((message) => message.text)).toEqual([
+      "I changed the plan. Implement this version of it:\n\n1. Add the flag\n2. Test it",
+    ])
+  } finally {
+    if (visual === undefined) delete process.env["VISUAL"]
+    else process.env["VISUAL"] = visual
+    setup.renderer.destroy()
+    rmSync(folder, { recursive: true, force: true })
   }
 })
 

@@ -16,7 +16,7 @@ import {
   type ProtocolMessage,
   questionAnswers,
 } from "./wire/messages.ts"
-import { OWN_ASK, OWN_ASK_SERVER } from "../../own-tools/names.ts"
+import { OWN_AGENTS_SERVER, OWN_ASK, OWN_ASK_SERVER } from "../../own-tools/names.ts"
 import { type Change, changeOf } from "./ask-change.ts"
 import { ownAskProblem, ownAskQuestions } from "../../own-tools/ask-input.ts"
 import { questionsOf } from "./questions.ts"
@@ -57,7 +57,30 @@ function modeWords(mode: string): string {
   return MODE_WORDS[mode] ?? mode.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase()
 }
 
+// The subagent tools in words: what a rule for one covers, and what this call does.
+const idOf = (input: unknown) => text(field(input, "id")) ?? ""
+const SUBAGENT_CALLS: Record<string, { covers: string; title(input: unknown): string }> = {
+  run: {
+    covers: "starting subagents",
+    title(input) {
+      const agent = text(field(input, "agent"))
+      const model = text(field(input, "model"))
+      if (agent) return `Start the subagent ${agent}?`
+      return model ? `Start a subagent on ${model}?` : "Start a subagent?"
+    },
+  },
+  send: { covers: "giving subagents more work", title: (input) => `Give the subagent ${idOf(input)} more work?` },
+  stop: { covers: "stopping subagents", title: (input) => `Stop the subagent ${idOf(input)}?` },
+  close: { covers: "closing subagents", title: (input) => `Close the subagent ${idOf(input)}?` },
+}
+function subagentCall(name: string) {
+  const mcp = mcpOf(name)
+  return mcp?.server === OWN_AGENTS_SERVER ? SUBAGENT_CALLS[mcp.tool] : undefined
+}
+
 function toolLabel(name: string): string {
+  const own = subagentCall(name)
+  if (own) return own.covers
   const mcp = mcpOf(name)
   return mcp ? `${mcp.server}/${mcp.tool}` : name
 }
@@ -125,7 +148,7 @@ function permissionAsk(id: AskId, request: CanUseTool, folder: string | null): A
     kind: kind === "question" ? "question" : kind === "plan" ? "plan" : "permission",
     call: request.tool_use_id,
     tool: { name, kind, mcp: shownMcp(name) },
-    title: request.display_name ?? name,
+    title: subagentCall(name)?.title(input) ?? request.display_name ?? name,
     input,
     target: targetOf(kind, input, change),
     preview: path && change?.hunks ? { type: "diff", files: [{ path, hunks: change.hunks }] } : null,

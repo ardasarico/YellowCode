@@ -32,7 +32,9 @@ export function answerLine(ask: Ask, reply: AskReply): string {
       return denyTool(requestId, reply.note ? DECLINED_WITH_NOTE + reply.note : TOOL_DECLINED)
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a grant is set only by the asks translator
     const grant = option.grant as PermissionUpdate | undefined // SAFETY: the translator's grants are claude's updates
-    return grant ? allowTool(requestId, input, [grant]) : allowTool(requestId, input)
+    // claude writes a changed plan to its file and tells the model that the user edited it.
+    const given = reply.plan !== undefined && input !== null ? { ...input, plan: reply.plan } : input
+    return grant ? allowTool(requestId, given, [grant]) : allowTool(requestId, given)
   }
   // claude takes a multi-select's answer as one string.
   const { values: chosen, notes, note } = reply.answers

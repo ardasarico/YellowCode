@@ -131,7 +131,7 @@ export function grokPlan(params: unknown): Question {
         { ...onceOption("no", "deny", ""), label: null, note: true },
       ],
       questions: null,
-      plan: { text, path: null },
+      plan: { text, path: null, fixed: true },
     },
     settle(reply) {
       if (reply.type === "option" && reply.option === "yes")

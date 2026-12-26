@@ -14,9 +14,9 @@ favorites first. Picking one writes its shortest unique name, such as `@deepseek
 when two rows share it (`@opencode/openrouter/deepseek-v4-flash`). The message still goes to your agent, which decides
 what to run. A model you named this way in your latest message runs without the ask.
 
-Claude Code asks for a permission of its own before it starts one, except in its auto and bypass modes. That ask is left
-out where YellowCode asks you anyway, so you get one question. It stays for an agent file, for a model you named with
-`@`, and where a rule or a hook of yours asks.
+Claude Code asks for a permission of its own before it starts one, except in its auto and bypass modes: which agent or
+model starts, and its task. That ask is left out where YellowCode asks you anyway, so you get one question. It stays for
+an agent file, for a model you named with `@`, and where a rule or a hook of yours asks.
 
 Every provider's session gets the tools to run subagents but Pi's, and Pi can run as a subagent of another session.
 

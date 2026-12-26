@@ -79,6 +79,14 @@ const asked = (tool_name: string, input: unknown, permission_suggestions: object
   return ask
 }
 
+test("a call that starts a subagent asks in words and keeps the lasting yes", () => {
+  const run = "mcp__yellowcode-agents__run"
+  const rule = { type: "addRules", rules: [{ toolName: run }], behavior: "allow", destination: "localSettings" }
+  const ask = asked(run, { agent: "reviewer", task: "Read the diff" }, [rule])
+  expect(ask.displayName).toBe("Start the subagent reviewer?")
+  expect(ask.options.map((option) => option.subject)).toEqual([null, "starting subagents", null])
+})
+
 test("an always-allow of several rules or folders names them all", () => {
   const rules = [
     { toolName: "Bash", ruleContent: "npm test" },

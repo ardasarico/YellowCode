@@ -55,6 +55,9 @@ test("a reply goes out as the line the ask views used to build", () => {
   expect(answerLine(ask, { type: "option", option: "no", note: "use rg" })).toBe(
     denyTool("r", `${DECLINED_WITH_NOTE}use rg`),
   )
+  expect(answerLine(ask, { type: "option", option: "yes", note: null, plan: "2. Test it" })).toBe(
+    allowTool("r", { command: "bun test", plan: "2. Test it" }),
+  )
   expect(answerLine(ask, { type: "declined", chat: true })).toBe(denyTool("r", QUESTION_TO_CHAT))
 
   const pages = { questions: [{ question: "Which?", header: "Format", options: [{ label: "A" }, { label: "B" }] }] }

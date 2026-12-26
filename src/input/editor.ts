@@ -119,23 +119,33 @@ export function editedDraft(before: Draft, edited: string): Draft {
 const AT_ONCE_MS = 700
 const known = ({ name }: UserEditor) => PLUS_LINE.test(name) || COLON_LINE.test(name)
 
-// Lets the user change the draft in their editor. A string says why it stays as it is.
-export async function editDraft(editor: UserEditor, draft: Draft): Promise<Draft | string> {
+// Lets the user change a text in their editor; `what` names it. `problem` says why it stays as it is.
+export async function editText(
+  editor: UserEditor,
+  before: string,
+  what: "prompt" | "plan",
+): Promise<{ text: string } | { problem: string }> {
   const folder = mkdtempSync(join(tmpdir(), `yellowcode-prompt-${process.pid}-`))
   const remove = removedOnExit(folder)
   try {
-    const file = join(folder, "prompt.md")
-    writeFileSync(file, draft.text, { mode: 0o600 })
+    const file = join(folder, `${what}.md`)
+    writeFileSync(file, before, { mode: 0o600 })
     const start = performance.now()
     const code = await runEditor(editor, file)
-    if (stopped) return `Stopped waiting for ${editor.name}, the prompt is unchanged`
-    if (code === null) return `Could not start ${editor.name}, see $VISUAL and $EDITOR`
-    if (code !== 0) return `${editor.name} ended with an error, the prompt is unchanged`
+    if (stopped) return { problem: `Stopped waiting for ${editor.name}, the ${what} is unchanged` }
+    if (code === null) return { problem: `Could not start ${editor.name}, see $VISUAL and $EDITOR` }
+    if (code !== 0) return { problem: `${editor.name} ended with an error, the ${what} is unchanged` }
     const text = readFileSync(file, "utf8")
-    if (text === draft.text && !known(editor) && performance.now() - start < AT_ONCE_MS)
-      return `${editor.name} returned at once. Add its option to wait for the file to $VISUAL`
-    return editedDraft(draft, text)
+    if (text === before && !known(editor) && performance.now() - start < AT_ONCE_MS)
+      return { problem: `${editor.name} returned at once. Add its option to wait for the file to $VISUAL` }
+    return { text }
   } finally {
     remove()
   }
+}
+
+// The same for a draft. A string says why it stays as it is.
+export async function editDraft(editor: UserEditor, draft: Draft): Promise<Draft | string> {
+  const result = await editText(editor, draft.text, "prompt")
+  return "text" in result ? editedDraft(draft, result.text) : result.problem
 }

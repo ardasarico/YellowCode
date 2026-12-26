@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.9.1
+
+### Added
+
+- Ctrl+G on a plan opens it in your editor, and the plan you save is the one that starts. Not on Grok Build, which takes
+  no changed plan.
+
+### Changed
+
+- The permission to start a subagent on Claude Code says which agent or model starts, and shows its task.
+
+### Fixed
+
+- When an update through pnpm fails, YellowCode says why.
+
 ## 0.9.0
 
 ### Added

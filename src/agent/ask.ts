@@ -121,7 +121,8 @@ export type Ask = {
   reason: string
   options: AskOption[]
   questions: Questions | null
-  plan: { text: string; path: string | null } | null
+  // `fixed`: the agent takes no other version of it with a yes.
+  plan: { text: string; path: string | null; fixed?: true } | null
   defaultNo: boolean
   // The agent's own safety check flagged the call.
   safety: boolean
@@ -170,7 +171,8 @@ export type Answers = {
 }
 
 export type AskReply =
-  | { type: "option"; option: string; note: string | null }
+  // `plan`: the plan as the user changed it, with a yes to one.
+  | { type: "option"; option: string; note: string | null; plan?: string }
   | { type: "answers"; answers: Answers }
   // Questions left unanswered; `chat`: the user wants to talk them over in the chat.
   | { type: "declined"; chat: boolean }

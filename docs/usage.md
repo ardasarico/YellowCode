@@ -230,6 +230,9 @@ A permission, a question or a plan shows at the bottom of the chat. ↑ and ↓ 
 
 What is asked about depends on the permission mode, which Shift+Tab changes. Pi asks for no permissions.
 
+Ctrl+G opens a plan in your editor, as it does the prompt, and what you save there is the plan that starts. Grok Build
+takes no changed plan; tell it what to change with Keep planning.
+
 On Codex, plan mode reads only: a change asks first or fails, also a test or a build that writes files. Starting the plan
 or leaving plan mode gives back the access you had.
 
