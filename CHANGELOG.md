@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.2
+
+### Changed
+
+- A video in the chat shows its first frame, with its length and size under it. Enter or a click plays it in the large
+  view.
+
+### Fixed
+
+- The large view of an image or a video is no longer empty in a terminal that does not tell its colors.
+
 ## 0.9.1
 
 ### Added
@@ -17,14 +28,11 @@
   take the text color.
 - Many texts in the app are easier to read: notes in `/settings`, descriptions of commands, `/help` and errors. When a
   limit runs out can now be set to Continue after reset, which was called Wait and go on.
-- A video in the chat shows its first frame, with its length and size under it. Enter or a click plays it in the large
-  view.
 
 ### Fixed
 
 - The notes of Memory, Providers' own MCP servers and Providers' plugins in `/settings` are no longer cut off.
 - When an update through pnpm fails, YellowCode says why.
-- The large view of an image or a video is no longer empty in a terminal that does not tell its colors.
 - After you pick another provider's model, the prompt shows that provider's name and color.
 
 ## 0.9.0
