@@ -36,6 +36,6 @@ export async function send(server: string, topic: string, message: Message): Pro
     return response.ok ? null : `${host} answered ${response.status}`
   } catch (error) {
     const late = error instanceof Error && error.name === "TimeoutError"
-    return late ? `${host} did not answer` : `${host} could not be reached`
+    return late ? `${host} did not answer` : `${host} couldn't be reached`
   }
 }

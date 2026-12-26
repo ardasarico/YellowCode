@@ -87,7 +87,7 @@ export default defineMod({
               else if (key.text === "c")
                 void mod.clipboard
                   .write(`${server() ?? DEFAULT_SERVER}/${topic() ?? ""}`)
-                  .then((done) => setState(done ? { text: "Copied" } : { text: "Could not copy", bad: true }))
+                  .then((done) => setState(done ? { text: "Copied" } : { text: "Couldn't copy", bad: true }))
               else if (key.text === "n" && given === undefined) {
                 mod.storage.set("topic", newTopic())
                 setShown(topic())

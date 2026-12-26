@@ -109,6 +109,6 @@ test("Notify sends the folder and the kind of event, once, only to someone away 
   void server.stop(true)
   await ask()
   await ask()
-  expect(notices.slice(1)).toEqual([`No notification sent: ${server.url.host} could not be reached`])
+  expect(notices.slice(1)).toEqual([`No notification sent: ${server.url.host} couldn't be reached`])
   expect(host.entries[0]?.status).toBe("on")
 })

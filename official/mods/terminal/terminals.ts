@@ -135,7 +135,7 @@ export function createTerminals(options: {
       })
     } catch (error) {
       terminal.pty.close()
-      options.onFailed(`cannot start a terminal: ${error instanceof Error ? error.message : String(error)}`)
+      options.onFailed(`couldn't start a terminal: ${error instanceof Error ? error.message : String(error)}`)
       return null
     }
     const started = Date.now()

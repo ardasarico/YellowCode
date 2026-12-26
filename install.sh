@@ -32,7 +32,7 @@ step() {
 }
 
 fetch() {
-  curl -fsSL --retry 2 "$1" -o "$2" || fail "could not download $1"
+  curl -fsSL --retry 2 "$1" -o "$2" || fail "couldn't download $1"
 }
 
 megabytes() {
@@ -60,7 +60,7 @@ download() {
     sleep 0.1
   done
   printf '\r\033[2K'
-  wait "$pid" || fail "could not download $1"
+  wait "$pid" || fail "couldn't download $1"
 }
 
 sha256() {
