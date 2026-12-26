@@ -24,7 +24,7 @@ servers and memory behind each.
 ## What you get
 
 <p align="center">
-  <img src="assets/demo.gif" alt="A YellowCode session: a screenshot pasted into the prompt, an edit shown as a diff, an answer with a chart and a flowchart, a change rewound with its file, and the command palette">
+  <img src="assets/demo.gif" alt="A YellowCode session: a screenshot pasted into the prompt, an edit shown as a diff, an answer with a chart and a flowchart, the window of changed files, a change rewound with its file, and the command palette">
 </p>
 
 With one agent:
