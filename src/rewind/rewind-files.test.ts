@@ -1,4 +1,4 @@
-import { afterAll, expect, test } from "bun:test"
+import { afterAll, expect, setDefaultTimeout, test } from "bun:test"
 import {
   existsSync,
   mkdirSync,
@@ -20,6 +20,9 @@ import { livePreview } from "./preview.ts"
 import { createFileRewind } from "./rewind-files.ts"
 import type { Write } from "./restore.ts"
 import { openSnapshots, type Snapshots } from "./snapshots.ts"
+
+// Each step is a few git calls, which take their time while the other tests run.
+setDefaultTimeout(30_000)
 
 const temp = mkdtempSync(join(tmpdir(), "yellowcode-rewind-files-"))
 const saved = { HOME: process.env["HOME"], YELLOWCODE_SNAPSHOT_DIR: process.env["YELLOWCODE_SNAPSHOT_DIR"] }
