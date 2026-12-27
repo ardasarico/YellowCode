@@ -231,6 +231,7 @@ export function editFiles(metadata: unknown, directory: string): FileChange[] {
     movedTo: null,
     patch: file.patch === undefined ? null : hunksOf(file.patch),
     after: null,
+    loose: true,
   }))
 }
 
@@ -295,6 +296,7 @@ export function succeeded(
         movedTo: null,
         patch: null,
         after: input.content,
+        loose: true,
       },
     ]
   }

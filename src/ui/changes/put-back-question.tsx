@@ -20,7 +20,7 @@ export function PutBackQuestion(props: {
   const early = enterGuard()
   const line = (id: string, text: string): DialogText => ({ id, spans: [{ text: cut(text, TEXT), fg: theme.text }] })
   const rows = () => {
-    const { edited, later } = props.losing
+    const { edited, unsure, later } = props.losing
     return [
       ...(edited.length === 0
         ? []
@@ -30,6 +30,12 @@ export function PutBackQuestion(props: {
               line("too", "Bringing it back takes those changes too."),
             ]
           : [line("edits", `It also has changes ${props.agent} did not make.`), line("too", "They are undone too.")]),
+      ...(unsure.length > 0 && edited.length === 0
+        ? [
+            line("unsure", `It changed while ${props.agent} ran a command, a hook or an edit,`),
+            line("maybe", `so some of it may not be ${props.agent}'s. That is undone too.`),
+          ]
+        : []),
       ...(later > 0 ? [line("later", `${plural(later, "later message")} changed it as well, which goes too.`)] : []),
       { id: "gap", spans: [] },
     ]

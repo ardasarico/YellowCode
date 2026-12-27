@@ -1,6 +1,7 @@
 import type { Changes } from "../../changes/changes.ts"
 import type { Turn } from "../../changes/turns.ts"
 import { shownText as messageText } from "../../session/agent-message.ts"
+import { senderOf } from "../../session/rewind.ts"
 import type { ItemId, Session } from "../../session/types.ts"
 import { formatClock, plural } from "../format.ts"
 import { shownText } from "../../text.ts"
@@ -41,7 +42,8 @@ const changedFiles = (turn: Turn) =>
 function promptText(session: Session, turn: Turn): string {
   const item = session.byId[turn.prompts[0] ?? ""]
   const text = item?.kind === "user" ? shownText(messageText(item)).replace(/\s+/g, " ").trim() : ""
-  return text === "" ? "" : ` · ${text}`
+  const from = item?.kind === "user" ? senderOf(item) : null
+  return text === "" ? "" : ` · ${from ? `← ${shownText(from)}: ` : ""}${text}`
 }
 
 export type Sources = { changes: Changes; session: Session; cwd: string; branch: string | null }

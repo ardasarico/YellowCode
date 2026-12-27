@@ -8,7 +8,7 @@ import type { ItemId, Session } from "../session/types.ts"
 import { log } from "../log/log.ts"
 import { randomUUID } from "node:crypto"
 import { existsSync, readFileSync } from "node:fs"
-import { join } from "node:path"
+import { isAbsolute, join } from "node:path"
 import { type ChangedFile, diffOf, type FileDiff, parseListing, type Totals, totals } from "./changed-file.ts"
 
 // What the agent changed, by turn and in the whole session, from the snapshots a rewind uses: with every provider, also
@@ -240,16 +240,23 @@ export function createTurnReader(snapshots: Snapshots, capture: Capture) {
     ofTurn,
     ofSession,
 
-    // For the turn's end row. Mostly from the manifest alone, so a long session that opens again runs no git for it.
+    // For the turn's end row: without the files only someone else changed. Mostly from the manifest alone, so a long
+    // session that opens again runs no git for it.
     async summary(turn: Turn): Promise<Totals> {
       const agent = turn.segments.filter((segment) => segment.kind !== "back")
-      const changing = agent.filter((segment) => segment.changes.length > 0)
+      const written = new Set(agent.flatMap((segment) => segment.writes.map((write) => write.path)))
+      const yours = agent.flatMap((segment) => segment.yours ?? []).filter((path) => !isAbsolute(path))
+      const foreign = new Set(yours.filter((path) => !written.has(path)))
+      const changing = agent.flatMap((segment) => {
+        const changes = segment.changes.filter((change) => !foreign.has(change.path))
+        return changes.length > 0 ? [{ ...segment, changes }] : []
+      })
       const statuses = new Set(changing.flatMap((segment) => segment.changes.map((change) => change.status)))
       const outer = outsideOf(agent).length
       // Several segments may change one file, and a file added and one deleted may be a rename.
       const exact = changing.length > 1 || (statuses.has("A") && statuses.has("D"))
       const changes = exact ? await changesOf(agent, new Set()).catch(() => null) : null
-      if (changes) return totals(changes.files)
+      if (changes) return totals(changes.files.filter((file) => !foreign.has(file.path)))
       const known = totals(changing.flatMap((segment) => segment.changes))
       return { ...known, files: known.files + outer }
     },

@@ -215,10 +215,11 @@ export function useCompletion(options: CompletionOptions) {
     if (text === placed) return
     placed = null
     setBrowsing(null)
-    const slash = filled !== null && text === `${filled}/`
+    // Several keys may come at once.
+    const typed = filled !== null && text.startsWith(filled) ? text.slice(filled.length) : ""
     filled = null
-    if (slash) {
-      edit({ text: "/", cursor: 1 })
+    if (/^\/[\w:-]*$/.test(typed)) {
+      edit({ text: typed, cursor: typed.length })
       return
     }
     const cursor = cursorIndex(area)
@@ -570,7 +571,10 @@ export function useCompletion(options: CompletionOptions) {
     ref: (element: TextareaRenderable) => (area = element),
     chips: chips.chips,
     draft: chips.draft,
-    paste: (event: PasteEvent) => chips.paste(event),
+    paste: (event: PasteEvent) => {
+      filled = null
+      return chips.paste(event)
+    },
     shown,
     selected: () => index() - first(),
     hint,

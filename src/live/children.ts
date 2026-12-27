@@ -7,6 +7,7 @@ import type { Provider } from "../agents/providers.ts"
 import { mentionNames } from "../input/token.ts"
 import { catalogOf, listedRows } from "../models/listed.ts"
 import { readSubagentMessage } from "../peers/envelope.ts"
+import type { Capture } from "../rewind/live-rewind.ts"
 import type { SessionStore } from "../session/session.ts"
 import { settings } from "../settings/settings.ts"
 import type { UserMessage } from "../session/types.ts"
@@ -37,6 +38,7 @@ export function createLiveChildren(deps: {
   relay: (call: RelayedCall, signal: AbortSignal) => Promise<RelayedReply | null>
   switcher: () => Pick<Switch, "active" | "stop">
   sends: () => Pick<Sends, "post">
+  capture?: () => Pick<Capture, "helper"> | null
 }) {
   const { cwd, providers } = deps
   const [shown, setShown] = createSignal<ChildView[]>([])
@@ -136,6 +138,12 @@ export function createLiveChildren(deps: {
         }
         if (!deps.sends().post({ text, images: [], to: null }, lost, about, own)) lost()
       },
+      // What a subagent writes is the work of the prompt that asked for it.
+      started: (child, about) =>
+        deps.capture?.()?.helper(store, child, () => {
+          const item = store.state.byId[about() ?? ""]
+          return item?.kind === "user" ? item.uuid : undefined
+        }),
       close: (agent) => deps.switcher().stop(agent),
       held: (then) => {
         const timer = setTimeout(then, HELD_MS)

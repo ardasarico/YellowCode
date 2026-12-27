@@ -296,6 +296,139 @@ test("an edit by hand in a file a call already wrote, while it asks about the ne
   expect(answer).toMatchObject({ kind: "changed", edited: ["mine.txt"] })
 }, 15_000)
 
+// Edit calls of an agent that tells the file it found and its patch, as Claude Code does.
+const patched = (path: string, line: number, from: string, to: string, before: string): FileChange => ({
+  ...update(path, null, before),
+  patch: [{ oldStart: line, oldLines: 1, newStart: line, newLines: 1, lines: [`-${from}`, `+${to}`] }],
+})
+
+test("two windows that edit one file at once do not lose each other's work", async () => {
+  const names = ["after.txt", "late.txt", "over.txt", "own.txt"]
+  const { dir, session, capture, call, end } = await turn(
+    "windows",
+    Object.fromEntries(names.map((name) => [name, "1\n2\n3\n"])),
+  )
+  const path = (name: string) => join(dir, name)
+  const edit = (name: string, other: () => void = () => {}) =>
+    call("edit", () => {
+      writeFileSync(path(name), "1 A\n2\n3\n")
+      other()
+      return [patched(path(name), 1, "1", "1 A", "1\n2\n3\n")]
+    })
+  // Before the end of the call is told, after it, and in place of what it wrote.
+  edit("late.txt", () => writeFileSync(path("late.txt"), "1 A\n2\n3 B\n"))
+  edit("over.txt", () => writeFileSync(path("over.txt"), "1\n2\n3 B\n"))
+  edit("after.txt")
+  writeFileSync(path("after.txt"), "1 A\n2\n3 B\n")
+  // Two quick edits of the agent's own.
+  edit("own.txt")
+  call("edit", () => {
+    writeFileSync(path("own.txt"), "1 A\n2\n3 A\n")
+    return [patched(path("own.txt"), 3, "3", "3 A", "1 A\n2\n3\n")]
+  })
+  const { segment, userId } = await end()
+  expect(segment?.yours?.toSorted()).toEqual(["after.txt", "late.txt", "over.txt"])
+  expect(segment?.unsure).toEqual([])
+  const answer = await createFileRewind(capture, dir).rewind(session.state, userId, new Set())
+  expect(answer).toMatchObject({ kind: "changed" })
+  expect(readFileSync(path("late.txt"), "utf8")).toBe("1 A\n2\n3 B\n")
+}, 15_000)
+
+test("an edit by hand long after a command is the user's, though the agent then wrote the file too", async () => {
+  const { dir, send, start, finish, call, end } = await turn("between", { "a.txt": "1\n2\n" })
+  const path = join(dir, "a.txt")
+  call("shell", () => [])
+  await Bun.sleep(1100)
+  writeFileSync(path, "1\n2 mine\n")
+  const id = start("edit")
+  const names = { name: null, title: null, mcp: null, summary: "", detail: null, command: null }
+  const rest = { background: false, questions: null, agent: null, message: null, todos: null }
+  send({ type: "tool.called", id, kind: "edit", input: { file_path: path }, ...names, ...rest })
+  writeFileSync(path, "1 A\n2 mine\n")
+  finish(id, [{ ...patched(path, 1, "1", "1 A", ""), before: undefined }])
+  const { segment } = await end()
+  expect([segment?.yours, segment?.unsure]).toEqual([["a.txt"], []])
+}, 15_000)
+
+test("a formatter, a move and a call that does not say what it wrote are the agent's", async () => {
+  const { dir, send, call, end } = await turn("own-work", { "a.ts": "a\n", "old.ts": "1\n2\n", "b.ts": "b\n" })
+  const path = (name: string) => join(dir, name)
+  call("edit", () => {
+    writeFileSync(path("a.ts"), "A\n")
+    return [patched(path("a.ts"), 1, "a", "A", "a\n")]
+  })
+  send({ type: "hook", id: "h", running: true })
+  writeFileSync(path("a.ts"), "A;\n")
+  send({ type: "hook", id: "h", running: false })
+  call("move", () => {
+    rmSync(path("old.ts"))
+    writeFileSync(path("new.ts"), "1\n2 A\n")
+    const moved = patched(path("old.ts"), 2, "2", "2 A", "1\n2\n")
+    return [{ ...moved, before: undefined, change: "move", movedTo: path("new.ts") }]
+  })
+  call("edit", () => {
+    writeFileSync(path("b.ts"), "B\n")
+    return []
+  })
+  const { segment } = await end()
+  expect(segment?.changes.map((change) => change.path).toSorted()).toEqual(["a.ts", "b.ts", "new.ts", "old.ts"])
+  expect([segment?.yours, segment?.unsure]).toEqual([[], ["b.ts"]])
+}, 15_000)
+
+test("a turn that ran nothing has none of the files others changed meanwhile, and a rewind leaves them", async () => {
+  const { dir, session, capture, end } = await turn("nothing", { "a.txt": "a\n", "gone.txt": "g\n" })
+  writeFileSync(join(dir, "a.txt"), "mine\n")
+  writeFileSync(join(dir, "new.txt"), "mine\n")
+  rmSync(join(dir, "gone.txt"))
+  const { segment, userId } = await end()
+  expect(segment).toMatchObject({ changes: [], yours: [], unsure: [] })
+  const answer = await createFileRewind(capture, dir).rewind(session.state, userId, new Set())
+  expect(answer).toMatchObject({ kind: "done", paths: [] })
+  expect(readFileSync(join(dir, "a.txt"), "utf8")).toBe("mine\n")
+}, 15_000)
+
+test("what a subagent in a chat of its own writes is the session's work, also after the turn", async () => {
+  const { dir, session, capture, end } = await turn("subagent", { "a.txt": "1\n2\n", "b.txt": "b\n" })
+  const child = createSession({ idPrefix: "c1-" })
+  capture.helper(session, child, () => "A")
+  const write = (id: string, change: FileChange, text: string) => {
+    const at = Date.now()
+    child.event({
+      type: "tool.start",
+      id,
+      parent: null,
+      name: "e",
+      kind: "edit",
+      title: "e",
+      mcp: null,
+      quiet: false,
+      at,
+    })
+    writeFileSync(change.path, text)
+    const shown = { patch: null, created: false, content: null, unchanged: false, exitCode: null, count: null }
+    const rest = { outcome: null, background: false, task: null, images: [], result: "", files: [change] }
+    child.event({ type: "tool.end", id, status: "done", ...shown, ...rest, at: Date.now() })
+  }
+  const a = join(dir, "a.txt")
+  const b = join(dir, "b.txt")
+  write("w1", patched(a, 1, "1", "1 c", "1\n2\n"), "1 c\n2\n")
+  const { segment } = await end()
+  expect(segment).toMatchObject({ changes: [{ path: "a.txt" }], yours: [], unsure: [] })
+
+  await Bun.sleep(10)
+  write("w2", patched(b, 1, "b", "b c", "b\n"), "b c\n")
+  writeFileSync(join(dir, "hand.txt"), "mine\n")
+  await capture.settle()
+  const store = (await capture.snapshots)?.store ?? ""
+  const later = readManifest(store, "A")?.segments[1]
+  expect(later).toMatchObject({ kind: "agent", changes: [{ path: "b.txt" }], yours: [], unsure: [] })
+
+  const userId = session.state.items[0] ?? ""
+  const files = createFileRewind(capture, dir)
+  expect(await files.rewind(session.state, userId, new Set())).toMatchObject({ kind: "done" })
+  expect([a, b, join(dir, "hand.txt")].map((path) => readFileSync(path, "utf8"))).toEqual(["1\n2\n", "b\n", "mine\n"])
+}, 15_000)
+
 test("what the user changes while only a server runs in the background is theirs", async () => {
   const { dir, session, call, end } = await turn("server", { "hand.txt": "0\n" })
   call("shell", () => [])

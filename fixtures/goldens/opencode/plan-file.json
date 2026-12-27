@@ -177,7 +177,8 @@
           "change": "create",
           "movedTo": null,
           "patch": null,
-          "after": "# Report as JSON\n\n1. Add a --json flag to report.ts\n2. Print the summary as JSON\n3. Add one test\n"
+          "after": "# Report as JSON\n\n1. Add a --json flag to report.ts\n2. Print the summary as JSON\n3. Add one test\n",
+          "loose": true
         }
       ],
       "at": 1798211438057
@@ -280,7 +281,8 @@
               ]
             }
           ],
-          "after": null
+          "after": null,
+          "loose": true
         }
       ],
       "at": 1798211438119

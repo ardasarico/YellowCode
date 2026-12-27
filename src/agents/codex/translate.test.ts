@@ -180,3 +180,16 @@ test("warnings and a rerouted model are notices; the model follows the reroute",
     ["seen"],
   ])
 })
+
+test("a hook of the user's is told as it starts and ends, so rewind knows a formatter's work", () => {
+  const translator = createTranslator("t1", { cwd: PROJECT, provider: "openai" })
+  const params = { threadId: "t1", run: { id: "post-tool-use:0" } }
+  const events = (["hook/started", "hook/completed"] as const).flatMap((method) =>
+    translator.notification({ method, params }, 1),
+  )
+  const hook = { type: "hook", id: "post-tool-use:0", at: 1 }
+  expect(events).toMatchObject([
+    { ...hook, running: true },
+    { ...hook, running: false },
+  ])
+})

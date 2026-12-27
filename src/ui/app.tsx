@@ -1459,7 +1459,8 @@ export function App(props: AppProps) {
     timelineFrom = null
     const index = userItems().findIndex((item) => item.id === rewound.userId)
     const user = userItems()[index]
-    const draft = user ? userDraft(user, index) : undefined
+    // What a subagent or another session sent is not the user's to send again.
+    const draft = user && !user.from ? userDraft(user, index) : undefined
     const answer = await props.rewind?.onRewind(rewound, seen)
     // Typed meanwhile, the draft stays.
     if (draft && answer === true) setFill((previous) => ({ draft, seq: (previous?.seq ?? 0) + 1, ifEmpty: true }))
@@ -1473,7 +1474,7 @@ export function App(props: AppProps) {
     props.onFork?.({
       title: title()?.title ?? "",
       typed: null,
-      at: { prompt: user.uuid, draft: userDraft(user, index) },
+      at: { prompt: user.uuid, draft: user.from ? draftFromMessage("", []) : userDraft(user, index) },
     })
   }
   const redo = () => {

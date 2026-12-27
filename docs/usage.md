@@ -421,13 +421,18 @@ The timeline lists your prompts, newest first, and says what going back to the s
 - `c` rewinds the chat and keeps the files.
 - Enter offers both, and Open a copy from here, Go here and Copy.
 
+Results of subagents and messages of other sessions are in the list too, faint and with `←` and the sender's name.
+
 The prompt you went back to returns to the input. When files hold changes the agent did not make, YellowCode lists them
-and asks before it takes them.
+and asks before it takes them. Of files that changed while a command ran it can't tell. It does not ask about those, but
+the timeline names them after a `?`.
 
 `/redo` undoes the rewind, until you send your next message. Until then, anything that would reach the agent on its own
 waits: a subagent's result, a late answer, a message from another session and the output of a `!` command. It is sent
 after your next message, or when you use `/redo`. What came out of a rewound turn is sent only with `/redo`. A subagent
-working for a rewound turn is stopped, and `/redo` does not start it again.
+working for a rewound turn is stopped, and `/redo` does not start it again. You need not empty the input first: a `/`
+typed right after a rewind takes the place of the prompt that came back. A click on the row that says how much was
+rewound does the same as `/redo`.
 
 To bring files back, `git` must be installed; your project does not have to be a repository. A file YellowCode has no
 copy of stays as it is: one git ignores, a large one git does not track (over 10 MB), or one outside the project that a
@@ -440,8 +445,9 @@ To undo one file and keep the chat, use `x` in [What changed](#what-changed).
 
 ## What changed
 
-The row that ends a turn says how many files the turn changed, as in `3 files +48 −12 ›`. Click it, press F2 or type
-`/diff` to see them. The window has three views, and Tab goes through them:
+The row that ends a turn says how many files the turn changed, as in `3 files +48 −12 ›`. Files that only you or another
+window changed meanwhile do not count. Click it, press F2 or type `/diff` to see them. The window has three views, and Tab
+goes through them:
 
 - This turn: what the latest turn changed, also while it still runs. `[` and `]`, or Shift+← and Shift+→, go to the older
   turns that changed files and back.
@@ -450,15 +456,16 @@ The row that ends a turn says how many files the turn changed, as in `3 files +4
   any folder, as they come from the snapshots a rewind uses.
 
 ↑ and ↓ pick a file, and → goes into its diff, where Esc or ← leads back. In a narrow terminal the diff takes the place of
-the files. A `!` marks a file that also holds changes the agent did not make. `o` opens the file in your editor.
+the files. A `!` marks a file that also holds changes the agent did not make, and a `?` one that may, as it changed while a
+command or a hook ran. `o` opens the file in your editor.
 
 In a diff, `n` writes a note on the selected line. `s` puts all your notes in the prompt, each with its file, its line
 number and the line, so you can tell the agent what to change.
 
 `x` puts one file back to what it held before the turn, or in This session to before the session. A renamed file gets its
 old name back, and a new one goes away. `x` again brings the turn's version back. When the file holds changes the agent
-did not make, or a later turn changed it too, YellowCode asks first. `x` waits until the turn ends, and does nothing in
-Not committed. A file YellowCode has no copy of stays as it is, such as one git ignores.
+did not make, or may hold some, or a later turn changed it too, YellowCode asks first and says why. `x` waits until the
+turn ends, and does nothing in Not committed. A file YellowCode has no copy of stays as it is, such as one git ignores.
 
 The sidebar lists what is not committed under Changes. Click a file to see its diff. With the `git` mod installed, the
 mod's own section stands there instead.

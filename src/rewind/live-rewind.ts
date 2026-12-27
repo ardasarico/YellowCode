@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto"
 import { constants, lstatSync, readFileSync, type Stats } from "node:fs"
 import { type FileHandle, lstat, open as openFile } from "node:fs/promises"
-import { isAbsolute, join } from "node:path"
+import { basename, dirname, isAbsolute, join } from "node:path"
+import { homedir } from "node:os"
 import { createEffect, createRoot, on } from "solid-js"
 import { z } from "zod"
 import type { PromptId } from "../agent/ids.ts"
@@ -13,9 +14,11 @@ import type { SessionStore, ToolEvent } from "../session/session.ts"
 import { isShell } from "../session/shells.ts"
 import type { ItemId, Session, ToolCall, UserMessage } from "../session/types.ts"
 import {
+  alike,
   bytesKey,
   decoded,
   type FileCall,
+  fits,
   type Held,
   otherHand,
   SLACK_MS,
@@ -79,6 +82,8 @@ export type Segment = {
   unsure?: string[]
   // Paths that changed in a way the snapshots do not hold: the content of a file too big for them, or permissions only.
   unheld?: string[]
+  // Agent only: `yours` and `unsure` say all there is to know of the changes, as every call was seen as it ran.
+  judged?: boolean
   // Imported only: the blob each path held after the prompt's last call that wrote it, where that is known.
   left?: Record<string, string>
 }
@@ -111,6 +116,9 @@ export type Capture = {
   // Closes the session's prompts as its turns end. The function returned stops that, closing the agent segments still
   // open first. `source` is the session it goes on from, whose id its older prompts carry when it is a copy.
   follow(session: SessionStore, source?: string): () => void
+  // A subagent of the followed session that works in a chat of its own: what it writes is the session's work.
+  // `asker`: the prompt that asked for its work.
+  helper(session: SessionStore, helper: SessionStore, asker: () => string | undefined): void
   // Closes the background agents' open segments with a snapshot taken now; resolves once their manifests are written.
   settle(): Promise<void>
   // At quit: no take starts any more, and the snapshots no manifest names are dropped once the takes still running end.
@@ -160,6 +168,17 @@ type Before = { bytes: Uint8Array | null; mode?: number }
 
 type Take = { point: Promise<Shot | null>; at: number; base?: Take }
 
+// A followed session. `helpers` are the chats of its subagents, and `helped` the files they wrote that no segment has
+// yet, each with the prompt that asked for the work.
+type Follower = {
+  state: Session
+  waiting: () => boolean
+  close: (after: Take) => boolean
+  closed: Map<string, Prompt>
+  helpers: Session[]
+  helped: { uuid: string | undefined; write: FileWrite; at: number }[]
+}
+
 // What a turn's changes are held against to tell the agent's from others.
 type Turn = {
   before: Point
@@ -169,24 +188,35 @@ type Turn = {
   spans: Spans
   calls: Map<string, Touch[]>
 }
-type Spans = { commands: Span[]; hooks: Span[] }
+// `about`: what a call that did not say what it wrote was given, which names the file; empty when that is not known.
+type Command = Span & { about?: string }
+type Spans = { commands: Command[]; hooks: Span[] }
 type OutsideTurn = Pick<Turn, "since" | "spans" | "calls">
 
 // A call as its events came: `to` is null while it runs. `seen` holds the files earlier calls wrote that something else
 // had written since, as they were when this one started.
 // `wrote`: how often it was told to have written each file before its end.
 type Ran = {
+  id: string
+  // The chat it is in, which may be a subagent's.
+  session: Session
   from: number
   to: number | null
   kind: ToolKind
   called: boolean
   seen: Map<string, Disk>
   wrote: Map<string, number>
+  about: string
+  // It ended without having written.
+  idle: boolean
 }
 type Disk = { key: Held; at: number }
 
-// The calls that wrote a file, as authors.ts takes them. `told` holds when the agent itself said what was found.
-type Touch = FileCall & { ids: string[]; told: boolean; work: Work[]; stat: string }
+// The calls that wrote a file, as authors.ts takes them. `told` is what they found there, where the agent said so.
+type Touch = FileCall & { ids: string[]; told?: string; work: Work[]; stat: string }
+
+// Where Claude Code keeps its plans. They are its own files, and no work of the session's.
+const plansFolder = () => join(process.env["CLAUDE_CONFIG_DIR"] || join(homedir(), ".claude"), "plans")
 
 const WRITING = new Set<ToolKind>(["edit", "write", "delete", "move"])
 // Calls that change no file but the ones they name.
@@ -207,6 +237,9 @@ const NAMING = new Set<ToolKind>([
   "skill",
   "todo",
 ])
+
+const strange = (is: string | null | undefined, said: string | undefined) =>
+  typeof is === "string" && said !== undefined && !alike(is, said)
 
 const beforeKey = (call: string, file: string) => `${call}\0${file}`
 
@@ -273,27 +306,36 @@ function runningShells(session: Session, start: number): string[] {
   return found
 }
 
-// When the session's calls and background tasks ran that may write files without naming them. A subagent whose calls
-// are in the chat is told by those. A shell that runs on in the background, such as a dev server, does not count: what
+const inChat = (session: Session, id: string | null) => {
+  const item = id === null ? undefined : session.byId[id]
+  return item?.kind === "tool" && item.children.length > 0
+}
+
+// When the calls and background tasks of the session and its subagents ran that may write files without naming them. A
+// subagent whose calls are in a chat is told by those. A shell that runs on in the background, such as a dev server, does not count: what
 // changes only while it runs is taken for the user's.
-function commandSpans(session: Session, ran: ReadonlyMap<string, Ran>): Span[] {
+function commandSpans(sessions: readonly Session[], ran: Iterable<Ran>): Command[] {
   const now = Date.now()
-  const told = (id: string | null) => {
-    const item = id === null ? undefined : session.byId[id]
-    return item?.kind === "tool" && item.children.length > 0
-  }
-  const calls = [...ran].flatMap(([id, call]) =>
-    NAMING.has(call.kind) || (call.kind === "agent" && told(id)) ? [] : [{ from: call.from, to: call.to ?? now }],
-  )
-  const tasks = Object.values(session.tasks).flatMap((task) =>
-    isShell(task) ||
-    (task.kind === "agent" && told(task.toolUseId)) ||
-    (task.state !== "running" && task.endedAt === null)
-      ? []
-      : [{ from: task.startedAt ?? 0, to: task.state === "running" ? now : (task.endedAt ?? now) }],
+  const calls = [...ran].flatMap((call): Command[] => {
+    const span = { from: call.from, to: call.to ?? now }
+    if (WRITING.has(call.kind)) return call.idle || call.wrote.size > 0 ? [] : [{ ...span, about: call.about }]
+    return NAMING.has(call.kind) || (call.kind === "agent" && inChat(call.session, call.id)) ? [] : [span]
+  })
+  const tasks = sessions.flatMap((session) =>
+    Object.values(session.tasks).flatMap((task) =>
+      isShell(task) ||
+      (task.kind === "agent" && inChat(session, task.toolUseId)) ||
+      (task.state !== "running" && task.endedAt === null)
+        ? []
+        : [{ from: task.startedAt ?? 0, to: task.state === "running" ? now : (task.endedAt ?? now) }],
+    ),
   )
   return [...calls, ...tasks]
 }
+
+// Those of the commands that may have written this file.
+const commandsOn = (commands: readonly Command[], path: string) =>
+  commands.filter(({ about }) => !about || about.includes(basename(path)))
 
 const bare = ({ id, tree, unknown }: Point): Point => ({ id, tree, unknown })
 
@@ -376,6 +418,7 @@ const manifestFile = z.object({
       yours: z.array(z.string()).optional(),
       unsure: z.array(z.string()).optional(),
       unheld: z.array(z.string()).optional(),
+      judged: z.boolean().optional(),
       left: z.record(z.string(), z.string()).optional(),
     }),
   ),
@@ -453,7 +496,8 @@ export function createCapture(cwd: string): Capture {
   const originals = new Map<string, { sha1: string; sha256: string } | null>()
   // The calls and hooks of the turns not yet recorded, by id, and the calls that wrote each file, by its full path.
   const ran = new Map<string, Ran>()
-  const hooks = new Map<string, { from: number; to: number | null }>()
+  // An id may be the hook's own, and so come back with each run of it.
+  let hooks: { id: string; from: number; to: number | null }[] = []
   const touches = new Map<string, Touch[]>()
   let root: string | null = null
   void opened.then((snapshots) => {
@@ -462,7 +506,7 @@ export function createCapture(cwd: string): Capture {
   let writing = Promise.resolve()
   let importing = Promise.resolve()
   // Each followed session closes its agents' segments at every take.
-  const followers: { waiting: () => boolean; close: (after: Take) => boolean; closed: Map<string, Prompt> }[] = []
+  const followers: Follower[] = []
   // The latest snapshot, which an agent segment found at the next take starts from.
   let latest: Take | null = null
 
@@ -529,49 +573,66 @@ export function createCapture(cwd: string): Capture {
 
   const wrote = (id: string, call: Ran, path: string, now: number, file: FileChange) => {
     const { bytes, stat } = readNow(path)
+    const moved = file.movedTo !== null && file.movedTo !== file.path
+    // What a moved file held is told from where it is now.
+    const source = moved && path === file.path ? readNow(file.movedTo ?? path).bytes : bytes
+    const held = source ? decoded(source) : null
     const list = touches.get(path) ?? []
     const last = list.at(-1)
     const previous = last && call.from - last.to <= SLACK_MS ? last : undefined
     const left = [file.after === null ? undefined : textKey(file.after), keyOf(bytes)]
     // Moved here: what it held there is not what this path held.
-    const work = [...(previous?.work ?? []), path === file.path ? file : { change: file.change, patch: null }]
+    const own: Work =
+      path !== file.path
+        ? { change: file.change, patch: null }
+        : { change: moved ? "update" : file.change, patch: file.patch, edits: file.edits }
+    const work = [...(previous?.work ?? []), own]
     // Claude Code gives null for some files that were there.
-    const told = path === file.path && file.before ? textKey(file.before) : undefined
-    const said = previous ? (previous.told ? previous.found : undefined) : told
+    const before = path === file.path && file.before ? file.before : undefined
+    const told = previous ? previous.told : before
+    const undone = held === null ? undefined : undoWork(held, work)
     const seen = previous ? undefined : call.seen.get(path)
-    let found: Held = said
-    if (found === undefined) {
-      const text = bytes ? decoded(bytes) : null
-      const before = text === null ? undefined : undoWork(text, work)
-      found = typeof before === "string" ? textKey(before) : before
-    }
+    let found: Held = told === undefined || strange(undone, told) ? undefined : textKey(told)
+    if (found === undefined) found = typeof undone === "string" ? textKey(undone) : undone
     // What was read as the call started stands in, unless the call had run by then.
     if (found === undefined && seen && !left.includes(seen.key)) found = seen.key
+    const odd =
+      held !== null &&
+      (file.after === null ? !fits(held, file, file.loose) : !alike(held, file.after)) &&
+      // The agent's word for the rest of the file shows that only its own text was told wrong.
+      !(before !== undefined && typeof undone === "string" && alike(undone, before))
+    const off = odd || (held !== null && strange(undoWork(held, [own]), before))
+    // An earlier call may have been read after this one ran, and only the two undone together show that.
+    const early = previous?.odd !== undefined && undone === undefined
     const touch: Touch = {
       ids: [...(previous?.ids ?? []), id],
       from: previous?.from ?? call.from,
       to: now,
       found,
-      told: said !== undefined,
+      told,
       left,
-      work: work.map(({ change, patch, edits }) => ({ change, patch, edits })),
+      work,
       stat: statKey(stat),
-      changedAt: previous ? previous.changedAt : seen?.at,
+      // The file may have been written once more while the call waited for a yes.
+      changedAt: previous ? previous.changedAt : seen?.key === found ? seen?.at : undefined,
+      odd: off ? (stat?.mtimeMs ?? now) : early ? previous.odd : undefined,
+      loose: file.loose || previous?.loose || (early && !off),
     }
     touches.set(path, previous ? [...list.slice(0, -1), touch] : [...list, touch])
   }
 
-  const toolRan = (event: ToolEvent) => {
+  const toolRan = (event: ToolEvent, session: Session) => {
     const now = Date.now()
     if (event.type === "hook") {
-      const hook = hooks.get(event.id)
-      if (event.running) hooks.set(event.id, { from: now, to: null })
+      const hook = hooks.findLast((one) => one.id === event.id && one.to === null)
+      if (event.running) hooks.push({ id: event.id, from: now, to: null })
       else if (hook) hook.to = now
       return
     }
     if (event.type === "tool.start") {
       const seen = WRITING.has(event.kind) ? changedSince() : new Map<string, Disk>()
-      ran.set(event.id, { from: now, to: null, kind: event.kind, called: false, seen, wrote: new Map() })
+      const started = { from: now, to: null, called: false, wrote: new Map(), about: "", idle: false }
+      ran.set(event.id, { ...started, id: event.id, session, kind: event.kind, seen })
       return
     }
     const call = ran.get(event.id)
@@ -581,10 +642,23 @@ export function createCapture(cwd: string): Capture {
       // Sent again, it only updates the call.
       if (!call.called) call.from = now
       call.called = true
+      const given = JSON.stringify(event.input ?? null)
+      call.about = given === "null" || given === "{}" ? "" : given
+      // The file it is about to write, as it is now: when that was written tells an edit by hand from a command's.
+      if (WRITING.has(call.kind))
+        for (const path of Object.values(event.input ?? {}))
+          if (typeof path === "string" && path.length < 1024 && isAbsolute(path) && !call.seen.has(path)) {
+            const { bytes, stat } = readNow(path)
+            if (stat?.isFile() && statKey(stat) !== touches.get(path)?.at(-1)?.stat)
+              call.seen.set(path, { key: keyOf(bytes), at: stat.mtimeMs })
+          }
       return
     }
     const ended = event.type === "tool.end"
-    if (ended) call.to = now
+    if (ended) {
+      call.to = now
+      call.idle = event.status !== "done" || event.unchanged
+    }
     for (const file of event.files)
       for (const path of file.movedTo === null ? [file.path] : [file.path, file.movedTo]) {
         if (!isAbsolute(path)) continue
@@ -626,12 +700,13 @@ export function createCapture(cwd: string): Capture {
       ]),
     )
 
-  // The changed paths something other than the agent changed during the turn, or may have.
+  // The changed paths something other than the agent changed during the turn, or may have. `others`: the ones the agent
+  // had no hand in for certain, as no call names them and nothing else had run by then.
   const otherHands = async (snapshots: Snapshots, { before, end, since, changes, spans, calls }: Turn) => {
     const yours: string[] = []
     const unsure: string[] = []
-    const there = changes.filter((change) => change.status !== "D").map((change) => change.path)
-    const written = there.filter((path) => calls.has(path))
+    const others: string[] = []
+    const written = changes.flatMap(({ path }) => (calls.has(path) ? [path] : []))
     const [was, is] = await Promise.all([snapshots.entries(before.tree, written), snapshots.entries(end.tree, written)])
     const blobs = await snapshots.blobs([...was.values(), ...is.values()].map((entry) => entry.sha))
     const held = (point: Point, entries: typeof was, path: string) => {
@@ -639,21 +714,32 @@ export function createCapture(cwd: string): Capture {
       const bytes = entry && blobs.get(entry.sha)
       return bytes ? bytesKey(bytes) : entry || covers(point.unknown, path) ? undefined : null
     }
-    for (const path of there) {
-      const at = writtenAt(join(snapshots.root, path), since)
-      if (at === null) continue
+    for (const { path, status } of changes) {
+      const file = join(snapshots.root, path)
+      const at = status === "D" ? null : writtenAt(file, since)
+      if (at === null && status !== "D") continue
+      const own = calls.get(path) ?? []
+      const commands = commandsOn(spans.commands, path)
       const verdict = otherHand({
-        calls: calls.get(path) ?? [],
-        ...spans,
+        calls: own,
+        commands,
+        hooks: spans.hooks,
         start: since,
         before: held(before, was, path),
         after: held(end, is, path),
         at,
+        still: own.at(-1)?.stat === statKey(lstatSync(file, { throwIfNoEntry: false })),
       })
       if (verdict === "yours") yours.push(path)
       else if (verdict === "unsure") unsure.push(path)
+      if (
+        verdict === "yours" &&
+        own.length === 0 &&
+        ![...commands, ...spans.hooks].some((span) => at === null || span.from <= at)
+      )
+        others.push(path)
     }
-    return { yours, unsure }
+    return { yours, unsure, others }
   }
 
   // Files outside the root: the prompt's first before of each, and the hash the segment left.
@@ -662,8 +748,9 @@ export function createCapture(cwd: string): Capture {
     const outsideKept: string[] = []
     const yours: string[] = []
     const unsure: string[] = []
+    const plans = plansFolder()
     const calls = Map.groupBy(
-      writes.filter((write) => inRoot(snapshots.root, write.file) === null),
+      writes.filter((write) => inRoot(snapshots.root, write.file) === null && dirname(write.file) !== plans),
       (write) => write.file,
     )
     for (const [file, group] of calls) {
@@ -691,13 +778,14 @@ export function createCapture(cwd: string): Capture {
       const at = writtenAt(file, turn.since)
       if (at === null) continue
       // The bytes read as a call was allowed say what it found.
-      const told = (turn.calls.get(file) ?? []).map(({ from, to, left, changedAt, ...touch }): FileCall => {
-        const read = found.get(touch.ids[0] ?? "")
-        return { from, to, left, changedAt, found: read ? keyOf(read.bytes) : touch.found }
+      const told = (turn.calls.get(file) ?? []).map(({ ids: [first = ""], ...touch }): FileCall => {
+        const read = found.get(first)
+        return Object.assign(touch, { found: read ? keyOf(read.bytes) : touch.found })
       })
       const verdict = otherHand({
         calls: told,
-        ...turn.spans,
+        commands: commandsOn(turn.spans.commands, file),
+        hooks: turn.spans.hooks,
         start: turn.since,
         before: undefined,
         after: keyOf(readNow(file).bytes),
@@ -763,17 +851,23 @@ export function createCapture(cwd: string): Capture {
         base = { before: bare(earlier), beforeAt: from.base.at, paths: [...moved] }
       }
     }
-    // An agent segment holds only what its calls wrote; the preview holds those against the calls.
+    const called = await calling
+    // Without what its calls told as they ran, the preview holds an agent segment's files against the chat.
+    const judged = kind === "agent" && changes.every(({ path }) => called.has(path))
     const hands =
-      kind === "turn" && snapshots && before && end
-        ? await otherHands(snapshots, { before, end, since, changes, spans, calls: await calling })
-        : { yours: [], unsure: [] }
+      (kind === "turn" || judged) && snapshots && before && end
+        ? await otherHands(snapshots, { before, end, since, changes, spans, calls: called })
+        : { yours: [], unsure: [], others: [] }
+    const quiet = called.size === 0 && spans.commands.length === 0 && spans.hooks.length === 0
+    const unheld = kind === "turn" && before && end && !quiet ? changedUnheld(before, end, changes) : []
+    // A rewind leaves these alone, as it does what changed between two turns.
+    const others = new Set(hands.others.filter((path) => !touched.has(path)))
+    changes = changes.filter((change) => !others.has(change.path))
     const modes: Record<string, number> = {}
     for (const { path } of changes) {
       const mode = (base?.paths.includes(path) ? earlier : before)?.modes?.get(path)
       if (mode !== undefined) modes[path] = mode
     }
-    const unheld = kind === "turn" && before && end ? changedUnheld(before, end, changes) : []
     return {
       kind,
       before: before && bare(before),
@@ -785,9 +879,10 @@ export function createCapture(cwd: string): Capture {
       outside: files.outside,
       outsideKept: files.outsideKept,
       modes,
-      yours: [...hands.yours, ...files.yours],
+      yours: [...hands.yours.filter((path) => !others.has(path)), ...files.yours],
       unsure: [...hands.unsure, ...files.unsure],
       unheld,
+      judged: judged || undefined,
     }
   }
 
@@ -914,6 +1009,28 @@ export function createCapture(cwd: string): Capture {
 
     snapshot: () => take(),
 
+    helper(session, helper, asker) {
+      const follower = followers.find((one) => one.state === session.state)
+      if (!follower) return
+      follower.helpers.push(helper.state)
+      helper.onTool((event) => {
+        if (!followers.includes(follower)) return
+        toolRan(event, helper.state)
+        if (event.type !== "tool.end" || event.status !== "done") return
+        const at = Date.now()
+        const uuid = asker()
+        for (const { path, change } of event.files) {
+          const write = {
+            id: event.id,
+            file: path,
+            kind: change === "create" ? "create" : "update",
+            main: false,
+          } as const
+          follower.helped.push({ uuid, write, at })
+        }
+      })
+    },
+
     async running(uuid) {
       await writing
       const prompt = open.get(uuid)
@@ -958,7 +1075,7 @@ export function createCapture(cwd: string): Capture {
           bytes && { sha1: blobId(bytes, ""), sha256: blobId(bytes, "0".repeat(64)) },
         )
       })
-      session.onTool((event) => toolRan(event))
+      session.onTool((event) => toolRan(event, state))
       followed.set(session, source)
       noteOpen()
       // Prompts whose first turn ended, and the latest of them, which a turn the agent starts by itself goes on.
@@ -970,16 +1087,38 @@ export function createCapture(cwd: string): Capture {
       // The agent calls made since the last take belong to no turn: each prompt that started their agent gets them
       // as a segment from that take to this one.
       const unseen = () => agentWrites(state).filter((call) => !seen.has(call.id) && closed.has(call.uuid))
+      // When the turn that runs began. What a subagent in a chat of its own writes from then on is in its segment.
+      const turnFrom = () =>
+        Math.min(
+          ...[...open.values()].flatMap((prompt) =>
+            prompt.session === state && prompt.out ? [prompt.current.beforeAt] : [],
+          ),
+        )
+      const spansNow = (): Spans => {
+        const now = Date.now()
+        return {
+          commands: commandSpans([state, ...follower.helpers], ran.values()),
+          hooks: hooks.map(({ from, to }) => ({ from, to: to ?? now })),
+        }
+      }
       const close = (after: Take) => {
         const found = agentWrites(state).filter((call) => !seen.has(call.id))
         for (const call of found) seen.add(call.id)
+        const begun = turnFrom()
+        const helped = follower.helped.filter((one) => one.at < begun)
+        follower.helped = follower.helped.filter((one) => one.at >= begun)
+        const own = helped.map(({ uuid, write }) => ({
+          uuid: uuid !== undefined && closed.has(uuid) ? uuid : (last?.uuid ?? ""),
+          write,
+        }))
         const byPrompt = Map.groupBy(
-          found.filter((call) => closed.has(call.uuid)),
+          [...found, ...own].filter((call) => closed.has(call.uuid)),
           (call) => call.uuid,
         )
         if (byPrompt.size === 0 || !latest) return false
         const from = latest
         kept.add(from.point)
+        const spans = spansNow()
         for (const [uuid, calls] of byPrompt) {
           const prompt = closed.get(uuid)
           if (!prompt) continue
@@ -990,14 +1129,21 @@ export function createCapture(cwd: string): Capture {
               from,
               after.point,
               calls.map((call) => call.write),
-              { commands: [], hooks: [] },
+              spans,
             ),
           )
           record(prompt)
         }
         return true
       }
-      const follower = { waiting: () => unseen().length > 0, close, closed }
+      const follower: Follower = {
+        state,
+        waiting: () => unseen().length > 0 || (closed.size > 0 && follower.helped.some((one) => one.at < turnFrom())),
+        close,
+        closed,
+        helpers: [],
+        helped: [],
+      }
       followers.push(follower)
 
       const turnEnded = () => {
@@ -1017,11 +1163,10 @@ export function createCapture(cwd: string): Capture {
         }
         if (closing.length === 0 && waiting.length === 0) return
         const now = Date.now()
-        const spans: Spans = {
-          commands: commandSpans(state, ran),
-          hooks: [...hooks.values()].map(({ from, to }) => ({ from, to: to ?? now })),
-        }
+        const spans = spansNow()
         const after = take()
+        const helped = follower.helped.map((one) => one.write)
+        if (closing.length > 0) follower.helped = []
         // A message that waited through this turn runs next, from the files as this turn left them.
         for (const prompt of waiting) {
           if (prompt.current.own) discard(prompt.current.before)
@@ -1034,7 +1179,7 @@ export function createCapture(cwd: string): Capture {
           const { current } = prompt
           const start = at.get(prompt.uuid) ?? 0
           const from = Math.max(start, current.from === null ? -1 : state.items.indexOf(current.from))
-          const writes = writesFrom(state, from + 1)
+          const writes = [...writesFrom(state, from + 1), ...helped]
           for (const shell of runningShells(state, start + 1)) prompt.shells.add(shell)
           const begin: Take = { point: current.before, at: current.beforeAt, base: current.base }
           prompt.segments.push(segment(prompt, "turn", begin, after, writes, spans))
@@ -1044,12 +1189,12 @@ export function createCapture(cwd: string): Capture {
         const staleBefores = [...befores.keys()]
         const staleOriginals = [...originals.keys()]
         const staleCalls = [...ran].flatMap(([id, call]) => (call.to === null ? [] : [id]))
-        const staleHooks = [...hooks.keys()]
+        const staleHooks = new Set(hooks)
         void Promise.allSettled(closing.flatMap((prompt) => prompt.segments)).then(() => {
           for (const id of staleBefores) befores.delete(id)
           for (const id of staleOriginals) originals.delete(id)
           for (const id of staleCalls) ran.delete(id)
-          for (const id of staleHooks) hooks.delete(id)
+          hooks = hooks.filter((hook) => !staleHooks.has(hook))
           for (const [path, list] of touches) {
             const later = list.filter((touch) => touch.to > now)
             if (later.length > 0) touches.set(path, later)

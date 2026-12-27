@@ -84,6 +84,7 @@ test("each kind of call ends with what it wrote, ran or found, and rewind counts
         },
       ],
       after: null,
+      loose: true,
     },
   ])
   expect(edit?.patch).toEqual(edit?.files[0]?.patch ?? null)

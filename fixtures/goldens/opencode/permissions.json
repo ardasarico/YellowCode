@@ -985,7 +985,8 @@
           "change": "create",
           "movedTo": null,
           "patch": null,
-          "after": "export const b = 1\n"
+          "after": "export const b = 1\n",
+          "loose": true
         }
       ],
       "at": 1798211283564

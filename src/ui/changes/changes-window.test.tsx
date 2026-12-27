@@ -111,7 +111,7 @@ test("a file with other changes goes back only by a choice that says so", async 
       asked.push([prompts, paths, agreed])
       return Promise.resolve(
         agreed
-          ? { kind: "done", paths: ["src/a.ts"], unsure: [], undoable: true }
+          ? { kind: "done", paths: ["src/a.ts"], undoable: true }
           : { kind: "asks", edited: ["src/a.ts"], later: 0, unsure: [] },
       )
     },
@@ -128,9 +128,24 @@ test("a file with other changes goes back only by a choice that says so", async 
     await press("ARROW_DOWN")
     setSystemTime(new Date(Date.now() + 2000))
     expect(await press("RETURN")).toContain("Put back · x brings it back")
-    expect(asked.at(-1)).toEqual([["u1"], ["src/a.ts"], { edited: ["src/a.ts"], later: 0 }])
+    expect(asked.at(-1)).toEqual([["u1"], ["src/a.ts"], { edited: ["src/a.ts"], unsure: [], later: 0 }])
   } finally {
     setSystemTime()
+    end()
+  }
+})
+
+test("a file a command may have shared with the user is marked, and x names the reason", async () => {
+  const { press, end } = await open({
+    ofTurn: () => Promise.resolve({ files: [file("a.ts", { by: "unsure" }), file("b.ts")], notHeld: [] }),
+    putBack: () => Promise.resolve({ kind: "asks", edited: [], unsure: ["a.ts"], later: 0 }),
+  })
+  try {
+    expect(await press("ARROW_UP")).toContain("? M a.ts")
+    const question = await press("x")
+    expect(question).toContain("It changed while Codex ran a command, a hook or an edit,")
+    expect(question).toContain("● Cancel")
+  } finally {
     end()
   }
 })
@@ -143,11 +158,11 @@ test("a second x brings the file back even before the files are read again", asy
     ofTurn: () => (reads++ === 0 ? Promise.resolve({ files: [file("a.ts")], notHeld: [] }) : new Promise(() => {})),
     putBack: () => {
       done.push("put")
-      return Promise.resolve({ kind: "done", paths: ["a.ts"], unsure: [], undoable: true })
+      return Promise.resolve({ kind: "done", paths: ["a.ts"], undoable: true })
     },
     bringBack: () => {
       done.push("bring")
-      return Promise.resolve({ kind: "done", paths: ["a.ts"], unsure: [], undoable: true })
+      return Promise.resolve({ kind: "done", paths: ["a.ts"], undoable: true })
     },
   })
   try {

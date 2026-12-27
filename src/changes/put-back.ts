@@ -10,20 +10,20 @@ import type { ItemId, Session } from "../session/types.ts"
 // Puts one file back to what it held before a turn, with the checks of a rewind, and brings it back again. Each is noted
 // as a segment of the newest prompt, so a later rewind does not take it for an edit of the user's.
 
-// What stops it until the user agrees: files with work of someone other than the agent, as the chat names them, and how
-// many later prompts changed the file, whose changes go too.
-export type Losing = { edited: string[]; later: number }
+// What stops it until the user agrees: files with work of someone other than the agent, or perhaps, as a command ran
+// while they changed, as the chat names them, and how many later prompts changed the file, whose changes go too.
+export type Losing = { edited: string[]; unsure: string[]; later: number }
 
 export type PutBack =
   // The prompt or a later one has no full snapshots.
   | { kind: "untracked" }
   | { kind: "failed"; reason: string }
-  // Nothing was written. `unsure`: a command ran while they changed, so they may hold such work too.
-  | ({ kind: "asks"; unsure: string[] } & Losing)
+  // Nothing was written.
+  | ({ kind: "asks" } & Losing)
   // The file stays as it is.
   | { kind: "kept"; reason: string }
   // `undoable`: it can be brought back again.
-  | { kind: "done"; paths: string[]; unsure: string[]; undoable: boolean }
+  | { kind: "done"; paths: string[]; undoable: boolean }
 
 type Work = { plan: RestorePlan; outside: OutsideFile[]; undo: boolean }
 
@@ -31,7 +31,7 @@ type Work = { plan: RestorePlan; outside: OutsideFile[]; undo: boolean }
 type Moved = { inside: string[]; outside: OutsideFile[] }
 type Noted = { safety: Shot; beforeAt: number; undo: boolean } & Moved
 
-const NOTHING: Losing = { edited: [], later: 0 }
+const NOTHING: Losing = { edited: [], unsure: [], later: 0 }
 
 // Why it cannot start; the agent would write at the same time, and /redo needs the files as the rewind left them.
 const refused = (session: Session): string | null =>
@@ -113,7 +113,7 @@ export function createPutBack(capture: Capture, cwd: string) {
       }
       const shown = chatPaths(snapshots.root, session.info?.cwd || cwd)
       const paths = [...done.inside.map(shown), ...done.outside.map((file) => file.path)]
-      return { kind: "done", paths, unsure: [], undoable: noted === "noted" }
+      return { kind: "done", paths, undoable: noted === "noted" }
     } finally {
       if (!used) capture.release(point)
     }
@@ -160,9 +160,8 @@ export function createPutBack(capture: Capture, cwd: string) {
 
     // `turn` holds the turn's prompts, and `paths` the file's as the turn names it, a renamed one's both.
     putBack: (session: Session, turn: readonly ItemId[], paths: readonly string[], agreed: Losing = NOTHING) =>
-      inTurn(async () => {
-        let unsure: string[] = []
-        const result = await withSafety(session, async (snapshots, safety) => {
+      inTurn(() =>
+        withSafety(session, async (snapshots, safety) => {
           const only = new Set(paths)
           const prompts = promptsOf(session)
           const at = prompts.findIndex((item) => item.id === turn[0])
@@ -175,13 +174,14 @@ export function createPutBack(capture: Capture, cwd: string) {
                 segment.kind !== "back" && [...segment.changes, ...segment.outside].some((file) => only.has(file.path)),
             ),
           ).length
-          unsure = check.unsure
-          if (later > agreed.later || check.edited.some((path) => !agreed.edited.includes(path)))
-            return { kind: "asks", edited: check.edited, later, unsure }
+          const { edited, unsure } = check
+          const seen = new Set([...agreed.edited, ...agreed.unsure])
+          // One the user knew as unsure has turned out to hold other work.
+          const more = edited.some((path) => !agreed.edited.includes(path)) || unsure.some((path) => !seen.has(path))
+          if (later > agreed.later || more) return { kind: "asks", edited, unsure, later }
           return { plan: check.plan, outside: check.outside, undo: false }
-        })
-        return result.kind === "done" ? { ...result, unsure } : result
-      }),
+        }),
+      ),
 
     // Brings back what putBack took from the file. "asks" when it changed since.
     bringBack: (session: Session, path: string, agreed: Losing = NOTHING) =>

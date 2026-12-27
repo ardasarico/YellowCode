@@ -92,8 +92,11 @@ subagent. On Claude Code, a subagent without `plugins: true` has your plugins on
 Its permission mode is the widest one its provider has that is no wider than both your session's mode and the agent's
 `permissions`. Codex has no mode between Plan and Default, so there a subagent gets Read Only under a session in manual
 or accept edits. With `permissions: edits` it gets Default when your session is in auto or bypass, which also runs
-commands in the folder without asking. A subagent and your session share the working tree, and rewind snapshots follow
-your session only, so a rewind in your session can also undo a subagent's edits.
+commands in the folder without asking.
+
+A subagent and your session share the working tree. The files its edits change count as changes of the turn that asked
+for the work, also when it makes them after that turn ended: [What changed](usage.md#what-changed) shows them, and a
+rewind undoes them. What its shell commands change while no turn of your session runs is in neither.
 
 ## Agent files
 

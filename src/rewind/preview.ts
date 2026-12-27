@@ -210,7 +210,8 @@ async function conflictsNow(
     if (!found?.segment.after || covers(safety.unknown, path) || (entry && !BLOB_MODES.has(entry.mode))) continue
     const after = blobOf(entry)
     const uuid = manifests[found.prompt]?.uuid
-    const agent = found.segment.kind === "agent" && agentChanged(session, agentCalls.get(`${uuid}\0${path}`), after)
+    const { kind, judged } = found.segment
+    const agent = kind === "agent" && !judged && agentChanged(session, agentCalls.get(`${uuid}\0${path}`), after)
     if (blobOf(now.get(path)) !== after || agent) conflicts.push(path)
   }
 
@@ -406,10 +407,18 @@ export async function checkRewind(
   const gone = (path: string) => final(path) === null && last !== null && !last.has(path) && !disk.has(path)
   const lost = (path: string, held: string | null) =>
     touched.has(path) ? held !== final(path) : held !== null && gone(path)
+  // What a file held when the user put it back was theirs to give up then, unless they brought it back since.
+  const byTime = visible.toSorted((a, b) => a.beforeAt - b.beforeAt)
+  const givenUp = (segment: Segment, path: string) => {
+    const later = byTime
+      .slice(byTime.indexOf(segment) + 1)
+      .findLast(({ kind, changes }) => kind === "back" && changes.some((change) => change.path === path))
+    return later !== undefined && !later.undo
+  }
   const during = async (which: "yours" | "unsure") => {
     const found: string[] = []
     for (const segment of visible) {
-      const own = (segment[which] ?? []).filter((path) => !isAbsolute(path))
+      const own = (segment[which] ?? []).filter((path) => !isAbsolute(path) && !givenUp(segment, path))
       // oxlint-disable-next-line no-await-in-loop -- few segments have any
       const held = segment.after && own.length > 0 ? await snapshots.entries(segment.after.tree, own) : null
       found.push(...own.filter((path) => lost(path, blobOf(held?.get(path)))))

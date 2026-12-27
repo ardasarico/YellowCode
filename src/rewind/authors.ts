@@ -7,8 +7,9 @@ export type Span = { from: number; to: number }
 export type Held = string | null | undefined
 // A call that wrote the file, or several with no time for an edit in between: what the first found there, and what the
 // last left, as the agent says and as read right after. `changedAt` is when the file was last written before the call,
-// where that was seen.
-export type FileCall = Span & { found: Held; left: readonly Held[]; changedAt?: number }
+// where that was seen. `odd`: what was read right after is not what the call says it left, and when that was written.
+// `loose`: the agent may write the file again without saying so, see FileChange.
+export type FileCall = Span & { found: Held; left: readonly Held[]; changedAt?: number; odd?: number; loose?: boolean }
 
 // How far off the times of a call may be: they are taken when its events arrive. Calls on one file this close count as
 // one, as the second may have run before what the first left was read.
@@ -42,47 +43,68 @@ const isRaw = (key: string) => key.startsWith(RAW)
 const comparable = (a: string | null, b: string | null) => a === null || b === null || isRaw(a) === isRaw(b)
 
 // The file is known to hold something else than any of these.
-const differs = (found: Held, left: readonly (string | null)[]) =>
-  found !== undefined && !left.includes(found) && left.some((key) => comparable(key, found))
+const differs = (found: Held, left: ReadonlySet<string | null>) =>
+  found !== undefined && !left.has(found) && [...left].some((key) => comparable(key, found))
 
 const near = (span: Span, from: number, to = from) => span.from - SLACK_MS <= to && span.to + SLACK_MS >= from
 
 export type Changed = {
   // The calls that wrote the file, in order.
   calls: readonly FileCall[]
-  // When anything ran that may write files without saying so.
+  // When anything ran that may have written it without saying so.
   commands: readonly Span[]
   // When the agent's hooks ran, such as a formatter after its edits.
   hooks: readonly Span[]
   // The turn's start, and what the file held then.
   start: number
   before: Held
-  // What the file holds at the turn's end, and when that was written.
+  // What the file holds at the turn's end, and when that was written: null when it is gone.
   after: Held
-  at: number
+  at: number | null
+  // By its size and times, nothing has written the file since the last call.
+  still?: boolean
 }
 
 // "yours": something other than the agent changed the file. "unsure": a command ran at that time, so it may have been
 // either. Null: the agent's own work.
 export function otherHand(file: Changed): "yours" | "unsure" | null {
-  const ran = [...file.commands, ...file.hooks]
+  const { calls, commands, hooks, after, at } = file
+  const ran = [...commands, ...hooks]
+  // Who wrote what no call accounts for, some time from `from` to `to`; `point` is when, where that is known. A hook's
+  // end is told after it ended, so what is written later is not its work.
+  const writer = (from: number, to: number, point?: number) => {
+    if (point !== undefined && hooks.some((hook) => hook.from - SLACK_MS <= point && point <= hook.to + 1)) return null
+    const maybe = ran.some((span) => near(span, from, to)) || calls.some((call) => call.loose && near(call, from, to))
+    return maybe ? "unsure" : "yours"
+  }
+  if (calls.length === 0) {
+    if (at === null) return ran.length > 0 ? null : "yours"
+    return ran.some((span) => near(span, at)) ? "unsure" : "yours"
+  }
+
   let unsure = false
-  let left = known([file.before])
+  // All the file has held by the agent's work. What a call finds there again is nobody else's.
+  const ours = new Set(known([file.before]))
   let since = file.start
-  for (const call of file.calls) {
-    if (differs(call.found, left)) {
-      const from = call.changedAt ?? since
-      if (!ran.some((span) => near(span, from, call.changedAt ?? call.from))) return "yours"
-      unsure = true
-    }
-    left = known(call.left)
+  for (const call of calls) {
+    const { changedAt, odd } = call
+    const earlier = differs(call.found, ours) ? writer(changedAt ?? since, changedAt ?? call.from, changedAt) : null
+    const meanwhile = odd === undefined ? null : writer(call.from, call.to, odd)
+    if (earlier === "yours" || meanwhile === "yours") return "yours"
+    unsure ||= earlier !== null || meanwhile !== null
+    for (const key of known([call.found, ...call.left])) ours.add(key)
     since = call.to
   }
-  if (file.calls.length > 0) {
-    const own = file.after !== undefined && left.includes(file.after)
-    if (own || [...file.calls, ...file.hooks].some((span) => near(span, file.at))) return unsure ? "unsure" : null
+  const settled = unsure ? "unsure" : null
+  if (at === null) return ours.has(null) || ran.length > 0 ? settled : "yours"
+  const left = known(calls.at(-1)?.left ?? [])
+  if (after === undefined || left.length === 0) {
+    // What it holds cannot be compared.
+    if (file.still) return settled
+    const last = writer(at, at, at)
+    return last === "yours" && calls.some((call) => near(call, at)) ? "unsure" : (last ?? settled)
   }
-  return ran.some((span) => near(span, file.at)) ? "unsure" : "yours"
+  return differs(after, ours) ? (writer(at, at, at) ?? settled) : settled
 }
 
 export type Work = Pick<FileChange, "change" | "patch" | "edits">
@@ -124,4 +146,29 @@ function undoEdits(text: string, edits: NonNullable<FileChange["edits"]>): strin
     result = parts.join(from.replaceAll("\r\n", "\n"))
   }
   return result
+}
+
+const bareLine = (line: string) =>
+  line
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201C\u201D]/g, '"')
+    .trim()
+const bareLines = (text: string) => plain(text).split("\n").map(bareLine)
+
+// The same text but for the spaces around its lines: Claude Code's patches have spaces for tabs.
+export const alike = (a: string, b: string) => bareLines(a).join("\n") === bareLines(b).join("\n")
+
+// False when the text is not what the change left there. `anywhere`: the line numbers of its patch may be off.
+export function fits(text: string, { patch, edits }: Work, anywhere = false): boolean {
+  const lines = bareLines(text)
+  const has = (part: readonly string[], at: number) => part.every((line, index) => (lines[at + index] ?? "") === line)
+  const somewhere = (part: readonly string[]) => part.length === 0 || lines.some((_, at) => has(part, at))
+  if (patch && patch.length > 0)
+    return patch.every((hunk) => {
+      const now = hunk.lines.flatMap((line) => (/^[ +]/.test(line) ? [bareLine(line.slice(1))] : []))
+      return now.length === 0 || has(now, hunk.newStart - 1) || (anywhere && somewhere(now))
+    })
+  // A later replacement may have changed an earlier one's text.
+  const last = edits?.at(-1)?.to
+  return last === undefined || lines.join("\n").includes(bareLines(last).join("\n"))
 }

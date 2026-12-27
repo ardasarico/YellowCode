@@ -1,7 +1,7 @@
 import { shownText } from "./agent-message.ts"
 import { relative } from "node:path"
 import { z } from "zod"
-import type { Hunk, Item, ItemId, Session, Task, ToolCall } from "./types.ts"
+import type { Hunk, Item, ItemId, Session, Task, ToolCall, UserMessage } from "./types.ts"
 
 export type FileChange = {
   path: string
@@ -33,6 +33,8 @@ export type RewindDry = {
 export type RewindPoint = {
   userId: ItemId
   text: string
+  // The subagent or the other session that sent it; null for the user's own.
+  from: string | null
   files: FileChange[]
   hidden: boolean
   // No full snapshots: the prompt's files cannot be put back.
@@ -121,11 +123,13 @@ export function mergeChanges(changes: FileChange[]): FileChange[] {
   return [...byPath.values()]
 }
 
+export const senderOf = ({ from }: Pick<UserMessage, "from">) => (from ? from.title || from.agent || from.id : null)
+
 // Each prompt with the files its turn changed, subagents included, oldest first.
 export function rewindPoints(session: Session, extras: RewindExtras | null): RewindPoint[] {
   // A resumed claude reports no cwd before its first turn; ours is the same folder.
   const cwd = session.info?.cwd || process.cwd()
-  const points: { userId: ItemId; text: string; changes: FileChange[]; hidden: boolean }[] = []
+  const points: { userId: ItemId; text: string; from: string | null; changes: FileChange[]; hidden: boolean }[] = []
   const collect = (item: Item | undefined, into: FileChange[]) => {
     if (item?.kind !== "tool") return
     into.push(...toolChanges(item, cwd))
@@ -143,7 +147,7 @@ export function rewindPoints(session: Session, extras: RewindExtras | null): Rew
     if (id === session.rewound?.userId) hidden = true
     const item = session.byId[id]
     if (item?.kind === "user") {
-      points.push({ userId: id, text: shownText(item), changes: [], hidden })
+      points.push({ userId: id, text: shownText(item), from: senderOf(item), changes: [], hidden })
       tasks.push([])
     } else {
       const current = points.at(-1)
@@ -170,6 +174,7 @@ export function rewindPoints(session: Session, extras: RewindExtras | null): Rew
     return {
       userId: point.userId,
       text: point.text,
+      from: point.from,
       files,
       hidden: point.hidden,
       untracked: untracked.has(at),

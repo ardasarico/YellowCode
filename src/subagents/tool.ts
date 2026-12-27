@@ -1,3 +1,4 @@
+import type { SessionStore } from "../session/session.ts"
 import { OWN_AGENTS_SERVER } from "../own-tools/names.ts"
 import { z } from "zod"
 import type { Agent, ClientTool, StartOptions } from "../agent/agent.ts"
@@ -74,6 +75,8 @@ export type SubagentDeps = {
   held?: ChildrenOptions["held"]
   // A child started, changed state or closed.
   onChange?(): void
+  // A child was made, before it runs. `about` gives the chat item of the turn that last asked for its work.
+  started?(child: SessionStore, about: () => string | undefined): void
 }
 
 export type ToolResult = { text: string; error: boolean }
@@ -314,7 +317,11 @@ export function createSubagents(deps: SubagentDeps) {
           },
         })
         .then((spawned) => {
-          if (spawned.ok) asked.set(spawned.child.id, about)
+          if (spawned.ok) {
+            const { id: childId, store } = spawned.child
+            asked.set(childId, about)
+            deps.started?.(store, () => asked.get(childId))
+          }
           if (!deferred)
             resolve(
               spawned.ok ? { kind: "started", child: spawned.child } : { kind: "failed", problem: spawned.problem },

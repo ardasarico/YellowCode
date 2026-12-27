@@ -394,7 +394,8 @@
               ]
             }
           ],
-          "after": null
+          "after": null,
+          "loose": true
         }
       ],
       "at": 1798211574414
@@ -466,7 +467,8 @@
           "change": "create",
           "movedTo": null,
           "patch": null,
-          "after": "export const b = 1\n"
+          "after": "export const b = 1\n",
+          "loose": true
         }
       ],
       "at": 1798211574510
@@ -538,7 +540,8 @@
           "change": "update",
           "movedTo": null,
           "patch": null,
-          "after": "# demo\n\nChanged.\n"
+          "after": "# demo\n\nChanged.\n",
+          "loose": true
         }
       ],
       "at": 1798211574642
@@ -1077,7 +1080,8 @@
                     ]
                   }
                 ],
-                "after": null
+                "after": null,
+                "loose": true
               }
             ],
             "at": 1798211574392
@@ -1149,7 +1153,8 @@
                 "change": "create",
                 "movedTo": null,
                 "patch": null,
-                "after": "export const b = 1\n"
+                "after": "export const b = 1\n",
+                "loose": true
               }
             ],
             "at": 1798211574483
@@ -1221,7 +1226,8 @@
                 "change": "update",
                 "movedTo": null,
                 "patch": null,
-                "after": "# demo\n\nChanged.\n"
+                "after": "# demo\n\nChanged.\n",
+                "loose": true
               }
             ],
             "at": 1798211574577

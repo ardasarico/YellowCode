@@ -18,6 +18,12 @@ const MOVED = "The chat before this moved here and can't be rewound"
 
 const flat = (text: string) => printable(text).replace(/\s+/g, " ").trim()
 
+// What a subagent or another session sent is told apart from the user's own prompts.
+const labelOf = (point: RewindPoint | undefined) => {
+  const text = flat(point?.text ?? "") || "(image)"
+  return point?.from ? `← ${flat(point.from)}: ${text}` : text
+}
+
 export type RewindLook = {
   points: RewindPoint[]
   // Works out what a rewind to another prompt would restore; the dialog asks for every shown prompt in turn.
@@ -165,7 +171,16 @@ export function RewindDialog(
       note("stays", named(`Can't bring back ${plural(dry.stays.length, "file")}`, dry.stays, inner()))
     else if (!dry && outside.length > 0)
       note("outside", `Keeps ${plural(outside.length, "file")} outside the project: ${outside.join(", ")}`)
-    if (dry && dry.unsure.length > 0) note("unsure", named("Changed while a command ran", dry.unsure, inner()))
+    if (dry && dry.unsure.length > 0) {
+      const text = named(`${plural(dry.unsure.length, "file")} may hold your changes too`, dry.unsure, inner() - 2)
+      lines.push({
+        id: "unsure",
+        spans: [
+          { text: "? ", fg: theme.warning },
+          { text, fg: theme.text },
+        ],
+      })
+    }
     const lost = conflicts()
     if (lost.length > 0)
       lines.push({
@@ -228,7 +243,7 @@ export function RewindDialog(
 
   // The actions view is open for the selected prompt.
   const [acting, setActing] = createSignal(false)
-  const promptText = () => flat(points()[index()]?.text ?? "") || "(image)"
+  const promptText = () => labelOf(points()[index()])
   const fileCount = () => (files().length > 0 ? plural(files().length, "file") : "no files")
   const sections = () => {
     const lost = losing()
@@ -266,9 +281,11 @@ export function RewindDialog(
           {
             title: "",
             rows: [
-              ...shown
-                .toReversed()
-                .map((point) => ({ id: point.userId, label: cut(flat(point.text) || "(image)", inner() - 2) })),
+              ...shown.toReversed().map((point) => ({
+                id: point.userId,
+                label: cut(labelOf(point), inner() - 2),
+                labelColor: point.from ? theme.panelMuted : undefined,
+              })),
               ...(props.moved ? [muted("moved", cut(MOVED, inner()))] : []),
             ],
           },

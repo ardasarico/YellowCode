@@ -20,7 +20,8 @@ export type FileRow = {
   minus: number | null
   // In place of the counts, where there are none.
   why: string | null
-  yours: boolean
+  // Whose work is in it besides the agent's, see TurnFile.
+  by: TurnFile["by"]
   putBack: boolean
   read: () => Promise<FileDiff | null>
 }
@@ -58,7 +59,7 @@ function row(file: ChangedFile, root: string, shown: (path: string) => string, r
     plus: file.plus,
     minus: file.minus,
     why: WHY[file.what],
-    yours: false,
+    by: null,
     putBack: false,
     read,
   }
@@ -67,7 +68,7 @@ function row(file: ChangedFile, root: string, shown: (path: string) => string, r
 export const turnRows = (files: readonly TurnFile[], root: string, cwd: string, changes: Changes): FileRow[] =>
   files.map((file) => ({
     ...row(file, root, chatPaths(root, cwd), () => changes.diff(file)),
-    yours: file.by === "yours",
+    by: file.by,
     putBack: file.putBack,
     why: file.outside ? "outside" : WHY[file.what],
   }))

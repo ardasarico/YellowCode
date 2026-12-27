@@ -243,6 +243,7 @@ const children = createLiveChildren({
   relay,
   switcher: () => switcher,
   sends: () => sends,
+  capture: () => capture,
 })
 const starter = createStarter({
   cwd,

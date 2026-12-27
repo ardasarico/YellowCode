@@ -28,6 +28,7 @@ import { type FileRow, NO_LINES } from "./rows.ts"
 export type ChangesStart = { view: View; turn?: ItemId; path?: string }
 
 const LABELS: Record<View, string> = { turn: "This turn", session: "This session", uncommitted: "Not committed" }
+const MARKS = { yours: "!", unsure: "?" } as const
 const CONTEXT = 3
 // Under this inner width the files and the diff take turns.
 const NARROW = 90
@@ -236,14 +237,14 @@ export function ChangesWindow(props: {
     const seen = view()
     const { file: moved, bringing, turn: from } = asking
     try {
-      const all = view() === "session" ? { edited: agreed?.edited ?? [], later: Infinity } : agreed
+      const all = view() === "session" ? { edited: [], unsure: [], ...agreed, later: Infinity } : agreed
       const done: PutBack = bringing
         ? await props.changes.bringBack(props.session, moved.id, agreed)
         : await props.changes.putBack(props.session, from, pathsOf(moved), all)
       if (closed) return
       if (done.kind === "asks") {
-        const { edited, later: laterOnes } = done
-        const losing = { edited, later: view() === "session" ? 0 : laterOnes }
+        const { edited, unsure, later: laterOnes } = done
+        const losing = { edited, unsure, later: view() === "session" ? 0 : laterOnes }
         setNotice(undefined)
         setQuestion({ ...asking, losing })
         return
@@ -465,7 +466,7 @@ export function ChangesWindow(props: {
               }}
             >
               <text width={2} flexShrink={0} fg={theme.warning}>
-                {one.yours ? "!" : " "}
+                {one.by === null ? " " : MARKS[one.by]}
               </text>
               <box width={listWidth()} backgroundColor={current() && focus() === "files" ? theme.accent : undefined}>
                 <FileLine
@@ -499,7 +500,8 @@ export function ChangesWindow(props: {
     const now = file()
     if (!now) return ""
     if (now.putBack) return "  put back"
-    if (now.yours) return "  ! holds other changes too"
+    if (now.by === "yours") return "  ! holds other changes too"
+    if (now.by === "unsure") return "  ? may hold other changes"
     return now.from ? `  was ${now.from.path}` : ""
   }
   const Diff = () => (
@@ -510,7 +512,7 @@ export function ChangesWindow(props: {
             {cutPath(file()?.path ?? "", Math.max(10, diffWidth() - 16 - Bun.stringWidth(remark())))}
           </span>
           <Counts plus={file()?.plus ?? null} minus={file()?.minus ?? null} />
-          <span style={{ fg: file()?.yours && !file()?.putBack ? theme.warning : theme.panelMuted }}>
+          <span style={{ fg: file()?.by && !file()?.putBack ? theme.warning : theme.panelMuted }}>
             {cut(remark(), Math.max(0, diffWidth() - 26))}
           </span>
         </text>

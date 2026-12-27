@@ -385,6 +385,7 @@ export const changesOf = (diffs: readonly FileDiff[], created: ReadonlySet<strin
     movedTo,
     patch: hunks,
     after: null,
+    loose: true,
   }))
 
 // `created`: the files an ask or an update before the end said are new, which the end itself may not say. `allowed`:

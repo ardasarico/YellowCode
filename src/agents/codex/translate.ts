@@ -50,6 +50,8 @@ const SHARED = [
   "item/commandExecution/outputDelta",
   "item/mcpToolCall/progress",
   "item/fileChange/patchUpdated",
+  "hook/started",
+  "hook/completed",
 ] as const
 type Shared = Extract<Notification, { method: (typeof SHARED)[number] }>
 type Own = Exclude<Notification, Shared>
@@ -564,6 +566,11 @@ export function createTranslator(
         if (known?.item.type !== "fileChange" || known.ended) return []
         return toolUpdate({ ...known.item, changes: notification.params.changes }, scope)
       }
+      case "hook/started":
+      case "hook/completed":
+        return [
+          { type: "hook", id: notification.params.run.id, running: notification.method === "hook/started", at: 0 },
+        ]
       // A new summary part shows by its index in the next delta.
       case "item/reasoning/summaryPartAdded":
         break

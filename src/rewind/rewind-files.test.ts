@@ -112,6 +112,7 @@ const captureOf = (snapshots: Snapshots, snapshot: Capture["snapshot"]): Capture
   before: async () => {},
   drop: () => {},
   follow: () => () => {},
+  helper: () => {},
   settle: async () => {},
   stop: async () => {},
   snapshot,

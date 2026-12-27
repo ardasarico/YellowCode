@@ -151,7 +151,8 @@
           "change": "create",
           "movedTo": null,
           "patch": null,
-          "after": "one\n"
+          "after": "one\n",
+          "loose": true
         }
       ],
       "at": 1798211443800
@@ -317,7 +318,8 @@
               ]
             }
           ],
-          "after": null
+          "after": null,
+          "loose": true
         }
       ],
       "at": 1798211443904
@@ -460,7 +462,8 @@
           "change": "create",
           "movedTo": null,
           "patch": null,
-          "after": "three\n"
+          "after": "three\n",
+          "loose": true
         }
       ],
       "at": 1798211443998
@@ -677,7 +680,8 @@
                 "change": "create",
                 "movedTo": null,
                 "patch": null,
-                "after": "one\n"
+                "after": "one\n",
+                "loose": true
               }
             ],
             "at": 1798211443738

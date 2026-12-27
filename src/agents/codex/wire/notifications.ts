@@ -52,6 +52,9 @@ const KNOWN = [
   // Prompts waiting in the thread's queue changed; the queue is read again to see how.
   note("thread/queue/changed", inThread({})),
   note("thread/tokenUsage/updated", inTurn({ tokenUsage })),
+  // A hook of the user's; `run.id` names the hook, not this run of it.
+  note("hook/started", inThread({ run: z.looseObject({ id: z.string() }) })),
+  note("hook/completed", inThread({ run: z.looseObject({ id: z.string() }) })),
   // The account's limits; a window or the reached type that is null was not sent this time.
   note("account/rateLimits/updated", z.looseObject({ rateLimits })),
   note("thread/name/updated", inThread({ threadName: nullish(z.string()) })),

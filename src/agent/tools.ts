@@ -41,6 +41,8 @@ export type FileChange = {
   after: string | null
   // The replacements the call made, in order, when the agent says them but gives no patch.
   edits?: { from: string; to: string; all: boolean }[]
+  // The agent may write the file again without saying so, as with a formatter or a hook of its own.
+  loose?: boolean
 }
 
 // `data` is base64; null when only the path is known.

@@ -8,6 +8,7 @@ afterEach(() => void setSystemTime())
 const point: RewindPoint = {
   userId: "a",
   text: "tidy the docs",
+  from: null,
   files: [],
   hidden: false,
   untracked: false,
@@ -65,6 +66,32 @@ test("a rewind that loses the user's files goes ahead only by a choice that says
     later()
     await press("RETURN")
     expect(rewound).toEqual([["notes.md"]])
+  } finally {
+    setup.renderer.destroy()
+  }
+})
+
+test("a subagent's result is told apart from the user's prompts, and files that may hold other work stand out", async () => {
+  const restores = { paths: ["a.ts"], deletes: [], edited: [], unsure: ["a.ts"], stays: [] }
+  const setup = await testRender(
+    () => (
+      <RewindDialog
+        agent="Codex"
+        points={[point, { ...point, userId: "b", text: "Files edited: a.ts", from: "explore", restores }]}
+        onRewind={() => Promise.resolve(null)}
+        onFocus={() => {}}
+        onGo={() => {}}
+        onCopy={() => {}}
+        onClose={() => {}}
+      />
+    ),
+    { width: 80, height: 24 },
+  )
+  try {
+    await setup.renderOnce()
+    const frame = setup.captureCharFrame()
+    expect(frame).toContain("← explore: Files edited: a.ts")
+    expect(frame).toContain("? 1 file may hold your changes too: a.ts")
   } finally {
     setup.renderer.destroy()
   }
