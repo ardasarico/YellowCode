@@ -24,6 +24,7 @@ const group = (provider: string, rows: ReturnType<typeof row>[]): PickerGroup =>
 test("a full id names the alias row that resolves to it", () => {
   expect(rowNamed(claude, "claude-sonnet-5-6")?.ref.id).toBe("sonnet")
   expect(rowNamed(claude, "claude-opus-5-6")?.ref.id).toBe("opus")
+  expect(rowNamed(claude, "Opus 5.6")?.ref.id).toBe("opus")
 
   const groups = [group("claude", claude), group("grok", [row("claude-sonnet-5-6")])]
   const found = (name: string, preferred: string) => {
