@@ -5,9 +5,6 @@ import { itemsOf } from "../session/walk.ts"
 import type { AppProps } from "./app.tsx"
 import { settings } from "../settings/settings.ts"
 
-// A bare /rename takes up the title the agent sets this soon after.
-const ADOPT_TITLE_MS = 10_000
-
 const words = (text: string) => text.replace(/\s+/g, " ").trim()
 
 // A session listed without a title of its own goes by its first message.
@@ -99,21 +96,17 @@ export function useShownTitle(props: TitleProps, runsBuiltin: (text: string) => 
     runsBuiltin,
     (title) => props.freeTitle?.(title) ?? title,
   )
-  // A name given with /rename (or the one the agent makes for a bare /rename), and the title of a chat that moved here,
-  // win over both sources until a /clear.
+  // A name given with /rename, or made for a bare one, and the title of a chat that moved here win over both sources
+  // until a /clear.
   const movedTitle = untrack(() => props.movedTitle?.title) || null
   const [renamed, setName] = createSignal<string | null>(movedTitle)
   const toAgentTitle = (name: string) => {
     if (props.caps.rename) props.onTitle?.(name)
   }
-  let adoptTitleUntil = 0
   createEffect(
     on(
       () => props.session.conversation,
-      () => {
-        setName(null)
-        adoptTitleUntil = 0
-      },
+      () => setName(null),
       { defer: true },
     ),
   )
@@ -127,17 +120,6 @@ export function useShownTitle(props: TitleProps, runsBuiltin: (text: string) => 
       ([name, , ready]) => {
         if (name && ready) toAgentTitle(name)
       },
-    ),
-  )
-  createEffect(
-    on(
-      () => props.session.agentTitle,
-      (text) => {
-        if (Date.now() > adoptTitleUntil || !text) return
-        adoptTitleUntil = 0
-        setName(text)
-      },
-      { defer: true },
     ),
   )
   const ownName = createMemo(() => ownTitle()?.title)
@@ -162,7 +144,7 @@ export function useShownTitle(props: TitleProps, runsBuiltin: (text: string) => 
   }
   // Other sessions are told the agent's title while none shows here.
   createEffect(() => props.onShownTitle?.(title() ?? { title: props.session.agentTitle ?? "", summary: "" }))
-  // A bare /rename for an agent that makes no name itself. False: there is nothing to make one from, or with.
+  // For a bare /rename. False: there is nothing to make a name from, or with.
   function nameByTitler(): boolean {
     const ask = titler()
     const messages = props.session.items.flatMap((id) => {
@@ -184,11 +166,5 @@ export function useShownTitle(props: TitleProps, runsBuiltin: (text: string) => 
       })
     return true
   }
-  return {
-    title,
-    setName,
-    // The next title the agent tells is the name it made for a bare /rename.
-    adoptNext: (): void => void (adoptTitleUntil = Date.now() + ADOPT_TITLE_MS),
-    nameByTitler,
-  }
+  return { title, setName, nameByTitler }
 }

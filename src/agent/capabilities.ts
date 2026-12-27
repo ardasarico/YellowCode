@@ -45,8 +45,6 @@ export type Capabilities = {
   // Thinking can be shown or left out per session.
   thinking: boolean
   rename: boolean
-  // A bare /rename goes to the agent, which makes a name itself; for any other YellowCode's titler makes it.
-  namesItself?: boolean
   // The agent titles its sessions itself; otherwise YellowCode does.
   titles: "agent" | "none"
   // False: YellowCode's titler does not ask this agent's model, as each answer counts against the limit and can stay in

@@ -565,7 +565,7 @@ export function App(props: AppProps) {
   // The agent's own commands (/model, /clear, /context) name no work unless the user's words follow them; a skill
   // or a custom command carries them, so it is titled.
   const runsBuiltin = (text: string) => untitledCommand(props.provider.commands(), text)
-  const { title, setName, adoptNext, nameByTitler } = useShownTitle(props, runsBuiltin, (text) => waitNotice(text))
+  const { title, setName, nameByTitler } = useShownTitle(props, runsBuiltin, (text) => waitNotice(text))
   const copyText = (text: string) =>
     writeClipboard(text, (copied) => !editorOpen() && renderer.copyToClipboardOSC52(copied))
   if (!untrack(() => props.readOnly)) {
@@ -2003,9 +2003,7 @@ export function App(props: AppProps) {
         setName(name)
         return true
       }
-      if (!props.caps.namesItself) return nameByTitler()
-      // The agent makes the name; its title change brings it here.
-      adoptNext()
+      return nameByTitler()
     }
     if (command === "/reload-skills" && props.extensions && props.caps.skills.reload) {
       void props.extensions.skills
