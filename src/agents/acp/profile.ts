@@ -45,7 +45,7 @@ export type Launch = {
   // The user is told this once the session is open.
   notice?: string
   // The permission mode that holds in place of asking, where the agent's own settings set another.
-  mode?: Pick<ModeRow, "id" | "label" | "description" | "kind">
+  mode?: Pick<ModeRow, "id" | "label" | "description" | "kind" | "refuses">
   // Something of ours that the agent takes in only where it makes a session, and keeps for it: a folder.
   binds?: string
   // Runs once the process is gone.

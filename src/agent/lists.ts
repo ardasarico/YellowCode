@@ -66,6 +66,8 @@ export type ModeRow = {
   kind: ModeKind
   // The agent's usual mode, for one whose kind is not auto: the prompt shows no word for it either.
   quiet?: true
+  // It refuses what a mode that asks would ask about, so another provider's session takes it over as that one.
+  refuses?: true
   // Shift+Tab steps through the modes that cycle, in list order.
   cycle: boolean
   // False for one the session cannot switch to now.

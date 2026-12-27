@@ -41,6 +41,7 @@ export const CLAUDE_MODES: ModeRow[] = [
     label: "don't ask",
     description: "Tools not pre-approved are denied without asking.",
     kind: "other",
+    refuses: true,
     cycle: false,
     available: true,
     group: null,

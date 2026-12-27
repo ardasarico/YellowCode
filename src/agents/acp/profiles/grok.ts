@@ -266,6 +266,7 @@ const REFUSES: Mode = {
   label: "don't ask",
   description: "Grok refuses what it would ask about, as your Claude Code settings say dontAsk",
   kind: "other",
+  refuses: true,
 }
 const LETS: Record<string, Mode> = {
   acceptEdits: {

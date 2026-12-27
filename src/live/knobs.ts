@@ -93,9 +93,10 @@ export function createKnobs(deps: {
 
   // The mode a session of another provider takes over from `old`; `from` is the one it runs. Null: its own will do.
   async function across(old: Live, id: AgentKindId): Promise<(Across & { from: ModeRow }) | null> {
-    const rows = await deps.modesOf(id)
     const from = modeOf(old)
-    const kept = keptAcross(from, rows)
+    // Reading a provider's modes can start its service.
+    if (keptAcross(from, []) === null) return null
+    const kept = keptAcross(from, await deps.modesOf(id))
     return from && kept && { ...kept, from }
   }
 

@@ -39,6 +39,15 @@ function chatText({ handoff, from, to }: Move): string {
   )
 }
 
+// Asked before /resume opens a session of a provider that runs more without asking.
+export const resumeAsk = (id: string, { from, to, wider }: Pick<Move, "from" | "to"> & { wider: string }): Ask =>
+  appAsk("switch", {
+    id: `resume-${id}`,
+    title: `Open this session · ${to}`,
+    target: wider,
+    options: [onceOption("cancel", "deny", `Stay on ${from}`), onceOption("open", "allow", "Open anyway")],
+  })
+
 // Asked before a switch to a model of another provider that moves the conversation with a message, runs more without
 // asking, or stops something. Esc stays.
 export function moveAsk(id: string, move: Move): Ask {

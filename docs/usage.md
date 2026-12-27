@@ -575,8 +575,9 @@ turns: `/rewind` can't go back above that line, and `/diff` starts there. When y
 part comes back as the text that moved: messages whole, tools as one line each.
 
 A session in plan, read only or manual mode stays in one that asks as much on the new provider. When the provider has
-none, as with Pi, YellowCode asks first, and your message stays in the prompt if you stay. It also asks when the switch
-stops something: a running `!` command, background shells or subagents.
+none, as with Pi, YellowCode asks first, and your message stays in the prompt if you stay. A mode that refuses instead of
+asking, such as Claude Code's `don't ask`, counts as manual here. `/resume` asks the same before it opens a session of
+such a provider. A switch also asks when it stops something: a running `!` command, background shells or subagents.
 
 `/clear` keeps the model, effort and permission mode of the session it clears. `/new`
 does the same but starts in the Permission mode chosen in `/settings`, where one is.

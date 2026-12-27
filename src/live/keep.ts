@@ -20,13 +20,15 @@ export function modeNow(rows: readonly ModeRow[], running: ModeId | null, asked:
 export type Across = { mode: ModeRow | null; wider: boolean }
 
 // The mode of `rows`, another provider's, that stands for `from`. Null: nothing of `from` has to go over. A mode that
-// asks before every change goes over as one that does so too, or as read only, which asks as well or changes nothing.
+// asks before every change, or refuses it, goes over as one that asks too, or as read only, which asks as well or
+// changes nothing.
 export function keptAcross(from: ModeRow | null, rows: readonly ModeRow[]): Across | null {
-  if (!from || !(STILL.has(from.kind) || from.kind === "default")) return null
+  const stands = from?.refuses ? "default" : from?.kind
+  if (stands === undefined || !(STILL.has(stands) || stands === "default")) return null
   const usable = rows.filter((row) => row.available && row.group === null)
-  const kinds: ModeKind[] = from.kind === "default" ? ["default", "readonly"] : [from.kind, ...STILL]
+  const kinds: ModeKind[] = stands === "default" ? ["default", "readonly"] : [stands, ...STILL]
   const fits = kinds.flatMap((kind) => usable.find((row) => row.kind === kind) ?? [])[0]
   if (fits) return { mode: fits, wider: false }
-  const wider = usable.filter((row) => row.kind === "other" || narrower(from.kind, row.kind))
+  const wider = usable.filter((row) => row.kind === "other" || narrower(stands, row.kind))
   return { mode: byWidth(wider)[0] ?? null, wider: true }
 }

@@ -82,6 +82,7 @@ import { createProjectQuestions } from "./live/project-questions.ts"
 import { noticeRewind, keptNotice, createRewinds } from "./live/rewinds.ts"
 import { followScreen } from "./live/follow-screen.ts"
 import { createModelSource } from "./live/model-source.ts"
+import { createOpenSession } from "./live/open-session.ts"
 import { createLiveChildren } from "./live/children.ts"
 import { leftBehind } from "./session/handoff.ts"
 import { copyAsk } from "./subagents/asks.ts"
@@ -774,12 +775,13 @@ async function readEarlier(shown: View, parts: number): Promise<void> {
 
 const agents = createInstalled(agentKinds, () => live)
 const inPlace = mode.kind === "live" && values.sessions === undefined
+const openSession = createOpenSession({ live: () => live, runnerOf, knobs, asks: appAsks, switcher })
 const sessionList = createSessionList({
   cwd,
   // A replay lists Claude's.
   kinds: () => (mode.kind === "live" ? agents.usable() : Promise.resolve([claude])),
   added: addedProviders,
-  open: (entry) => (inPlace ? switcher.open(entry) : open(entry)),
+  open: (entry) => (inPlace ? openSession(entry) : open(entry)),
 })
 const sessions = {
   ...sessionList,
