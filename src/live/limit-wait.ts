@@ -39,7 +39,11 @@ function cutOff(session: Session): TurnEnd | null {
 function resumeWith(session: Session): Pick<Prompt, "text" | "images"> {
   const at = session.items.findLastIndex((id) => session.byId[id]?.kind === "user")
   const user = session.byId[session.items[at] ?? ""]
-  const begun = session.items.slice(at + 1).some((id) => ["text", "tool"].includes(session.byId[id]?.kind ?? ""))
+  // Claude Code tells of the limit in a text of its own, which is no answer.
+  const begun = session.items.slice(at + 1).some((id) => {
+    const item = session.byId[id]
+    return item?.kind === "tool" || (item?.kind === "text" && !item.local)
+  })
   if (user?.kind !== "user" || user.from || user.to || begun) return { text: GO_ON, images: [] }
   return expandDraft(draftFromMessage(user.text, user.images))
 }

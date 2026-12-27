@@ -46,13 +46,14 @@ function setup({ on = true } = {}) {
     refuse(text: string, resetsAt: number, { work = false, old = false } = {}) {
       const prompt = `prompt-${++turns}`
       const at = clock
+      // Claude Code tells of the limit in a text of its own.
       const answer: AgentEvent[] = [
-        { type: "text.start", part: prompt, parent: null, text: "Working", local: false, quiet: false, at },
+        { type: "text.start", part: prompt, parent: null, text: "Working", local: !work, quiet: false, at },
         { type: "text.end", part: prompt, text: null, at },
       ]
       const events: AgentEvent[] = [
         { type: "user", prompt, text, images: [], to: null, history: old, cutPoint: true, at },
-        ...(work ? answer : []),
+        ...answer,
         { ...TURN_END, at },
       ]
       const warning = { reached: true, minutes: 300, model: null, resetsAt, status: "rejected", type: "five_hour" }
