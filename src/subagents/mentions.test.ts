@@ -27,6 +27,15 @@ test("a name on one row is its id, on several the provider and model in full", (
   expect(mentionName(piFlash, [flash, piFlash])).toBe("pi/openrouter/deepseek-v4-flash")
 })
 
+test("a name that is also what another provider's alias stands for has its provider in front", () => {
+  const alias = choice("claude", null, "opus")
+  const all = [
+    { ...alias, row: { ...alias.row, resolves: "claude-opus-5-6" } },
+    choice("grok", null, "claude-opus-5-6"),
+  ]
+  expect(all.map((one) => mentionName(one, all))).toEqual(["opus", "grok/claude-opus-5-6"])
+})
+
 test("a full name resolves to its one row, a short one to every row it fits", () => {
   expect(resolveName("pi/openrouter/deepseek-v4-flash", [flash, piFlash])).toEqual([piFlash])
   expect(resolveName("deepseek-v4-flash", [flash, piFlash])).toEqual([flash, piFlash])

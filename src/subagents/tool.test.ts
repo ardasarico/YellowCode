@@ -25,6 +25,7 @@ function setup(mentioned: string[] = [], more: Partial<SubagentDeps> = {}) {
   const subagents = createSubagents({
     cwd: "/work",
     parent: { event: (event) => events.push(event) },
+    provider: "codex",
     providers: () => [
       { id: "opencode", name: "opencode" },
       { id: "pi", name: "Pi" },
@@ -70,6 +71,33 @@ test("a model the user mentioned alone runs without asking; a short name on seve
   const short = setup(["claude-sonnet-4"])
   await short.subagents.call("run", { model: "claude-sonnet-4", task: "review" })
   expect(short.events[0]?.type).toBe("ask.open")
+})
+
+test("a model the session's own provider has runs there, unless the user or the name says another one", async () => {
+  const alias = (id: string) => ({ ...row("", id, id), ref: { provider: null, id }, resolves: "claude-opus-5-6" })
+  const rows: Record<string, ModelRow[]> = {
+    claude: [alias("default"), alias("opus")],
+    grok: [{ ...row("", "claude-opus-5-6", "Claude Opus 5.6"), ref: { provider: null, id: "claude-opus-5-6" } }],
+  }
+  const asked = async (provider: string, model: string, mentioned: string[] = []) => {
+    const { events, subagents } = setup(mentioned, {
+      provider,
+      providers: () => Object.keys(rows).map((id) => ({ id, name: id })),
+      models: (id) => Promise.resolve(rows[id] ?? []),
+    })
+    const { text } = await subagents.call("run", { model, task: "review" })
+    const open = events[0]
+    return open?.type === "ask.open" ? open.ask.options.map((option) => option.label).slice(0, -1) : text
+  }
+  for (const name of ["claude-opus-5-6", "opus", "Claude Opus 5.6", "claude/claude-opus-5-6"])
+    // oxlint-disable-next-line no-await-in-loop -- one after the other
+    expect(await asked("claude", name)).toEqual(["opus · claude"])
+  expect(await asked("claude", "grok/claude-opus-5-6")).toEqual(["Claude Opus 5.6 · grok"])
+  expect(await asked("grok", "opus")).toEqual(["Claude Opus 5.6 · grok"])
+  expect(await asked("codex", "claude-opus-5-6")).toEqual(["opus · claude", "Claude Opus 5.6 · grok"])
+  // Starts without asking, on the provider the user named.
+  expect(await asked("claude", "claude-opus-5-6", ["grok/claude-opus-5-6"])).toContain("grok can't run")
+  expect(await asked("grok", "opus", ["opus"])).toContain("claude can't run")
 })
 
 const mode = (kind: ModeKind) => ({

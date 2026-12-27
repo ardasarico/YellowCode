@@ -143,17 +143,22 @@ export function useModels(
   const mentionables = (query: string): Mentionable[] => {
     const models = props.models
     if (!models || props.caps.clientTools === "none") return []
-    const groups = modelGroups(readCatalogs())
+    const lists = readCatalogs()
+    const groups = modelGroups(lists)
     const names = new Map(groups.map((group) => [group.provider, group.name]))
     const all = groups.flatMap((group) => group.models ?? []).filter((one) => !isHidden(one.provider, one.ref))
     const choices = all.map((model) => ({ provider: { id: model.provider }, row: model, model }))
+    // Every listed row, those the list leaves out too, since a name is looked up among them all.
+    const listed = [...lists, [props.agent.id, props.provider.models()] as const].flatMap(([id, rows]) =>
+      (rows ?? []).map((row) => ({ provider: { id }, row })),
+    )
     const found = choices.filter(({ model }) => modelMatches(model, query))
     const favorite = ({ model }: (typeof choices)[number]) => isFavorite(model.provider, model.ref)
     const shown = [...found.filter(favorite), ...found.filter((one) => !favorite(one))].slice(0, MENTION_MODELS)
     const needle = query.trim().toLowerCase()
     return [
       ...shown.map((choice) => ({
-        name: mentionName(choice, choices),
+        name: mentionName(choice, listed),
         note: [names.get(choice.model.provider), choice.model.ref.provider].filter(Boolean).join(" · "),
       })),
       ...models

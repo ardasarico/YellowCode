@@ -76,6 +76,7 @@ export function createLiveChildren(deps: {
       relay: deps.relay,
       skills: builtInSkills(),
       parent: store,
+      provider: runner.kind.id,
       providers: deps.added,
       launcher: (id) => providerOf(id)?.launcher ?? null,
       modes,

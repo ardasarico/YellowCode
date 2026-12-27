@@ -11,6 +11,8 @@
 
 ### Fixed
 
+- A subagent on a model your session's own provider has runs there. A Claude Code session that asked for
+  `claude-opus-5-6` was offered only Grok Build's. Say the provider, or name the model with `@`, to run it on another.
 - The large view of an image or a video is no longer empty in a terminal that does not tell its colors.
 - A mod's `beforeSend` and `message-sent` see messages to subagents too.
 - `/mods` shows the file and line of an error in a mod you linked into the mods folder.

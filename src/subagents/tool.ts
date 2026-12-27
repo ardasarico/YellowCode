@@ -18,7 +18,7 @@ import {
   UNDONE,
 } from "./children.ts"
 import type { Definition } from "./definitions.ts"
-import { resolveName } from "./mentions.ts"
+import { resolveName, resolveOwnFirst } from "./mentions.ts"
 import { childMode, FREE } from "./mode.ts"
 import { invalidInput } from "../own-tools/invalid-input.ts"
 
@@ -37,6 +37,8 @@ export type SubagentDeps = {
   plugins?: ChildrenOptions["plugins"]
   // The parent's chat, where the asks open.
   parent: { event(event: AgentEvent): void }
+  // The parent session's own provider.
+  provider: AgentKindId
   // The added providers.
   providers(): Provider[]
   launcher(provider: AgentKindId): Launcher | null
@@ -83,8 +85,9 @@ const AGENT_TOOLS = [
       "Start a subagent: a session of its own, often another provider's model, that works on `task` while you go " +
       "on. Give `agent` to run one of the agents listed by `agents`, or `model` (a model id or name) to run that " +
       "model with no agent, only your task. A @name in the user's message that names a model or an agent means " +
-      "that one; pass the name as `model` or `agent`. It works in the same folder as you, so split the work so that you and " +
-      "your subagents never edit the same files. Write the task so it stands alone: the subagent has none of your " +
+      "that one; pass the name as `model` or `agent`. A model your own provider has too runs there; put another " +
+      "provider's id in front, as in `<provider>/<model>`, only when the user asked for that provider. It works in " +
+      "the same folder as you, so split the work so that you and your subagents never edit the same files. Write the task so it stands alone: the subagent has none of your " +
       "context. This returns at once with the subagent's id, or says the user is asked first. The result (its last " +
       "message, the files it edited and how long it took) arrives later as a message; do not wait or poll for it. " +
       "A finished subagent stays open for `send` until you `close` it.",
@@ -321,18 +324,19 @@ export function createSubagents(deps: SubagentDeps) {
     }
     if (model === undefined) return none("Give agent or model.")
     const all = await allChoices()
-    const choices = resolveName(model, all)
-    if (choices.length === 0) return none(`No added provider lists a model named ${model}.`)
+    const found = resolveName(model, all)
+    if (found.length === 0) return none(`No added provider lists a model named ${model}.`)
     // A model the user's own message named alone runs without asking.
     const mentioned = new Set(
       deps.mentioned().flatMap((name) => {
-        const found = resolveName(name, all)
-        return found.length === 1 ? found : []
+        const rows = resolveName(name, all)
+        const meant = rows.length === 1 ? rows : resolveOwnFirst(name, all, deps.provider)
+        return meant.length === 1 ? meant : []
       }),
     )
-    const named = choices.filter((choice) => mentioned.has(choice))
+    const named = found.filter((choice) => mentioned.has(choice))
     if (named.length === 1 && named[0]) return { kind: "start", definition: null, ...named[0], task }
-    return { kind: "choose", model, choices, task }
+    return { kind: "choose", model, choices: resolveOwnFirst(model, all, deps.provider), task }
   }
 
   // Whether a run with this input starts nothing before a question of ours. A child that starts is asked about only when
@@ -397,7 +401,7 @@ export function createSubagents(deps: SubagentDeps) {
       ),
       ...(inactive.length > 0 ? ["", `Without a model until the user assigns one: ${inactive.join(", ")}`] : []),
       "",
-      `Providers whose models run takes by name: ${providers.map((one) => one.name).join(", ")}`,
+      `Providers whose models run takes by name: ${providers.map((one) => `${one.name} (${one.id})`).join(", ")}`,
       ...(loading.length > 0
         ? ["", `Still listing the models of ${loading.map((one) => one.name).join(", ")}; run waits for the list.`]
         : []),

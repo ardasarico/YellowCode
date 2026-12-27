@@ -7,12 +7,14 @@ sessions, which you or your agent hand work to. Both work across providers.
 
 Your agent can run subagents: sessions of their own, on any provider you added, that work on a task while your session
 continues. Ask for one, for example "have a Codex model write the tests for this". Your agent runs one of your [agent
-files](#agent-files), or names a model directly; then you are asked first which model runs, if any.
+files](#agent-files), or names a model directly; then you are asked first which model runs, if any. A model your
+session's own provider has too runs there: in a Claude Code session, Opus runs on Claude Code even when Grok Build lists
+it as well. To run it on another provider, say so or name it with `@`.
 
 To name the model, type `@` and part of its name: the models and agents a subagent can run as show above the files,
 favorites first. Picking one writes its shortest unique name, such as `@deepseek-v4-flash`, or the provider in front
-when two rows share it (`@opencode/openrouter/deepseek-v4-flash`). The message still goes to your agent, which decides
-what to run. A model you named this way in your latest message runs without asking you.
+when another row goes by it too (`@opencode/openrouter/deepseek-v4-flash`). The message still goes to your agent, which
+decides what to run. A model you named this way in your latest message runs without asking you.
 
 Claude Code asks for a permission of its own before it starts one, except in its auto and bypass modes: which agent or
 model starts, and its task. That question is left out where YellowCode asks you anyway, so you get one question. It
