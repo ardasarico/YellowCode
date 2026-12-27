@@ -1393,9 +1393,10 @@ async function sideAnswer(
         if (event.type === "user" && event.prompt === id) asked = true
         else if (!asked) continue
         else if (event.type === "text.end" && event.text) said.push(event.text)
-        else if (event.type === "turn.end")
+        else if (event.type === "turn.end") {
+          if (event.error !== null) options.failed?.(event.error)
           return event.error === null && !event.interrupted ? said.join("\n\n") || null : null
-        else if (event.type === "ended") return null
+        } else if (event.type === "ended") return null
       }
       return null
     })()
@@ -1411,8 +1412,13 @@ async function sideAnswer(
       shells: [],
     }
     const sent = await agent.send(prompted)
-    if (!sent.ok) return null
-    return (await within(answered, options.timeoutMs ?? SIDE_MS)) ?? null
+    if (!sent.ok) {
+      options.failed?.(sent.problem)
+      return null
+    }
+    const answer = await within(answered, options.timeoutMs ?? SIDE_MS)
+    if (answer === undefined) options.failed?.("No answer in time")
+    return answer ?? null
   } finally {
     await agent.close()
   }
@@ -1528,6 +1534,7 @@ export function opencodeKind(deps: Partial<Deps> = {}): Omit<AgentKind, "start">
           .then((transport) => sideAnswer(prompt, cwd, { ...options, from }, merged, transport))
           .catch((error: unknown) => {
             log.warn("opencode: side question failed", errorText(error))
+            options.failed?.(errorText(error))
             return null
           })
       return service(cwd).then(
