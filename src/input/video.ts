@@ -1,4 +1,4 @@
-import { statSync } from "node:fs"
+import { statOf } from "../files.ts"
 
 const VIDEO = /\.(?:mp4|m4v|mov|webm|mkv)$/i
 export const isVideoPath = (path: string) => VIDEO.test(path)
@@ -34,7 +34,7 @@ export class VideoTooLarge extends Error {
 
 // Whether the file can go to a model; throws VideoTooLarge for one that is only too large.
 export function sendsVideo(path: string): boolean {
-  const stat = statSync(path, { throwIfNoEntry: false })
+  const stat = statOf(path)
   if (!stat?.isFile() || !SENT.test(path)) return false
   if (stat.size > MAX_VIDEO_BYTES) throw new VideoTooLarge(stat.size)
   return true

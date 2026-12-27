@@ -1,4 +1,3 @@
-import { statSync } from "node:fs"
 import { basename } from "node:path"
 import { NativeImage, RGBA } from "@opentui/core"
 import { Resvg } from "@resvg/resvg-js"
@@ -13,6 +12,7 @@ import {
   type Setter,
   Show,
 } from "solid-js"
+import { statOf } from "../files.ts"
 import { shrunkCopy } from "../input/image-file.ts"
 import { isVideoPath, videoMentions } from "../input/video.ts"
 import { isMeshPath } from "../three-d/load.ts"
@@ -54,7 +54,13 @@ function read(image: ChatImage): Uint8Array | null {
     if (!image.path?.toLowerCase().endsWith(".svg")) return file
     // Loading the system fonts takes most of a second, so only an SVG with text pays for it.
     const svg = file.toString("utf8")
-    return new Resvg(svg, { font: { loadSystemFonts: /<text[\s>]/.test(svg) } }).render().asPng()
+    const font = { loadSystemFonts: /<text[\s>]/.test(svg) }
+    const drawing = new Resvg(svg, { font })
+    const { width, height } = drawing
+    if (Math.max(width, height) <= SHOWN_SIDE) return drawing.render().asPng()
+    // Its size is whatever the file says, and all of its pixels would be held in memory.
+    const mode = width >= height ? "width" : "height"
+    return new Resvg(svg, { font, fitTo: { mode, value: SHOWN_SIDE } }).render().asPng()
   } catch {
     return null
   }
@@ -153,7 +159,7 @@ export const isMesh = (image: ChatImage): image is ChatImage & { path: string } 
 
 // Null when the file is not there. `key` changes when the file is written again.
 export function videoFile(path: string): { bytes: number; key: string } | null {
-  const stat = statSync(path, { throwIfNoEntry: false })
+  const stat = statOf(path)
   return stat?.isFile() ? { bytes: stat.size, key: `${path}:${stat.mtimeMs}:${stat.size}` } : null
 }
 

@@ -1,7 +1,8 @@
-import { existsSync, readFileSync, statSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { basename, extname, resolve } from "node:path"
 import { marked, type Token } from "marked"
+import { statOf } from "../../files.ts"
 import type { ChatImage } from "../../session/types.ts"
 import { isVideoPath } from "../../input/video.ts"
 import { isMeshPath, MAX_MESH_BYTES } from "../../three-d/load.ts"
@@ -22,7 +23,7 @@ const maxBytes = (path: string) => (isMeshPath(path) ? MAX_MESH_BYTES : MAX_BYTE
 export type ImageProblem = "not found" | "too large" | "not a file"
 
 export function localImageProblem(path: string): ImageProblem | null {
-  const stat = statSync(path, { throwIfNoEntry: false })
+  const stat = statOf(path)
   if (!stat) return "not found"
   if (!stat.isFile()) return "not a file"
   // A video plays from its file, whatever its size.

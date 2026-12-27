@@ -1,5 +1,9 @@
 import { expect, test } from "bun:test"
+import { mkdtempSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { readGlb } from "./glb.ts"
+import { loadMesh } from "./load.ts"
 import { MeshProblem } from "./mesh.ts"
 import { readObj } from "./obj.ts"
 import { createRenderer } from "./render.ts"
@@ -86,6 +90,30 @@ test("a GLB's nodes place their meshes, and a broken or packed file says why it 
     "is not a whole GLB file",
   )
   expect(refused(glb({ ...gltf, extensionsRequired: ["KHR_draco_mesh_compression"] }, data))).toStartWith("is packed")
+})
+
+// Each of these would read or work for minutes, or for ever.
+test("a file made to never end is refused, or shows what it has", () => {
+  const zeros = new Uint8Array(84 + 100_000 * 50)
+  new DataView(zeros.buffer).setUint32(80, 100_000, true)
+  expect(() => readStl(zeros)).toThrow("has no surface")
+  const nodes = Array.from({ length: 60 }, (_, at) => ({ children: [at + 1, at + 1] }))
+  expect(refused(glb({ scenes: [{ nodes: [0] }], nodes }, new Float32Array(0)))).toBe("has no surface")
+  const again = "f 1 2 3 1 2 3 1 2 3 1 2 3\n".repeat(400_000)
+  expect(() => readObj(`v 0 0 0\nv 1 0 0\nv 1 1 0\n${again}`, () => null)).toThrow("more than 3 million triangles")
+
+  const dir = mkdtempSync(join(tmpdir(), "yellowcode-mesh-"))
+  try {
+    const [large, linked] = [join(dir, "large.stl"), join(dir, "linked.obj")]
+    writeFileSync(large, "")
+    truncateSync(large, 61 * 1024 * 1024)
+    symlinkSync("/dev/zero", join(dir, "a.mtl"))
+    writeFileSync(linked, `mtllib a.mtl\n${square(0, "red")}`)
+    expect(loadMesh(large, "large", () => null).problem).toBe("is larger than 60 MB")
+    expect(loadMesh(linked, "linked", () => null).mesh?.parts).toHaveLength(1)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 test("the nearer of two surfaces is drawn, from both sides", () => {

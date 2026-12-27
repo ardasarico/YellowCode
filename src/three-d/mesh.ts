@@ -27,7 +27,13 @@ export type Mesh = {
 // Why a file does not show, in words for the user.
 export class MeshProblem extends Error {}
 
+// Far more than a file of the largest size has, unless it shows the same part again and again.
+export const MAX_TRIANGLES = 3_000_000
+export const TOO_MANY = "has more than 3 million triangles"
+
 const CREASE = Math.cos((38 * Math.PI) / 180)
+// The most triangles looked at around one place. A file full of zeros has all of its triangles at the same one.
+const MOST_AROUND = 64
 
 // Normals for triangles that come without them, three corners each: smooth over a curve, sharp at an edge.
 export function creasedNormals(positions: Float32Array): Float32Array {
@@ -92,8 +98,10 @@ export function creasedNormals(positions: Float32Array): Float32Array {
     const [fx, fy, fz] = [faces[face] ?? 0, faces[face + 1] ?? 0, faces[face + 2] ?? 0]
     const own = place[corner] ?? 0
     let [x, y, z] = [0, 0, 0]
+    const from = counts[own] ?? 0
     const end = counts[own + 1] ?? 0
-    for (let at = counts[own] ?? 0; at < end; at++) {
+    const step = Math.ceil((end - from) / MOST_AROUND)
+    for (let at = from; at < end; at += step) {
       const other = around[at] ?? 0
       const [ox, oy, oz] = [faces[other] ?? 0, faces[other + 1] ?? 0, faces[other + 2] ?? 0]
       if (ox * fx + oy * fy + oz * fz < CREASE) continue

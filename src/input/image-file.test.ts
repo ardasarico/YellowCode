@@ -15,3 +15,9 @@ test("a noisy image too big for one JPEG step still fits", () => {
   expect(image?.mediaType).toBe("image/jpeg")
   expect(Buffer.from(image?.base64 ?? "", "base64").length).toBeLessThanOrEqual(3.75 * 1024 * 1024)
 }, 30_000)
+
+test("a picture cut short is refused, not sent as a blank one", () => {
+  const png = noisePng(64)
+  expect(fitImage(png)).not.toBeNull()
+  expect(fitImage(png.subarray(0, png.length - 40))).toBeNull()
+})

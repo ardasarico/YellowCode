@@ -3,7 +3,8 @@ import { mkdtempSync, rmSync, truncateSync, writeFileSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
 import { Lexer } from "marked"
-import { imageLines, markdownImages, readLocalImage } from "./images.ts"
+import { videoSize } from "../image-label.tsx"
+import { brokenImagesNote, imageLines, markdownImages, readLocalImage } from "./images.ts"
 
 test("markdown images resolve local paths and skip web ones", () => {
   const markdown = "![a](shots/a.png) and ![b](/abs/b.jpg) ![c](~/c.png)\n\n![logo](https://example.com/logo.png)"
@@ -31,4 +32,15 @@ test("only regular files of a sane size are read", () => {
   expect(readLocalImage("/dev/null")).toBeNull()
   expect(readLocalImage(join(dir, "missing.png"))).toBeNull()
   rmSync(dir, { recursive: true })
+})
+
+test("a path that can't be looked at counts as not found, as an error here stops the chat", () => {
+  const paths = [`${import.meta.path}/a.png`, `${import.meta.path}/a.mp4`, `/${"a".repeat(300)}.stl`]
+  expect(
+    brokenImagesNote(
+      paths.map((path) => `![x](${path})`),
+      "/",
+    )?.match(/\(not found\)/g),
+  ).toHaveLength(3)
+  expect(paths.map(videoSize)).toEqual([null, null, null])
 })

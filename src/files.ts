@@ -1,10 +1,30 @@
-import { chmodSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs"
+import {
+  chmodSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  type Stats,
+  statSync,
+  writeFileSync,
+} from "node:fs"
 import { homedir } from "node:os"
 import { basename, dirname, join } from "node:path"
 
 export function tildePath(path: string): string {
   const home = homedir()
   return path === home || path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path
+}
+
+// Null where there is nothing to look at. `throwIfNoEntry` covers only a missing file: a path through another file, into a
+// folder this user can't open or with a name that is too long still throws.
+export function statOf(path: string): Stats | null {
+  try {
+    return statSync(path)
+  } catch {
+    return null
+  }
 }
 
 // The real path of a file that may not exist yet: its deepest existing folder (or itself) resolved, the rest as given.

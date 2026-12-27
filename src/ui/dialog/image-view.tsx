@@ -111,7 +111,7 @@ export function ImageView(props: {
     if (model) {
       const mesh = model.turner.found()?.mesh
       const bytes = videoSize(model.path)
-      const shape = mesh ? [measures(mesh), `${triangles(mesh).toLocaleString("en-US")} triangles`] : []
+      const shape = mesh ? [measures(mesh), triangles(mesh)] : []
       return ` ${[...shape, bytes === null ? "not found" : sizeText(bytes)].join(" · ")}`
     }
     const loaded = file()
@@ -215,7 +215,7 @@ export function ImageView(props: {
       </Switch>
       <Rule width={inner()} />
       <box height={1} flexDirection="row" paddingRight={PAD_X}>
-        <Footer items={actions()} width={inner()} />
+        <Footer items={actions()} width={inner() - (notice() ? Bun.stringWidth(notice()) + 2 : 0)} />
         <box flexGrow={1} />
         <text wrapMode="none" flexShrink={0} fg={notice() ? theme.panelMuted : theme.panelFaint}>
           {notice() || path()}

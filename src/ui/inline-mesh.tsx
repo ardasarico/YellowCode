@@ -63,7 +63,7 @@ export function InlineMesh(props: {
   })
   const label = () => {
     const mesh = found()?.mesh
-    return mesh ? ` · ${triangles(mesh).toLocaleString("en-US")} triangles` : ""
+    return mesh ? ` · ${triangles(mesh)}` : ""
   }
 
   return (

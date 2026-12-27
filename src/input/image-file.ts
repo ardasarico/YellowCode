@@ -62,6 +62,11 @@ function sizeOf(bytes: Uint8Array): { width: number; height: number } | null {
   }
 }
 
+const isBlank = (pixels: Uint8Array) => {
+  for (let at = 3; at < pixels.length; at += 4) if (pixels[at] !== 0) return false
+  return true
+}
+
 // The decoder refuses pictures over about 25 MP; resvg draws those smaller. It ignores the EXIF orientation, so such a
 // photo taken sideways stays sideways. The size is the original's.
 function drawSmaller(bytes: Uint8Array, side: number): { png: Uint8Array; width: number; height: number } | null {
@@ -72,7 +77,9 @@ function drawSmaller(bytes: Uint8Array, side: number): { png: Uint8Array; width:
   if (!width || !height) return null
   const mode = width >= height ? "width" : "height"
   const value = Math.min(side, Math.max(width, height))
-  return { png: new Resvg(svg, { fitTo: { mode, value } }).render().asPng(), width, height }
+  const drawn = new Resvg(svg, { fitTo: { mode, value } }).render()
+  // The decoder refuses a broken picture too, and resvg draws nothing for that one.
+  return isBlank(drawn.pixels) ? null : { png: drawn.asPng(), width, height }
 }
 
 function open(bytes: Uint8Array): NativeImage | null {

@@ -1,11 +1,24 @@
 import { z } from "zod"
 import { parseJson } from "../json.ts"
-import { creasedNormals, finish, type Mesh, MeshProblem, type Part, type Rgb, type Texture } from "./mesh.ts"
+import {
+  creasedNormals,
+  finish,
+  MAX_TRIANGLES,
+  type Mesh,
+  MeshProblem,
+  type Part,
+  type Rgb,
+  type Texture,
+  TOO_MANY,
+} from "./mesh.ts"
 
 const MAGIC = 0x46546c67
 const JSON_CHUNK = 0x4e4f534a
 const TRIANGLES = 4
 const DEEPEST = 64
+// The most that is unpacked of the file's numbers and of its pictures; a picture past that is left out.
+const MAX_VALUES = MAX_TRIANGLES * 36
+const MAX_TEXTURE_PIXELS = 160_000_000
 
 const index = z.number().int().min(0)
 const Accessor = z.object({
@@ -128,16 +141,32 @@ export function readGlb(bytes: Uint8Array, decode: (image: Uint8Array) => Textur
   if (packed) throw new MeshProblem(`is packed with ${packed}, which can't be read here`)
   const start = jsonEnd + 8
 
-  function values(at: number | undefined): { data: Float32Array; width: number } | null {
-    const accessor = at === undefined ? undefined : gltf.accessors[at]
+  type Values = { data: Float32Array; width: number } | null
+  // Many parts often share one list of corners.
+  const unpacked = new Map<number, Values>()
+  function values(at: number | undefined): Values {
+    if (at === undefined) return null
+    const known = unpacked.get(at)
+    if (known !== undefined) return known
+    const found = unpack(at)
+    unpacked.set(at, found)
+    return found
+  }
+
+  let numbers = 0
+  function unpack(at: number): Values {
+    const accessor = gltf.accessors[at]
     const from = accessor?.bufferView === undefined ? undefined : gltf.bufferViews[accessor.bufferView]
     const reader = accessor && READERS[accessor.componentType]
     const width = accessor && WIDTHS[accessor.type]
     if (!accessor || !from || !reader || !width) return null
-    const stride = from.byteStride ?? reader.bytes * width
+    // A stride of 0 means the same as none.
+    const stride = Math.max(from.byteStride ?? 0, reader.bytes * width)
     const first = start + from.byteOffset + accessor.byteOffset
     if (accessor.count > 0 && first + (accessor.count - 1) * stride + reader.bytes * width > bytes.length)
       throw new MeshProblem("is not a whole GLB file")
+    numbers += accessor.count * width
+    if (numbers > MAX_VALUES) throw new MeshProblem(TOO_MANY)
     const data = new Float32Array(accessor.count * width)
     const divide = accessor.normalized ? reader.top : 1
     for (let item = 0; item < accessor.count; item++)
@@ -147,6 +176,7 @@ export function readGlb(bytes: Uint8Array, decode: (image: Uint8Array) => Textur
   }
 
   const textures = new Map<number, Texture | null>()
+  let pixels = 0
   function textureOf(at: number | undefined): Texture | null {
     const source = at === undefined ? undefined : gltf.textures[at]?.source
     if (source === undefined) return null
@@ -154,9 +184,11 @@ export function readGlb(bytes: Uint8Array, decode: (image: Uint8Array) => Textur
     if (known !== undefined) return known
     const place = gltf.images[source]?.bufferView
     const from = place === undefined ? undefined : gltf.bufferViews[place]
-    const found = from
-      ? decode(bytes.subarray(start + from.byteOffset, start + from.byteOffset + from.byteLength))
-      : null
+    const found =
+      from && pixels < MAX_TEXTURE_PIXELS
+        ? decode(bytes.subarray(start + from.byteOffset, start + from.byteOffset + from.byteLength))
+        : null
+    pixels += found ? found.width * found.height : 0
     textures.set(source, found)
     return found
   }
@@ -168,12 +200,15 @@ export function readGlb(bytes: Uint8Array, decode: (image: Uint8Array) => Textur
     colors: Uint8Array | null
     part: Part
   }[] = []
+  let taken = 0
   function add(primitive: Gltf["meshes"][number]["primitives"][number], matrix: Matrix): void {
     const places = values(primitive.attributes["POSITION"])
     if (!places || primitive.mode !== TRIANGLES) return
     const order =
       values(primitive.indices)?.data ?? Float32Array.from({ length: places.data.length / 3 }, (_, at) => at)
     const count = order.length - (order.length % 3)
+    taken += count
+    if (taken > MAX_TRIANGLES * 3) throw new MeshProblem(TOO_MANY)
     const directions = values(primitive.attributes["NORMAL"])
     const texture = values(primitive.attributes["TEXCOORD_0"])
     const tint = values(primitive.attributes["COLOR_0"])
@@ -216,9 +251,12 @@ export function readGlb(bytes: Uint8Array, decode: (image: Uint8Array) => Textur
     pieces.push({ positions, normals, uvs, colors, part: { from: 0, to: count, color, texture: found, cutoff } })
   }
 
+  const walked = new Set<number>()
   function walk(at: number, above: Matrix, depth: number): void {
     const node = gltf.nodes[at]
-    if (!node || depth > DEEPEST) return
+    // A node has one parent; a file that gives it more would be walked without end.
+    if (!node || depth > DEEPEST || walked.has(at)) return
+    walked.add(at)
     const matrix = times(above, matrixOf(node))
     for (const primitive of node.mesh === undefined ? [] : (gltf.meshes[node.mesh]?.primitives ?? []))
       add(primitive, matrix)

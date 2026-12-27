@@ -1,4 +1,4 @@
-import { creasedNormals, finish, type Mesh, MeshProblem, type Part, type Rgb } from "./mesh.ts"
+import { creasedNormals, finish, MAX_TRIANGLES, type Mesh, MeshProblem, type Part, type Rgb, TOO_MANY } from "./mesh.ts"
 
 const byte = (value: string | undefined) => Math.round(Math.min(1, Math.max(0, Number(value) || 0)) * 255)
 
@@ -30,6 +30,7 @@ export function readObj(source: string, beside: (name: string) => string | null)
   const colors: number[] = []
   const parts: Part[] = []
   const materials = new Map<string, Rgb>()
+  const libraries = new Set<string>()
   let bare = false
   let color: Rgb | null = null
   const close = () => {
@@ -42,8 +43,13 @@ export function readObj(source: string, beside: (name: string) => string | null)
     if (key === "v") {
       places.push(Number(rest[0]), Number(rest[1]), Number(rest[2]))
       if (rest.length >= 6) tints.push(byte(rest[3]), byte(rest[4]), byte(rest[5]))
-    } else if (key === "vn") directions.push(Number(rest[0]), Number(rest[1]), Number(rest[2]))
-    else if (key === "f") {
+    } else if (key === "vn") {
+      const [x, y, z] = [Number(rest[0]), Number(rest[1]), Number(rest[2])]
+      // The file may give them in any length.
+      const length = Math.hypot(x, y, z) || 1
+      directions.push(x / length, y / length, z / length)
+    } else if (key === "f") {
+      if (positions.length / 9 + rest.length > MAX_TRIANGLES) throw new MeshProblem(TOO_MANY)
       const corners = rest.map((corner) => corner.split("/"))
       for (let at = 2; at < corners.length; at++)
         for (const corner of [corners[0], corners[at - 1], corners[at]]) {
@@ -60,7 +66,8 @@ export function readObj(source: string, beside: (name: string) => string | null)
     } else if (key === "usemtl") {
       close()
       color = materials.get(rest.join(" ")) ?? null
-    } else if (key === "mtllib") {
+    } else if (key === "mtllib" && !libraries.has(rest.join(" "))) {
+      libraries.add(rest.join(" "))
       const found = beside(rest.join(" "))
       if (found !== null) for (const [name, value] of readMtl(found)) materials.set(name, value)
     }

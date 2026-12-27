@@ -53,8 +53,9 @@ import { pickEffort, refreshSettings, setKnobs, settings, stepEffort, toggleUltr
 import { modeOf, nextMode } from "../agent/modes.ts"
 import { setControlProblem } from "../session/problem.ts"
 import { ChoiceDialog } from "./dialog/choice-dialog.tsx"
-import { existsSync, statSync } from "node:fs"
+import { existsSync } from "node:fs"
 import { resolve } from "node:path"
+import { statOf } from "../files.ts"
 import { writeClipboard } from "../input/clipboard.ts"
 import { editorOpen } from "../input/editor.ts"
 import { conversationMarkdown, exportFileName, freeExportName } from "../session/export.ts"
@@ -2683,7 +2684,7 @@ export function App(props: AppProps) {
       <Show when={dialog()?.name === "export"}>
         <ExportDialog
           fileName={freeExportName(process.cwd(), exportFileName(title()?.title ?? "", new Date()))}
-          exists={(name) => statSync(resolve(process.cwd(), name), { throwIfNoEntry: false })?.isFile() ?? false}
+          exists={(name) => statOf(resolve(process.cwd(), name))?.isFile() ?? false}
           onCopy={() => void exportToClipboard()}
           onSave={(name) => void exportTo(name, true)}
           onClose={() => setDialog(null)}

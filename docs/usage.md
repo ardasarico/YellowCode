@@ -231,8 +231,8 @@ video.
 MP4 and MOV files with H.264 video play, with AAC sound. Others, such as the HEVC videos most phones record, show as a
 line without a picture and open with `o`. With Motion on Reduced a video waits for Space.
 
-A 3D model, in an STL, OBJ or GLB file of up to 60 MB, shows as a picture with its name and number of triangles under it,
-`◆ gear.stl · 3,024 triangles`. In the large view it turns slowly until you take it over:
+A 3D model, in an STL, OBJ or GLB file of up to 60 MB and 3 million triangles, shows as a picture with its name and
+number of triangles under it, `◆ gear.stl · 3,024 triangles`. In the large view it turns slowly until you take it over:
 
 | Key or mouse      | What it does                          |
 | ----------------- | ------------------------------------- |

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
+import { statOf } from "../files.ts"
 import { log } from "../log/log.ts"
 import { readGlb } from "./glb.ts"
 import { type Mesh, MeshProblem, type Texture } from "./mesh.ts"
@@ -21,9 +22,11 @@ function besideOf(path: string) {
   return (name: string): string | null => {
     const file = resolve(join(dirname(path), name))
     if (dirname(file) !== dirname(resolve(path)) || !/\.mtl$/i.test(file)) return null
+    // A link of that name may lead to something that never ends, such as /dev/zero.
+    const stat = statOf(file)
+    if (!stat?.isFile() || stat.size > MAX_MTL_BYTES) return null
     try {
-      const text = readFileSync(file, "utf8")
-      return text.length > MAX_MTL_BYTES ? null : text
+      return readFileSync(file, "utf8")
     } catch {
       return null
     }
@@ -31,6 +34,8 @@ function besideOf(path: string) {
 }
 
 function read(path: string, decode: (image: Uint8Array) => Texture | null): Mesh {
+  if ((statOf(path)?.size ?? 0) > MAX_MESH_BYTES)
+    throw new MeshProblem(`is larger than ${MAX_MESH_BYTES / 1024 / 1024} MB`)
   const bytes = readFileSync(path)
   if (/\.glb$/i.test(path)) return readGlb(bytes, decode)
   return /\.obj$/i.test(path) ? readObj(bytes.toString("utf8"), besideOf(path)) : readStl(bytes)
@@ -56,7 +61,10 @@ export function loadMesh(path: string, key: string, decode: (image: Uint8Array) 
   return found
 }
 
-export const triangles = (mesh: Mesh) => mesh.positions.length / 9
+export function triangles(mesh: Mesh): string {
+  const count = mesh.positions.length / 9
+  return `${count.toLocaleString("en-US")} triangle${count === 1 ? "" : "s"}`
+}
 
 // Width, depth and height as the file has them; it does not say in what unit.
 export const measures = ({ size: [width, height, depth] }: Mesh): string =>

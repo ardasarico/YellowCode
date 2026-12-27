@@ -17,6 +17,8 @@ const FILL = 0.9
 const BALL = 256
 const HALF_BALL = (BALL - 1) / 2
 const SHADOW = 96
+// How often a model may cover the whole picture. Only a file of random triangles comes near it, and would take minutes.
+const MOST_COVERED = 300
 
 const pack = (red: number, green: number, blue: number) => ((255 << 24) | (blue << 16) | (green << 8) | red) >>> 0
 
@@ -160,11 +162,22 @@ export function createRenderer() {
       screen[to + 3] = side * (nx * cy + nz * sy)
       screen[to + 4] = side * (ny * cp - inward * sp)
     }
-    for (const part of mesh.parts) fillPart(pixels, width, height, mesh, part, paint.plain)
+    let room = pixels.length * MOST_COVERED
+    for (const part of mesh.parts) room = fillPart(pixels, width, height, mesh, part, paint.plain, room)
     return new Uint8Array(pixels.buffer, 0, pixels.length * 4)
   }
 
-  function fillPart(pixels: Uint32Array, width: number, height: number, mesh: Mesh, part: Part, plain: Rgb): void {
+  // `room` is how many pixels it may still go over; gives what is left.
+  function fillPart(
+    pixels: Uint32Array,
+    width: number,
+    height: number,
+    mesh: Mesh,
+    part: Part,
+    plain: Rgb,
+    room: number,
+  ): number {
+    let rest = room
     const { uvs, colors } = mesh
     const { texture, cutoff } = part
     const words =
@@ -174,7 +187,7 @@ export function createRenderer() {
     const light = lit
     const glint = shine
     // Written out and without small arrays, as it runs for every pixel of every frame.
-    for (let corner = part.from; corner + 2 < part.to; corner += 3) {
+    for (let corner = part.from; corner + 2 < part.to && rest > 0; corner += 3) {
       const a = corner * 5
       const ax = s[a] ?? 0
       const ay = s[a + 1] ?? 0
@@ -222,6 +235,7 @@ export function createRenderer() {
         const from = Math.ceil(left - 1e-6)
         const to = Math.floor(right + 1e-6)
         const row = y * width
+        if (to >= from) rest -= to - from + 1
         for (let x = from; x <= to; x++) {
           const inB = rowB + x * bRight
           const inC = rowC + x * cRight
@@ -266,6 +280,7 @@ export function createRenderer() {
         }
       }
     }
+    return rest
   }
 
   return { draw }
