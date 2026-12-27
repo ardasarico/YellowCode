@@ -59,16 +59,30 @@ const [terminalFocused, setTerminalFocused] = createSignal(true)
 
 export { terminalFocused }
 
+// tmux says it tells the focus, but does so only with its option on, which it is not by default.
+let silentTmux = false
+
+async function tmuxTellsFocus(): Promise<boolean> {
+  try {
+    const child = Bun.spawn(["tmux", "show-options", "-sv", "focus-events"], { stderr: "ignore", timeout: 2000 })
+    return (await new Response(child.stdout).text()).trim() === "on"
+  } catch (error) {
+    log.warn("tmux did not say whether it tells the focus", String(error))
+    return false
+  }
+}
+
 export function watchFocus(renderer: CliRenderer): void {
   // OpenTUI keeps the last reported focus in a private field (null until one came) and offers no getter for it.
   if (Reflect.get(renderer, "_terminalFocusState") === false) setTerminalFocused(false)
   renderer.on(CliRenderEvents.FOCUS, () => setTerminalFocused(true))
   renderer.on(CliRenderEvents.BLUR, () => setTerminalFocused(false))
+  if (process.env["TMUX"]) void tmuxTellsFocus().then((tells) => (silentTmux = !tells))
 }
 
 // Whether the user is somewhere else. A terminal that does not tell its focus counts as left alone.
 export const userAway = (renderer: CliRenderer): boolean =>
-  editorOpen() || renderer.capabilities?.focus_tracking === false || !terminalFocused()
+  editorOpen() || silentTmux || renderer.capabilities?.focus_tracking === false || !terminalFocused()
 
 export function useAttention(
   renderer: CliRenderer,

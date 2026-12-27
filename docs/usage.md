@@ -754,7 +754,8 @@ Memory in `/settings` says who remembers, from the next session on:
 YellowCode asks your terminal for a notification, titled YellowCode, when the terminal is not focused or does not
 report focus, and the agent finishes a turn you started, a turn ends in an error, or the agent waits on a permission or
 a question. The end of a turn the agent started itself, such as a background task's, does not notify. A terminal
-without notifications rings its bell instead, which most show as a sound or a mark on the tab.
+without notifications rings its bell instead, which most show as a sound or a mark on the tab. tmux reports focus only
+with `set -g focus-events on`; without it, you are notified while you are at the window too.
 
 Notifications in `/settings`, under Session, says which ones you get:
 
