@@ -15,8 +15,9 @@ import { join } from "node:path"
 import type { AgentEvent } from "../agent/events.ts"
 import type { FileChange } from "../agent/tools.ts"
 import { createCapture } from "../rewind/live-rewind.ts"
-import { livePreview } from "../rewind/preview.ts"
+import { livePreview, promptsOf } from "../rewind/preview.ts"
 import { createFileRewind } from "../rewind/rewind-files.ts"
+import { leaving, type Moved } from "../session/moved.ts"
 import { createSession } from "../session/session.ts"
 import { createPutBack, type Losing } from "./put-back.ts"
 import { createTurnReader, type TurnChanges } from "./turns.ts"
@@ -48,8 +49,9 @@ function project(name: string, files: Record<string, string>) {
   for (const [file, text] of Object.entries(files)) writeFileSync(path(file), text)
 
   // With prompts, the conversation is opened again: it is the same, and the process that recorded it is gone.
-  const open = async (prompts: string[] = []) => {
+  const open = async (prompts: string[] = [], moved?: Moved) => {
     const session = createSession()
+    if (moved) session.moveIn(moved)
     const { state } = session
     const send = (
       event: { [T in AgentEvent["type"]]: Omit<Extract<AgentEvent, { type: T }>, "at"> }[AgentEvent["type"]],
@@ -97,10 +99,10 @@ function project(name: string, files: Record<string, string>) {
       return reader.ofTurn(all, one)
     }
     const item = (uuid: string) =>
-      state.items.find((id) => {
+      [...(state.moved ?? []), ...state.items].find((id) => {
         const found = state.byId[id]
-        return found?.kind === "user" && found.uuid === uuid
-      }) ?? ""
+        return found?.kind === "user" && (found.uuid ?? found.was) === uuid
+      }) ?? `older-${uuid}`
     const actions = createPutBack(capture, dir)
     const back = {
       put: (prompt: string, paths: string[], agreed?: Losing) => actions.putBack(state, [item(prompt)], paths, agreed),
@@ -244,6 +246,39 @@ test("a turn that runs is measured up to now, and one of a session opened again 
   expect(rows(await again.of(1)).map((row) => row[0])).toEqual(["b.txt"])
   const unknown = await open(["u0"])
   expect((await unknown.reader.turns(unknown.state)).map((turn) => turn.tracked)).toEqual([false])
+})
+
+test("the turns from before the chat moved to another provider stay, but a rewind does not reach them", async () => {
+  const { path, open, text } = project("moved", { "a.txt": "a\n", "b.txt": "b\n" })
+  const old = await open()
+  await old.turn("u1", () => writeFileSync(path("a.txt"), "a1\n"))
+  const { moved } = leaving(old.state, "One")
+  const here = await open([], moved)
+  // Nothing was sent here yet.
+  expect(rows(await here.of(0)).map((row) => row[0])).toEqual(["a.txt"])
+  await here.turn("u2", () => writeFileSync(path("b.txt"), "b2\n"))
+  expect(promptsOf(here.state).map((prompt) => prompt.uuid)).toEqual(["u2"])
+
+  // Opened again, the older part is only text.
+  const asText = Object.values(moved.byId).map((item) => {
+    if (item.kind !== "user") return item
+    const { was: _, ...message } = item
+    return message
+  })
+  const again = await open(["u2"], { ids: moved.ids, byId: Object.fromEntries(asText.map((item) => [item.id, item])) })
+  for (const session of [here, again]) {
+    // oxlint-disable-next-line no-await-in-loop -- they share the files
+    const all = await session.reader.turns(session.state)
+    expect(all.map((turn) => turn.prompts)).toEqual([[session.item("u1")], [session.item("u2")]])
+    // oxlint-disable-next-line no-await-in-loop
+    expect(rows(await session.reader.ofSession(all)).map((row) => row[0])).toEqual(["a.txt", "b.txt"])
+    // oxlint-disable-next-line no-await-in-loop
+    expect(await session.back.put("u1", ["a.txt"], losing("a.txt"))).toMatchObject({ kind: "done" })
+    expect([text("a.txt"), text("b.txt")]).toEqual(["a\n", "b2\n"])
+    // oxlint-disable-next-line no-await-in-loop
+    expect(await session.back.bring("a.txt")).toMatchObject({ kind: "done" })
+    expect(text("a.txt")).toBe("a1\n")
+  }
 })
 
 test("a changed, a new, a renamed and a deleted file go back to before their turn", async () => {

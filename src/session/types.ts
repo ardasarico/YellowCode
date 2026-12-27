@@ -26,6 +26,8 @@ export type UserMessage = {
   // Typed while another session starts: it waits for that one and is no part of this conversation.
   held?: true
   uuid?: string
+  // The uuid it had in the session it moved here from, which its files' snapshots go by.
+  was?: string
 }
 // `local` marks the agent's own output for a local command (/context, /model), which belongs to no model turn.
 // `quiet` marks what the main model does to pass a message on to an agent; the chat leaves it out.

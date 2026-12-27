@@ -94,10 +94,10 @@ export function useChanges(
   )
   // The last end row of each prompt's turn, which shows the sum, and the prompt it answers.
   const ends = createMemo(() => {
-    const { items, byId, rewound } = forWalk(session())
+    const { items, byId, rewound, moved = [] } = forWalk(session())
     const last = new Map<ItemId, ItemId>()
     let prompt: ItemId | undefined
-    for (const id of shownItems(items, rewound)) {
+    for (const id of [...moved, ...shownItems(items, rewound)]) {
       const item = byId[id]
       if (item?.kind === "user" && item.queue === null) prompt = id
       else if (item?.kind === "turn-end" && prompt !== undefined) last.set(prompt, id)

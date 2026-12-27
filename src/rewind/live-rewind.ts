@@ -13,6 +13,7 @@ import { parseJson } from "../json.ts"
 import type { SessionStore, ToolEvent } from "../session/session.ts"
 import { isShell } from "../session/shells.ts"
 import type { ItemId, Session, ToolCall, UserMessage } from "../session/types.ts"
+import { forWalk } from "../session/walk.ts"
 import {
   alike,
   bytesKey,
@@ -107,6 +108,8 @@ export type Manifest = {
   latest: Record<string, string>
   // Background shells the prompt started that ran on after one of its turns; their files are not rewound.
   shells: string[]
+  // The prompts of the sessions its chat moved here from, oldest first.
+  moved?: string[] | undefined
 }
 
 export type Capture = {
@@ -169,6 +172,8 @@ type Prompt = {
   outsideBefore: Map<string, { blob: string | null; mode?: number } | false>
   // Segments work out their files outside the root one after another.
   outsideDone: Promise<unknown>
+  // As in its manifest.
+  moved: Promise<string[]>
 }
 
 // What a file outside the root held before a call: null bytes when there was no file.
@@ -446,6 +451,7 @@ const manifestFile = z.object({
   ),
   latest: z.record(z.string(), z.string()),
   shells: z.array(z.string()),
+  moved: z.array(z.string()).optional(),
 })
 
 // What an outside file holds before a call may change it: only a regular file up to OUTSIDE_LIMIT is read, never
@@ -479,6 +485,31 @@ export function promptManifests(store: string, prompts: UserMessage[]): (Manifes
       return { uuid: prompt.uuid ?? "", sessionId: null, sentAt: 0, segments: [], latest: {}, shells: [] }
     return prompt.uuid ? readManifest(store, prompt.uuid) : null
   })
+}
+
+type OlderPrompt = UserMessage & { uuid: string }
+
+// The prompts of the part of the chat that moved here from another provider, oldest first. Once the session is opened
+// again that part is only text, and the manifests of its own prompts still name them.
+export function olderPrompts(session: Session, store: string): OlderPrompt[] {
+  const { items, byId, moved = [] } = forWalk(session)
+  if (moved.length === 0) return []
+  const known = new Map<string, OlderPrompt>()
+  for (const id of moved) {
+    const item = byId[id]
+    if (item?.kind === "user" && item.was !== undefined) known.set(item.was, { ...item, uuid: item.was })
+  }
+  const own = items.flatMap((id) => {
+    const item = byId[id]
+    return item?.kind === "user" && item.uuid ? [item.uuid] : []
+  })
+  let first: Manifest | null = null
+  for (const uuid of [...known.keys(), ...own]) if ((first = readManifest(store, uuid))) break
+  const uuids = new Set([...(first?.moved ?? []), ...known.keys()])
+  return [...uuids].map(
+    (uuid) =>
+      known.get(uuid) ?? { kind: "user", id: `older-${uuid}`, uuid, text: "", images: [], to: null, queue: null },
+  )
 }
 
 // The prompt's manifest, null when it has none or cannot be read.
@@ -739,7 +770,8 @@ export function createCapture(cwd: string): Capture {
       .then((snapshots) => {
         if (!snapshots || stopped) return
         const prompts: string[] = []
-        for (const session of followed.keys()) prompts.push(...promptsAt(session.state).keys())
+        for (const { state } of followed.keys())
+          prompts.push(...promptsAt(state).keys(), ...olderPrompts(state, snapshots.store).map((item) => item.uuid))
         writeJson(join(snapshots.store, `index-${process.pid}`, OPEN_FILE), {
           prompts,
           sessions: [...followed.values()].filter((source) => source !== undefined),
@@ -977,6 +1009,7 @@ export function createCapture(cwd: string): Capture {
         const latestAfter: Record<string, string> = {}
         for (const { after, changes } of segments)
           for (const { path } of changes) if (after) latestAfter[path] = after.id
+        const moved = await prompt.moved
         const manifest: Manifest = {
           uuid: prompt.uuid,
           sessionId: prompt.sessionId,
@@ -984,6 +1017,7 @@ export function createCapture(cwd: string): Capture {
           segments,
           latest: latestAfter,
           shells: [...prompt.shells],
+          ...(moved.length > 0 && { moved }),
         }
         writeManifest(snapshots.store, manifest)
         for (const part of segments)
@@ -1023,6 +1057,9 @@ export function createCapture(cwd: string): Capture {
         shells: new Set(),
         outsideBefore: new Map(),
         outsideDone: Promise.resolve(),
+        moved: opened.then((snapshots) =>
+          (snapshots ? olderPrompts(session.state, snapshots.store) : []).map((item) => item.uuid),
+        ),
       }
       open.set(uuid, prompt)
       // A turn that ends meanwhile gives the prompt that turn's after as its before, which is then waited for.

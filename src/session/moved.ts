@@ -92,8 +92,9 @@ export function leaving(session: Session, name: string): { moved: Moved; from: s
       kept.byId[id] = { ...stopped(item), id, children: children.map(idOf) }
     } else if (item.kind === "user") {
       if (item.held) return false
-      const { uuid: _, ...message } = item
-      kept.byId[id] = { ...message, id, queue: item.queue === null ? null : "not sent" }
+      const { uuid, ...message } = item
+      const was = item.queue === null && uuid !== undefined ? { was: uuid } : {}
+      kept.byId[id] = { ...message, ...was, id, queue: item.queue === null ? null : "not sent" }
     } else if (item.kind === "text" || item.kind === "thinking") kept.byId[id] = { ...item, id, streaming: false }
     else if (item.kind === "ask") {
       if (!byId[item.toolUseId]) return false

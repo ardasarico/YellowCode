@@ -13,6 +13,7 @@ import { blobOf, chatPaths, checkRewind, promptsOf } from "../rewind/preview.ts"
 import { applyRestore, createdIn, planRestore, type RestorePlan } from "../rewind/restore.ts"
 import type { Snapshots } from "../rewind/snapshots.ts"
 import type { ItemId, Session } from "../session/types.ts"
+import { wholeChat } from "./whole-chat.ts"
 
 // Puts one file back to what it held before a turn, with the checks of a rewind, and brings it back again. Each is noted
 // as a segment of the newest prompt, so a later rewind does not take it for an edit of the user's.
@@ -87,11 +88,13 @@ export function createPutBack(capture: Capture, cwd: string) {
   // Works from a snapshot taken now, which stays only when something was put back.
   const withSafety = async (
     session: Session,
-    work: (snapshots: Snapshots, safety: Shot) => Promise<PutBack | Work>,
+    work: (snapshots: Snapshots, safety: Shot, chat: Session) => Promise<PutBack | Work>,
   ): Promise<PutBack> => {
     const snapshots = await capture.snapshots
-    const newest = newestOf(session)
-    if (!snapshots || newest === undefined) return { kind: "untracked" }
+    if (!snapshots) return { kind: "untracked" }
+    const chat = wholeChat(session, snapshots.store)
+    const newest = newestOf(chat)
+    if (newest === undefined) return { kind: "untracked" }
     const reason = refused(session)
     if (reason) return { kind: "failed", reason }
     await capture.settle()
@@ -101,7 +104,7 @@ export function createPutBack(capture: Capture, cwd: string) {
     if (!safety) return { kind: "failed", reason: "couldn't take a snapshot" }
     let used = false
     try {
-      const found = await work(snapshots, safety)
+      const found = await work(snapshots, safety, chat)
       if ("kind" in found) return found
       const written = capture.own(found.plan.steps.map((step) => step.path))
       const done = await write(snapshots, found, () => (used = true)).finally(written)
@@ -169,12 +172,12 @@ export function createPutBack(capture: Capture, cwd: string) {
     // `turn` holds the turn's prompts, and `paths` the file's as the turn names it, a renamed one's both.
     putBack: (session: Session, turn: readonly ItemId[], paths: readonly string[], agreed: Losing = NOTHING) =>
       inTurn(() =>
-        withSafety(session, async (snapshots, safety) => {
+        withSafety(session, async (snapshots, safety, chat) => {
           const only = new Set(paths)
-          const prompts = promptsOf(session)
+          const prompts = promptsOf(chat)
           const at = prompts.findIndex((item) => item.id === turn[0])
           const end = prompts.findLastIndex((item) => turn.includes(item.id))
-          const check = await checkRewind(snapshots, session, session.info?.cwd || cwd, at, safety, null, only)
+          const check = await checkRewind(snapshots, chat, session.info?.cwd || cwd, at, safety, null, only)
           if (!check) return { kind: "untracked" }
           const later = promptManifests(snapshots.store, prompts.slice(end + 1)).filter((manifest) =>
             manifest?.segments.some(
@@ -195,8 +198,8 @@ export function createPutBack(capture: Capture, cwd: string) {
     // Brings back what putBack took from the file. "asks" when it changed since.
     bringBack: (session: Session, path: string, agreed: Losing = NOTHING) =>
       inTurn(() =>
-        withSafety(session, async (snapshots, safety) => {
-          const segments = promptManifests(snapshots.store, promptsOf(session)).flatMap((one) => one?.segments ?? [])
+        withSafety(session, async (snapshots, safety, chat) => {
+          const segments = promptManifests(snapshots.store, promptsOf(chat)).flatMap((one) => one?.segments ?? [])
           const last = segments
             .toSorted((a, b) => a.beforeAt - b.beforeAt)
             .findLast((segment) => [...shownChanges(segment), ...segment.outside].some((file) => file.path === path))

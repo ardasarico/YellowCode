@@ -453,7 +453,7 @@ goes through them:
 
 - This turn: what the latest turn changed, also while it still runs. `[` and `]`, or Shift+← and Shift+→, go to the older
   turns that changed files and back.
-- This session: what is left of all its turns together.
+- This session: what is left of all its turns together, with those from before a switch to another provider.
 - Not committed: what differs from the last commit, new files included. It needs a git repository. The other two work in
   any folder, as they come from the snapshots a rewind uses.
 
@@ -569,9 +569,9 @@ the chat moves there as text with your next message:
 - When the chat is too long for the new model, the oldest messages are left out. The first one stays, cut short where it
   would leave less than half of the room to the newest.
 
-The whole chat moves each time, however often you switch, and keeps its title. The messages that moved stay on the screen above a line such as
-`Claude Code → Codex · 12 messages moved`, and Ctrl+F and `/export` cover them. They are not part of the new session's
-turns: `/rewind` can't go back above that line, and `/diff` starts there. When you resume the session later, the older
+The whole chat moves each time, however often you switch, and keeps its title. The messages that moved stay on the
+screen above a line such as `Claude Code → Codex · 12 messages moved`, and Ctrl+F and `/export` cover them. `/diff` goes
+through the turns above the line too, but `/rewind` can't go back above it. When you resume the session later, the older
 part comes back as the text that moved: messages whole, tools as one line each.
 
 A session in plan, read only or manual mode stays in one that asks as much on the new provider. When the provider has

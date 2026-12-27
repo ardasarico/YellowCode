@@ -6,6 +6,7 @@ import type { Sides, Snapshots, TreeEntry } from "../rewind/snapshots.ts"
 import { shownItems } from "../session/rewind.ts"
 import type { ItemId, Session } from "../session/types.ts"
 import { log } from "../log/log.ts"
+import { wholeChat } from "./whole-chat.ts"
 import { randomUUID } from "node:crypto"
 import { existsSync, readFileSync } from "node:fs"
 import { isAbsolute, join } from "node:path"
@@ -69,12 +70,14 @@ export function createTurnReader(snapshots: Snapshots, capture: Capture) {
     return taken && { id: "", tree: taken.tree, unknown: taken.unknown }
   }
 
-  // The turns whose prompts the chat shows, oldest first. One that runs is measured up to now, which takes a snapshot.
+  // The turns whose prompts the chat shows, oldest first, with those from before it moved here. One that runs is
+  // measured up to now, which takes a snapshot.
   async function turns(session: Session): Promise<Turn[]> {
     // What a background agent wrote since the last turn gets its segment.
     if (session.turn === null) await capture.settle()
-    const shown = new Set(shownItems(session.items, session.rewound))
-    const prompts = promptsOf(session).filter((item) => item.queue === null && !item.held && shown.has(item.id))
+    const chat = wholeChat(session, snapshots.store)
+    const shown = new Set(shownItems(chat.items, chat.rewound))
+    const prompts = promptsOf(chat).filter((item) => item.queue === null && !item.held && shown.has(item.id))
     const starts = new Map<ItemId, Segment["before"]>()
     if (session.turn !== null)
       for (const { id, uuid } of prompts) {
