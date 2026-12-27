@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test"
-import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname } from "node:path"
 import { createEffect, createRoot, on } from "solid-js"
 import { unwrap } from "solid-js/store"
@@ -140,4 +140,12 @@ test("reading the file again takes over what another window saved, but not over 
   refreshSettings()
   expect(settings.sidebar).toBe("hidden")
   setSetting("editor", "default")
+})
+
+test("a theme another window added and picked shows here too", () => {
+  mkdirSync(homePath("themes"), { recursive: true })
+  writeFileSync(homePath("themes", "added.json"), readFileSync("official/themes/nord.json"))
+  anotherSaved({ theme: "added" })
+  refreshSettings()
+  expect(settings.theme).toBe("added")
 })

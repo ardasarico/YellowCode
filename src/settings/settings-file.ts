@@ -22,7 +22,7 @@ import { ACTIONS } from "../keys/actions.ts"
 import { unusable } from "../keys/keys.ts"
 import { log } from "../log/log.ts"
 import { parseJson } from "../json.ts"
-import { themes } from "../theme/theme.ts"
+import { reloadThemes, themes } from "../theme/theme.ts"
 import { type Channel, CHANNELS } from "../update/channels.ts"
 
 export type SidebarSetting = "auto" | "shown" | "hidden"
@@ -159,7 +159,13 @@ const CLAUDE_ENTRY = "claude"
 
 const Stored = z.record(z.string(), z.unknown())
 
-const Theme = z.string().refine((id) => themes().some((theme) => theme.id === id))
+const isTheme = (id: string) => themes().some((theme) => theme.id === id)
+const Theme = z.string().refine((id) => {
+  if (isTheme(id)) return true
+  // Another window may have added it since the files were read.
+  reloadThemes()
+  return isTheme(id)
+})
 const Sidebar = z.enum(["auto", "shown", "hidden"])
 const Thinking = z.enum(["summarized", "hidden"])
 const FinishedTurns = z.enum(["fold", "show"])
