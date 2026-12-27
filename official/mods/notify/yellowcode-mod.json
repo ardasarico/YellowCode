@@ -1,7 +1,7 @@
 {
   "id": "notify",
   "name": "Notify",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "A notification on your phone, through ntfy, when the agent needs an answer or a long turn ends while you are away.",
   "api": "^1",
   "agents": "any",
