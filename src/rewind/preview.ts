@@ -14,6 +14,7 @@ import {
   type Point,
   promptManifests,
   type Segment,
+  shownChanges,
 } from "./live-rewind.ts"
 import { type OutsideFile, outsideNow, refsUnder, restoreOutside } from "./outside.ts"
 import {
@@ -210,8 +211,9 @@ async function conflictsNow(
     if (!found?.segment.after || covers(safety.unknown, path) || (entry && !BLOB_MODES.has(entry.mode))) continue
     const after = blobOf(entry)
     const uuid = manifests[found.prompt]?.uuid
-    const { kind, judged } = found.segment
-    const agent = kind === "agent" && !judged && agentChanged(session, agentCalls.get(`${uuid}\0${path}`), after)
+    const { kind, judged, unsure } = found.segment
+    const unknown = kind === "agent" && !judged && !unsure?.includes(path)
+    const agent = unknown && agentChanged(session, agentCalls.get(`${uuid}\0${path}`), after)
     if (blobOf(now.get(path)) !== after || agent) conflicts.push(path)
   }
 
@@ -344,12 +346,13 @@ export type Check = RewindDry & {
   left: string[]
 }
 
-// The manifest as if the prompt had changed only these files.
+// The manifest as if the prompt had changed only these files, those its subagents' commands may have changed too.
 function limited(manifest: Manifest, only: ReadonlySet<string>): Manifest {
   const wanted = (path: string) => only.has(path)
   const segments = manifest.segments.map((segment) => ({
     ...segment,
-    changes: segment.changes.filter((change) => wanted(change.path)),
+    changes: shownChanges(segment).filter((change) => wanted(change.path)),
+    beside: undefined,
     writes: segment.writes.filter((write) => wanted(write.path)),
     outside: segment.outside.filter((file) => wanted(file.path)),
     outsideKept: segment.outsideKept.filter(wanted),
@@ -395,6 +398,17 @@ export async function checkRewind(
     "tree" in input.target && input.after ? unknownLeft(snapshots, input.target, input.after, listed) : [],
   ])
 
+  // What subagents' commands may have changed while no turn ran stays, unless it is as it was before.
+  const beside = [...new Set(visible.flatMap((segment) => (segment.beside ?? []).map((change) => change.path)))]
+  const start = manifests[prompt]?.segments[0]?.before
+  const [then, still] =
+    start && beside.length > 0
+      ? await Promise.all([start, safety].map((point) => snapshots.entries(point.tree, beside)))
+      : []
+  const besides = beside.filter(
+    (path) => !input.paths.includes(path) && blobOf(then?.get(path)) !== blobOf(still?.get(path)),
+  )
+
   // Work is lost when the file goes back or away, and when the agent removed it and it does not come back.
   const paths = [...new Set(input.paths)]
   const lastAfter = pending?.after ?? input.after
@@ -418,7 +432,7 @@ export async function checkRewind(
   const during = async (which: "yours" | "unsure") => {
     const found: string[] = []
     for (const segment of visible) {
-      const own = (segment[which] ?? []).filter((path) => !isAbsolute(path) && !givenUp(segment, path))
+      const own = (segment[which] ?? []).filter((path) => paths.includes(path) && !givenUp(segment, path))
       // oxlint-disable-next-line no-await-in-loop -- few segments have any
       const held = segment.after && own.length > 0 ? await snapshots.entries(segment.after.tree, own) : null
       found.push(...own.filter((path) => lost(path, blobOf(held?.get(path)))))
@@ -440,7 +454,7 @@ export async function checkRewind(
     ...[...outsideOf("yours"), ...hopped].filter((path) => outsideTouched.has(path)),
   ])
   const unsure = names([...(await during("unsure")), ...outsideOf("unsure").filter((path) => outsideTouched.has(path))])
-  const left = [...names([...unread, ...unheld]), ...outer.kept.map(tildePath)]
+  const left = [...names([...unread, ...unheld, ...besides]), ...outer.kept.map(tildePath)]
   return {
     paths: names([...touched, ...outsideTouched]),
     deletes: names([...dry.deleted, ...outsideDry.deleted]),

@@ -64,6 +64,9 @@ export type Segment = {
   // The same for every prompt of a turn.
   after: Point | null
   changes: Change[]
+  // Agent only: what a subagent's command may have changed while no turn ran. It is shown as `unsure`, and a rewind
+  // leaves it, as the user may have changed it just as well.
+  beside?: Change[]
   writes: Write[]
   // A turn the agent started by itself is snapshotted only once it runs, so a call of its may land first. The paths its
   // calls wrote before `before` was taken have their changes measured from `base.before`, the snapshot
@@ -88,6 +91,8 @@ export type Segment = {
   left?: Record<string, string>
 }
 
+export const shownChanges = ({ changes, beside }: Segment) => (beside ? [...changes, ...beside] : changes)
+
 // `mode`: the permissions the file had before the first call.
 export type Outside = { path: string; before: string | null; after: string | null; mode?: number }
 
@@ -96,7 +101,7 @@ export type Manifest = {
   uuid: string
   sessionId: string | null
   sentAt: number
-  // In order. Other edits made between segments (the user's own, background shells, an agent's Bash) are in none.
+  // In order. Other edits made between segments (the user's own, background shells) are in none.
   segments: Segment[]
   // Each path a segment changed, with the after id of the last segment that changed it.
   latest: Record<string, string>
@@ -198,8 +203,9 @@ type OutsideTurn = Pick<Turn, "since" | "spans" | "calls">
 // `wrote`: how often it was told to have written each file before its end.
 type Ran = {
   id: string
-  // The chat it is in, which may be a subagent's.
+  // The chat it is in, which may be a subagent's, and then the prompt that asked for the subagent's work.
   session: Session
+  asker?: string
   from: number
   to: number | null
   kind: ToolKind
@@ -269,16 +275,14 @@ function writesFrom(session: Session, start: number): FileWrite[] {
   return found
 }
 
-export type AgentWrite = { id: ItemId; uuid: string; write: FileWrite }
-
-// Calls that wrote files inside agents, each with the prompt whose part of the chat the agent's call sits in.
-export function agentWrites(session: Session): AgentWrite[] {
-  const found: AgentWrite[] = []
+// The calls inside agents, each with the prompt whose part of the chat the agent's call sits in.
+function agentCalls(session: Session): Map<ItemId, string> {
+  const found = new Map<ItemId, string>()
   let uuid: string | undefined
   const visit = (id: ItemId, inAgent: boolean) => {
     const item = session.byId[id]
     if (item?.kind !== "tool") return
-    if (inAgent && uuid) for (const write of writesOf(item, false)) found.push({ id, uuid, write })
+    if (inAgent && uuid) found.set(id, uuid)
     for (const child of item.children) visit(child, inAgent || item.agent !== null)
   }
   for (const id of session.items) {
@@ -288,6 +292,15 @@ export function agentWrites(session: Session): AgentWrite[] {
   }
   return found
 }
+
+export type AgentWrite = { id: ItemId; uuid: string; write: FileWrite }
+
+// Calls that wrote files inside agents.
+export const agentWrites = (session: Session): AgentWrite[] =>
+  [...agentCalls(session)].flatMap(([id, uuid]) => {
+    const item = session.byId[id]
+    return item?.kind === "tool" ? writesOf(item, false).map((write) => ({ id, uuid, write })) : []
+  })
 
 // Background shells started from the item after `start` up to the next prompt that still run.
 function runningShells(session: Session, start: number): string[] {
@@ -384,6 +397,12 @@ function promptsAt(session: Session): Map<string, number> {
 }
 
 const pointFile = z.object({ id: z.string(), tree: z.string(), unknown: z.array(z.string()) })
+const changeFile = z.object({
+  path: z.string(),
+  status: z.enum(["A", "D", "M", "T"]),
+  plus: z.number().nullable(),
+  minus: z.number().nullable(),
+})
 const manifestFile = z.object({
   uuid: z.string(),
   sessionId: z.string().nullable(),
@@ -395,14 +414,8 @@ const manifestFile = z.object({
       before: pointFile.nullable(),
       beforeAt: z.number(),
       after: pointFile.nullable(),
-      changes: z.array(
-        z.object({
-          path: z.string(),
-          status: z.enum(["A", "D", "M", "T"]),
-          plus: z.number().nullable(),
-          minus: z.number().nullable(),
-        }),
-      ),
+      changes: z.array(changeFile),
+      beside: z.array(changeFile).optional(),
       writes: z.array(z.object({ path: z.string(), kind: z.enum(["create", "update"]) })),
       base: z.object({ before: pointFile, beforeAt: z.number(), paths: z.array(z.string()) }).nullable(),
       outside: z.array(
@@ -621,7 +634,7 @@ export function createCapture(cwd: string): Capture {
     touches.set(path, previous ? [...list.slice(0, -1), touch] : [...list, touch])
   }
 
-  const toolRan = (event: ToolEvent, session: Session) => {
+  const toolRan = (event: ToolEvent, session: Session, asker?: string) => {
     const now = Date.now()
     if (event.type === "hook") {
       const hook = hooks.findLast((one) => one.id === event.id && one.to === null)
@@ -632,7 +645,7 @@ export function createCapture(cwd: string): Capture {
     if (event.type === "tool.start") {
       const seen = WRITING.has(event.kind) ? changedSince() : new Map<string, Disk>()
       const started = { from: now, to: null, called: false, wrote: new Map(), about: "", idle: false }
-      ran.set(event.id, { ...started, id: event.id, session, kind: event.kind, seen })
+      ran.set(event.id, { ...started, id: event.id, session, asker, kind: event.kind, seen })
       return
     }
     const call = ran.get(event.id)
@@ -804,6 +817,8 @@ export function createCapture(cwd: string): Capture {
     after: Promise<Shot | null>,
     writes: FileWrite[],
     spans: Spans,
+    // Agent only: the commands subagents ran for the prompt.
+    commands: Command[] = [],
   ): Promise<Segment> => {
     const since = from.base?.at ?? from.at
     const calling = opened.then((snapshots) => (snapshots ? callsByFile(snapshots, since) : new Map<string, Touch[]>()))
@@ -822,7 +837,17 @@ export function createCapture(cwd: string): Capture {
     })
     let changes = snapshots && before && end ? await snapshots.changes(before.tree, end.tree) : []
     const touched = new Set(paths.map((write) => write.path))
-    if (kind === "agent") changes = changes.filter((change) => touched.has(change.path))
+    let beside: Change[] = []
+    if (kind === "agent") {
+      beside = changes.filter(({ path, status }) => {
+        const maybe = snapshots && !touched.has(path) ? commandsOn(commands, path) : []
+        if (!snapshots || maybe.length === 0) return false
+        const at = status === "D" ? null : writtenAt(join(snapshots.root, path), since)
+        const file = { calls: [], commands: maybe, hooks: [], start: since, before: undefined, after: undefined, at }
+        return otherHand(file) !== "yours"
+      })
+      changes = changes.filter((change) => touched.has(change.path))
+    }
     let base: Segment["base"] = null
     const earlier = from.base ? await from.base.point : null
     if (from.base && earlier && snapshots && before && end) {
@@ -864,7 +889,7 @@ export function createCapture(cwd: string): Capture {
     const others = new Set(hands.others.filter((path) => !touched.has(path)))
     changes = changes.filter((change) => !others.has(change.path))
     const modes: Record<string, number> = {}
-    for (const { path } of changes) {
+    for (const { path } of [...changes, ...beside]) {
       const mode = (base?.paths.includes(path) ? earlier : before)?.modes?.get(path)
       if (mode !== undefined) modes[path] = mode
     }
@@ -874,13 +899,14 @@ export function createCapture(cwd: string): Capture {
       beforeAt: from.at,
       after: end && bare(end),
       changes,
+      beside: beside.length > 0 ? beside : undefined,
       writes: paths,
       base,
       outside: files.outside,
       outsideKept: files.outsideKept,
       modes,
       yours: [...hands.yours.filter((path) => !others.has(path)), ...files.yours],
-      unsure: [...hands.unsure, ...files.unsure],
+      unsure: [...hands.unsure, ...files.unsure, ...beside.map((change) => change.path)],
       unheld,
       judged: judged || undefined,
     }
@@ -891,7 +917,11 @@ export function createCapture(cwd: string): Capture {
       .then(async () => {
         const snapshots = await opened
         if (!snapshots) return
-        const segments = await Promise.all(prompt.segments)
+        // Most commands of a subagent change no file.
+        const segments = (await Promise.all(prompt.segments)).filter(
+          (one) =>
+            one.kind !== "agent" || one.beside || one.writes.length + one.outside.length + one.outsideKept.length,
+        )
         const latestAfter: Record<string, string> = {}
         for (const { after, changes } of segments)
           for (const { path } of changes) if (after) latestAfter[path] = after.id
@@ -1015,7 +1045,7 @@ export function createCapture(cwd: string): Capture {
       follower.helpers.push(helper.state)
       helper.onTool((event) => {
         if (!followers.includes(follower)) return
-        toolRan(event, helper.state)
+        toolRan(event, helper.state, asker())
         if (event.type !== "tool.end" || event.status !== "done") return
         const at = Date.now()
         const uuid = asker()
@@ -1101,7 +1131,24 @@ export function createCapture(cwd: string): Capture {
           hooks: hooks.map(({ from, to }) => ({ from, to: to ?? now })),
         }
       }
+      // The commands subagents ran since the last take while no turn did, by the prompt that asked for their work.
+      const commanded = (): Map<string, Command[]> => {
+        const byPrompt = new Map<string, Command[]>()
+        const since = latest?.at ?? Infinity
+        if (closed.size === 0 || since >= turnFrom()) return byPrompt
+        const inside = agentCalls(state)
+        for (const call of ran.values()) {
+          const helps = follower.helpers.includes(call.session)
+          const uuid = helps ? call.asker : call.session === state ? inside.get(call.id) : undefined
+          if (!helps && uuid === undefined) continue
+          const prompt = uuid !== undefined && closed.has(uuid) ? uuid : (last?.uuid ?? "")
+          const spans = commandSpans([], [call]).filter((span) => span.to >= since)
+          if (spans.length > 0) byPrompt.set(prompt, [...(byPrompt.get(prompt) ?? []), ...spans])
+        }
+        return byPrompt
+      }
       const close = (after: Take) => {
+        const commands = commanded()
         const found = agentWrites(state).filter((call) => !seen.has(call.id))
         for (const call of found) seen.add(call.id)
         const begun = turnFrom()
@@ -1115,11 +1162,12 @@ export function createCapture(cwd: string): Capture {
           [...found, ...own].filter((call) => closed.has(call.uuid)),
           (call) => call.uuid,
         )
-        if (byPrompt.size === 0 || !latest) return false
+        if (byPrompt.size + commands.size === 0 || !latest) return false
         const from = latest
         kept.add(from.point)
         const spans = spansNow()
-        for (const [uuid, calls] of byPrompt) {
+        for (const uuid of new Set([...byPrompt.keys(), ...commands.keys()])) {
+          const calls = byPrompt.get(uuid) ?? []
           const prompt = closed.get(uuid)
           if (!prompt) continue
           prompt.segments.push(
@@ -1130,6 +1178,7 @@ export function createCapture(cwd: string): Capture {
               after.point,
               calls.map((call) => call.write),
               spans,
+              commands.get(uuid),
             ),
           )
           record(prompt)
@@ -1138,7 +1187,10 @@ export function createCapture(cwd: string): Capture {
       }
       const follower: Follower = {
         state,
-        waiting: () => unseen().length > 0 || (closed.size > 0 && follower.helped.some((one) => one.at < turnFrom())),
+        waiting: () =>
+          unseen().length > 0 ||
+          commanded().size > 0 ||
+          (closed.size > 0 && follower.helped.some((one) => one.at < turnFrom())),
         close,
         closed,
         helpers: [],

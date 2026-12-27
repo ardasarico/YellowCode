@@ -1,6 +1,13 @@
 import { log } from "../log/log.ts"
 import { covers } from "../rewind/common.ts"
-import { type Capture, type Point, promptManifests, type Segment, type Shot } from "../rewind/live-rewind.ts"
+import {
+  type Capture,
+  type Point,
+  promptManifests,
+  type Segment,
+  type Shot,
+  shownChanges,
+} from "../rewind/live-rewind.ts"
 import { type OutsideFile, restoreOutside, undoOutside } from "../rewind/outside.ts"
 import { blobOf, chatPaths, checkRewind, promptsOf } from "../rewind/preview.ts"
 import { applyRestore, createdIn, planRestore, type RestorePlan } from "../rewind/restore.ts"
@@ -171,7 +178,8 @@ export function createPutBack(capture: Capture, cwd: string) {
           const later = promptManifests(snapshots.store, prompts.slice(end + 1)).filter((manifest) =>
             manifest?.segments.some(
               (segment) =>
-                segment.kind !== "back" && [...segment.changes, ...segment.outside].some((file) => only.has(file.path)),
+                segment.kind !== "back" &&
+                [...shownChanges(segment), ...segment.outside].some((file) => only.has(file.path)),
             ),
           ).length
           const { edited, unsure } = check
@@ -190,7 +198,7 @@ export function createPutBack(capture: Capture, cwd: string) {
           const segments = promptManifests(snapshots.store, promptsOf(session)).flatMap((one) => one?.segments ?? [])
           const last = segments
             .toSorted((a, b) => a.beforeAt - b.beforeAt)
-            .findLast((segment) => [...segment.changes, ...segment.outside].some((file) => file.path === path))
+            .findLast((segment) => [...shownChanges(segment), ...segment.outside].some((file) => file.path === path))
           if (last?.kind !== "back" || last.undo || !last.before || !last.after)
             return { kind: "failed", reason: "the agent changed it since" }
           const { before, after } = last

@@ -98,7 +98,8 @@ commands in the folder without asking.
 
 A subagent and your session share the working tree. The files its edits change count as changes of the turn that asked
 for the work, also when it makes them after that turn ended: [What changed](usage.md#what-changed) shows them, and a
-rewind undoes them. What its shell commands change while no turn of your session runs is in neither.
+rewind undoes them. Files that changed while one of its shell commands ran and no turn of your session did are shown with
+a `?`, as you may have changed them yourself. A rewind leaves those as they are and says so; `x` puts one back.
 
 ## Agent files
 

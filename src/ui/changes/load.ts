@@ -1,6 +1,7 @@
 import type { Changes } from "../../changes/changes.ts"
 import type { Turn } from "../../changes/turns.ts"
 import { shownText as messageText } from "../../session/agent-message.ts"
+import { shownChanges } from "../../rewind/live-rewind.ts"
 import { senderOf } from "../../session/rewind.ts"
 import type { ItemId, Session } from "../../session/types.ts"
 import { formatClock, plural } from "../format.ts"
@@ -31,12 +32,13 @@ export const pathsOf = (file: FileRow) => (file.from === null ? [file.id] : [fil
 const touches = (turn: Turn, paths: readonly string[]) =>
   turn.segments.some(
     (segment) =>
-      segment.kind !== "back" && [...segment.changes, ...segment.outside].some((file) => paths.includes(file.path)),
+      segment.kind !== "back" &&
+      [...shownChanges(segment), ...segment.outside].some((file) => paths.includes(file.path)),
   )
 
 const changedFiles = (turn: Turn) =>
   turn.segments.some(
-    ({ kind, changes, outside, writes }) => kind !== "back" && changes.length + outside.length + writes.length > 0,
+    (one) => one.kind !== "back" && shownChanges(one).length + one.outside.length + one.writes.length > 0,
   )
 
 function promptText(session: Session, turn: Turn): string {

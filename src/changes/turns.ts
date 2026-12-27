@@ -1,5 +1,5 @@
 import { chatPaths, promptsOf, tracked } from "../rewind/preview.ts"
-import { type Capture, type Outside, promptManifests, type Segment } from "../rewind/live-rewind.ts"
+import { type Capture, type Outside, promptManifests, type Segment, shownChanges } from "../rewind/live-rewind.ts"
 import { covers } from "../rewind/common.ts"
 import { keepBytes, outsideNow } from "../rewind/outside.ts"
 import type { Sides, Snapshots, TreeEntry } from "../rewind/snapshots.ts"
@@ -121,7 +121,7 @@ export function createTurnReader(snapshots: Snapshots, capture: Capture) {
     const pair = (from: string, to: string) => pairs.push([from, to]) - 1
     const read = segments.flatMap((segment) => {
       const { before, after, base } = segment
-      if (!before || segment.changes.length === 0) return []
+      if (!before || shownChanges(segment).length === 0) return []
       if (segment.kind === "imported") return [{ segment, main: pair(snapshots.emptyTree, before.tree), based: -1 }]
       if (!after) return []
       return [{ segment, main: pair(before.tree, after.tree), based: base ? pair(base.before.tree, after.tree) : -1 }]
@@ -130,7 +130,7 @@ export function createTurnReader(snapshots: Snapshots, capture: Capture) {
     const found = new Map<string, Path>()
     let previous: Segment | undefined
     for (const { segment, main, based } of read) {
-      for (const { path } of segment.changes) {
+      for (const { path } of shownChanges(segment)) {
         const own = segment.base?.paths.includes(path) ? based : main
         const at = segment.kind === "imported" ? importedSides(segment, sides[main], path) : sides[own]?.get(path)
         if (!at) continue
@@ -248,7 +248,7 @@ export function createTurnReader(snapshots: Snapshots, capture: Capture) {
       const yours = agent.flatMap((segment) => segment.yours ?? []).filter((path) => !isAbsolute(path))
       const foreign = new Set(yours.filter((path) => !written.has(path)))
       const changing = agent.flatMap((segment) => {
-        const changes = segment.changes.filter((change) => !foreign.has(change.path))
+        const changes = shownChanges(segment).filter((change) => !foreign.has(change.path))
         return changes.length > 0 ? [{ ...segment, changes }] : []
       })
       const statuses = new Set(changing.flatMap((segment) => segment.changes.map((change) => change.status)))

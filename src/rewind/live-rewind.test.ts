@@ -19,6 +19,7 @@ import type { AgentEvent } from "../agent/events.ts"
 import type { FileChange, ToolKind } from "../agent/tools.ts"
 import { createCapture, readManifest } from "./live-rewind.ts"
 import { refsUnder } from "./outside.ts"
+import { livePreview } from "./preview.ts"
 import { pruneStore } from "./prune.ts"
 import { createFileRewind } from "./rewind-files.ts"
 
@@ -427,6 +428,41 @@ test("what a subagent in a chat of its own writes is the session's work, also af
   const files = createFileRewind(capture, dir)
   expect(await files.rewind(session.state, userId, new Set())).toMatchObject({ kind: "done" })
   expect([a, b, join(dir, "hand.txt")].map((path) => readFileSync(path, "utf8"))).toEqual(["1\n2\n", "b\n", "mine\n"])
+}, 15_000)
+
+test("a file a subagent's command wrote after the turn is shown as unsure, and a rewind leaves it and says so", async () => {
+  const { dir, session, capture, end } = await turn("command", { "a.txt": "a\n", "b.txt": "b\n" })
+  const child = createSession({ idPrefix: "c1-" })
+  capture.helper(session, child, () => "A")
+  await end()
+  const path = (name: string) => join(dir, name)
+  writeFileSync(path("hand.txt"), "mine\n")
+  await Bun.sleep(1100)
+  await capture.settle()
+  const shell = { parent: null, name: "s", kind: "shell", title: "s", mcp: null, quiet: false } as const
+  child.event({ type: "tool.start", id: "s1", ...shell, at: Date.now() })
+  writeFileSync(path("b.txt"), "made\n")
+  rmSync(path("a.txt"))
+  await capture.settle()
+  const store = (await capture.snapshots)?.store ?? ""
+  const segments = () => readManifest(store, "A")?.segments ?? []
+  expect(segments()).toHaveLength(2)
+  expect(segments()[1]).toMatchObject({
+    kind: "agent",
+    changes: [],
+    beside: [{ path: "a.txt" }, { path: "b.txt" }],
+    unsure: ["a.txt", "b.txt"],
+  })
+  // It still runs, and changes nothing more.
+  await capture.settle()
+  expect(segments()).toHaveLength(2)
+
+  const look = await livePreview(capture, dir)(session.state, 0)
+  expect(look?.restores).toMatchObject([{ paths: [], edited: [], unsure: [], stays: ["a.txt", "b.txt"] }])
+  const files = createFileRewind(capture, dir)
+  const answer = await files.rewind(session.state, session.state.items[0] ?? "", new Set())
+  expect(answer).toMatchObject({ kind: "done", paths: [], kept: ["a.txt", "b.txt"] })
+  expect([readFileSync(path("b.txt"), "utf8"), readFileSync(path("hand.txt"), "utf8")]).toEqual(["made\n", "mine\n"])
 }, 15_000)
 
 test("what the user changes while only a server runs in the background is theirs", async () => {

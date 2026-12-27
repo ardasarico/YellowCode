@@ -106,7 +106,7 @@ function project(name: string, files: Record<string, string>) {
       put: (prompt: string, paths: string[], agreed?: Losing) => actions.putBack(state, [item(prompt)], paths, agreed),
       bring: (file: string, agreed?: Losing) => actions.bringBack(state, file, agreed),
     }
-    return { capture, state, item, start, call, end, turn, reader, of, back, unfollow }
+    return { session, capture, state, item, start, call, end, turn, reader, of, back, unfollow }
   }
   return { path, dir, open, text: (file: string) => readFileSync(path(file), "utf8") }
 }
@@ -117,6 +117,28 @@ const rows = (changes: TurnChanges) =>
   )
 
 const LINES = "1\n2\n3\n4\n5\n6\n"
+
+test("a file a subagent's command wrote after the turn is in it as unsure, and x asks before it puts it back", async () => {
+  const { path, open, text } = project("command", { "a.txt": "a\n", "b.txt": "b\n" })
+  const session = await open()
+  const child = createSession({ idPrefix: "c1-" })
+  session.capture.helper(session.session, child, () => "u1")
+  await session.turn("u1", () => writeFileSync(path("a.txt"), "a1\n"))
+  const shell = { parent: null, name: "s", kind: "shell", title: "s", mcp: null, quiet: false } as const
+  child.event({ type: "tool.start", id: "s1", ...shell, at: Date.now() })
+  writeFileSync(path("b.txt"), "made\n")
+  await session.capture.settle()
+  expect(rows(await session.of(0))).toEqual([
+    ["a.txt", "changed", 1, 1, "text", "unsure"],
+    ["b.txt", "changed", 1, 1, "text", "unsure"],
+  ])
+  expect(await session.back.put("u1", ["b.txt"])).toEqual({ kind: "asks", edited: [], unsure: ["b.txt"], later: 0 })
+  const agreed = { edited: [], unsure: ["b.txt"], later: 0 }
+  expect(await session.back.put("u1", ["b.txt"], agreed)).toMatchObject({ kind: "done", paths: ["b.txt"] })
+  expect([text("a.txt"), text("b.txt")]).toEqual(["a1\n", "b\n"])
+  expect(await session.back.bring("b.txt")).toMatchObject({ kind: "done" })
+  expect(text("b.txt")).toBe("made\n")
+})
 
 test("a turn has what it changed, the session what is left of it, and the user's edits are told apart", async () => {
   const { path, open } = project("views", { "a.txt": "a\n", "gone.txt": "g\n", "old.txt": LINES, "b.txt": "b\n" })
