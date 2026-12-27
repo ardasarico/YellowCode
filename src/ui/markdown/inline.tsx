@@ -1,4 +1,4 @@
-import { RGBA, type TextBufferRenderable } from "@opentui/core"
+import { measureEditText, RGBA, type TextBufferRenderable } from "@opentui/core"
 import { useRenderer } from "@opentui/solid"
 import type { Token } from "marked"
 import { createContext, createMemo, For, Show, useContext } from "solid-js"
@@ -244,10 +244,13 @@ export function Inline(props: { tokens: readonly Token[]; fg?: RGBA; bold?: bool
   // The run under a click: the visual row's start column in the text plus the clicked column.
   const clicked = (text: TextBufferRenderable, x: number, y: number) => {
     const row = y - text.y
-    let at = (text.lineInfo.lineStartCols[row] ?? -1) + x - text.x
-    if (at < 0) return undefined
+    const { lineStartCols, lineWidthCols } = text.lineInfo
+    // Past the end of a row, the column would count into the next one.
+    if (x - text.x >= (lineWidthCols[row] ?? 0)) return undefined
+    let at = (lineStartCols[row] ?? 0) + x - text.x
     for (const run of runs()) {
-      at -= Bun.stringWidth(run.text)
+      // Counts a line break as one column, as `lineStartCols` does.
+      at -= measureEditText(run.text, { widthMethod: renderer.widthMethod })
       if (at < 0) return run
     }
     return undefined
