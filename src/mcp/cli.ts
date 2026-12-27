@@ -166,6 +166,8 @@ function add(args: string[], cwd: string): number {
   return 0
 }
 
+const holds = (file: ReturnType<typeof readMcpFile>, name: string) => file.found && Object.hasOwn(file.servers, name)
+
 function remove(args: string[], cwd: string): number {
   const project = args.includes("--project")
   const names = args.filter((arg) => arg !== "--project")
@@ -174,7 +176,12 @@ function remove(args: string[], cwd: string): number {
   const path = project ? findProjectFile(cwd) : globalFile()
   if (path === null) return fail("This project has no .mcp.json.")
   const before = readMcpFile(path)
-  if (!before.found || !Object.hasOwn(before.servers, name)) return fail(`${name} is not in ${tildePath(path)}.`)
+  if (!holds(before, name)) {
+    const other = project ? globalFile() : findProjectFile(cwd)
+    const there = other !== null && holds(readMcpFile(other), name)
+    const hint = there ? ` It is in ${tildePath(other)}: try again ${project ? "without" : "with"} --project.` : ""
+    return fail(`${name} is not in ${tildePath(path)}.${hint}`)
+  }
   const wasTrusted = project && trustState(before) === "trusted"
   const written = writeServer(path, name, null)
   if (!written.ok) return fail(written.problem)
