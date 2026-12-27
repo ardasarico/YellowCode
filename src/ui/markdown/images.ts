@@ -4,6 +4,7 @@ import { basename, extname, resolve } from "node:path"
 import { marked, type Token } from "marked"
 import type { ChatImage } from "../../session/types.ts"
 import { isVideoPath } from "../../input/video.ts"
+import { isMeshPath, MAX_MESH_BYTES } from "../../three-d/load.ts"
 import { lex } from "./blocks.ts"
 
 const MEDIA_TYPES: Record<string, string> = {
@@ -16,6 +17,8 @@ const MEDIA_TYPES: Record<string, string> = {
 
 const MAX_BYTES = 20 * 1024 * 1024
 
+const maxBytes = (path: string) => (isMeshPath(path) ? MAX_MESH_BYTES : MAX_BYTES)
+
 export type ImageProblem = "not found" | "too large" | "not a file"
 
 export function localImageProblem(path: string): ImageProblem | null {
@@ -23,12 +26,12 @@ export function localImageProblem(path: string): ImageProblem | null {
   if (!stat) return "not found"
   if (!stat.isFile()) return "not a file"
   // A video plays from its file, whatever its size.
-  return stat.size > MAX_BYTES && !isVideoPath(path) ? "too large" : null
+  return stat.size > maxBytes(path) && !isVideoPath(path) ? "too large" : null
 }
 
 // Only a regular file of a sane size: /dev/zero or a FIFO would be read forever.
 export function readLocalImage(path: string): Buffer | null {
-  return localImageProblem(path) === null && !isVideoPath(path) ? readFileSync(path) : null
+  return localImageProblem(path) === null && !isVideoPath(path) && !isMeshPath(path) ? readFileSync(path) : null
 }
 
 function decoded(href: string): string {
@@ -88,8 +91,12 @@ export function brokenImagesNote(markdowns: string[], cwd: string): string | nul
     .flatMap((markdown) => markdownImages(markdown, cwd))
     .flatMap((image) => {
       const problem = image.path ? localImageProblem(image.path) : null
-      return problem ? [`- ${image.path} (${problem === "too large" ? "over 20 MB" : problem})`] : []
+      return problem
+        ? [
+            `- ${image.path} (${problem === "too large" ? `over ${maxBytes(image.path ?? "") / 1024 / 1024} MB` : problem})`,
+          ]
+        : []
     })
   if (lines.length === 0) return null
-  return `[YellowCode: these images or videos in your last reply could not be shown to the user]\n${[...new Set(lines)].join("\n")}`
+  return `[YellowCode: these images, videos or 3D models in your last reply could not be shown to the user]\n${[...new Set(lines)].join("\n")}`
 }

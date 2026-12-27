@@ -15,6 +15,7 @@ import {
 } from "solid-js"
 import { shrunkCopy } from "../input/image-file.ts"
 import { isVideoPath, videoMentions } from "../input/video.ts"
+import { isMeshPath } from "../three-d/load.ts"
 import { log } from "../log/log.ts"
 import type { ChatImage, Item } from "../session/types.ts"
 import { theme } from "../theme/theme.ts"
@@ -141,6 +142,10 @@ export function loadImage(image: ChatImage): ImageFile {
 export const isVideo = (image: ChatImage): image is ChatImage & { path: string } =>
   !image.data && image.path !== null && isVideoPath(image.path)
 
+// The chat shows a picture of a 3D model, which turns in the large view.
+export const isMesh = (image: ChatImage): image is ChatImage & { path: string } =>
+  !image.data && image.path !== null && isMeshPath(image.path)
+
 // Null when the file is not there. `key` changes when the file is written again.
 export function videoFile(path: string): { bytes: number; key: string } | null {
   const stat = statSync(path, { throwIfNoEntry: false })
@@ -157,7 +162,7 @@ export const videosOf = (text: string): ChatImage[] =>
 
 // Whether the image is there to select or open; remembered, as the keyboard selection asks on every key.
 export function hasImage(image: ChatImage): boolean {
-  if (isVideo(image)) return videoSize(image.path) !== null
+  if (isVideo(image) || isMesh(image)) return videoSize(image.path) !== null
   const key = keyOf(image)
   if (found.get(key) === false) found.delete(key)
   return remember(found, 5000, key, () => entryOf(image) !== null)
@@ -234,7 +239,7 @@ export function ImageLabel(props: {
   const file = createMemo(
     () => {
       tries()
-      if (!isVideo(props.image)) return loadImage(props.image)
+      if (!isVideo(props.image) && !isMesh(props.image)) return loadImage(props.image)
       const bytes = videoSize(props.image.path)
       return bytes === null ? null : { size: null, video: sizeText(bytes) }
     },
@@ -248,7 +253,7 @@ export function ImageLabel(props: {
   })
   const problem = () =>
     (props.image.path && !props.image.data ? localImageProblem(props.image.path) : null) ?? "unreadable"
-  const mark = () => (isVideo(props.image) ? "▶" : "▣")
+  const mark = () => (isVideo(props.image) ? "▶" : isMesh(props.image) ? "◆" : "▣")
   const size = () => {
     const shown = file()
     if (shown && "video" in shown) return ` · ${shown.video}`

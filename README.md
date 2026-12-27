@@ -27,7 +27,8 @@ Claude Code, Codex, opencode, Pi, GitHub Copilot and Grok Build.
 ## What you get
 
 - **Paste images.** Paste a screenshot or an image file and see it before you send.
-- **Visual answers.** Diagrams, charts and images are drawn in the chat, and videos play in a large view.
+- **Visual answers.** Diagrams, charts and images are drawn in the chat, videos play in a large view, and 3D
+  models turn in it.
 - **See what changed, and undo it.** Read the diffs of a turn or the whole session, put a file back, or go back to any
   message and the files go back with it.
 - **All your agents in one app.** Every provider's models are in one list. Pick another and the chat moves there.

@@ -2,16 +2,18 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { useKeyboard } from "@opentui/solid"
-import { createEffect, createMemo, createSignal, on, Show } from "solid-js"
+import { createEffect, createMemo, createSignal, Match, on, Show, Switch } from "solid-js"
 import { log } from "../../log/log.ts"
 import { tildePath } from "../../files.ts"
 import type { ChatImage } from "../../session/types.ts"
 import { theme } from "../../theme/theme.ts"
+import { measures, triangles } from "../../three-d/load.ts"
 import { cutPath } from "../format.ts"
-import { createDecoded, isVideo, loadImage, sizeText, videoSize } from "../image-label.tsx"
+import { createDecoded, isMesh, isVideo, loadImage, sizeText, videoSize } from "../image-label.tsx"
 import { Frame, useViewPanel } from "./frame.tsx"
 import { openPath } from "./open-file.ts"
 import { Footer, PAD_X } from "./list-view.tsx"
+import { createTurner, MeshStage } from "./mesh-stage.tsx"
 import { createPlayer, VideoStage } from "./video-stage.tsx"
 
 let viewedDir: string | undefined
@@ -41,6 +43,8 @@ async function openImage(image: ChatImage): Promise<boolean> {
   }
   return false
 }
+
+const between = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value))
 
 function Rule(props: { width: number }) {
   return (
@@ -77,11 +81,16 @@ export function ImageView(props: {
     const path = video()
     return path === null ? null : { path, player: createPlayer(setNotice) }
   })
-  const file = () => {
+  const turning = createMemo(() => {
     const shown = image()
+    return shown && isMesh(shown) ? { path: shown.path, turner: createTurner(shown.path) } : null
+  })
+  const still = () => (video() === null && !turning() ? image() : null)
+  const file = () => {
+    const shown = still()
     return shown ? loadImage(shown) : null
   }
-  const pixels = createDecoded(image, () => true)
+  const pixels = createDecoded(still, () => true)
   const several = () => props.images.length > 1
   const details = () => {
     const path = video()
@@ -89,6 +98,13 @@ export function ImageView(props: {
       const meta = playing()?.player.meta()
       const bytes = videoSize(path)
       return ` ${[meta ? `${meta.width}×${meta.height}` : "", bytes === null ? "not found" : sizeText(bytes)].filter(Boolean).join(" · ")}`
+    }
+    const model = turning()
+    if (model) {
+      const mesh = model.turner.found()?.mesh
+      const bytes = videoSize(model.path)
+      const shape = mesh ? [measures(mesh), `${triangles(mesh).toLocaleString("en-US")} triangles`] : []
+      return ` ${[...shape, bytes === null ? "not found" : sizeText(bytes)].join(" · ")}`
     }
     const loaded = file()
     if (!loaded) return " not found"
@@ -104,7 +120,15 @@ export function ImageView(props: {
           { key: "m", action: "sound" },
         ]
       : []),
-    ...(several() ? [{ key: video() === null ? "←→" : "↑↓", action: "previous/next" }] : []),
+    ...(turning()?.turner.found()?.mesh
+      ? [
+          { key: "drag ←→↑↓", action: "turn" },
+          { key: "+ -", action: "zoom" },
+          { key: "space", action: turning()?.turner.spinning() ? "stop" : "spin" },
+          { key: "r", action: "reset" },
+        ]
+      : []),
+    ...(several() ? [{ key: turning() ? "n p" : video() === null ? "←→" : "↑↓", action: "previous/next" }] : []),
     { key: "o", action: "open" },
     { key: "esc", action: "close" },
   ]
@@ -120,9 +144,20 @@ export function ImageView(props: {
     key.preventDefault()
     if (key.ctrl || key.meta) return
     const player = playing()?.player
-    if (key.name === "up" || (key.name === "left" && !player)) props.onIndex(Math.max(0, props.index - 1))
-    else if (key.name === "down" || (key.name === "right" && !player))
-      props.onIndex(Math.min(props.images.length - 1, props.index + 1))
+    const turner = turning()?.turner
+    const go = (by: number) => props.onIndex(between(props.index + by, 0, props.images.length - 1))
+    if (turner && key.name === "n") go(1)
+    else if (turner && key.name === "p") go(-1)
+    else if (turner && key.name === "left") turner.step(-1, 0)
+    else if (turner && key.name === "right") turner.step(1, 0)
+    else if (turner && key.name === "up") turner.step(0, -1)
+    else if (turner && key.name === "down") turner.step(0, 1)
+    else if (turner && (key.sequence === "+" || key.sequence === "=")) turner.zoom(1)
+    else if (turner && key.sequence === "-") turner.zoom(-1)
+    else if (turner && key.name === "space") turner.spin()
+    else if (turner && key.name === "r") turner.reset()
+    else if (key.name === "up" || (key.name === "left" && !player)) go(-1)
+    else if (key.name === "down" || (key.name === "right" && !player)) go(1)
     else if (key.name === "left") player?.step(-1)
     else if (key.name === "right") player?.step(1)
     else if (key.name === "space") player?.toggle()
@@ -150,17 +185,20 @@ export function ImageView(props: {
         </text>
       </box>
       <Rule width={inner()} />
-      <Show
-        when={playing()}
-        keyed
+      <Switch
         fallback={
           <box flexGrow={1} flexDirection="column" paddingX={PAD_X}>
             <Show when={pixels()}>{(decoded) => <image source={decoded()} fit="fit" flexGrow={1} />}</Show>
           </box>
         }
       >
-        {(one) => <VideoStage path={one.path} player={one.player} width={inner()} />}
-      </Show>
+        <Match when={playing()} keyed>
+          {(one) => <VideoStage path={one.path} player={one.player} width={inner()} />}
+        </Match>
+        <Match when={turning()} keyed>
+          {(one) => <MeshStage turner={one.turner} />}
+        </Match>
+      </Switch>
       <Rule width={inner()} />
       <box height={1} flexDirection="row" paddingRight={PAD_X}>
         <Footer items={actions()} width={inner()} />

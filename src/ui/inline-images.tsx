@@ -1,9 +1,10 @@
 import type { ImageRenderable, NativeImage } from "@opentui/core"
-import { createSignal, Index, Show } from "solid-js"
+import { createSignal, Index, Match, Show, Switch } from "solid-js"
 import type { ChatImage } from "../session/types.ts"
 import { theme } from "../theme/theme.ts"
-import { createDecoded, ImageLabel, isVideo, labelId, loadImage } from "./image-label.tsx"
+import { createDecoded, ImageLabel, isMesh, isVideo, labelId, loadImage } from "./image-label.tsx"
 import { blank, type Cell, cellOf, covered, createShown, sameCell, trackImage } from "./images.ts"
+import { InlineMesh } from "./inline-mesh.tsx"
 import { InlineVideo } from "./inline-video.tsx"
 
 const MAX_ROWS = 16
@@ -90,7 +91,7 @@ export function InlineImages(props: {
   lines: ChatImage[][]
   offset: number
   width: number
-  // The most rows a video takes.
+  // The most rows a video or a 3D model takes.
   rows?: number
   selection?: string | null
   onOpen?: (id: string) => void
@@ -131,10 +132,19 @@ export function InlineImages(props: {
                   const shown = image()
                   return isVideo(shown) ? shown : null
                 }
+                const mesh = () => {
+                  const shown = image()
+                  return isMesh(shown) ? shown : null
+                }
                 return (
-                  <Show when={video()} fallback={<InlineImage image={image()} {...shared()} />}>
-                    {(shown) => <InlineVideo image={shown()} rows={props.rows ?? MAX_ROWS} {...shared()} />}
-                  </Show>
+                  <Switch fallback={<InlineImage image={image()} {...shared()} />}>
+                    <Match when={video()}>
+                      {(shown) => <InlineVideo image={shown()} rows={props.rows ?? MAX_ROWS} {...shared()} />}
+                    </Match>
+                    <Match when={mesh()}>
+                      {(shown) => <InlineMesh image={shown()} rows={props.rows ?? MAX_ROWS} {...shared()} />}
+                    </Match>
+                  </Switch>
                 )
               }}
             </Index>

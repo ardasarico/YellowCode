@@ -211,7 +211,7 @@ It does not open while the agent waits for your answer or another dialog is open
   Without them, and over SSH, YellowCode hands it to tmux when it runs there, else to your terminal (OSC 52). Some
   terminals ignore that until you allow it; tmux on your side of an SSH connection needs `set -g allow-passthrough on`.
 
-## Images and videos
+## Images, videos and 3D models
 
 Images an agent writes in its reply show in the chat, and Enter or a click opens one in a large view. A video shows its
 first frame with its name, length and size under it, `▶ demo.mp4 · 0:42 · 14 MB`, and plays in the large view: Space
@@ -221,6 +221,20 @@ video.
 
 MP4 and MOV files with H.264 video play, with AAC sound. Others, such as the HEVC videos most phones record, show as a
 line without a picture and open with `o`. With Motion on Reduced a video waits for Space.
+
+A 3D model, in an STL, OBJ or GLB file of up to 60 MB, shows as a picture with its name and number of triangles under it,
+`◆ gear.stl · 3,024 triangles`. In the large view it turns slowly until you take it over:
+
+| Key or mouse      | What it does                          |
+| ----------------- | ------------------------------------- |
+| Drag, or ←→↑↓     | Turn it                               |
+| Wheel, or `+` `-` | Zoom                                  |
+| Space             | Let it turn by itself, or stop it     |
+| `r`               | Back to the first view                |
+| `n` `p`           | The next or previous one in the reply |
+
+The view says how large the model is, in the unit the file was made in. Colors and textures of a GLB file and the colors
+of an OBJ file show; animations do not. A GLB file packed with Draco or Meshopt can't be read.
 
 ## When the agent asks
 
