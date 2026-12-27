@@ -102,6 +102,8 @@ export function setDisabledMods(ids: string[]): void {
 
 // `keys` null goes back to the action's defaults.
 export function setActionKeys(action: string, keys: string[] | null): void {
+  // An entry whose keys are all unusable was not read, so the file keeps it until this window has written it once.
+  if (keys === null && !(action in settings.keys)) setActionKeys(action, [])
   change("keys", (saved) => {
     const { [action]: _, ...others } = saved
     return keys === null ? others : { ...others, [action]: keys }
