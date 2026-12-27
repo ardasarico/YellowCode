@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { shellsText } from "../live/shell-command.ts"
 import { brokenImagesNote } from "../ui/markdown/images.ts"
-import { buildHandoff, handoffBudget, leftBehind, splitHandoff, withoutHandoff } from "./handoff.ts"
+import { buildHandoff, handoffBudget, leftBehind, sizeOf, splitHandoff, withoutHandoff } from "./handoff.ts"
 import { createSession } from "./session.ts"
 import type { Item, Session } from "./types.ts"
 
@@ -59,6 +59,19 @@ test("a first message longer than the budget leaves room for the newest ones", (
   expect(handoff).toMatchObject({ moved: 6, leftOut: 0 })
   expect(handoff.text).toContain("ask 0 ")
   expect(handoff.text).toContain("answer 2 ")
+})
+
+test("a chat in a script of about a token for each character fits as well", () => {
+  const window = 32_000
+  const chat = conversation(4, 10)
+  for (const [at, id] of chat.items.entries()) {
+    const item = chat.byId[id]
+    if (item?.kind === "user") item.text = `ask ${at} ${"語".repeat(at === 0 ? 40_000 : 1_500)}`
+  }
+  const { text, moved } = buildHandoff(chat, window)
+  expect(moved).toBe(8)
+  expect(sizeOf(text)).toBeLessThanOrEqual(handoffBudget(window))
+  expect(sizeOf(text)).toBeGreaterThan(handoffBudget(window) * 0.9)
 })
 
 test("a prompt read back with its handoff and `!` output shows only what the user wrote", () => {

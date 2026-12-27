@@ -22,7 +22,10 @@ export type Handoff = {
 // What moves: the chat of a session, with the older part it took over itself.
 type Chat = Pick<Session, "items" | "byId" | "rewound" | "moved">
 
-const CHARS_PER_TOKEN = 4
+// Code, logs and Latin letters take about a token for 3 characters, other writing about one for each. Sizes count thirds
+// of a token.
+const THIRDS = 3
+const LATIN_END = 0x24f
 const MIN_ANSWER_ROOM = 16_000
 const OUTPUT_CHARS = 4_000
 const MAX_IMAGES = 4
@@ -62,8 +65,27 @@ export const HEADS = {
   moved: "The chat moved:",
 }
 
+// In thirds of a token.
 export function handoffBudget(window: number): number {
-  return Math.max(0, window - Math.max(MIN_ANSWER_ROOM, Math.floor(window / 4))) * CHARS_PER_TOKEN
+  return Math.max(0, window - Math.max(MIN_ANSWER_ROOM, Math.floor(window / 4))) * THIRDS
+}
+
+export function sizeOf(text: string): number {
+  let size = text.length
+  for (let at = 0; at < text.length; at++) if (text.charCodeAt(at) > LATIN_END) size += THIRDS - 1
+  return size
+}
+
+// The start of `text` that fits in `room` with the sign that it was cut.
+function cutTo(text: string, room: number): string {
+  let used = sizeOf("…")
+  let end = 0
+  for (const char of text) {
+    used += sizeOf(char)
+    if (used > room) break
+    end += char.length
+  }
+  return `${text.slice(0, end)}…`
 }
 
 const imageMarks = (count: number) => " [image]".repeat(count)
@@ -324,31 +346,30 @@ export function buildHandoff(
   }
 
   const texts = all.map((entry) => entry.text)
-  if (render(texts, 0, 0, start, token).length <= budget) return result(all, 0, 0)
+  if (sizeOf(render(texts, 0, 0, start, token)) <= budget) return result(all, 0, 0)
 
   const firstIndex = all.findIndex((entry) => entry.message && entry.text.startsWith("User:"))
   let used =
-    marked(start, token).length +
-    marked(FOOTER, token).length +
-    marked(leftOutLine(total), token).length +
+    sizeOf(marked(start, token)) +
+    sizeOf(marked(FOOTER, token)) +
+    sizeOf(marked(leftOutLine(total), token)) +
     SEPARATOR.length * 2
   const whole = all[firstIndex]
   // The newest messages get at least half of the room, and a long first one what they leave.
-  const half = whole ? Math.min(whole.text.length, Math.floor((budget - used) / 2)) : 0
+  const half = whole ? Math.min(sizeOf(whole.text), Math.floor((budget - used) / 2)) : 0
   if (whole) used += half + SEPARATOR.length
   const newest: Entry[] = []
   for (let index = all.length - 1; index > firstIndex; index--) {
     const entry = all[index]!
-    if (used + entry.text.length + SEPARATOR.length > budget) break
+    const size = sizeOf(entry.text) + SEPARATOR.length
+    if (used + size > budget) break
     newest.unshift(entry)
-    used += entry.text.length + SEPARATOR.length
+    used += size
   }
   const room = Math.max(0, half + budget - used)
   // A cut first message keeps its images as `[image]`.
   const first =
-    whole && whole.text.length > room
-      ? { ...whole, text: `${whole.text.slice(0, Math.max(0, room - 1))}…`, user: undefined }
-      : whole
+    whole && sizeOf(whole.text) > room ? { ...whole, text: cutTo(whole.text, room), user: undefined } : whole
   const kept = first ? [first, ...newest] : newest
   const moved = kept.filter((entry) => entry.message).length
   return result(kept, total - moved, first ? 1 : 0)
