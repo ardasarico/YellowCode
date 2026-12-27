@@ -41,7 +41,7 @@ function Row(props: Omit<RowsProps, "selected"> & { node: TreeNode; selected: bo
     return " ".repeat(Math.max(0, Math.min(wanted, props.width - fixed() - MIN_NAME)))
   }
   const room = () => props.width - fixed() - indent().length
-  // Several subagents can go by one name, and an agent of the provider's own too, so its task stands behind it.
+  // Several subagents can go by one name, so its task stands behind it.
   const name = () => cut(props.node.name, Math.max(1, room() - (props.node.task ? TASK_ROOM : 0)))
   const task = () => {
     const left = room() - Bun.stringWidth(name()) - 3

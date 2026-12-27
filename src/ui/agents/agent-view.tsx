@@ -44,8 +44,8 @@ const treeWidth = (width: number) => (width < 60 ? 0 : Math.max(30, Math.min(40,
 const stoppable = (node: TreeNode) =>
   (node.state === "running" && node.kind !== "phase") || (node.kind === "child" && node.state === "queued")
 
-// The Shells section above its rows: a blank row, the title, the rule and another blank row.
-const SHELLS_HEAD = 4
+// A section above its rows: a blank row, the title, the rule and another blank row.
+const SECTION_HEAD = 4
 
 const runningCount = (nodes: TreeNode[]) =>
   nodes.filter((node) => node.selectable && node.state === "running" && node.kind !== "phase").length
@@ -70,23 +70,26 @@ function SectionTitle(props: { title: string; running: number; width: number }) 
   )
 }
 
-function Tree(props: {
-  agents: TreeNode[]
-  shells: TreeNode[]
-  selected: string | null
-  width: number
-  onPick: (id: string) => void
-}) {
+type Section = { title: string; nodes: TreeNode[] }
+
+function Tree(props: { sections: Section[]; selected: string | null; width: number; onPick: (id: string) => void }) {
   let scroll: ScrollBoxRenderable | undefined
-  const withAgents = () => props.agents.length > 0 || props.shells.length === 0
+  // The first section's head stays above the rows that scroll.
+  const first = () => props.sections[0]
+  const line = () => {
+    let above = 0
+    for (const { nodes } of props.sections) {
+      const at = nodes.findIndex((node) => node.id === props.selected)
+      if (at !== -1) return above + at
+      above += nodes.length + SECTION_HEAD
+    }
+    return -1
+  }
   // The first run comes before any layout, when nothing can scroll yet, so a layout runs it again.
   const [layout, setLayout] = createSignal(0)
   createEffect(() => {
     layout()
-    const agent = props.agents.findIndex((node) => node.id === props.selected)
-    const shell = props.shells.findIndex((node) => node.id === props.selected)
-    const index =
-      agent !== -1 ? agent : shell === -1 ? -1 : shell + (withAgents() ? props.agents.length + SHELLS_HEAD : 0)
+    const index = line()
     if (!scroll || index === -1) return
     if (index < scroll.scrollTop) scroll.scrollTo(index)
     else if (index >= scroll.scrollTop + scroll.viewport.height) scroll.scrollTo(index - scroll.viewport.height + 1)
@@ -100,8 +103,8 @@ function Tree(props: {
       backgroundColor={theme.band ?? theme.canvas}
     >
       <SectionTitle
-        title={withAgents() ? "Agents" : "Shells"}
-        running={runningCount(withAgents() ? props.agents : props.shells)}
+        title={first()?.title ?? "Agents"}
+        running={runningCount(first()?.nodes ?? [])}
         width={props.width}
       />
       <scrollbox
@@ -113,20 +116,18 @@ function Tree(props: {
         marginTop={1}
         verticalScrollbarOptions={{ visible: false }}
       >
-        <Show
-          when={withAgents()}
-          fallback={
-            <TreeRows nodes={props.shells} selected={props.selected} width={props.width} onPick={props.onPick} />
-          }
-        >
-          <TreeRows nodes={props.agents} selected={props.selected} width={props.width} onPick={props.onPick} />
-          <Show when={props.shells.length > 0}>
-            <box flexDirection="column" flexShrink={0} paddingY={1}>
-              <SectionTitle title="Shells" running={runningCount(props.shells)} width={props.width} />
-            </box>
-            <TreeRows nodes={props.shells} selected={props.selected} width={props.width} onPick={props.onPick} />
-          </Show>
-        </Show>
+        <Index each={props.sections}>
+          {(section, index) => (
+            <>
+              <Show when={index > 0}>
+                <box flexDirection="column" flexShrink={0} paddingY={1}>
+                  <SectionTitle title={section().title} running={runningCount(section().nodes)} width={props.width} />
+                </box>
+              </Show>
+              <TreeRows nodes={section().nodes} selected={props.selected} width={props.width} onPick={props.onPick} />
+            </>
+          )}
+        </Index>
       </scrollbox>
     </box>
   )
@@ -260,6 +261,14 @@ export function AgentView(props: {
   const agents = createMemo(() => keptAgents([...agentTree(props.session), ...props.children]))
   const shells = createMemo(() => keptShells(shellNodes(props.session)))
   const nodes = createMemo(() => [...agents(), ...shells()])
+  // The provider's own agents and YellowCode's subagents, which can go by the same names, stand apart.
+  const sections = createMemo((): Section[] =>
+    [
+      { title: "Agents", nodes: agents().filter((node) => node.kind !== "child") },
+      { title: "Subagents", nodes: agents().filter((node) => node.kind === "child") },
+      { title: "Shells", nodes: shells() },
+    ].filter((section) => section.nodes.length > 0),
+  )
   const byId = createMemo(() => new Map(nodes().map((node) => [node.id, node])))
   const node = () => byId().get(props.selected) ?? nodes().find((entry) => entry.selectable)
   const shownId = createMemo(() => node()?.id ?? null)
@@ -369,7 +378,7 @@ export function AgentView(props: {
   return (
     <box flexDirection="row" width={props.width} height={props.height}>
       <Show when={tree() > 0}>
-        <Tree agents={agents()} shells={shells()} selected={shownId()} width={tree()} onPick={props.onSelect} />
+        <Tree sections={sections()} selected={shownId()} width={tree()} onPick={props.onSelect} />
       </Show>
       <box flexDirection="column" flexGrow={1} paddingX={2} paddingY={1}>
         <Show when={shownId()} keyed>
