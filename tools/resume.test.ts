@@ -3,6 +3,7 @@ import type { Release } from "../src/update/channels.ts"
 import {
   assetPlan,
   betaTagProblem,
+  gotNoMachine,
   recordedProblem,
   stillMissing,
   SUMS,
@@ -23,6 +24,8 @@ const release = (version: string, hash: string): Release => ({
     "linux-arm64": asset(hash.repeat(64)),
   },
 })
+
+const ended = (conclusion: string, ...jobs: object[]) => gotNoMachine(JSON.stringify({ conclusion, jobs }))
 
 const view = (isDraft: boolean, state: string, digest: string | null) =>
   uploadedFiles("v1.0.0", JSON.stringify({ isDraft, assets: [{ name: SUMS, state, digest }] }))
@@ -85,6 +88,16 @@ test("a rerun never changes the release channels.json records", () => {
   expect(recordedProblem(recorded, release("1.0.0", "2"))).toContain("other hashes")
   expect(recordedProblem(recorded, { ...recorded, bundle: "c".repeat(64) })).toContain("differs")
   expect(recordedProblem(recorded, { ...recorded, commit: "c".repeat(40) })).toContain("records")
+})
+
+test("a release goes on by itself only when GitHub had no machine for a job", () => {
+  const passed = { conclusion: "success", steps: [{}] }
+  const noMachine = { conclusion: "cancelled", steps: [] }
+  expect(ended("failure", passed, noMachine, { conclusion: "skipped", steps: [] })).toBe(true)
+  expect(ended("failure", { conclusion: "failure", steps: [{}] }, noMachine)).toBe(false)
+  expect(ended("failure", passed, { conclusion: "cancelled", steps: [{}] })).toBe(false)
+  expect(ended("cancelled", passed, noMachine)).toBe(false)
+  expect(gotNoMachine("")).toBe(false)
 })
 
 test("a release waits for packages npm shows late, and names the ones that never come", async () => {

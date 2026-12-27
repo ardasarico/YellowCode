@@ -1,6 +1,6 @@
 // Makes a release: bun run release beta|stable [--version <version>] [--from <branch>] [--dry-run]
 // Releases run on GitHub (.github/workflows/release.yml); here the command starts that workflow and follows it, and
-// --dry-run builds and lists everything without publishing.
+// starts a job again that GitHub found no machine for. --dry-run builds and lists everything without publishing.
 // beta: commits the new version on top of main, builds it, pushes it with its tag, publishes a GitHub prerelease and
 // points the beta channel at it. stable: rebuilds the last beta's commit under the stable version,
 // checks that it holds the same code, and publishes it with its "## <version>" section of CHANGELOG.md as the notes.
@@ -25,6 +25,7 @@ import { formula, writeNpmPackages } from "./packages.ts"
 import {
   assetPlan,
   betaTagProblem,
+  gotNoMachine,
   isPublished,
   recordedProblem,
   stillMissing,
@@ -296,10 +297,28 @@ async function startWorkflow(): Promise<never> {
   }
   if (!id) fail(`the release workflow did not start; see https://github.com/${GITHUB}/actions`)
   console.log(`Release ${channel}: https://github.com/${GITHUB}/actions/runs/${id}`)
-  const watch = Bun.spawn(["gh", "run", "watch", id, "--repo", GITHUB, "--exit-status", "--interval", "15"], {
-    stdio: ["inherit", "inherit", "inherit"],
-  })
-  process.exit(await watch.exited)
+  process.exit(await follow(id))
+}
+
+const MAX_ATTEMPTS = 10
+
+// Follows the workflow to its end and gives its exit code.
+async function follow(id: string): Promise<number> {
+  const view = (fields: string) => attempt(["gh", "run", "view", id, "--repo", GITHUB, "--json", fields]).out
+  for (let tries = 1; ; tries++) {
+    const watch = Bun.spawn(["gh", "run", "watch", id, "--repo", GITHUB, "--exit-status", "--interval", "15"], {
+      stdio: ["inherit", "inherit", "inherit"],
+    })
+    // oxlint-disable-next-line no-await-in-loop
+    const code = await watch.exited
+    if (code === 0 || tries === MAX_ATTEMPTS || !gotNoMachine(view("conclusion,jobs"))) return code
+    console.log(`\nGitHub had no free machine for a job; starting it again (${tries + 1} of ${MAX_ATTEMPTS})\n`)
+    const before = view("attempt")
+    run(["gh", "run", "rerun", id, "--failed", "--repo", GITHUB], REPO)
+    // Until the new attempt shows, watch would answer with the end of the last one.
+    // oxlint-disable-next-line no-await-in-loop
+    for (let waits = 0; waits < 20 && view("attempt") === before; waits++) await Bun.sleep(3000)
+  }
 }
 
 function parseRuns(text: string): { databaseId: number; createdAt: string }[] {

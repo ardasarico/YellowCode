@@ -98,6 +98,24 @@ export function recordedProblem(recorded: Release, release: Release): string | n
   return null
 }
 
+const Run = z.object({
+  conclusion: z.string(),
+  jobs: z.array(z.object({ conclusion: z.string(), steps: z.array(z.unknown()) })),
+})
+
+// Whether a run stopped only because GitHub found no machine for a job, from `gh run view <id> --json conclusion,jobs`.
+// GitHub cancels such a job before its first step and calls the run failed; a run cancelled by hand is called cancelled.
+export function gotNoMachine(text: string): boolean {
+  const json = parseJson(text)
+  const view = json.ok ? Run.safeParse(json.value) : null
+  if (!view?.success || view.data.conclusion !== "failure") return false
+  const { jobs } = view.data
+  return (
+    jobs.some((job) => job.conclusion === "cancelled" && job.steps.length === 0) &&
+    jobs.every((job) => job.conclusion !== "failure")
+  )
+}
+
 // What `npm view <name>@<version> version` printed.
 export const isPublished = (output: string, version: string) => output.trim() === version
 
