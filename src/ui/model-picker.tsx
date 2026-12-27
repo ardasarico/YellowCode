@@ -18,14 +18,18 @@ import { type DialogItem, type DialogSection, jumpStep } from "./dialog/list.ts"
 import { typedChar } from "./dialog/typing.ts"
 import { modelName } from "./format.ts"
 
-export const pickerModel = (provider: AgentKindId, id: string, ref: ModelRef, rows: ModelRow[]): PickerModel => ({
-  provider,
-  id,
-  ref,
-  // opencode's and pi's own providers go before the model's id.
-  label: ref.provider === null ? modelName(id) : `${ref.provider}/${ref.id}`,
-  note: rows.find((row) => row.ref.provider === ref.provider && row.ref.id === ref.id)?.note,
-})
+export const pickerModel = (provider: AgentKindId, id: string, ref: ModelRef, rows: ModelRow[]): PickerModel => {
+  const row = rows.find((one) => one.ref.provider === ref.provider && one.ref.id === ref.id)
+  return {
+    provider,
+    id,
+    ref,
+    // opencode's and pi's own providers go before the model's id.
+    label: ref.provider === null ? modelName(id) : `${ref.provider}/${ref.id}`,
+    note: row?.note,
+    resolves: row?.resolves ?? null,
+  }
+}
 
 const keyOf = (model: PickerModel) => modelKey(model.provider, model.ref)
 const favorite = (model: PickerModel) => isFavorite(model.provider, model.ref)

@@ -7,6 +7,7 @@ import { log } from "../log/log.ts"
 import { importOf } from "../memory/import.ts"
 import { distance } from "../cli/args.ts"
 import { trustOf } from "../mcp/handover.ts"
+import { plainId } from "../models/named.ts"
 import { modelsNamed, type PickerGroup, type PickerModel } from "../models/picker.ts"
 import type { SessionStore } from "../session/session.ts"
 import { setControlProblem } from "../session/problem.ts"
@@ -97,7 +98,9 @@ export function sessionNamed(entries: SessionEntry[], id: string | null): Sessio
 const CLOSE = 3
 
 const names = (model: PickerModel) =>
-  [model.id, model.ref.id, model.label, `${model.ref.provider}/${model.ref.id}`].map((one) => one.toLowerCase())
+  [model.id, model.ref.id, model.label, `${model.ref.provider}/${model.ref.id}`, plainId(model.resolves ?? "")]
+    .filter((one) => one !== "")
+    .map((one) => one.toLowerCase())
 
 // The model --model names, by the names /model finds. Of exact matches on several providers, the one of the provider
 // that would open anyway.
@@ -107,12 +110,10 @@ export function modelNamed(
   preferred: AgentKindId | undefined,
 ): PickerModel | { problem: string } {
   const needle = name.trim().toLowerCase()
-  const found = modelsNamed(groups, name)
+  const found = modelsNamed(groups, name, preferred)
   // The full id wins over a match on the part after a provider's prefix.
   const whole = found.filter((model) => model.id.toLowerCase() === needle)
-  const exact = found.every((model) => names(model).includes(needle))
-  const mine = exact ? found.filter((model) => model.provider === preferred) : []
-  const only = [found, whole, mine].find((some) => some.length === 1)?.[0]
+  const only = [found, whole].find((some) => some.length === 1)?.[0]
   if (only) return only
   const provider = new Map(groups.map((group) => [group.provider, group.name]))
   const written = (model: PickerModel) =>

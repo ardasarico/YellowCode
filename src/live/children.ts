@@ -13,7 +13,8 @@ import type { UserMessage } from "../session/types.ts"
 import { builtInSkills } from "../skills/skills.ts"
 import { modelText, nameOf } from "../subagents/children.ts"
 import { type Definition, loadDefinitions } from "../subagents/definitions.ts"
-import { createSubagents, rowOf, type Subagents } from "../subagents/tool.ts"
+import { rowNamed } from "../models/named.ts"
+import { createSubagents, type Subagents } from "../subagents/tool.ts"
 import type { ChildActions, ChildView } from "../ui/agents/tree.ts"
 import type { Live, Runner } from "./live.ts"
 import type { Sends } from "./send.ts"
@@ -66,7 +67,7 @@ export function createLiveChildren(deps: {
     loadDefinitions(
       cwd,
       (provider, model) =>
-        deps.added().some(({ id }) => id === provider) && rowOf(catalogOf(provider), model) !== undefined,
+        deps.added().some(({ id }) => id === provider) && rowNamed(catalogOf(provider), model) !== undefined,
     )
 
   // `owner`: the session whose model starts them.

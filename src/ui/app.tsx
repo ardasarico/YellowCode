@@ -6,6 +6,7 @@ import type { Knob, McpServerRow, RuleRow } from "../agent/lists.ts"
 import { type SharedSession } from "../mcp/handover.ts"
 import { hasShared, withHeld } from "./mcp/servers.ts"
 import { isModelOf, modelsNamed } from "../models/picker.ts"
+import { rowsNamed } from "../models/named.ts"
 import { ModelPicker } from "./model-picker.tsx"
 import type { SettingRow, SettingValue } from "../agent/settings.ts"
 import { ModDialogView } from "./mod-dialog.tsx"
@@ -1040,10 +1041,14 @@ export function App(props: AppProps) {
         openModels()
         return true
       }
-      const named = modelsNamed(models.known(), value)
+      const known = models.known()
+      const named = modelsNamed(known, value, props.agent.id)
       const [only] = named
-      if (named.length > 1) openModels(value)
-      else if (only) models.choose(only)
+      // A provider whose models are still to be listed may have it; the picker lists them.
+      const toList =
+        known.some((group) => group.models === null) && rowsNamed(props.provider.models(), value).length === 0
+      if (named.length === 1 && only?.provider === props.agent.id) models.choose(only)
+      else if (named.length > 0 || toList) openModels(value)
       else return untaken(`No added provider has a model ${value}`)
       return true
     }

@@ -1,3 +1,4 @@
+import { modelText } from "../models/named.ts"
 import type { Agent, AgentKind, Prompt, StartOptions } from "../agent/agent.ts"
 import type { AgentEvent } from "../agent/events.ts"
 import type { AgentKindId, ModeId, ModelRef, Outcome } from "../agent/ids.ts"
@@ -199,7 +200,7 @@ const MOVED_TO: Record<ModeKind, string> = {
   other: "a narrower mode",
 }
 
-export const modelText = (ref: ModelRef) => (ref.provider ? `${ref.provider}/${ref.id}` : ref.id)
+export { modelText }
 
 export const nameOf = (child: Child) => (child.name === "bare" ? modelText(child.model) : child.name)
 

@@ -67,7 +67,7 @@ export function followScreen(deps: {
       ([session, now], before) => {
         if (!now || before?.[0] !== session || !before[1] || before[1] === now) return
         const { kind, provider } = live().runner
-        keepMode(cwd, kind.id, now, session.state.modes ?? provider.modes())
+        keepMode(cwd, kind.id, now, session.state.modes ?? provider.modes(), undefined, !knobs.named())
       },
     ),
   )
@@ -100,7 +100,8 @@ export function followScreen(deps: {
     peers.update({
       session: state.info?.id ?? (live().agent.session.id || null),
       agent: running(),
-      model: state.info?.model ?? "",
+      // The one the prompt names: a pick shows before the agent's session info does, which some never change.
+      model: settings.model ?? state.info?.model ?? "",
       status: state.status === "idle" ? "idle" : "busy",
     })
   })

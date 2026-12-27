@@ -5,7 +5,7 @@ import type { AgentKindId, ModelRef } from "../agent/ids.ts"
 import { createRegistry, detectSafely } from "../agent/registry.ts"
 import type { SessionEntry } from "../agent/sessions.ts"
 import type { AppArgs } from "../cli/args.ts"
-import { addedIds, lastProvider } from "../cli/known-agents.ts"
+import { addedIds, lastProvider, openingAgent } from "../cli/known-agents.ts"
 import { log } from "../log/log.ts"
 import { catalogOf } from "../models/listed.ts"
 import type { PickerModel } from "../models/picker.ts"
@@ -81,7 +81,7 @@ export function createOpening(deps: {
       const models = modelChoices(rows).map((one) => pickerModel(provider.id, one.id, one.ref, rows))
       return { provider: provider.id, name: provider.name, models }
     })
-    const found = modelNamed(groups, name, lastProvider(stored))
+    const found = modelNamed(groups, name, await openingAgent(stored))
     return "problem" in found ? fail(found.problem) : found
   }
 

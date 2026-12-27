@@ -1,25 +1,7 @@
-import type { ModelRow } from "../agent/lists.ts"
-import { modelText } from "./children.ts"
+import { modelText, type Named, rowsNamed } from "../models/named.ts"
 
-type Named = Pick<ModelRow, "ref" | "label" | "resolves">
 type Choice = { provider: { id: string }; row: Named }
 type Picked = { provider: { id: string }; row: Pick<Named, "ref"> }
-
-// The rows a name stands for: an id or a label, with or without the inner provider, or the id an alias row stands for.
-function rowsNamed<Row extends Named>(rows: Row[], name: string): Row[] {
-  const wanted = name.trim().toLowerCase()
-  const found = new Map<string, Row>()
-  for (const row of rows) {
-    const names = [row.ref.id, row.label, modelText(row.ref)]
-    if (row.ref.provider) names.push(`${row.ref.provider}/${row.label}`)
-    if (names.some((one) => one.toLowerCase() === wanted)) found.set(modelText(row.ref), row)
-  }
-  if (found.size > 0) return [...found.values()]
-  // Claude's `default` and `opus` can stand for one model; its own alias goes first.
-  const aliases = rows.filter((row) => row.resolves?.toLowerCase() === wanted)
-  const alias = aliases.find((row) => row.ref.id !== "default") ?? aliases[0]
-  return alias ? [alias] : []
-}
 
 const fullName = ({ provider, row }: Picked) => `${provider.id}/${modelText(row.ref)}`
 

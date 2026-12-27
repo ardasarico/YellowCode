@@ -130,7 +130,8 @@ export function useShownTitle(props: TitleProps, runsBuiltin: (text: string) => 
     const name = renamed()
     return name ? { title: name, summary: sourceTitle()?.summary ?? "" } : sourceTitle()
   }
-  createEffect(() => props.onShownTitle?.(title()?.title ?? ""))
+  // Other sessions are told the agent's title while none shows here.
+  createEffect(() => props.onShownTitle?.(title()?.title ?? props.session.agentTitle ?? ""))
   // A bare /rename for an agent that makes no name itself. False: there is nothing to make one from, or with.
   function nameByTitler(): boolean {
     const ask = titler()

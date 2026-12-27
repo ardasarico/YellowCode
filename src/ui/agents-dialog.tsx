@@ -1,15 +1,13 @@
 import { createMemo, createSignal, Show } from "solid-js"
 import type { PickerGroup, PickerModel } from "../models/picker.ts"
 import { type Definition, fileOf, loadDefinitions, projectAgentsOff, writeModel } from "../subagents/definitions.ts"
-import { modelText } from "../subagents/children.ts"
+import { modelText, rowNamed } from "../models/named.ts"
 import { theme } from "../theme/theme.ts"
 import { Dialog } from "./dialog/dialog.tsx"
 import { openFile } from "./dialog/open-file.ts"
 import type { DialogRow } from "./dialog/list.ts"
 import { ModelPicker } from "./model-picker.tsx"
 import { errorText } from "../errors.ts"
-
-const named = (model: PickerModel, text: string) => modelText(model.ref) === text || model.ref.id === text
 
 // /agents: the subagent definitions and the model each runs on. Enter picks a model into the agent's file.
 export function AgentsDialog(props: {
@@ -29,7 +27,7 @@ export function AgentsDialog(props: {
 
   const groupOf = (agent: Definition) => props.groups.find((group) => group.provider === agent.provider)
   const modelOf = (agent: Definition) =>
-    agent.model === null ? undefined : groupOf(agent)?.models?.find((model) => named(model, agent.model ?? ""))
+    agent.model === null ? undefined : rowNamed(groupOf(agent)?.models ?? [], agent.model)
 
   const rowOf = (agent: Definition): DialogRow => {
     const group = groupOf(agent)

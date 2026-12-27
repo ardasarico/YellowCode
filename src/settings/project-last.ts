@@ -44,10 +44,14 @@ export function lastOpened(cwd: string, saved: StoredSettings, path = lastFile(c
   return { provider, ref: providers[provider]?.model ?? null }
 }
 
-export function keepUsed(cwd: string, provider: AgentKindId, used: Used, path = lastFile(cwd)): void {
+// `moves` false: the project's next start stays with the provider it had, as after a run that --model started.
+export function keepUsed(cwd: string, provider: AgentKindId, used: Used, path = lastFile(cwd), moves = true): void {
   const last = readLast(path)
   const before = last.providers[provider]
-  const next: Last = { provider, providers: { ...last.providers, [provider]: { ...before, ...used } } }
+  const next: Last = {
+    provider: moves ? provider : last.provider,
+    providers: { ...last.providers, [provider]: { ...before, ...used } },
+  }
   if (JSON.stringify(next) === JSON.stringify({ provider: last.provider, providers: last.providers })) return
   try {
     saveFile(path, JSON.stringify({ version: 1, ...next }))
@@ -57,9 +61,16 @@ export function keepUsed(cwd: string, provider: AgentKindId, used: Used, path = 
 }
 
 // A mode that asks nothing is never kept, nor one the agent does not list.
-export function keepMode(cwd: string, provider: AgentKindId, id: ModeId, rows: ModeRow[], path = lastFile(cwd)): void {
+export function keepMode(
+  cwd: string,
+  provider: AgentKindId,
+  id: ModeId,
+  rows: ModeRow[],
+  path = lastFile(cwd),
+  moves = true,
+): void {
   const row = rows.find((mode) => mode.id === id && mode.group === null)
-  if (row && row.kind !== "bypass") keepUsed(cwd, provider, { mode: id }, path)
+  if (row && row.kind !== "bypass") keepUsed(cwd, provider, { mode: id }, path, moves)
 }
 
 // The mode a new session starts in: the start mode of /settings, else the project's last one.

@@ -2,8 +2,9 @@
 // conversation so far.
 import type { AgentKindId, ModelRef } from "../agent/ids.ts"
 import { log } from "../log/log.ts"
-import { listedRows, rowIn } from "../models/listed.ts"
+import { effortsFor, listedRows, rowIn } from "../models/listed.ts"
 import { moveAsk, movedNote } from "../models/move.ts"
+import { settings } from "../settings/settings.ts"
 import { buildHandoff, handoffBudget } from "../session/handoff.ts"
 import type { Definition } from "../subagents/definitions.ts"
 import { modelName } from "../ui/format.ts"
@@ -67,6 +68,10 @@ export function createModelSource(deps: {
         .startNew(runner, {
           waits: `switch to ${runner.kind.name}`,
           model,
+          // The level the session had, where the new model has it.
+          ...(effortsFor(id, model)?.some((level) => level.id === settings.effort) && {
+            picked: { effort: settings.effort },
+          }),
           first,
           inherit: (next) => knobs.keepMode(old, next),
           ready: ({ store }) => {

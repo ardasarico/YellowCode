@@ -106,7 +106,7 @@ Review the changes you are given. Reply with each bug, its file and line, and wh
 
 - `description`: what the agent is for. Your agent reads it to choose one.
 - `provider`: `claude`, `codex`, `opencode`, `pi`, `copilot` or `grok`.
-- `model`: the model's id as that provider lists it.
+- `model`: the model's id as that provider lists it, or the full id behind it, such as `claude-sonnet-5-6` for `sonnet`.
 - `permissions`: `read-only`, `edits`, or `inherit`, the default, which goes up to your session's mode.
 - `plugins`: `true` starts it with your plugins, hooks and MCP servers, the shared ones included, whatever
   [Providers' plugins](usage.md#plugins) says. Without it, it starts without them on Codex and Pi, and with your

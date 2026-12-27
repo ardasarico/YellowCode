@@ -19,6 +19,7 @@ import {
 } from "./children.ts"
 import type { Definition } from "./definitions.ts"
 import { resolveName, resolveOwnFirst } from "./mentions.ts"
+import { rowNamed } from "../models/named.ts"
 import { childMode, FREE } from "./mode.ts"
 import { invalidInput } from "../own-tools/invalid-input.ts"
 
@@ -63,10 +64,6 @@ export type SubagentDeps = {
 }
 
 export type ToolResult = { text: string; error: boolean }
-
-// The row an agent file's `model:` names.
-export const rowOf = (rows: ModelRow[], model: string): ModelRow | undefined =>
-  rows.find((row) => modelText(row.ref) === model) ?? rows.find((row) => row.ref.id === model)
 
 const ID = { type: "string", description: "The subagent's id, as run returned it, such as c1; not an agent name." }
 const TAKES_ID = "Takes `id`, the subagent's id that `run` returned (such as c1), not the agent's name."
@@ -150,6 +147,14 @@ const RUN = z.object({
   task: z.string().min(1),
 })
 const SEND = z.object({ id: z.string().min(1), message: z.string().min(1) })
+
+// Why the agent can't run, for the model that asked for it to pass on.
+const unready = ({ name, provider, model }: Definition, added: Provider | undefined): string =>
+  model === null || provider === null
+    ? `${name} has no model on an added provider yet; the user assigns one.`
+    : added
+      ? `${added.name} lists no model ${model}, which ${name}'s file names; the user assigns one in /agents.`
+      : `${name}'s file names ${model} on ${provider}, which is not an added provider; the user assigns another in /agents.`
 
 const error = (text: string): ToolResult => ({ text, error: true })
 const done = (text: string): ToolResult => ({ text, error: false })
@@ -316,9 +321,8 @@ export function createSubagents(deps: SubagentDeps) {
       if (!first.active && first.provider !== null && !deps.listed(first.provider)) await deps.models(first.provider)
       const definition = named() ?? first
       const provider = deps.providers().find((one) => one.id === definition.provider)
-      if (!definition.active || !provider || definition.model === null)
-        return none(`${agent} has no model on an added provider yet; the user assigns one.`)
-      const row = rowOf(await deps.models(provider.id), definition.model)
+      if (!definition.active || !provider || definition.model === null) return none(unready(definition, provider))
+      const row = rowNamed(await deps.models(provider.id), definition.model)
       if (!row) return none(`${provider.name} no longer lists ${definition.model}.`)
       return { kind: "start", definition, provider, row, task }
     }

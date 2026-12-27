@@ -526,6 +526,9 @@ that also when a saved session is only read, so until then its sessions are list
 shows 20 models, and the current one when it is further down, then `… N more`, which Enter opens. Type to search.
 opencode and Pi models carry their own provider as a prefix, as in `anthropic/claude-opus-5-5`.
 
+`/model <name>` picks the model with that name or full id, on the provider you are on first. When only another provider
+has it, or several models fit, the list opens with the name searched.
+
 - `f` adds or removes a favorite, and Ctrl+F does while you search.
 - `h` hides a model, and `.` shows or leaves out the hidden ones.
 
@@ -533,6 +536,8 @@ Shift+← and Shift+→ walk your favorites across providers, or the models of t
 
 The prompt shows the model with its provider's logo, and the provider's name while you switch to another one. A terminal
 that can't draw images, tmux included, shows the name instead of the logo.
+
+A model you switch to keeps your effort, where it has that level.
 
 A model of the provider in use switches in place. A model of another provider starts a new session on that provider, and
 the chat moves there as text with your next message:

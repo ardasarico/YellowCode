@@ -75,7 +75,7 @@ export function createKnobs(deps: {
     setEffort: (effort) => {
       const { id } = live().runner.kind
       return pick("effort", { effort }, (agent) => agent.setEffort(effort)).then((done) => {
-        if (done.ok && effort !== null) keepUsed(cwd, id, { effort })
+        if (done.ok && effort !== null) keepUsed(cwd, id, { effort }, undefined, !named)
         return done
       })
     },
@@ -123,7 +123,9 @@ export function createKnobs(deps: {
     toldMode(target: Live, mode: ModeId | null): void {
       if (askedModes.get(target) === mode) askedModes.delete(target)
     },
-    modelOf: (target: Live): ModelRef | null => target.store.state.model ?? startedOn.get(target) ?? null,
+    // An agent that tells no model events runs what was picked here, else what it was started on.
+    modelOf: (target: Live): ModelRef | null =>
+      target.store.state.model ?? picks.get(target)?.model ?? startedOn.get(target) ?? null,
     // What a session of the same agent takes over from one without a message, which it stands in for.
     again(old: Live): Pick<NewSession, "model" | "picked"> & { pass: (next: Live) => void } {
       const { model, ...picked } = picks.get(old) ?? {}
