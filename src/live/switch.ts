@@ -472,8 +472,12 @@ export function createSwitch(deps: SwitchDeps) {
     startNew,
     copy,
     open,
-    // The user gave the copy a name, so it stays without a message too.
-    named: (target: Live): void => void unused.delete(target.agent),
+    // The user gave the copy a name, so it stays without a message too. True when nothing was sent in it yet.
+    named: (target: Live): boolean => {
+      const copied = unused.get(target.agent)
+      unused.delete(target.agent)
+      return copied !== undefined && newestPrompt(target) === copied.newest
+    },
     // Resolves once no agent of this window has the session any more.
     left: (ref: SessionRef): Promise<unknown> =>
       Promise.all([...stopped].flatMap(([old, gone]) => (sameSession(old.session, ref) ? [gone] : []))),

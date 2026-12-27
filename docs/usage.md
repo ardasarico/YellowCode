@@ -347,7 +347,8 @@ another process had it open.
 
 Only the chat is copied. Your files stay as they are now, even in a copy from an earlier message. To take them back too,
 rewind. Subagents do not come along: when some still work, YellowCode asks before it stops them. A copy you leave
-without a message is deleted. In opencode, a copy can't bring back files from before it was made.
+without a message is deleted, unless you gave it a name with `/rename`. Claude Code saves a copy only once you send a
+message in it, whatever its name. In opencode, a copy can't bring back files from before it was made.
 
 ### Usage limits
 

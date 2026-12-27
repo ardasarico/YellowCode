@@ -615,7 +615,9 @@ function startClaude(options: StartOptions, store: SessionStore, bridge: Bridge)
     rename(title) {
       // claude reports the session id with the first init; a title that comes earlier waits for the next message's.
       const id = store.state.info?.id
-      if (!id || store.state.agentTitle === title) return Promise.resolve(ok)
+      // A copy has no file until then either.
+      if (!id) return Promise.resolve({ ok: true, note: "Claude Code saves this copy once you send a message in it" })
+      if (store.state.agentTitle === title) return Promise.resolve(ok)
       return current.requests
         .send((requestId) => renameSession(requestId, title, id))
         .then(

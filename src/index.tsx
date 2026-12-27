@@ -733,8 +733,11 @@ peers?.sendWith((message) => {
 // The session is the App's own; a title for a session left meanwhile is dropped.
 function rename(session: SessionStore, title: string): void {
   if (session !== live.store) return
-  switcher.named(live)
-  void live.agent.rename(title)
+  const copied = switcher.named(live)
+  void live.agent.rename(title).then((done) => {
+    if (copied && done.ok && done.note)
+      session.event({ type: "notice", level: "info", text: done.note, at: Date.now() })
+  })
 }
 
 function notEarlier(error: unknown): void {
