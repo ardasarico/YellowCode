@@ -1,0 +1,9 @@
+{
+  "id": "cat",
+  "name": "Cat",
+  "version": "0.1.0",
+  "description": "YellowCode's cat in the sidebar, in the color of your model. It watches the agent work, lifts a paw when it needs you and naps when nothing happens.",
+  "api": "^1.1",
+  "agents": "any",
+  "entry": "index.tsx"
+}
