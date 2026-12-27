@@ -15,7 +15,7 @@ export function printHelp(): void {
   say()
   say(`yellowcode [options] ["message"]`)
   group("Start", [
-    ["-c, --continue", "Open this project's last session"],
+    ["-c, --continue", "Open this folder's last session"],
     ["-r, --resume [id]", "Open the session with that id, or the list"],
     ["--model <name>", "Start on a model, by a name /model finds"],
     ["--no-mods", "Load no mods"],

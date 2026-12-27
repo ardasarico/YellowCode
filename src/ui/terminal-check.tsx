@@ -136,7 +136,7 @@ export function TerminalCheck(props: { problem: TerminalProblem; onContinue: () 
         customBorderChars={barChars}
       >
         <text fg={theme.text} wrapMode="word">
-          <span style={{ bold: true }}>{`No images in ${props.problem.name}`}</span>
+          <span style={{ bold: true }}>{`${props.problem.name} can't draw images`}</span>
         </text>
         <text fg={theme.muted} wrapMode="word">
           YellowCode works here, with these differences:

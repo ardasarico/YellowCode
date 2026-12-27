@@ -207,7 +207,7 @@ export function addPane(mod: string, options: ModPaneOptions): { pane: ModPane; 
     () => {
       try {
         const value = get()
-        if (!fits(value)) throw new Error(`the ${what} of the pane ${options.id} cannot be ${String(value)}`)
+        if (!fits(value)) throw new Error(`the ${what} of the pane ${options.id} can't be ${String(value)}`)
         return value
       } catch (error) {
         queueMicrotask(() => failure(mod, error))

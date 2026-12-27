@@ -333,7 +333,8 @@ export function loadSettings(path = homePath("settings.json"), repair = true): L
   const { settings } = readStored(objectInBroken(text))
   if (!repair) return { settings, problem: "settings.json is broken", backup: null }
   const { saved, backup } = rewrite(path, (raw) => raw ?? {})
-  if (!saved) return { settings, problem: "settings.json is broken, couldn't repair it", backup: null }
+  if (!saved)
+    return { settings, problem: "settings.json is broken and couldn't be repaired. Fix it in an editor.", backup: null }
   // Another window repaired it first.
   if (backup === null) return loadSettings(path)
   return { settings, problem: "settings.json repaired", backup }

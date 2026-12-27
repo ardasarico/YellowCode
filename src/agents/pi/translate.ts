@@ -344,7 +344,7 @@ export function createTranslator(cwd: string, exists: (path: string) => boolean 
           {
             type: "notice",
             level: "warning",
-            text: `A pi extension failed: ${plainError(event.error ?? "no reason given")}`,
+            text: `A Pi extension failed: ${plainError(event.error ?? "no reason given")}`,
           },
         ]
       case "agent_end":

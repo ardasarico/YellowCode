@@ -129,9 +129,9 @@ function tabSpans(labels: string[], chosen: number, room: number): Span[] {
 
 // Why a provider that was not asked, or answered, shows no limits.
 function noneOf(name: string, reads: "now" | "session" | "never", answered: boolean): string | null {
-  if (reads === "never") return `${name} does not tell any`
-  if (answered) return `${name} has none for this account`
-  return reads === "session" ? `${name} tells them with an answer in a session of its own` : null
+  if (reads === "never") return `${name} reports no limits`
+  if (answered) return `${name} reports no limits for this account`
+  return reads === "session" ? `${name} reports limits only in a session of its own` : null
 }
 
 const planName = (plan: string) => (plan.includes(" ") ? plan : `${plan.charAt(0).toUpperCase()}${plan.slice(1)} plan`)
@@ -227,7 +227,7 @@ export function UsageDialog(props: {
       plan: last?.limits.plan ?? null,
       asOf: !fresh && last && limits.length > 0 ? formatClock(last.at) : null,
       pending: result === undefined && (reads === "now" || (id === props.inUse && props.report !== undefined)),
-      failed: typeof result === "string" ? `Couldn't read them: ${result}` : null,
+      failed: typeof result === "string" ? `Couldn't read the limits: ${result}` : null,
       reads,
       fresh,
     }

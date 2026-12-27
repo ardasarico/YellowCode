@@ -260,7 +260,7 @@ export function createSubagents(deps: SubagentDeps) {
 
   async function begin({ definition, provider, row, task, about, id, mustAsk }: Target): Promise<Begun> {
     const launcher = deps.launcher(provider.id)
-    if (!launcher) return { kind: "failed", problem: `${provider.name} cannot run a subagent` }
+    if (!launcher) return { kind: "failed", problem: `${provider.name} can't run a subagent` }
     const modes = await deps.modes(provider.id)
     if (closed) return { kind: "failed", problem: "the session closed" }
     if (modes.length === 0)

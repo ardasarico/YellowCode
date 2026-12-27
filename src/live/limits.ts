@@ -33,7 +33,7 @@ export function createLimits(deps: {
     seen: (id) => seen.get(id) ?? null,
     async read(id) {
       const limits = await deps.kindOf(id)?.limits?.(deps.cwd)
-      if (!limits) throw new Error("it has none to tell")
+      if (!limits) throw new Error("the provider reported none")
       const read = { limits, at: Date.now() }
       seen.set(id, read)
       return read

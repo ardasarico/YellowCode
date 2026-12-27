@@ -1,7 +1,9 @@
 import { type InputRenderable, RGBA, type ScrollBoxRenderable, TextAttributes } from "@opentui/core"
 import { useKeyboard } from "@opentui/solid"
 import { createSignal, Index, Match, Switch } from "solid-js"
+import { tildePath } from "../files.ts"
 import { pressed } from "../keys/keymap.ts"
+import { logDir } from "../paths.ts"
 import { theme } from "../theme/theme.ts"
 import { Markdown } from "./markdown/markdown.tsx"
 import { InputEdge } from "./ultracode.tsx"
@@ -13,7 +15,7 @@ export type SideTurn = { question: string; answer: string | null | undefined }
 const MAX_ROWS = 14
 const INDENT = 2
 const ASKING = "Asking a copy of this session…"
-const NO_ANSWER = "No answer came. The log has the reason."
+const NO_ANSWER = `No answer came. The reason is in ${tildePath(logDir())}.`
 
 const flat = (text: string) => text.replace(/\s+/g, " ")
 

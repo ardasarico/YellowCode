@@ -35,7 +35,7 @@ function cutOffRows({ found }: Extract<StartAsk, { kind: "cut off" }>): DialogIt
   const redo = found.what === "redo"
   const files = plural(found.paths.length, "file")
   return [
-    muted("when", `YellowCode closed ${when(found.at)} while ${redo ? "/redo" : "it"} put`),
+    muted("when", `YellowCode closed ${when(found.at)} while ${redo ? "/redo" : "it"} was putting`),
     muted("some", `${files} back. Some are back, some are not:`),
     ...fileLines(found.paths, MAX_FILES, INNER),
     blank("gap"),

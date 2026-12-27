@@ -77,8 +77,9 @@ export function applyTidy(folder: string, answer: string): Tidied {
   const written = new Set(parsed.data.write.map((memory) => memory.name))
   const deleted = [...new Set(parsed.data.delete)].filter((name) => !written.has(name))
   if (deleted.some((name) => !before.includes(name)))
-    return { ok: false, problem: "it named a memory that is not there" }
-  if (deleted.length > before.length / 2) return { ok: false, problem: "it would delete more than half the memories" }
+    return { ok: false, problem: "the model named a memory that is not there" }
+  if (deleted.length > before.length / 2)
+    return { ok: false, problem: "the model wanted to delete more than half the memories" }
   if (written.size === 0 && deleted.length === 0) return { ok: true, written: 0, deleted: 0 }
 
   rmSync(join(folder, BEFORE), { recursive: true, force: true })

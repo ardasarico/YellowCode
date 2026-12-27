@@ -64,7 +64,7 @@ test("a model the user mentioned alone runs without asking; a short name on seve
   const mentioned = setup(["pi/anthropic/claude-sonnet-4"])
   const ran = await mentioned.subagents.call("run", { model: "anthropic/claude-sonnet-4", task: "review" })
   // No launcher in the test, so it fails at the start, after the ask was skipped.
-  expect(ran).toEqual({ text: "Did not run: Pi cannot run a subagent.", error: true })
+  expect(ran).toEqual({ text: "Did not run: Pi can't run a subagent.", error: true })
   expect(mentioned.events).toHaveLength(0)
 
   const short = setup(["claude-sonnet-4"])

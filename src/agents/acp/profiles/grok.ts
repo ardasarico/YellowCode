@@ -288,7 +288,7 @@ const PROGRAMS =
 const TRUSTS =
   "Grok's own list trusts this folder, so it would run this project's hooks and servers; it stays off here · /trust changes it"
 const SERVERS =
-  "Grok would start this project's .mcp.json servers by itself, and not all have your yes; it stays off here · /trust changes it"
+  "Grok would start this project's .mcp.json servers by itself, and you haven't said yes to all of them; it stays off here · /trust changes it"
 
 export const GROK: Profile = {
   id: "grok",
@@ -347,7 +347,7 @@ export const GROK: Profile = {
     return (
       mode && {
         mode,
-        notice: `This session was made or copied by Grok itself, so YellowCode's asks are not in it: Grok ${mode.description} · /clear starts one that asks`,
+        notice: `This session was made or copied by Grok itself, so YellowCode can't ask you here: Grok ${mode.description} · /clear starts one that asks`,
       }
     )
   },

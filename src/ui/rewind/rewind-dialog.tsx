@@ -150,7 +150,7 @@ export function RewindDialog(
       const why = later.find((point) => point.untrackedWhy)?.untrackedWhy
       note("untracked", why ? `Files not tracked: ${why}` : "Files not tracked here")
     }
-    if (later.some((point) => point.imported)) note("imported", `Only ${props.agent}'s edits here`)
+    if (later.some((point) => point.imported)) note("imported", `Only ${props.agent}'s own edits can be undone here`)
     const tasks = later.flatMap((point) => point.tasks)
     if (tasks.length > 0) note("tasks", `Stops ${plural(tasks.length, "background task")}: ${tasks.join(", ")}`)
     const shells = later.flatMap((point) => point.shells)

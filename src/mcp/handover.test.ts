@@ -30,7 +30,7 @@ test("a project file is asked about once per fingerprint until answered, and its
   expect(waiting.launches.map((server) => server.name)).toEqual(["g"])
   expect(waiting.own.project).toContain("bad")
   expect(waiting.session.held.map(({ name, problem }) => `${name}: ${problem}`)).toEqual([
-    "p: waiting for your yes",
+    "p: waiting for your answer",
     'bad: off · an entry takes command, args, env and cwd, or type "http" or "sse" with url and headers',
   ])
 

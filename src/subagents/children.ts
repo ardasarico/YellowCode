@@ -245,7 +245,7 @@ function nextMode(run: Run, parent: ModeKind): Allowed | string {
   // Plan denies edits but runs commands, so a child that asks goes on asking in it.
   if (run.launcher.caps.switchesAsks) return { ...next, asks: next.asks || (run.asks && next.mode.kind === "plan") }
   // Elsewhere the asks for every edit and command are set when the session starts.
-  if (next.asks !== run.asks) return `${run.launcher.name} cannot switch an open subagent to your session's mode`
+  if (next.asks !== run.asks) return `${run.launcher.name} can't switch an open subagent to your session's mode`
   return next
 }
 

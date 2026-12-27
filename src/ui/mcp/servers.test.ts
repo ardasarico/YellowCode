@@ -78,7 +78,7 @@ test("shared servers group first: the agent's row when it lists one, else what w
   const entries = mcpEntries(listed, {
     servers: [{ name: "github", scope: "global" }],
     held: [
-      { name: "proj", scope: "project", problem: "waiting for your yes", waiting: true },
+      { name: "proj", scope: "project", problem: "waiting for your answer", waiting: true },
       { name: "web", scope: "global", problem: "needs $TOKEN" },
     ],
     replaced: ["github"],
@@ -86,7 +86,7 @@ test("shared servers group first: the agent's row when it lists one, else what w
   expect(entries.map((entry) => [entry.id, entry.group, entry.row.state, entry.problem])).toEqual([
     ["shared:web", "shared", "off", "needs $TOKEN"],
     ["shared:github", "shared", "connected", null],
-    ["shared:proj", "shared", "off", "waiting for your yes"],
+    ["shared:proj", "shared", "off", "waiting for your answer"],
     ["replaced:github", "other", "off", "off · replaced by the shared github"],
   ])
 })

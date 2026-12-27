@@ -294,7 +294,7 @@ export function ResumeDialog(props: { sessions: ResumeSessions; onClose: () => v
         if (entries() === null) return "Reading the sessions…"
         if (failed()) return "Couldn't read the sessions."
         if (looked() !== null) return "Searching the chats…"
-        return text === "" ? "No sessions in this project." : `No sessions match "${text}".`
+        return text === "" ? "No sessions in this folder." : `No sessions match "${text}".`
       }}
     />
   )

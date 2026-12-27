@@ -140,7 +140,7 @@ function leftSpans(state: NoticeState): Span[] {
   if (state.asking) return []
   if (live && state.goingBack) return [{ text: "Going back in the chat…", fg: theme.muted }]
   if (live && state.compacting !== null) return [{ text: `Compacting chat… ${state.compacting}s`, fg: theme.muted }]
-  if (state.readOnly !== null) return [{ text: `${state.readOnly} · read-only transcript`, fg: theme.muted }]
+  if (state.readOnly !== null) return [{ text: `${state.readOnly} · read-only chat`, fg: theme.muted }]
   if (live) return state.status === "starting" ? [startingNotice(state.agent)] : []
   const replay = state.replay
   if (replay === null) return []

@@ -22,8 +22,8 @@ export type Handover = {
 }
 
 const WAITING: Record<Exclude<TrustState, "trusted">, string> = {
-  new: "waiting for your yes",
-  changed: "changed · waiting for your yes",
+  new: "waiting for your answer",
+  changed: "changed · waiting for your answer",
   refused: "off · you said no",
   folder: "off · you have not trusted this folder",
 }
