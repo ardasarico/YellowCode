@@ -1,10 +1,29 @@
-The opencode and cursor themes in this folder take their colors from the themes of the same names in opencode
-(https://github.com/anomalyco/opencode), used under the MIT License below. YellowCode is not affiliated with opencode
-or with Cursor; each name says which look the theme follows.
+The themes in this folder take their colors from the projects below, each used under the MIT License at the end of this
+file. Some colors are mixed from a project's own, or moved toward its text color where they were hard to read.
+YellowCode is not affiliated with any of them, nor with Cursor; each name says which look the theme follows.
+
+opencode, cursor  The themes of the same names in opencode, https://github.com/anomalyco/opencode
+                  Copyright (c) 2025 opencode
+catppuccin        https://github.com/catppuccin/palette
+                  Copyright (c) 2021 Catppuccin
+dracula           https://github.com/dracula/dracula-theme and https://github.com/dracula/visual-studio-code
+                  Copyright (c) 2023 Dracula Theme
+                  Copyright (c) 2016 Dracula Theme
+flexoki           https://github.com/kepano/flexoki
+                  Copyright (c) 2023 Steph Ango
+github            https://github.com/primer/primitives and https://github.com/primer/github-vscode-theme
+                  Copyright (c) 2018 GitHub Inc.
+                  Copyright (c) 2020 Primer
+gruvbox           https://github.com/morhetz/gruvbox by morhetz, whose README names the MIT/X11 license
+nord              https://github.com/nordtheme/nord and https://github.com/nordtheme/visual-studio-code
+                  Copyright (c) 2016-present Sven Greb <development@svengreb.de> (https://www.svengreb.de)
+rose-pine         https://github.com/rose-pine/palette and https://github.com/rose-pine/vscode
+                  Copyright (c) mvllow
+                  Copyright (c) 2021 Rosé Pine
+tokyo-night       https://github.com/enkia/tokyo-night-vscode-theme
+                  Copyright (c) 2018-present Enkia
 
 MIT License
-
-Copyright (c) 2025 opencode
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

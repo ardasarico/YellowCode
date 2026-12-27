@@ -1,0 +1,54 @@
+{
+  "name": "Flexoki",
+  "credit": "Colors from Flexoki (https://github.com/kepano/flexoki), Copyright (c) 2023 Steph Ango, MIT License: https://github.com/ardasarico/YellowCode/blob/main/official/themes/NOTICE.txt",
+  "dark": {
+    "background": "#100f0f",
+    "text": "#cecdc3",
+    "muted": "#878580",
+    "frame": "#403e3c",
+    "accent": "#3aa99f",
+    "warning": "#da702c",
+    "error": "#d14d41",
+    "band": "#1c1b1a",
+    "tile": "#282726",
+    "selection": "#343331",
+    "diffAdd": "#252d09",
+    "diffDel": "#3e1715",
+    "diffAddText": "#879a39",
+    "diffDelText": "#d14d41",
+    "agents": ["#4385be", "#8b7ec8", "#879a39", "#d0a215", "#ce5d97"],
+    "syntax": {
+      "keyword": "#879a39",
+      "string": "#3aa99f",
+      "number": "#8b7ec8",
+      "function": "#da702c",
+      "type": "#d0a215",
+      "comment": "#878580"
+    }
+  },
+  "light": {
+    "background": "#fffcf0",
+    "text": "#100f0f",
+    "muted": "#6f6e69",
+    "frame": "#cecdc3",
+    "accent": "#24837b",
+    "warning": "#bc5215",
+    "error": "#af3029",
+    "band": "#f2f0e5",
+    "tile": "#e6e4d9",
+    "selection": "#dad8ce",
+    "diffAdd": "#dde2b2",
+    "diffDel": "#ffe1d5",
+    "diffAddText": "#66800b",
+    "diffDelText": "#af3029",
+    "agents": ["#205ea6", "#5e409d", "#66800b", "#ad8301", "#a02f6f"],
+    "syntax": {
+      "keyword": "#66800b",
+      "string": "#24837b",
+      "number": "#5e409d",
+      "function": "#bc5215",
+      "type": "#ad8301",
+      "comment": "#6f6e69"
+    }
+  }
+}

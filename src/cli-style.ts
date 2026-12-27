@@ -53,3 +53,25 @@ export function live() {
     },
   }
 }
+
+let stdin: AsyncIterator<Uint8Array> | undefined
+let buffered = ""
+const decoder = new TextDecoder()
+
+// Reads one line from stdin. Only y or yes is yes; a closed stdin is no.
+export async function ask(question: string): Promise<boolean> {
+  process.stdout.write(`  ${question} ${dim("[y/N]")} `)
+  const chunks = (stdin ??= Bun.stdin.stream()[Symbol.asyncIterator]())
+  while (!buffered.includes("\n")) {
+    // oxlint-disable-next-line no-await-in-loop -- the line arrives in chunks
+    const chunk = await chunks.next()
+    if (chunk.done) break
+    buffered += decoder.decode(chunk.value, { stream: true })
+  }
+  const end = buffered.indexOf("\n")
+  const line = end === -1 ? buffered : buffered.slice(0, end)
+  buffered = end === -1 ? "" : buffered.slice(end + 1)
+  // A typed answer is echoed by the terminal; a piped one is not.
+  if (!process.stdin.isTTY) process.stdout.write(`${line}\n`)
+  return /^(y|yes)$/i.test(line.trim())
+}

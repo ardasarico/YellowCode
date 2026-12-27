@@ -1,0 +1,54 @@
+{
+  "name": "Tokyo Night",
+  "credit": "Colors from Tokyo Night (https://github.com/enkia/tokyo-night-vscode-theme), Copyright (c) 2018-present Enkia, MIT License: https://github.com/ardasarico/YellowCode/blob/main/official/themes/NOTICE.txt",
+  "dark": {
+    "background": "#1a1b26",
+    "text": "#c0caf5",
+    "muted": "#7f84a2",
+    "frame": "#363b54",
+    "accent": "#7aa2f7",
+    "warning": "#e0af68",
+    "error": "#f7768e",
+    "band": "#16161e",
+    "tile": "#202330",
+    "selection": "#2b2f40",
+    "diffAdd": "#223743",
+    "diffDel": "#41252d",
+    "diffAddText": "#73daca",
+    "diffDelText": "#f7768e",
+    "agents": ["#7dcfff", "#bb9af7", "#9ece6a", "#e0af68", "#7aa2f7"],
+    "syntax": {
+      "keyword": "#bb9af7",
+      "string": "#9ece6a",
+      "number": "#ff9e64",
+      "function": "#7aa2f7",
+      "type": "#0db9d7",
+      "comment": "#51597d"
+    }
+  },
+  "light": {
+    "background": "#e6e7ed",
+    "text": "#343b59",
+    "muted": "#707280",
+    "frame": "#c1c2c7",
+    "accent": "#2959aa",
+    "warning": "#8f5e15",
+    "error": "#bd4040",
+    "band": "#dcdee3",
+    "tile": "#d6d8df",
+    "selection": "#cfd1db",
+    "diffAdd": "#c1d8db",
+    "diffDel": "#e6ced2",
+    "diffAddText": "#33635c",
+    "diffDelText": "#8c4351",
+    "agents": ["#006c86", "#65359d", "#385f0d", "#8f5e15", "#2959aa"],
+    "syntax": {
+      "keyword": "#65359d",
+      "string": "#385f0d",
+      "number": "#965027",
+      "function": "#2959aa",
+      "type": "#006c86",
+      "comment": "#888b94"
+    }
+  }
+}

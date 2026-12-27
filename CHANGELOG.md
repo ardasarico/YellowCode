@@ -2,6 +2,11 @@
 
 ## 0.9.2
 
+### Added
+
+- Eight themes on the theme list: Catppuccin, Dracula, Flexoki, GitHub, Gruvbox, Nord, Rosé Pine and Tokyo Night. Add one
+  in `/theme` or with `yellowcode theme add <id>`.
+
 ### Changed
 
 - A video in the chat shows its first frame, with its length and size under it. Enter or a click plays it in the large
@@ -11,6 +16,7 @@
 
 ### Fixed
 
+- `yellowcode theme add` asks before it replaces a theme file of your own that has the same name.
 - A subagent on a model your session's own provider has runs there. A Claude Code session that asked for
   `claude-opus-5-6` was offered only Grok Build's. Say the provider, or name the model with `@`, to run it on another.
 - The large view of an image or a video is no longer empty in a terminal that does not tell its colors.

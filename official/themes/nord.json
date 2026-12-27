@@ -1,0 +1,29 @@
+{
+  "name": "Nord",
+  "credit": "Colors from Nord (https://github.com/nordtheme/nord), Copyright (c) 2016-present Sven Greb, MIT License: https://github.com/ardasarico/YellowCode/blob/main/official/themes/NOTICE.txt",
+  "dark": {
+    "background": "#2e3440",
+    "text": "#d8dee9",
+    "muted": "#97a0b4",
+    "frame": "#4c566a",
+    "accent": "#88c0d0",
+    "warning": "#ebcb8b",
+    "error": "#bf616a",
+    "band": "#353b49",
+    "tile": "#3b4252",
+    "selection": "#434c5e",
+    "diffAdd": "#45504f",
+    "diffDel": "#523f4b",
+    "diffAddText": "#a3be8c",
+    "diffDelText": "#c5808a",
+    "agents": ["#8fbcbb", "#b48ead", "#a3be8c", "#d08770", "#81a1c1"],
+    "syntax": {
+      "keyword": "#81a1c1",
+      "string": "#a3be8c",
+      "number": "#b48ead",
+      "function": "#88c0d0",
+      "type": "#8fbcbb",
+      "comment": "#616e88"
+    }
+  }
+}

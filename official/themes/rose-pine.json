@@ -1,0 +1,54 @@
+{
+  "name": "Rosé Pine",
+  "credit": "Colors from Rosé Pine (https://github.com/rose-pine/palette), Copyright (c) mvllow, MIT License: https://github.com/ardasarico/YellowCode/blob/main/official/themes/NOTICE.txt",
+  "dark": {
+    "background": "#191724",
+    "text": "#e0def4",
+    "muted": "#908caa",
+    "frame": "#3b384b",
+    "accent": "#c4a7e7",
+    "warning": "#f6c177",
+    "error": "#eb6f92",
+    "band": "#1f1d2e",
+    "tile": "#26233a",
+    "selection": "#333041",
+    "diffAdd": "#313844",
+    "diffDel": "#3f2738",
+    "diffAddText": "#9ccfd8",
+    "diffDelText": "#eb6f92",
+    "agents": ["#9ccfd8", "#ebbcba", "#31748f", "#f6c177", "#c4a7e7"],
+    "syntax": {
+      "keyword": "#31748f",
+      "string": "#f6c177",
+      "number": "#ebbcba",
+      "function": "#eb6f92",
+      "type": "#9ccfd8",
+      "comment": "#6e6a86"
+    }
+  },
+  "light": {
+    "background": "#faf4ed",
+    "text": "#464261",
+    "muted": "#797593",
+    "frame": "#cec8cd",
+    "accent": "#907aa9",
+    "warning": "#b98242",
+    "error": "#b4637a",
+    "band": "#f3ede8",
+    "tile": "#ede7e4",
+    "selection": "#e4dfdd",
+    "diffAdd": "#d9e1dd",
+    "diffDel": "#eddad8",
+    "diffAddText": "#538493",
+    "diffDelText": "#b4637a",
+    "agents": ["#56949f", "#d7827e", "#286983", "#ea9d34", "#907aa9"],
+    "syntax": {
+      "keyword": "#286983",
+      "string": "#ea9d34",
+      "number": "#d7827e",
+      "function": "#b4637a",
+      "type": "#56949f",
+      "comment": "#9893a5"
+    }
+  }
+}

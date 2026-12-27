@@ -1,6 +1,14 @@
 {
   "themes": [
     { "id": "opencode", "name": "opencode", "author": "ardasarico", "file": "official/themes/opencode.json" },
-    { "id": "cursor", "name": "Cursor", "author": "ardasarico", "file": "official/themes/cursor.json" }
+    { "id": "cursor", "name": "Cursor", "author": "ardasarico", "file": "official/themes/cursor.json" },
+    { "id": "catppuccin", "name": "Catppuccin", "author": "ardasarico", "file": "official/themes/catppuccin.json" },
+    { "id": "dracula", "name": "Dracula", "author": "ardasarico", "file": "official/themes/dracula.json" },
+    { "id": "flexoki", "name": "Flexoki", "author": "ardasarico", "file": "official/themes/flexoki.json" },
+    { "id": "github", "name": "GitHub", "author": "ardasarico", "file": "official/themes/github.json" },
+    { "id": "gruvbox", "name": "Gruvbox", "author": "ardasarico", "file": "official/themes/gruvbox.json" },
+    { "id": "nord", "name": "Nord", "author": "ardasarico", "file": "official/themes/nord.json" },
+    { "id": "rose-pine", "name": "Rosé Pine", "author": "ardasarico", "file": "official/themes/rose-pine.json" },
+    { "id": "tokyo-night", "name": "Tokyo Night", "author": "ardasarico", "file": "official/themes/tokyo-night.json" }
   ]
 }

@@ -1,6 +1,6 @@
 // The theme list, themes.json in this repo, and the themes it names. A theme is colors and no code, so the files are
 // read from main and checked with the theme format instead of being pinned to a commit like a mod.
-import { existsSync, mkdirSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { z } from "zod"
 import { parseJson } from "../json.ts"
@@ -47,8 +47,13 @@ export async function fetchThemeList(): Promise<Fetched<ListedTheme[]>> {
   return { ok: false, problem: `themes.json: ${issue?.path.join(".") || "list"}: ${issue?.message ?? "invalid"}` }
 }
 
-// Saves a listed theme in the themes folder, once its file reads as a theme the user can pick.
-export async function addTheme(theme: ListedTheme, folder = homePath("themes")): Promise<Fetched<"added" | "updated">> {
+// Saves a listed theme in the themes folder, once its file reads as a theme the user can pick. A file of that name may be
+// the user's own, so one with other contents is replaced only when `replace` says so.
+export async function addTheme(
+  theme: ListedTheme,
+  folder = homePath("themes"),
+  replace: () => Promise<boolean> = () => Promise.resolve(false),
+): Promise<Fetched<"added" | "updated">> {
   if (theme.id === "terminal" || BUILT_IN_THEMES.some(({ id }) => id === theme.id))
     return { ok: false, problem: `${theme.id} is a built-in theme` }
   const fetched = await fetchJson(raw(theme.file), theme.id)
@@ -58,6 +63,8 @@ export async function addTheme(theme: ListedTheme, folder = homePath("themes")):
   const path = join(folder, `${theme.id}.json`)
   const had = existsSync(path)
   try {
+    if (had && readFileSync(path, "utf8") !== fetched.value.text && !(await replace()))
+      return { ok: false, problem: `${theme.id}.json was not replaced` }
     mkdirSync(folder, { recursive: true, mode: 0o700 })
     writeFileSync(path, fetched.value.text)
   } catch (error) {

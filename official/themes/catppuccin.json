@@ -1,0 +1,54 @@
+{
+  "name": "Catppuccin",
+  "credit": "Colors from Catppuccin (https://github.com/catppuccin/palette), Copyright (c) 2021 Catppuccin, MIT License: https://github.com/ardasarico/YellowCode/blob/main/official/themes/NOTICE.txt",
+  "dark": {
+    "background": "#1e1e2e",
+    "text": "#cdd6f4",
+    "muted": "#9399b2",
+    "frame": "#45475a",
+    "accent": "#cba6f7",
+    "warning": "#f9e2af",
+    "error": "#f38ba8",
+    "band": "#181825",
+    "tile": "#313244",
+    "selection": "#313244",
+    "diffAdd": "#364143",
+    "diffDel": "#443244",
+    "diffAddText": "#a6e3a1",
+    "diffDelText": "#f38ba8",
+    "agents": ["#94e2d5", "#f5c2e7", "#a6e3a1", "#fab387", "#89b4fa"],
+    "syntax": {
+      "keyword": "#cba6f7",
+      "string": "#a6e3a1",
+      "number": "#fab387",
+      "function": "#89b4fa",
+      "type": "#f9e2af",
+      "comment": "#9399b2"
+    }
+  },
+  "light": {
+    "background": "#eff1f5",
+    "text": "#4c4f69",
+    "muted": "#6c6f85",
+    "frame": "#bcc0cc",
+    "accent": "#8839ef",
+    "warning": "#ba7e30",
+    "error": "#d20f39",
+    "band": "#e6e9ef",
+    "tile": "#dce0e8",
+    "selection": "#ccd0da",
+    "diffAdd": "#d0e2d1",
+    "diffDel": "#ebd1db",
+    "diffAddText": "#438c3b",
+    "diffDelText": "#d20f39",
+    "agents": ["#179299", "#ea76cb", "#40a02b", "#fe640b", "#1e66f5"],
+    "syntax": {
+      "keyword": "#8839ef",
+      "string": "#40a02b",
+      "number": "#fe640b",
+      "function": "#1e66f5",
+      "type": "#df8e1d",
+      "comment": "#7c7f93"
+    }
+  }
+}

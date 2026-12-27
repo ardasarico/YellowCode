@@ -18,12 +18,15 @@ quickest way to start. Give your copy a new file name: a file named like a built
 The theme list is [`themes.json`](../themes.json) in this repo, and the themes it names are in
 [`official/themes/`](../official/themes).
 
-| Command                     | What it does                                                              |
-| --------------------------- | ------------------------------------------------------------------------- |
-| `yellowcode theme add <id>` | Downloads a listed theme into your themes folder. Run it again to update. |
-| `yellowcode theme list`     | Lists the themes on the list, and says which ones you have added.         |
+| Command                     | What it does                                                                                                              |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `yellowcode theme add <id>` | Downloads a listed theme into your themes folder. Run it again to update; it asks before it replaces a file that differs. |
+| `yellowcode theme list`     | Lists the themes on the list, and says which ones you have added.                                                         |
 
 `/theme` shows the listed themes you do not have under Available; Enter on one downloads it and switches to it.
+
+Most listed themes follow a well-known one, such as Catppuccin or Nord. Where their colors come from, and the licenses, is
+in [`NOTICE.txt`](../official/themes/NOTICE.txt).
 
 A listed theme is checked against the format below before it is saved. The list is read from GitHub only when you run
 one of these commands or open `/theme`.
@@ -64,7 +67,8 @@ one of these commands or open `/theme`.
 `name` is what the pickers show. `dark` is used when the terminal has a dark background and `light`, which has the same
 keys, when it has a light one. A theme may give only one of them; it is then used on every terminal.
 
-Every key is required, every color is a `#rrggbb` hex string, and `agents` needs at least one color:
+Every key below is required, every color is a `#rrggbb` hex string, and `agents` needs at least one color. Other keys are
+ignored, so a file can name its source in one, as the listed themes do in `credit`.
 
 | Key           | Used for                                                                                    |
 | ------------- | ------------------------------------------------------------------------------------------- |
