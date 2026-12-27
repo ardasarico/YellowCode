@@ -38,6 +38,8 @@ export type SidebarProps = {
   // The session's MCP servers; null before the agent lists them.
   servers: McpServerRow[] | null
   caps: Pick<Capabilities, "limits" | "cost">
+  // The next message goes to another provider, which this usage says nothing about.
+  switching: boolean
   width: number
   overlay: boolean
   resizing: boolean
@@ -540,7 +542,9 @@ export function Sidebar(props: SidebarProps) {
           </For>
         </scrollbox>
         <For each={zoneSections("usage")}>{(section) => <BareSection section={section} width={inner()} />}</For>
-        <Usage session={props.session} model={props.model} caps={props.caps} width={inner()} now={now()} />
+        <Show when={!props.switching}>
+          <Usage session={props.session} model={props.model} caps={props.caps} width={inner()} now={now()} />
+        </Show>
         <For each={zoneSections("bottom")}>
           {(section) => <ModSection section={section} width={inner()} above={SECTION_GAP} below={0} />}
         </For>

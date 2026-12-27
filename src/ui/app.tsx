@@ -2639,6 +2639,7 @@ export function App(props: AppProps) {
               model={settings.model ?? props.model()}
               servers={withHeld(props.lists().mcp ?? null, props.shared?.())}
               caps={props.caps}
+              switching={models.pending() !== null}
               width={shownWidth()}
               overlay={sidebar() === "overlay"}
               resizing={resizing()}
