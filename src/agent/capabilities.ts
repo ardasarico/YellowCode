@@ -45,6 +45,8 @@ export type Capabilities = {
   // Thinking can be shown or left out per session.
   thinking: boolean
   rename: boolean
+  // A command takes the chat that moved here from another provider along.
+  chatWithCommand?: true
   // The agent titles its sessions itself; otherwise YellowCode does.
   titles: "agent" | "none"
   // False: YellowCode's titler does not ask this agent's model, as each answer counts against the limit and can stay in

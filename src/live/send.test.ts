@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 import type { Agent, Prompt } from "../agent/agent.ts"
 import type { AgentEvent } from "../agent/events.ts"
+import { commandRow } from "../agent/lists.ts"
 import { createSession } from "../session/session.ts"
 import type { Live } from "./live.ts"
 import { createSends } from "./send.ts"
@@ -22,12 +23,18 @@ const TURN_END: AgentEvent = {
 }
 
 // A session with two answered prompts, rewound to before the second: what sends go through, with a fake agent.
-function rewound({ takesShells = false, clears = false, cleared = (_typed: string) => {} } = {}) {
+function rewound({
+  takesShells = false,
+  clears = false,
+  cleared = (_typed: string) => {},
+  chatWithCommand = false,
+  takesCommands = false,
+} = {}) {
   const store = createSession()
   const sent: Prompt[] = []
-  const agent: Pick<Agent, "session" | "send"> & { caps: { queue: boolean } } = {
+  const agent: Pick<Agent, "session" | "send"> & { caps: { queue: boolean; chatWithCommand: boolean } } = {
     session: { agent: "claude", id: "s1" },
-    caps: { queue: true },
+    caps: { queue: true, chatWithCommand },
     send: (prompt) => {
       sent.push(prompt)
       return Promise.resolve({ ok: true, note: null })
@@ -35,7 +42,7 @@ function rewound({ takesShells = false, clears = false, cleared = (_typed: strin
   }
   /* oxlint-disable typescript/no-unsafe-type-assertion */
   // SAFETY: the sends read no more of a Live than this.
-  const live = { runner: { takesShells, clears }, agent, store, hooks: {} } as Live
+  const live = { runner: { takesShells, clears, takesCommands }, agent, store, hooks: {} } as Live
   /* oxlint-enable typescript/no-unsafe-type-assertion */
   let released = 0
   const sends = createSends({
@@ -156,6 +163,22 @@ test("what a session carries goes out once with the first message, and not after
     await settle()
     expect(sent[1]?.context ?? "").not.toContain("the copy's note")
   }
+})
+
+test("a command takes what the session carries along where the agent can, and a path is no command", async () => {
+  const commands = ["fix", "compact"].map((name) => commandRow(name, ""))
+  const taken = async (chatWithCommand: boolean, typed: string[], takesCommands = false) => {
+    const { store, sends, sent, type } = rewound({ chatWithCommand, takesCommands })
+    if (!takesCommands) store.event({ type: "lists", lists: { commands }, at: 0 })
+    sends.carry({ store, handoff: { textFor: () => "the older chat", images: [] } })
+    for (const text of typed) type(text)
+    await settle()
+    return sent.map((prompt) => prompt.context !== null)
+  }
+  expect(await taken(true, ["/compact", "/fix 12", "more"])).toEqual([false, true, false])
+  expect(await taken(true, ["/clear", "/fix 12", "more"], true)).toEqual([false, true, false])
+  expect(await taken(false, ["/fix 12", "/tmp/a.ts is broken"])).toEqual([false, true])
+  expect(await taken(false, ["/no-such-command"])).toEqual([true])
 })
 
 test("a rewind to the first prompt after a switch gives the agent the moved chat again", async () => {

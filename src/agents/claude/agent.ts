@@ -16,6 +16,7 @@ import type { AgentEvent } from "../../agent/events.ts"
 import type { ModeId, Outcome, PromptId } from "../../agent/ids.ts"
 import type { ModelRow } from "../../agent/lists.ts"
 import type { SessionEntry, SessionRef } from "../../agent/sessions.ts"
+import { startsCommand } from "../../input/commands.ts"
 import { log } from "../../log/log.ts"
 import { projectKey } from "../../project-key.ts"
 import {
@@ -528,14 +529,17 @@ function startClaude(options: StartOptions, store: SessionStore, bridge: Bridge)
       const shells = [...heldShells, ...prompt.shells]
       heldReplies = null
       heldShells = []
-      const command = prompt.to === null && prompt.text.startsWith("/")
+      const command = prompt.to === null && startsCommand(prompt.text)
       if (command) {
         if (replies.length > 0) heldReplies = { conversation, replies }
         heldShells = shells
       }
       const told = command ? [] : [...(prompt.context === null ? [] : [prompt.context]), ...replies.map(keptReply)]
       const after = command ? [] : shells.map((shell) => shellContext(shell.command, shell.output))
-      const { sent } = promptLines(promptText(prompt), prompt.images, prompt.id, told, after)
+      const sent =
+        command && prompt.context !== null
+          ? userMessage(prompt.text, prompt.images, prompt.id, prompt.context)
+          : promptLines(promptText(prompt), prompt.images, prompt.id, told, after).sent
       if (live.source.send(sent)) return Promise.resolve(ok)
       return Promise.resolve({ ok: false, problem: "Claude Code stopped before the message went out" })
     },

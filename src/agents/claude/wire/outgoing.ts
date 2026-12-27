@@ -7,16 +7,18 @@ export type OutgoingImage = {
   base64: string
 }
 
-// A uuid makes claude report when a message sent during a turn is taken in (command_lifecycle).
-export function userMessage(text: string, images: OutgoingImage[] = [], uuid?: string): string {
+// A uuid makes claude report when a message sent during a turn is taken in (command_lifecycle). `ahead` goes before a
+// command, which claude finds only at the start of the last block.
+export function userMessage(text: string, images: OutgoingImage[] = [], uuid?: string, ahead?: string): string {
   const content =
-    images.length === 0
+    images.length === 0 && ahead === undefined
       ? text
       : [
           ...images.map((image) => ({
             type: "image",
             source: { type: "base64", media_type: image.mediaType, data: image.base64 },
           })),
+          ...(ahead === undefined ? [] : [{ type: "text", text: ahead }]),
           { type: "text", text },
         ]
   return JSON.stringify({ type: "user", parent_tool_use_id: null, uuid, message: { role: "user", content } })

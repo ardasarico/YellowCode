@@ -2,7 +2,9 @@ import { expect, test } from "bun:test"
 import { mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { buildHandoff } from "../../session/handoff.ts"
 import { createSession, loadHistory, type SessionStore } from "../../session/session.ts"
+import type { Item } from "../../session/types.ts"
 import { parse } from "./wire/parse.ts"
 import { shellContext } from "./wire/outgoing.ts"
 import { activeNodes } from "../../ui/agents/tree.ts"
@@ -398,4 +400,24 @@ test("a killed note marks its agent as stopped by the user, a stopped one does n
   loadHistory(session, (await readTranscript(path)).events)
   expect(session.state.byId.t1).toMatchObject({ agent: { state: "stopped", stoppedByUser: true } })
   expect(session.state.byId.t2).toMatchObject({ agent: { state: "stopped", stoppedByUser: false } })
+})
+
+test("a chat that moved here ahead of a command reads back, from either place claude keeps it in", async () => {
+  const older: Item = { kind: "user", id: "u", text: "the cat is Tekir", images: [], to: null, queue: null }
+  const handoff = buildHandoff({ items: ["u"], byId: { u: older }, rewound: null }, 100_000, "")
+  const fix = command("fix", "12")
+  const ahead = (text: string) => ({
+    role: "user",
+    content: [handoff.textFor(0), text].map((one) => ({ type: "text", text: one })),
+  })
+  const files = [
+    [fix, { type: "user", isMeta: true, message: ahead("Fix the issue.") }],
+    [{ type: "user", message: ahead(fix.message.content) }],
+  ]
+  for (const entries of files) {
+    // oxlint-disable-next-line no-await-in-loop
+    const session = await opened(entries)
+    expect(rows(session)).toEqual(["user /fix 12"])
+    expect(session.state.moved?.length).toBe(1)
+  }
 })

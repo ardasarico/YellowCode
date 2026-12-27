@@ -23,6 +23,7 @@ export const CODEX_CAPS: Capabilities = {
   extraEffort: null,
   thinking: true,
   rename: true,
+  chatWithCommand: true,
   titles: "none",
   context: "total",
   usageReport: false,

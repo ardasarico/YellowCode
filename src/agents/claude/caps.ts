@@ -27,6 +27,7 @@ export const CLAUDE_CAPS: Capabilities = {
   extraEffort: "ultracode",
   thinking: true,
   rename: true,
+  chatWithCommand: true,
   titles: "none",
   context: "categories",
   usageReport: true,

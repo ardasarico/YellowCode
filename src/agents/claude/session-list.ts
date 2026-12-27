@@ -109,7 +109,9 @@ function promptOf(line: Line): string | null {
   const content = line.message?.content
   if (typeof content === "string") return listPrompt(content)
   if (!content || content.some((block) => block.type === "tool_result")) return null
-  const text = content.find((block) => block.type === "text")?.text
+  // The chat that moved here stands in a block of its own ahead of a command.
+  const texts = content.flatMap((block) => (block.type === "text" ? [block.text ?? ""] : []))
+  const text = texts.find((one) => withoutHandoff(one) !== "") ?? texts[0]
   if (text?.trim()) return listPrompt(text)
   const images = content.filter((block) => block.type === "image")
   if (images.length > 0) return images.map((_, index) => `[Image ${index + 1}]`).join(" ")

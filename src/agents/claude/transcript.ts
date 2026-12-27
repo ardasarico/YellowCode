@@ -3,6 +3,7 @@ import type { AgentEvent } from "../../agent/events.ts"
 import type { HistoryCursor, HistoryPage } from "../../agent/sessions.ts"
 import { log } from "../../log/log.ts"
 import { parseJson } from "../../json.ts"
+import { withoutHandoff } from "../../session/handoff.ts"
 import { interruptRequest } from "./wire/outgoing.ts"
 import type { SourceEvent } from "./connection/source.ts"
 import { readLinesBackward } from "./reverse-lines.ts"
@@ -121,6 +122,21 @@ function notification(text: string, at: number): SourceEvent[] {
     ...ended.map((message) => ({ dir: "in" as const, line: JSON.stringify(message), at })),
     { dir: "in", line: REQUESTING, at },
   ]
+}
+
+// The chat that moved here, where it went out in a block of its own ahead of a command. claude keeps the two in one entry,
+// or puts the block in the entry with the command's own text.
+function movedAhead(entry: Entry): { chat: Entry; rest: Entry } | null {
+  const content = entry.message?.content
+  if (entry.type !== "user" || typeof content !== "object") return null
+  const end = 1 + content.findIndex(({ text }) => text !== undefined && text !== "" && withoutHandoff(text) === "")
+  if (end === 0 || end === content.length) return null
+  const [first, ...more] = content.slice(end)
+  const rest = more.length === 0 && first?.text !== undefined ? first.text : content.slice(end)
+  return {
+    chat: { ...entry, uuid: undefined, isMeta: false, message: { ...entry.message, content: content.slice(0, end) } },
+    rest: { ...entry, message: { ...entry.message, content: rest } },
+  }
 }
 
 function toEvents(entry: Entry): SourceEvent[] {
@@ -279,8 +295,14 @@ export async function readTranscript(path: string, cursor?: TranscriptCursor): P
   let prompts = 0
   // The entry walked before this one was the output of a command claude ran itself.
   let afterOutput = false
+  // The chat that moved here comes before all that was said here.
+  const moved: SourceEvent[] = []
+  const read = () => inOrder([...events, ...moved], last)
   for await (const { line, offset } of readLinesBackward(path, cursor?.offset ?? Bun.file(path).size)) {
-    const entry = wanted === null ? leafEntry(line) : wantedEntry(line, wanted)
+    const found = wanted === null ? leafEntry(line) : wantedEntry(line, wanted)
+    const ahead = found && movedAhead(found)
+    if (ahead) moved.push(...toEvents(ahead.chat))
+    const entry = ahead?.rest ?? found
     if (entry === null) {
       if (wanted === null || !(line.includes('"tool_result"') || line.includes('"type":"assistant"'))) continue
       const side = parseEntry(line)
@@ -309,14 +331,14 @@ export async function readTranscript(path: string, cursor?: TranscriptCursor): P
     if (isToolResult(entry)) resultsAt = events.length
     else if (taken.some((event) => event.dir === "out")) resultsAt = null
     wanted = (isCompactBoundary(entry) ? entry.logicalParentUuid : entry.parentUuid) ?? null
-    if (wanted === null) return { events: inOrder(events, last), earlier: null }
+    if (wanted === null) return { events: read(), earlier: null }
     const prompt = taken.find((event) => event.dir === "out")
     if (prompt && ++prompts >= PART_TURNS && !isCompactCommand(prompt)) {
-      return { events: inOrder(events, last), earlier: { offset, wanted } }
+      return { events: read(), earlier: { offset, wanted } }
     }
   }
   log.warn("transcript chain is broken", { path, wanted })
-  return { events: inOrder(events, last), earlier: null }
+  return { events: read(), earlier: null }
 }
 
 const Cursor = z.object({ offset: z.number(), wanted: z.string() })

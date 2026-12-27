@@ -70,6 +70,9 @@ export function agentCommands(commands: ListedCommand[], terminalOnly: readonly 
   )
 }
 
+// Whether a message may run a command: a path such as /tmp/a.png is none.
+export const startsCommand = (text: string): boolean => /^\/[^\s/]*(?:\s|$)/.test(text)
+
 // The agent's listed command a message runs: its text starts with the command's name or an alias.
 export function commandOf(text: string, commands: ListedCommand[] = []): Prompt["command"] {
   const typed = /^\/(\S+)(?:\s+([\s\S]*))?$/.exec(text)

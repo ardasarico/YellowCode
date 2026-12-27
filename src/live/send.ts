@@ -3,7 +3,7 @@
 import { createSignal } from "solid-js"
 import type { Prompt, RestartOptions } from "../agent/agent.ts"
 import type { PromptId } from "../agent/ids.ts"
-import { commandOf } from "../input/commands.ts"
+import { commandOf, startsCommand } from "../input/commands.ts"
 import { log } from "../log/log.ts"
 import type { Capture } from "../rewind/live-rewind.ts"
 import { showEarly } from "../session/follow.ts"
@@ -73,6 +73,9 @@ function losesMoved({ store: { state }, runner }: Live): boolean {
   })
 }
 
+// Commands that start over or sum up the chat, so nothing goes along with them.
+const ALONE = new Set(["clear", "reset", "new", "compact"])
+
 export function createSends(deps: SendDeps) {
   const { live } = deps
 
@@ -135,17 +138,23 @@ export function createSends(deps: SendDeps) {
     deps.releaseRewind()
     const uuid = crypto.randomUUID()
     const { store: session } = target
-    const command = message.to === null ? commandOf(message.text, session.lists().commands) : null
+    const { takesShells, takesCommands } = target.runner
+    const { commands } = session.lists()
+    const command = message.to === null ? commandOf(message.text, commands) : null
+    // One an agent does not list is no command to it.
+    const listed = !takesCommands && commands !== undefined
+    const plain = message.to === null && command === null && (listed || !startsCommand(message.text))
     const delivery = message.delivery === "queue" && target.agent.caps.queue ? "queue" : "steer"
     // A /clear takes it along.
     if (carrying?.store === session && carrying.conversation !== session.state.conversation) carrying = null
-    const carried =
-      carrying?.store === session && message.to === null && !message.text.startsWith("/") ? carrying : null
+    // With an agent that takes nothing ahead of a command, it waits for the next message without one.
+    const named = command?.name ?? (takesCommands ? /^\/(\S+)/.exec(message.text)?.[1] : undefined)
+    const along =
+      plain || (message.to === null && named !== undefined && target.agent.caps.chatWithCommand && !ALONE.has(named))
+    const carried = carrying?.store === session && along ? carrying : null
     if (carried) carrying = null
-    const { takesShells } = target.runner
     const told = carried ? [carried.handoff.textFor(message.images.length)] : []
-    const broken =
-      message.to === null && !message.text.startsWith("/") ? brokenImagesNote(lastReply(session), deps.cwd) : null
+    const broken = plain ? brokenImagesNote(lastReply(session), deps.cwd) : null
     const ahead = [
       ...told,
       ...(takesShells || shells.length === 0 ? [] : [shellsText(shells)]),
@@ -351,7 +360,7 @@ export function createSends(deps: SendDeps) {
     // hears their replies again.
     const kept = steps ? keptReplies(session.state) : []
     // A command has to start its message, so the `!` commands stay here for the next one.
-    if (message.to === null && message.text.startsWith("/")) return sendPrompt(target, message, giveBack, kept)
+    if (message.to === null && startsCommand(message.text)) return sendPrompt(target, message, giveBack, kept)
     const shells = untoldShells?.session === session ? untoldShells.shells : []
     untoldShells = null
     sendPrompt(target, message, giveBack, kept, shells)

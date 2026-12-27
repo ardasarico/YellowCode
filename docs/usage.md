@@ -569,6 +569,9 @@ the chat moves there as text with your next message:
 - When the chat is too long for the new model, the oldest messages are left out. The first one stays, cut short where it
   would leave less than half of the room to the newest.
 
+On Claude Code and Codex, a `/command` sent first takes the chat along. The other providers run a command without it, and
+the chat follows with your next message.
+
 The whole chat moves each time, however often you switch, and keeps its title. The messages that moved stay on the
 screen above a line such as `Claude Code → Codex · 12 messages moved`, and Ctrl+F and `/export` cover them. `/diff` goes
 through the turns above the line too, but `/rewind` can't go back above it. When you resume the session later, the older
