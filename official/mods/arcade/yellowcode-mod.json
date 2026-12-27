@@ -1,0 +1,9 @@
+{
+  "id": "arcade",
+  "name": "Arcade",
+  "version": "0.1.0",
+  "description": "A cat, a desert and one key to jump, for while the agent works. The game stops when the agent needs you.",
+  "api": "^1",
+  "agents": "any",
+  "entry": "index.tsx"
+}
