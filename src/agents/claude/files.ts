@@ -1,5 +1,6 @@
 import { suggestFiles } from "../../input/files.ts"
 import { log } from "../../log/log.ts"
+import { CLAUDE_HOME } from "./projects.ts"
 import { fileSuggestions } from "./wire/messages.ts"
 import { fileSuggestionsRequest } from "./wire/outgoing.ts"
 import type { Requests } from "./connection/requests.ts"
@@ -14,6 +15,8 @@ export async function claudeFiles(requests: Requests, query: string): Promise<st
     const paths = (fileSuggestions.safeParse(reply).data?.suggestions ?? [])
       .map(({ path }) => path)
       .filter((path) => path !== query)
+      // claude's own folders of skills match too, which only a typed path asks for.
+      .filter((path) => /^[/~.]/.test(query) || !path.startsWith(`${CLAUDE_HOME}/`))
     if (paths.length > 0) return paths.slice(0, FILE_ROWS)
     // claude answers nothing while its index is cold, and it finds a new file only seconds after it appears; git
     // has both (and nothing either when nothing matches).
