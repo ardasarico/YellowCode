@@ -15,22 +15,25 @@ const LONE_KEY = 400
 const REPEAT_GAP = 120
 const FREE_KEYS = new Set(["up", "down", "left", "right", "pageup", "pagedown", "escape"])
 
+// Not the time of day: that can be set back, and Enter would then stay shut until it has caught up.
+export const clock = { now: () => performance.now() }
+
 // When the user last typed. An Enter counts only when it ends a text: the ones after it, and after an answer, are tries
 // to answer, and would keep the asks shut for as long as they come.
-let lastTypedAt = 0
+let lastTypedAt = -Infinity
 // The same before the latest key: a handler of the latest key reads the pause before it from this.
-let typedBefore = 0
+let typedBefore = -Infinity
 // Text was typed since the last Enter or answer.
 let wrote = false
-let lastEnterAt = 0
+let lastEnterAt = -Infinity
 let heldEnter = false
-let answeredAt = 0
+let answeredAt = -Infinity
 // The hold ran out at its limit while the user went on typing at the prompt; that typing never sends.
 let rushed = false
 
 // Runs for every key before any other key handler (index.tsx registers it first).
 export function noteKey(key: KeyEvent): void {
-  const now = Date.now()
+  const now = clock.now()
   typedBefore = lastTypedAt
   if (now - lastTypedAt >= TYPING_GAP) rushed = false
   if (isEnter(key)) {
@@ -54,9 +57,9 @@ export { held }
 
 // Called as an ask is answered, so the next ask waits only ANSWER_DELAY, not for a pause in the typing.
 export function noteAnswer(): void {
-  lastTypedAt = 0
+  lastTypedAt = -Infinity
   wrote = false
-  answeredAt = Date.now()
+  answeredAt = clock.now()
 }
 
 function endHold(): void {
@@ -68,7 +71,7 @@ function endHold(): void {
 // it; at the prompt it also ends HOLD_LIMIT after the cancel.
 function settle(): void {
   clearTimeout(release)
-  const now = Date.now()
+  const now = clock.now()
   if (now - lastTypedAt >= TYPING_GAP) return endHold()
   if (!asking() && now >= holdEnds) {
     rushed = true
@@ -82,7 +85,7 @@ function settle(): void {
 // or to the next ask, where it is no answer: keys are dropped while they keep coming less than a second apart.
 // `keep` holds on to what they type, for the prompt.
 export function holdKeys(isAsking: () => boolean, keep: boolean): void {
-  const now = Date.now()
+  const now = clock.now()
   if (now - lastTypedAt >= TYPING_GAP) return
   asking = isAsking
   keeping = keep && !held()
@@ -94,7 +97,7 @@ export function holdKeys(isAsking: () => boolean, keep: boolean): void {
 // True when this key is dropped. Arrows, page keys, Esc and keys with Ctrl or Meta always act.
 export function heldKey(key: KeyEvent): boolean {
   if (!held()) return false
-  if (Date.now() - typedBefore >= TYPING_GAP) {
+  if (clock.now() - typedBefore >= TYPING_GAP) {
     endHold()
     return false
   }
@@ -107,7 +110,7 @@ export function heldKey(key: KeyEvent): boolean {
 // True while an Enter at the prompt is no send: it belongs to typing the hold let through at its limit, or is the second
 // press of a double one that answered an ask. The prompt keeps the text.
 export function rushedSubmit(): boolean {
-  return rushed || Date.now() - answeredAt < ANSWER_DELAY
+  return rushed || clock.now() - answeredAt < ANSWER_DELAY
 }
 
 export const isEnter = (key: KeyEvent) => key.name === "return" || key.name === "kpenter" || key.name === "linefeed"
@@ -143,7 +146,7 @@ type LoneAnswer = { run: () => void; undo: () => void }
 // over. Arrows, page keys, Esc and keys with Ctrl or Meta always act.
 // `writing` is true while a field of the ask takes the text.
 export function createAskKeys(options: { writing: () => boolean }) {
-  let shownAt = Date.now()
+  let shownAt = clock.now()
   let typedAt = lastTypedAt
   // The Enter that ends the text typed last is still to come.
   let open = wrote
@@ -155,13 +158,13 @@ export function createAskKeys(options: { writing: () => boolean }) {
     on(
       covered,
       (hidden) => {
-        if (!hidden) shownAt = Date.now()
+        if (!hidden) shownAt = clock.now()
       },
       { defer: true },
     ),
   )
   const keep = (text: string) => {
-    const now = Date.now()
+    const now = clock.now()
     if (band !== "" && now - typedAt >= TYPING_GAP) band += " "
     band += text
     typedAt = now
@@ -208,8 +211,8 @@ export function createAskKeys(options: { writing: () => boolean }) {
           return true
         }
       }
-      if (pressed("paste", key) && !options.writing()) typedAt = Date.now()
-      if (key.ctrl || key.meta || key.super || FREE_KEYS.has(key.name) || Date.now() - typedAt >= TYPING_GAP)
+      if (pressed("paste", key) && !options.writing()) typedAt = clock.now()
+      if (key.ctrl || key.meta || key.super || FREE_KEYS.has(key.name) || clock.now() - typedAt >= TYPING_GAP)
         return false
       if (mover !== null && text !== null) {
         if (/^[1-9]$/.test(text)) return false
@@ -218,7 +221,7 @@ export function createAskKeys(options: { writing: () => boolean }) {
       }
       if (key.name === "backspace") band = Array.from(band).slice(0, -1).join("")
       if (text !== null) keep(text)
-      else if (open || !isEnter(key)) typedAt = Date.now()
+      else if (open || !isEnter(key)) typedAt = clock.now()
       if (isEnter(key)) open = false
       return true
     },
@@ -229,7 +232,7 @@ export function createAskKeys(options: { writing: () => boolean }) {
     },
     // Called with a digit that only moves the cursor: an Enter then waits as it does after typing.
     moved(key: KeyEvent): void {
-      typedAt = Date.now()
+      typedAt = clock.now()
       open = true
       mover = textOf(key)
     },
@@ -237,7 +240,7 @@ export function createAskKeys(options: { writing: () => boolean }) {
     mayAnswer(key: KeyEvent, capital = false): boolean {
       const modified = key.ctrl || key.meta || key.option || (key.shift && !capital) || key.super || key.hyper
       const repeats = key.repeated || (isEnter(key) && heldEnter)
-      return !modified && !repeats && key.name !== "linefeed" && Date.now() - shownAt >= ANSWER_DELAY
+      return !modified && !repeats && key.name !== "linefeed" && clock.now() - shownAt >= ANSWER_DELAY
     },
     // Runs an answer given by a digit or letter, unless more text follows at once: "1 more thing" is no yes.
     alone(key: KeyEvent, answer: LoneAnswer): void {

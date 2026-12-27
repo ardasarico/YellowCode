@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, expect, setSystemTime, test } from "bun:test"
+import { afterAll, afterEach, beforeAll, expect, test } from "bun:test"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -19,6 +19,7 @@ import type { Ask } from "../session/types.ts"
 import { folderAsk } from "../trust/ask.ts"
 import { startTheme } from "../theme/theme.ts"
 import { App, type Message } from "./app.tsx"
+import { pass } from "./ask/test-clock.ts"
 import type { KnobActions } from "./models.ts"
 
 const OPENCODE_MODES: ModeRow[] = [
@@ -108,10 +109,9 @@ beforeAll(() => initSettings({ ...DEFAULT_SETTINGS, notifications: "off" }))
 afterAll(() => initSettings(DEFAULT_SETTINGS))
 
 // A band takes no answer in its first half second.
-const wait = () => setSystemTime(new Date(Date.now() + 1000))
-afterEach(() => {
-  setSystemTime()
-})
+const wait = () => pass(1000)
+// The next test's Enter is no second press of this one's.
+afterEach(wait)
 
 // A session in plan mode after its first turn, so the chat shows in place of the welcome screen.
 function planning(): SessionStore {
