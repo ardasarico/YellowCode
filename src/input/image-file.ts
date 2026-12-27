@@ -73,11 +73,13 @@ function drawSmaller(bytes: Uint8Array, side: number): { png: Uint8Array; width:
   const type = mediaTypeOf(bytes)
   if (type === null) return null
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><image xlink:href="data:${type};base64,${Buffer.from(bytes).toString("base64")}"/></svg>`
-  const { width, height } = new Resvg(svg)
+  // Loading the system fonts takes most of a second, and there is no text.
+  const font = { loadSystemFonts: false }
+  const { width, height } = new Resvg(svg, { font })
   if (!width || !height) return null
   const mode = width >= height ? "width" : "height"
   const value = Math.min(side, Math.max(width, height))
-  const drawn = new Resvg(svg, { fitTo: { mode, value } }).render()
+  const drawn = new Resvg(svg, { font, fitTo: { mode, value } }).render()
   // The decoder refuses a broken picture too, and resvg draws nothing for that one.
   return isBlank(drawn.pixels) ? null : { png: drawn.asPng(), width, height }
 }
