@@ -1894,7 +1894,7 @@ export function App(props: AppProps) {
   }
 
   const submit = ({ text, images, draft, now = false, checked = false }: Submission): boolean => {
-    if (models.choosing() || (!checked && rushedSubmit())) return false
+    if (models.choosing()) return false
     if (atMods) {
       waitNotice("A mod is still checking your last message")
       return false
@@ -2247,7 +2247,7 @@ export function App(props: AppProps) {
               : `Message ${models.nextAgent().name}`,
     model: models.pending()?.label ?? settings.model ?? props.model(),
     provider: models.promptProvider(),
-    onSubmit: submit,
+    onSubmit: (submission: Submission) => !rushedSubmit() && submit(submission),
     onQuit: pressQuit,
     onEscape: pressEscape,
     fill: fill(),

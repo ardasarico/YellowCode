@@ -11,23 +11,37 @@ const HOLD_LIMIT = 3000
 const ANSWER_DELAY = 500
 // How long a digit or letter that answers waits for more text.
 const LONE_KEY = 400
+// Enters closer together than this come from a held key, which some terminals send as one press after another.
+const REPEAT_GAP = 120
 const FREE_KEYS = new Set(["up", "down", "left", "right", "pageup", "pagedown", "escape"])
 
-let lastKeyAt = 0
-let keys = 0
-// The key that answered an ask. The keys after it go on answering asks, not typing at the prompt.
-let answerKey = -1
-// The key before the latest one: a handler of the latest key reads the pause before it from this.
-let keyBefore = 0
+// When the user last typed. An Enter counts only when it ends a text: the ones after it, and after an answer, are tries
+// to answer, and would keep the asks shut for as long as they come.
+let lastTypedAt = 0
+// The same before the latest key: a handler of the latest key reads the pause before it from this.
+let typedBefore = 0
+// Text was typed since the last Enter or answer.
+let wrote = false
+let lastEnterAt = 0
+let heldEnter = false
+let answeredAt = 0
 // The hold ran out at its limit while the user went on typing at the prompt; that typing never sends.
 let rushed = false
 
 // Runs for every key before any other key handler (index.tsx registers it first).
-export function noteKey(): void {
-  keyBefore = lastKeyAt
-  lastKeyAt = Date.now()
-  keys++
-  if (lastKeyAt - keyBefore >= TYPING_GAP) rushed = false
+export function noteKey(key: KeyEvent): void {
+  const now = Date.now()
+  typedBefore = lastTypedAt
+  if (now - lastTypedAt >= TYPING_GAP) rushed = false
+  if (isEnter(key)) {
+    heldEnter = now - lastEnterAt < REPEAT_GAP
+    lastEnterAt = now
+    if (wrote) lastTypedAt = now
+    wrote = false
+  } else if (!FREE_KEYS.has(key.name)) {
+    lastTypedAt = now
+    wrote ||= textOf(key) !== null || key.name === "backspace"
+  }
 }
 
 const [held, setHeld] = createSignal(false)
@@ -40,7 +54,9 @@ export { held }
 
 // Called as an ask is answered, so the next ask waits only ANSWER_DELAY, not for a pause in the typing.
 export function noteAnswer(): void {
-  answerKey = keys
+  lastTypedAt = 0
+  wrote = false
+  answeredAt = Date.now()
 }
 
 function endHold(): void {
@@ -48,17 +64,17 @@ function endHold(): void {
   setHeld(false)
 }
 
-// The hold ends a second after the last key. While an ask is open it ends only so, since a held key could answer
+// The hold ends a second after the typing. While an ask is open it ends only so, since a held key could answer
 // it; at the prompt it also ends HOLD_LIMIT after the cancel.
 function settle(): void {
   clearTimeout(release)
   const now = Date.now()
-  if (now - lastKeyAt >= TYPING_GAP) return endHold()
+  if (now - lastTypedAt >= TYPING_GAP) return endHold()
   if (!asking() && now >= holdEnds) {
     rushed = true
     return endHold()
   }
-  const until = asking() ? lastKeyAt + TYPING_GAP : Math.min(lastKeyAt + TYPING_GAP, holdEnds)
+  const until = asking() ? lastTypedAt + TYPING_GAP : Math.min(lastTypedAt + TYPING_GAP, holdEnds)
   release = setTimeout(settle, until - now)
 }
 
@@ -67,7 +83,7 @@ function settle(): void {
 // `keep` holds on to what they type, for the prompt.
 export function holdKeys(isAsking: () => boolean, keep: boolean): void {
   const now = Date.now()
-  if (now - lastKeyAt >= TYPING_GAP || keys === answerKey) return
+  if (now - lastTypedAt >= TYPING_GAP) return
   asking = isAsking
   keeping = keep && !held()
   holdEnds = now + HOLD_LIMIT
@@ -78,7 +94,7 @@ export function holdKeys(isAsking: () => boolean, keep: boolean): void {
 // True when this key is dropped. Arrows, page keys, Esc and keys with Ctrl or Meta always act.
 export function heldKey(key: KeyEvent): boolean {
   if (!held()) return false
-  if (Date.now() - keyBefore >= TYPING_GAP) {
+  if (Date.now() - typedBefore >= TYPING_GAP) {
     endHold()
     return false
   }
@@ -88,9 +104,10 @@ export function heldKey(key: KeyEvent): boolean {
   return dropped
 }
 
-// True while a submit belongs to typing the hold let through at its limit; the prompt keeps the text.
+// True while an Enter at the prompt is no send: it belongs to typing the hold let through at its limit, or is the second
+// press of a double one that answered an ask. The prompt keeps the text.
 export function rushedSubmit(): boolean {
-  return rushed
+  return rushed || Date.now() - answeredAt < ANSWER_DELAY
 }
 
 export const isEnter = (key: KeyEvent) => key.name === "return" || key.name === "kpenter" || key.name === "linefeed"
@@ -122,11 +139,14 @@ type LoneAnswer = { run: () => void; undo: () => void }
 // after another answer too, or the second Enter of a double press would answer an ask nobody has read. An ask that a
 // dialog covered comes into view as the dialog closes. Text that is no key of the ask, or a paste, means the user
 // writes a message and may not look: no key acts then until the typing has paused for TYPING_GAP. Typing at the prompt
-// just before the ask counts too. Arrows, page keys, Esc and keys with Ctrl or Meta always act.
+// just before the ask counts too. The Enter that ends the text belongs to it; the ones after it do not start the pause
+// over. Arrows, page keys, Esc and keys with Ctrl or Meta always act.
 // `writing` is true while a field of the ask takes the text.
 export function createAskKeys(options: { writing: () => boolean }) {
   let shownAt = Date.now()
-  let typedAt = keys === answerKey ? 0 : lastKeyAt
+  let typedAt = lastTypedAt
+  // The Enter that ends the text typed last is still to come.
+  let open = wrote
   // An answer that waits to see whether its key is the start of a text.
   let lone: { text: string | null; timer: ReturnType<typeof setTimeout>; answer: LoneAnswer } | null = null
   // The digit that only moved the cursor. It is no text to keep unless text follows at once.
@@ -145,6 +165,7 @@ export function createAskKeys(options: { writing: () => boolean }) {
     if (band !== "" && now - typedAt >= TYPING_GAP) band += " "
     band += text
     typedAt = now
+    open = true
     mover = null
   }
   // Drops the waiting answer and gives back the text of its key.
@@ -196,8 +217,9 @@ export function createAskKeys(options: { writing: () => boolean }) {
         return true
       }
       if (key.name === "backspace") band = Array.from(band).slice(0, -1).join("")
-      if (text === null) typedAt = Date.now()
-      else keep(text)
+      if (text !== null) keep(text)
+      else if (open || !isEnter(key)) typedAt = Date.now()
+      if (isEnter(key)) open = false
       return true
     },
     // Called with a key the ask has no use for.
@@ -208,12 +230,14 @@ export function createAskKeys(options: { writing: () => boolean }) {
     // Called with a digit that only moves the cursor: an Enter then waits as it does after typing.
     moved(key: KeyEvent): void {
       typedAt = Date.now()
+      open = true
       mover = textOf(key)
     },
     // `capital` takes a letter typed with Shift. A line feed is Ctrl+J, or Ctrl+Enter in some terminals.
     mayAnswer(key: KeyEvent, capital = false): boolean {
       const modified = key.ctrl || key.meta || key.option || (key.shift && !capital) || key.super || key.hyper
-      return !modified && !key.repeated && key.name !== "linefeed" && Date.now() - shownAt >= ANSWER_DELAY
+      const repeats = key.repeated || (isEnter(key) && heldEnter)
+      return !modified && !repeats && key.name !== "linefeed" && Date.now() - shownAt >= ANSWER_DELAY
     },
     // Runs an answer given by a digit or letter, unless more text follows at once: "1 more thing" is no yes.
     alone(key: KeyEvent, answer: LoneAnswer): void {

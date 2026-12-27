@@ -1,4 +1,5 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test"
+import { KeyEvent, parseKeypress } from "@opentui/core"
 import { testRender } from "@opentui/solid"
 import type { AskOption, AskReply, FormField, QuestionPage } from "../../agent/ask.ts"
 import type { Ask } from "../../session/types.ts"
@@ -55,6 +56,11 @@ const ask: Ask = {
 
 // An ask takes no answer in its first half second.
 const wait = () => setSystemTime(new Date(Date.now() + 1000))
+// The app notes every key before any other handler sees it.
+const note = (sequence: string) => {
+  const key = parseKeypress(sequence)
+  if (key) noteKey(new KeyEvent(key))
+}
 // A digit or letter that answers waits a moment for more text.
 const alone = () => Bun.sleep(450)
 afterEach(() => {
@@ -144,7 +150,7 @@ test("a severe ask starts on the no that lasts once, wherever it sits", async ()
 test("the keys still typed at the prompt as an ask appears do not answer it until they pause", async () => {
   const sent: AskReply[] = []
   setSystemTime(new Date(10_000))
-  noteKey()
+  note("a")
   const setup = await testRender(
     () => <AskSurface caps={CAPS} agent="Claude" ask={ask} width={80} onAnswer={(_, reply) => sent.push(reply)} />,
     {
@@ -152,10 +158,9 @@ test("the keys still typed at the prompt as an ask appears do not answer it unti
       height: 20,
     },
   )
-  // The app notes every key before any other handler sees it.
   const press = async (at: number) => {
     setSystemTime(new Date(at))
-    noteKey()
+    note("1")
     setup.mockInput.pressKey("1")
     await alone()
   }
@@ -185,7 +190,7 @@ test("the key after an answer goes to the next ask, but not the second press of 
     )
   const press = (setup: Awaited<ReturnType<typeof surface>>, at: number) => {
     setSystemTime(new Date(at))
-    noteKey()
+    note("\r")
     setup.mockInput.pressEnter()
   }
   setSystemTime(new Date(19_000))
@@ -215,6 +220,33 @@ const show = (more: Partial<Ask>, sent: AskReply[], rest: { rows?: number; onOpe
     ),
     { width: 80, height: 30, kittyKeyboard: true },
   )
+
+// How long the next ask takes no Enter when one comes every `gap` ms, the first of them before it is there.
+async function answeredAfter(gap: number): Promise<number | null> {
+  const sent: AskReply[] = []
+  const start = Date.now() + 10_000
+  const press = (setup: Awaited<ReturnType<typeof show>>, at: number) => {
+    setSystemTime(new Date(start + at))
+    note("\r")
+    setup.mockInput.pressEnter()
+  }
+  const first = await show({}, sent)
+  press(first, 0)
+  first.renderer.destroy()
+  setSystemTime(new Date(start + gap))
+  note("\r")
+  const second = await show({ requestId: "request-2" }, sent)
+  let after = 0
+  while (sent.length === 1 && after < 5000) press(second, gap + (after += gap))
+  second.renderer.destroy()
+  return sent.length === 2 ? after : null
+}
+
+test("Enters that go on after an answer reach the next ask, and a held Enter answers none", async () => {
+  expect(await answeredAfter(30)).toBe(null)
+  expect(await answeredAfter(150)).toBe(600)
+  expect(await answeredAfter(400)).toBe(800)
+})
 
 const BANDS: Record<string, Partial<Ask>> = {
   permission: {},

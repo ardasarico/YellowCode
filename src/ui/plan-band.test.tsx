@@ -377,3 +377,26 @@ test("a question of the start gives the welcome screen back with its draft, whic
     setup.renderer.destroy()
   }
 })
+
+test("the second press of a double Enter that answers an ask does not send the draft", async () => {
+  const store = createSession({ starting: false })
+  const { setup, screen, sent, answered } = await render(store, memoryCaps, CLAUDE_MODES)
+  try {
+    await screen()
+    await setup.mockInput.typeText("fix the")
+    store.event({ type: "ask.open", ask: folderAsk("1", "/work", [], null), at: 1 })
+    await screen()
+    wait()
+    setup.mockInput.pressEnter()
+    await screen()
+    setup.mockInput.pressEnter()
+    expect(answered).toHaveLength(1)
+    expect(sent).toEqual([])
+    wait()
+    setup.mockInput.pressEnter()
+    await screen()
+    expect(sent.map((message) => message.text)).toEqual(["fix the"])
+  } finally {
+    setup.renderer.destroy()
+  }
+})
