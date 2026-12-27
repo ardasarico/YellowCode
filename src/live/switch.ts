@@ -299,12 +299,12 @@ export function createSwitch(deps: SwitchDeps) {
     }
   }
 
-  // `gone` says whether the session has no place any more; its agent then closes.
+  // `gone` says whether the session has no place any more; its agent then closes. `stale`: a later switch took over.
   async function begin(
     runner: Runner,
     options: StartOptions,
     session: SessionStore,
-    gone: () => boolean,
+    { gone, stale }: { gone: () => boolean; stale: () => boolean },
     {
       resumed = null,
       reread,
@@ -339,6 +339,7 @@ export function createSwitch(deps: SwitchDeps) {
       const said = deps.startProblem(error)
       log.error(`cannot start ${kind.id}`, said.text)
       following?.()
+      if (stale()) return false
       const text = `Couldn't start ${kind.name}: ${said.text}`
       setControlProblem({ text })
       // The old session's chat gets the row a crash later in a session has.
@@ -381,7 +382,7 @@ export function createSwitch(deps: SwitchDeps) {
       if (gone()) return false
       const session = createSession({ starting: true, cleared })
       const options = { ...deps.startOptions(runner, null), model, ...picked }
-      return begin(runner, options, session, gone, { ready, inherit })
+      return begin(runner, options, session, { gone, stale }, { ready, inherit })
     })
   }
 
@@ -411,17 +412,24 @@ export function createSwitch(deps: SwitchDeps) {
       const part = renames ? { events: [], earlier: null } : await historyBefore(kind, ref, at)
       if (gone()) return false
       const options = { ...deps.startOptions(runner, { ref, fork: true, at }), model, ...picked }
-      return begin(runner, options, session, gone, {
-        resumed: fill(part, entry),
-        ...(renames && {
-          reread: async ({ agent }) => fill(await kind.history(agent.session, null), { ...entry, ref: agent.session }),
-        }),
-        ready(next) {
-          ready?.(next)
-          unused.set(next.agent, { live: next, newest: newestPrompt(next) })
+      return begin(
+        runner,
+        options,
+        session,
+        { gone, stale },
+        {
+          resumed: fill(part, entry),
+          ...(renames && {
+            reread: async ({ agent }) =>
+              fill(await kind.history(agent.session, null), { ...entry, ref: agent.session }),
+          }),
+          ready(next) {
+            ready?.(next)
+            unused.set(next.agent, { live: next, newest: newestPrompt(next) })
+          },
+          inherit,
         },
-        inherit,
-      })
+      )
     })
   }
 
@@ -455,7 +463,7 @@ export function createSwitch(deps: SwitchDeps) {
       const [cursor, setEarlier] = createSignal(part.earlier)
       const options = deps.startOptions(runner, { ref, fork: elsewhere, at: null })
       const resumed = { entry, session, earlier: cursor, setEarlier }
-      const started = await begin(runner, options, session, gone, { resumed })
+      const started = await begin(runner, options, session, { gone, stale }, { resumed })
       if (started && elsewhere)
         setControlProblem({ text: "This session is open in another process, so it opened as a copy" })
       return started
