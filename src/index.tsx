@@ -17,7 +17,7 @@ import { liveProvider, replayProvider, savedProvider } from "./agents/claude/pro
 import { gitRead, gitSync } from "./git.ts"
 import type { Draft } from "./input/draft.ts"
 import { forgetFiles } from "./input/files.ts"
-import { type Live, type Runner, type View, hasMessage, oneShotOf } from "./live/live.ts"
+import { CAREFUL_WINDOW, type Live, type Runner, type View, hasMessage, oneShotOf } from "./live/live.ts"
 import { createLimitWait } from "./live/limit-wait.ts"
 import { createRelay } from "./live/relay.ts"
 import { createSends } from "./live/send.ts"
@@ -27,7 +27,8 @@ import { questionOpen, startFirst } from "./live/first.ts"
 import { log } from "./log/log.ts"
 import { loadShared } from "./mcp/trust.ts"
 import { tildePath } from "./files.ts"
-import { movedOf } from "./session/moved.ts"
+import { movedAgain, movedOf } from "./session/moved.ts"
+import type { SessionTitle } from "./session/titler.ts"
 import { createSession, loadHistory, type SessionStore } from "./session/session.ts"
 import { initSettings, savedModeOf, setKnobs, setSessionSettings, settings } from "./settings/settings.ts"
 import { setCopy } from "./session/copies.ts"
@@ -502,7 +503,7 @@ function start(): void {
 // A transcript shown read-only (a replay, or --sessions), in place of the main App.
 const [view, setView] = createSignal<View | null>(null)
 // What the main App shows: the session the agent runs (or the replay's), and, once resumed, its transcript.
-const [chat, setChat] = createSignal<{ session: SessionStore; resumed: View | null }>({
+const [chat, setChat] = createSignal<{ session: SessionStore; resumed: View | null; movedTitle?: SessionTitle }>({
   session: shownFirst,
   resumed: null,
 })
@@ -576,6 +577,9 @@ async function open(entry: SessionEntry): Promise<void> {
 }
 
 // The next session takes the screen in place of the current one, whose agent closes.
+// The title of the session on the screen.
+let shownTitle: SessionTitle | undefined
+
 function showLive(next: Live, following: (() => void) | undefined, resumed: View | null): void {
   const current = live
   // Its background agents may write until its agent is gone, and those writes still go to its prompts.
@@ -593,7 +597,7 @@ function showLive(next: Live, following: (() => void) | undefined, resumed: View
   // The mods may have changed while it started.
   starter.giveTools(next)
   next.hooks.begin?.()
-  setChat({ session: next.store, resumed })
+  setChat({ session: next.store, resumed, movedTitle: !resumed && next.store.state.moved ? shownTitle : undefined })
   if (resumed) rewinds.resume(next, resumed)
 }
 
@@ -621,6 +625,10 @@ const forkLive: NonNullable<AppProps["onFork"]> = ({ title, typed, at }) => {
   const before = at?.prompt ?? (rewound?.kind === "user" ? rewound.uuid : undefined) ?? null
   const first = state.items.map((id) => state.byId[id]).find((item) => item?.kind === "user")?.text
   const named = `“${cut(oneLine(title || first), 20)}”`
+  // A copy from before the prompt the moved chat went out with does not have it.
+  const firstPrompt = state.items.map((id) => state.byId[id]).find((item) => item?.kind === "user")
+  const older =
+    state.moved && before !== null && firstPrompt?.kind === "user" && firstPrompt.uuid === before ? state : null
   const entry = { ref: liveRef(), title, firstPrompt: "", cwd, branch: null, model: null, modified: Date.now() }
   const copy = () =>
     switcher.copy(entry, before, {
@@ -634,7 +642,13 @@ const forkLive: NonNullable<AppProps["onFork"]> = ({ title, typed, at }) => {
         const stops = working()
         if (stops.length > 0) tell("warning", `Stopped: ${stops.join(", ")}. The results do not come here.`)
         const names = kept().map((child) => `${child.id} (${nameOf(child)})`)
-        if (names.length > 0) sends.carry({ store, handoff: { textFor: () => leftBehind(names), images: [] } })
+        const moved = older && store.state.moved === undefined ? older : null
+        if (moved) store.moveIn(movedOf(moved))
+        if (names.length === 0 && !moved) return
+        const again = moved && movedAgain(moved, moved.usage.context.window ?? CAREFUL_WINDOW, cwd)
+        const textFor = (own: number) =>
+          [...(names.length > 0 ? [leftBehind(names)] : []), ...(again ? [again.textFor(own)] : [])].join("\n\n")
+        sends.carry({ store, handoff: { textFor, images: again?.images ?? [] } })
       },
     })
   const stops = working()
@@ -738,8 +752,8 @@ function loadEarlier(shown: View, parts = 1): Promise<void> {
 }
 
 async function readEarlier(shown: View, parts: number): Promise<void> {
-  let cursor = shown.earlier()
-  if (cursor === null) return
+  let cursor = shown.session.state.conversation > 0 ? null : shown.earlier()
+  if (cursor === null) return void shown.setEarlier(null)
   const read: AgentEvent[][] = []
   while (read.length < parts && cursor !== null) {
     // oxlint-disable-next-line no-await-in-loop -- each part tells where the next one starts
@@ -747,6 +761,8 @@ async function readEarlier(shown: View, parts: number): Promise<void> {
     read.push(part.events)
     cursor = part.earlier
   }
+  // A /clear took the conversation they are from.
+  if (shown.session.state.conversation > 0) return void shown.setEarlier(null)
   shown.session.prepend(read.toReversed().flat())
   shown.setEarlier(cursor)
 }
@@ -878,7 +894,15 @@ function Main() {
               children={mode.kind === "live" ? children.actions : undefined}
               onTitle={mode.kind === "live" ? (title) => rename(current.session, title) : undefined}
               freeTitle={mode.kind === "live" ? (title) => peers?.freeTitle(title) ?? title : undefined}
-              onShownTitle={mode.kind === "live" ? (title) => peers?.update({ title }) : undefined}
+              movedTitle={current.movedTitle}
+              onShownTitle={
+                mode.kind === "live"
+                  ? (title) => {
+                      shownTitle = title.title ? title : undefined
+                      peers?.update({ title: title.title })
+                    }
+                  : undefined
+              }
               knobs={mode.kind === "live" ? knobs.actions : undefined}
               models={mode.kind === "live" ? modelSource : undefined}
               info={mode.kind === "live" ? infoReads : undefined}

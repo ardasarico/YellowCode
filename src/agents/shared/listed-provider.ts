@@ -4,7 +4,7 @@ import type { InputProvider } from "../../input/provider.ts"
 import type { SessionStore } from "../../session/session.ts"
 
 // The agent's /clear is its own terminal's (opencode's, Codex's); here YellowCode starts a new session.
-export const CLEAR = commandRow("clear", "Start a new session; this one stays in /resume")
+export const CLEAR = commandRow("clear", "Start a new session; this one stays in /resume", { aliases: ["new"] })
 
 const row = (name: string, description: string, argumentHint = "", knob: CommandRow["knob"] = null): CommandRow =>
   commandRow(name, description, { argumentHint, builtin: true, knob })

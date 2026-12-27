@@ -280,7 +280,8 @@ export type Between = { from: string; to: string }
 // The line between the chat that moved and the session it moved to.
 const movedLine = ({ from, to }: Between, handoff: Pick<Handoff, "moved" | "leftOut" | "images" | "unmoved">) =>
   [
-    `${from} → ${to}`,
+    // Back where it was, with nothing said in between.
+    from === to ? `New ${to} session` : `${from} → ${to}`,
     `${moving(handoff).what} moved`,
     ...(handoff.leftOut > 0 ? [`${handoff.leftOut} left out`] : []),
   ].join(" · ")

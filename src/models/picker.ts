@@ -43,7 +43,8 @@ export function matches(model: PickerModel, query: string): boolean {
   const needle = query.trim().toLowerCase()
   if (!needle) return true
   const ref = model.ref.provider === null ? model.ref.id : `${model.ref.provider}/${model.ref.id}`
-  return [model.label, model.id, ref].some((text) => text.toLowerCase().includes(needle))
+  const names = [model.label, model.id, ref, `${model.provider}/${ref}`, model.resolves ?? ""]
+  return names.some((text) => text.toLowerCase().includes(needle))
 }
 
 export function pickerSections(groups: PickerGroup[], view: PickerView): PickerSection[] {

@@ -112,7 +112,7 @@ import {
 } from "./layout.ts"
 import { matches, nameByPosition } from "../keys/keys.ts"
 import { hinted, keyHint, pressed } from "../keys/keymap.ts"
-import { clearModNotice, modNotice } from "../mods/mods.ts"
+import { clearModNotice, modNotice, mods } from "../mods/mods.ts"
 import {
   beforeSend,
   emitModEvent,
@@ -207,6 +207,8 @@ export type AppProps = {
   readOnly?: SessionTitle & { modified: number }
   // A resumed session's listed title; its first message until it has one.
   title?: SessionTitle
+  // The title of a chat that moved here from another provider, which goes on under it.
+  movedTitle?: SessionTitle
   // YellowCode's titler asks it; without it nothing is titled.
   oneShot?: OneShot
   // Live only: the session the agent runs, known before the agent reports it (a resumed session reports it with the
@@ -278,7 +280,7 @@ export type AppProps = {
   // Each new title YellowCode's titler made, so the agent can keep it for the session.
   onTitle?: (title: string) => void
   // The title the session shows, whatever its source.
-  onShownTitle?: (title: string) => void
+  onShownTitle?: (title: SessionTitle) => void
   // Live only: a title YellowCode made, told apart from those of the project's other open sessions.
   freeTitle?: (title: string) => string
   // The running agent's /context, /usage and settings; none in a replay or a saved conversation.
@@ -2089,7 +2091,7 @@ export function App(props: AppProps) {
       // A name with a slash in it is a path, which goes out as text.
       const notListed = /^[^/]+$/.test(commandName) && findCommand(props.provider.commands(), commandName) === null
       const offMod = notListed ? unloadedModOf(commandName) : undefined
-      if (offMod !== undefined) {
+      if (offMod !== undefined && !mods.entries.some(({ id, status }) => id === offMod && status === "on")) {
         waitNotice(`/${commandName} is from the ${offMod} mod, which is off · /mods`)
         return false
       }

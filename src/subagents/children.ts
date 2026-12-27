@@ -242,17 +242,17 @@ function changedFiles(store: SessionStore, from: number): string[] {
 }
 
 // What was asked for, and what the provider has instead.
-function confirmText(launcher: Launcher, name: string, mode: ModeRow, permissions: Permissions, parent: ModeKind) {
+function whyAsked(launcher: Launcher, mode: ModeRow, permissions: Permissions, parent: ModeKind): string {
   const has =
     mode.kind === "bypass"
       ? `${launcher.name} runs every tool without asking`
       : mode.kind === "plan"
         ? `${launcher.name}'s ${mode.label} mode can run commands`
         : `${launcher.name}'s narrowest mode is ${mode.label}`
-  if (permissions === "read-only") return `${name} is read-only; ${has}. Run it?`
-  if (permissions === "edits" && FREE.has(parent)) return `${name} may only edit files; ${has}. Run it?`
+  if (permissions === "read-only") return `It is read-only, and ${has}.`
+  if (permissions === "edits" && FREE.has(parent)) return `It may only edit files, and ${has}.`
   const session = parent === "other" ? "a mode of its own" : MOVED_TO[parent]
-  return `Your session is in ${session}; ${has}. Run ${name}?`
+  return `Your session is in ${session}, and ${has}.`
 }
 
 // From the parent's mode now, never past what the child was allowed; null when the provider has no mode that narrow.
@@ -731,7 +731,10 @@ export function createChildren(options: ChildrenOptions) {
     if (fit.fit === "confirm") request.asking?.((reserved ??= reserve()))
     if (
       fit.fit === "confirm" &&
-      !(await options.confirm(confirmText(launcher, shown, fit.mode, permissions, parent), request.task))
+      !(await options.confirm(
+        `Run ${shown} on ${launcher.name}?`,
+        `${whyAsked(launcher, fit.mode, permissions, parent)}\n\n${request.task}`,
+      ))
     )
       return { ok: false, problem: `the user did not let ${shown} run on ${launcher.name}` }
     if (closed) return { ok: false, problem: "the session closed" }
@@ -796,6 +799,7 @@ export function createChildren(options: ChildrenOptions) {
         ephemeral: true,
         plain,
         asks: fit.asks,
+        readOnly: permissions === "read-only",
         relay: options.relay,
       },
       pending: request.prompt,

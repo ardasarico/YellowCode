@@ -39,7 +39,13 @@ export function launchOf(stored: { permissionMode: ModeId }, mode?: ModeId): Lau
 
 // A session claude keeps no transcript of, with instructions added to its system prompt. A plain start is not offered:
 // --safe-mode would also drop CLAUDE.md.
-export type Lean = { ephemeral: boolean; instructions?: string[]; skills?: string[]; ownMemory?: boolean }
+export type Lean = {
+  ephemeral: boolean
+  instructions?: string[]
+  skills?: string[]
+  ownMemory?: boolean
+  readOnly?: boolean
+}
 
 // Each skills folder goes in as a plugin of this run only. Its files sit outside the session's folder, so claude may
 // read them unasked.
@@ -73,8 +79,11 @@ function settingsArgs(
   own: OwnMcp | undefined,
   pluginsOff: readonly string[] | undefined,
   denied: readonly string[],
+  readOnly: boolean,
 ): string[] {
   const settings = {
+    // Else auto mode's own judge lets a command write in plan mode, and nobody is asked.
+    ...(readOnly && { useAutoModeDuringPlan: false }),
     ...ownMcpSettings(own),
     ...pluginsOffSettings(pluginsOff),
     ...(denied.length > 0 && { deniedMcpServers: denied.map((serverName) => ({ serverName })) }),
@@ -106,7 +115,7 @@ export function claudeArgs(
     // one argument that cannot swallow the next.
     `--allowedTools=${[OWN_ASK, OWN_SESSIONS, OWN_AGENTS, OWN_MEMORY, ...skills.reads].join(",")}`,
     "--disallowedTools=AskUserQuestion",
-    ...settingsArgs(own, pluginsOff, denied),
+    ...settingsArgs(own, pluginsOff, denied, lean.readOnly === true),
     ...skills.flags,
     thinkingArg(stored.thinking),
     // Ahead of the prompt's line breaks, so a process list shows the session on claude's first line.

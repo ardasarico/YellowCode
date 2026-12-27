@@ -111,7 +111,8 @@ providers keep your plugins and how permissions work are in [Subagents and sessi
 
 - A short note added to the agent's own instructions that says it runs in YellowCode and what this screen can draw:
   local images, mermaid diagrams, callouts and a few code blocks of its own. The text is in
-  [`src/agent/yellowcode-prompt.ts`](../src/agent/yellowcode-prompt.ts).
+  [`src/agent/yellowcode-prompt.ts`](../src/agent/yellowcode-prompt.ts). A provider that can run subagents is also told
+  that `@` may name one (`SUBAGENTS_NOTE` in [`src/subagents/tool.ts`](../src/subagents/tool.ts)).
 - Two skills of YellowCode's, for this session only: `yellowcode-docs`, these docs, which the agent reads when you ask
   about YellowCode, and `yellowcode-mods`, the Mod API and the example mods, for writing a mod. They are written to
   `~/.yellowcode/skills/` and given to each provider its own way:
@@ -125,10 +126,10 @@ providers keep your plugins and how permissions work are in [Subagents and sessi
 - Its own question tool in place of the agent's, such as Claude Code's `AskUserQuestion`, so questions show in
   YellowCode's own dialog. Pi has no question tool, so it gets none.
 - Permission questions come to YellowCode, and you answer them there. Pi asks none.
-- Session titles. After each message you send, YellowCode asks the agent for a title in a separate request, with your
-  last 12 messages, each cut to 300 characters. That is one small extra request each time. The first title stays: later
-  requests only refresh the line under it in the sidebar. A title that another open session of the project has gets a
-  number. Set Session title to your agent's name in `/settings` to turn the requests off. Copilot and Grok Build title
+- Session titles. After your first message, YellowCode asks the agent for a title in a separate request, with that
+  message cut to 300 characters. When no title comes, it asks again after the next one, with up to your last 12 messages.
+  The title and the line under it in the sidebar then stay. A title that another open session of the project has gets a
+  number. Set Session title to your agent's name in `/settings` to turn the request off. Copilot and Grok Build title
   their sessions themselves, so there is no such request. The request for each provider:
 
   | Provider    | Title request                                                                                             |

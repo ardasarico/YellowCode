@@ -118,6 +118,8 @@ export type StartOptions = {
   plain: boolean
   // Asks before every edit and shell command, whatever the mode allows. Only a launcher with `asking` gets it.
   asks?: boolean
+  // For a subagent that may change nothing: what the agent would let through on its own in plan mode is asked about.
+  readOnly?: boolean
   // Passes a call whose caller is not this session's on to the YellowCode that runs it; null when none does.
   relay?(call: RelayedCall, signal: AbortSignal): Promise<RelayedReply | null>
   // Asks the user about the folder while it has no answer, for an agent that cannot take a message without one; resolves

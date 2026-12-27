@@ -1,7 +1,7 @@
 // The part of a chat from before it moved to another provider. It stays above the new session's items, with ids of its
 // own, and nothing in it goes on: what still ran there stopped with that session.
 import type { ToolKind } from "../agent/tools.ts"
-import { type Between, HEADS, leftOutLine } from "./handoff.ts"
+import { type Between, buildHandoff, type Handoff, HEADS, leftOutLine } from "./handoff.ts"
 import { shownItems } from "./rewind.ts"
 import { toolItem } from "./tool-item.ts"
 import type { ChatImage, Item, ItemId, Session, SystemEvent, ToolCall } from "./types.ts"
@@ -61,6 +61,10 @@ export function movedOf(session: Session): Moved {
   for (const id of moved) keep(id)
   return kept
 }
+
+// The older part as text once more, for a session whose first prompt, which it went out with, is taken back.
+export const movedAgain = ({ byId, moved }: Session, window: number, cwd: string): Handoff =>
+  buildHandoff({ items: [], byId, moved, rewound: null }, window, cwd)
 
 // What a session leaves for the one that takes its place: its own older part, and the chat it shows now. `from` is the
 // provider the chat comes from, which is not `name`, the session's own, when nothing was said there.

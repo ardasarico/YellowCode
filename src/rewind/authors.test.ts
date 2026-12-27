@@ -51,6 +51,8 @@ test("a formatter hook after the agent's edits is no edit of the user's", () => 
   const formatted = { calls: [call(1000, textKey("0"), "agent")], after: textKey("agent;"), at: 5000 }
   expect(otherHand(file(formatted))).toBe("yours")
   expect(otherHand(file({ ...formatted, hooks: [{ from: 4500, to: 5500 }] }))).toBeNull()
+  // Written shortly before the hook began, it may be the user's.
+  expect(otherHand(file({ ...formatted, hooks: [{ from: 5500, to: 5600 }] }))).toBe("unsure")
   // A file the agent did not write.
   expect(otherHand(file({ ...formatted, calls: [], hooks: [{ from: 4500, to: 5500 }] }))).toBe("unsure")
 })

@@ -69,7 +69,7 @@ function rewound({ takesShells = false, clears = false, cleared = (_typed: strin
   }
   const type = (text: string) => sends.send({ text, images: [], to: null }, () => {})
   const texts = () => sent.map((prompt) => prompt.text)
-  return { store, sends, sent, post, type, texts, first, second, released: () => released }
+  return { live, store, sends, sent, post, type, texts, first, second, released: () => released }
 }
 
 test("what comes by itself while a rewind is open ends nothing, and follows the user's message once, in order", async () => {
@@ -140,4 +140,41 @@ test("a /clear that a claude carries out itself is told, so the start's question
   type("hello")
   await settle()
   expect(told).toEqual(["/clear"])
+})
+
+test("what a session carries goes out once with the first message, and not after a /clear", async () => {
+  for (const clear of [false, true]) {
+    const { store, sends, sent, type } = rewound()
+    sends.carry({ store, handoff: { textFor: () => "the copy's note", images: [] } })
+    if (clear) store.event({ type: "reset", at: 0 })
+    type("hello")
+    // oxlint-disable-next-line no-await-in-loop
+    await settle()
+    expect(sent[0]?.context?.includes("the copy's note") ?? false).toBe(!clear)
+    type("more")
+    // oxlint-disable-next-line no-await-in-loop
+    await settle()
+    expect(sent[1]?.context ?? "").not.toContain("the copy's note")
+  }
+})
+
+test("a rewind to the first prompt after a switch gives the agent the moved chat again", async () => {
+  for (const carried of [false, true]) {
+    const { store, sent, type, live, first } = rewound()
+    store.redo()
+    store.moveIn({
+      ids: ["moved-0"],
+      byId: { "moved-0": { kind: "user", id: "moved-0", text: "the cat is Tekir", images: [], to: null, queue: null } },
+    })
+    live.goBack = () => Promise.resolve({ ok: true, carried })
+    store.rewind({ userId: first, prompts: 2, files: [], keptFiles: false })
+    type("again")
+    // oxlint-disable-next-line no-await-in-loop
+    await settle()
+    expect(sent[0]?.context?.includes("the cat is Tekir") ?? false).toBe(!carried)
+    type("more")
+    // oxlint-disable-next-line no-await-in-loop
+    await settle()
+    expect(sent[1]?.context ?? "").not.toContain("Tekir")
+  }
 })

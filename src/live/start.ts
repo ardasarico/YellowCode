@@ -21,7 +21,7 @@ import type { SessionStore } from "../session/session.ts"
 import { firstReplaced, refreshSettings, settings } from "../settings/settings.ts"
 import type { SessionEnd } from "../session/types.ts"
 import { builtInSkills } from "../skills/skills.ts"
-import { agentClientTools } from "../subagents/tool.ts"
+import { agentClientTools, SUBAGENTS_NOTE } from "../subagents/tool.ts"
 import { shownText } from "../text.ts"
 import { folderTrusted } from "../trust/folder.ts"
 import { guardPath, placeLaunch } from "../trust/outside.ts"
@@ -166,7 +166,11 @@ export function createStarter(deps: {
       ephemeral: false,
       plain: false,
       thinking: settings.thinking !== "hidden",
-      instructions: [...modInstructions(), ...memory.notes(runner.kind)],
+      instructions: [
+        ...(deps.replay || runner.kind.caps.clientTools === "none" ? [] : [SUBAGENTS_NOTE]),
+        ...modInstructions(),
+        ...memory.notes(runner.kind),
+      ],
       skills: builtInSkills(),
       clientTools: clientTools(),
       mcpServers: ownLaunches(runner),

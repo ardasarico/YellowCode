@@ -181,11 +181,10 @@ function fold(session: Session, asks: Map<string, Ask>, rows: Row[]): Row[] {
   return out.filter((row, index) => !finishedThought(row) || out[index + 1]?.kind === "markdown")
 }
 
-// The groups of finished turns as their calls again, one row each.
+// The groups as their calls again, one row each.
 export function splitGroups(session: Session, rows: Row[]): Row[] {
-  const ended = endedItems(session)
   return rows.flatMap((row): Row[] =>
-    row.kind === "group" && ended.has(row.members[0] ?? "")
+    row.kind === "group"
       ? row.members.flatMap((id): Row[] => (session.byId[id]?.kind === "tool" ? [{ kind: "brief", id }] : []))
       : [row],
   )

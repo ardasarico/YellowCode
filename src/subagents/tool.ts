@@ -141,6 +141,14 @@ const AGENT_TOOLS = [
   },
 ]
 
+// An agent that loads its tools late, as Claude Code does, knows them by name alone and would look for `@reviewer` among
+// its own agent types.
+export const SUBAGENTS_NOTE =
+  "YellowCode runs subagents on any provider the user has, through the `run` tool of the `yellowcode-agents` MCP server; " +
+  "its `agents` tool lists the agents the user made and the models. When the user writes `@` with the name of an agent " +
+  "or a model, as in `@reviewer` or `@gpt-6-luna`, or asks for an agent you do not have, they mean one of these: call " +
+  "`run`, loading it first if you have to, not your own agent tool. An `@` with a path is a file."
+
 // The tool set is fixed, so an agent that takes tools only at start (Codex) needs no new one for a new agent.
 // `asks`: whether a run with this input starts nothing before the user answered a question of ours (createSubagents).
 export const agentClientTools = (

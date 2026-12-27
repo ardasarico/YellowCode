@@ -42,12 +42,16 @@ const doing = (ask: Ask, cwd: string): string => {
   return `wants to use ${ask.tool.name}`
 }
 
+// Tools that run commands though their kind does not say so: Claude Code's Monitor and opencode's execute.
+const COMMAND_TOOLS = new Set(["Monitor", "execute"])
+
 // What a read-only agent may not do; null for what the user still decides.
 function forbidden(ask: Ask): string | null {
   if (ask.kind === "plan") return "start its plan"
   if (ask.kind !== "permission") return null
   if (editsFile(ask)) return "change a file"
-  if (ask.tool.kind === "shell") return "run a command"
+  if (ask.tool.kind === "shell" || COMMAND_TOOLS.has(ask.tool.name)) return "run a command"
+  if (ask.tool.name === "EnterWorktree") return "make a worktree"
   return ask.tool.name === MORE_ACCESS ? "get more access" : null
 }
 

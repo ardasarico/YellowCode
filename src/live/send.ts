@@ -8,7 +8,8 @@ import { log } from "../log/log.ts"
 import type { Capture } from "../rewind/live-rewind.ts"
 import { showEarly } from "../session/follow.ts"
 import type { Handoff } from "../session/handoff.ts"
-import { hiddenPrompts, keptReplies } from "../session/rewind.ts"
+import { movedAgain } from "../session/moved.ts"
+import { hiddenPrompts, keptReplies, shownItems } from "../session/rewind.ts"
 import type { SessionStore } from "../session/session.ts"
 import type { ItemId } from "../session/types.ts"
 import { setControlProblem } from "../session/problem.ts"
@@ -16,7 +17,7 @@ import { foregroundTasks } from "../session/shells.ts"
 import { runShell, shellsText, type ShellRun } from "./shell-command.ts"
 import type { Message } from "../ui/app.tsx"
 import { brokenImagesNote } from "../ui/markdown/images.ts"
-import { type Live, runOf } from "./live.ts"
+import { CAREFUL_WINDOW, type Live, runOf } from "./live.ts"
 import type { Switch } from "./switch.ts"
 
 export type SendDeps = {
@@ -62,10 +63,21 @@ const waitsIn = (session: SessionStore, prompt: PromptId) =>
     return item?.kind === "user" && item.uuid === prompt && item.queue === "queued"
   })
 
+// True when the rewind that goes out next takes the prompt the moved chat went out with, so the agent forgets it.
+function losesMoved({ store: { state }, runner }: Live): boolean {
+  if (!state.moved || hiddenPrompts(state).length === 0) return false
+  return !shownItems(state.items, state.rewound).some((id) => {
+    const item = state.byId[id]
+    // For Claude Code a `!` command's output is a prompt too.
+    return item?.kind === "user" || (runner.takesShells && item?.kind === "tool" && item.local?.told === true)
+  })
+}
+
 export function createSends(deps: SendDeps) {
   const { live } = deps
 
-  let carrying: Carried | null = null
+  // `conversation`: the one of its store it goes ahead of.
+  let carrying: (Carried & { conversation: number }) | null = null
 
   // The live agent whose restart was refused for good; Enter no longer offers one for it.
   const [restartRefused, setRestartRefused] = createSignal<Live | null>(null)
@@ -108,6 +120,8 @@ export function createSends(deps: SendDeps) {
   // The latest send that starts a turn of its own; an interrupt goes out after it, so it stops that turn.
   let turnSend = Promise.resolve()
 
+  const carry = (next: Carried): void => void (carrying = { ...next, conversation: next.store.state.conversation })
+
   // `giveBack` returns the text to an empty prompt when the message cannot go out. `kept` goes out before the text but
   // is not shown.
   function sendPrompt(
@@ -123,8 +137,8 @@ export function createSends(deps: SendDeps) {
     const { store: session } = target
     const command = message.to === null ? commandOf(message.text, session.lists().commands) : null
     const delivery = message.delivery === "queue" && target.agent.caps.queue ? "queue" : "steer"
-    // A /clear takes the moved chat with it.
-    if (carrying?.store === session && !session.state.moved) carrying = null
+    // A /clear takes it along.
+    if (carrying?.store === session && carrying.conversation !== session.state.conversation) carrying = null
     const carried =
       carrying?.store === session && message.to === null && !message.text.startsWith("/") ? carrying : null
     if (carried) carrying = null
@@ -322,11 +336,16 @@ export function createSends(deps: SendDeps) {
     const session = target.store
     const steps = hiddenPrompts(session.state).length > 0
     const { goBack } = target
+    const again = losesMoved(target)
     if (steps && goBack) setGoingBack(true)
     const back = goBack ? await goBack().finally(() => setGoingBack(false)) : { ok: true as const }
     if (!back.ok) {
       if (back.problem !== null) deps.noticeRewind(back.problem)
       return giveBack()
+    }
+    if (again && !back.carried && carrying?.store !== session) {
+      const window = session.state.usage.context.window ?? CAREFUL_WINDOW
+      carry({ store: session, handoff: movedAgain(session.state, window, deps.cwd) })
     }
     // Going back took out the turns the agent started while rewound because a kept background task finished, so it
     // hears their replies again.
@@ -406,7 +425,7 @@ export function createSends(deps: SendDeps) {
     // An interrupt waits for the message that starts the turn.
     turnSent: () => turnSend,
     // What the session's next message takes along, and what it still has to take.
-    carry: (next: Carried) => (carrying = next),
+    carry,
     carriedBy: (store: SessionStore) => (carrying?.store === store ? carrying.handoff : null),
   }
 }

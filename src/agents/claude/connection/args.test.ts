@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test"
+import { parseJson } from "../../../json.ts"
 import { CLAUDE_MODES } from "../lists.ts"
 import { claudeArgs, launchOf, type Spawn, thinkingArg } from "./args.ts"
 
@@ -104,4 +105,16 @@ test("plugins off and the project's .mcp.json names go in one --settings, the on
       '"env":{"CLAUDE_CODE_PLUGIN_DIRS":""}}',
   )
   expect(args).toContain("--plugin-dir")
+})
+
+const settingsOf = (readOnly: boolean): unknown => {
+  const lean = { ephemeral: true, readOnly }
+  const args = claudeArgs({ thinking: "summarized" }, launchOf({ permissionMode: "plan" }), {}, lean)
+  const given = parseJson(args[args.indexOf("--settings") + 1] ?? "")
+  return given.ok ? given.value : null
+}
+
+test("a read-only subagent plans without auto mode, whose own judge would let a command write unasked", () => {
+  expect(settingsOf(true)).toEqual({ useAutoModeDuringPlan: false })
+  expect(settingsOf(false)).toBeNull()
 })

@@ -133,3 +133,10 @@ test("a read-only child's edit, command and plan are refused without the user, a
   expect(asks.turnedDown("c1")).toEqual({ user: ["use db: src/a.ts"], readOnly: asked })
   expect(asks.turnedDown("c1")).toEqual({ user: [], readOnly: [] })
 })
+
+test("a read-only child runs no command through a tool of another kind", () => {
+  const { events, child, asks } = setup()
+  const monitor: Ask = { ...edit("a1"), tool: { name: "Monitor", kind: "other", mcp: null }, writes: [] }
+  asks.take({ ...child, readOnly: true }, { type: "ask.open", ask: monitor, at: 1 })
+  expect(events).toMatchObject([{ type: "notice", text: "worker tried to run a command and was refused" }])
+})

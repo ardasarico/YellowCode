@@ -345,6 +345,7 @@ function startClaude(options: StartOptions, store: SessionStore, bridge: Bridge)
   if (options.ephemeral && options.resume !== null) throw new Error("A session Claude Code does not keep cannot resume")
   const lean = {
     ephemeral: options.ephemeral,
+    readOnly: options.readOnly,
     instructions: options.instructions,
     skills: options.skills,
     ownMemory: options.ownMemory,

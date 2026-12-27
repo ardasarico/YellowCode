@@ -10,6 +10,8 @@ const PROBE_MS = 60_000
 export type Probed = Pick<AgentKind, "id" | "detect" | "listModels">
 
 const probes = new Map<AgentKindId, Promise<boolean>>()
+// The providers whose windows were asked for in this run, by catalog file. One that failed is not asked again.
+const asked = new Set<string>()
 
 // True when the catalog holds the provider's list for the version installed now.
 export function ensureCatalog(kind: Probed, cwd = process.cwd(), file = catalogFile()): Promise<boolean> {
@@ -29,7 +31,11 @@ async function refresh(kind: Probed, cwd: string, file: string): Promise<boolean
   // A list with no models is asked for again: the provider may not have been ready when it was saved.
   if (saved?.version !== found.version || models.length === 0) return probe(kind, found.version, cwd, file)
   // One a session told may lack context windows. It will do meanwhile.
-  if (!saved.probed && models.some((model) => model.window === null)) void probe(kind, found.version, cwd, file)
+  const key = `${file}\0${kind.id}\0${found.version}`
+  if (!saved.probed && !asked.has(key) && models.some((model) => model.window === null)) {
+    asked.add(key)
+    void probe(kind, found.version, cwd, file)
+  }
   return true
 }
 

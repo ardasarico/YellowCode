@@ -192,8 +192,7 @@ export function useChips(options: ChipsOptions) {
 
   // A path that stays text does not stick to the label before it.
   const pasteApart = (text: string) => {
-    const area = options.area()
-    const after = area && marks().some(({ end }) => end === area.cursorOffset)
+    const after = liveArea() && marks().some(({ end }) => end === liveArea()?.cursorOffset)
     pasteText(after ? ` ${text}` : text)
   }
 

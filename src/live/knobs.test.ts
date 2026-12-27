@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test"
 import type { Agent } from "../agent/agent.ts"
+import type { ModeRow } from "../agent/lists.ts"
 import { createSession } from "../session/session.ts"
+import { setKnobs, settings } from "../settings/settings.ts"
 import { createKnobs } from "./knobs.ts"
 import type { Live } from "./live.ts"
 
@@ -23,4 +25,25 @@ test("the model picked in a session is the one it runs, not the one it was start
   knobs.started(live, { provider: null, id: "claude-sonnet-5-6" })
   await knobs.actions.setModel({ provider: null, id: "opus" })
   expect(knobs.modelOf(live)).toEqual({ provider: null, id: "opus" })
+})
+
+test("a session that goes on from one keeps the model and effort it was started with, though its agent never told them", () => {
+  /* oxlint-disable typescript/no-unsafe-type-assertion */
+  // SAFETY: the knobs read no more of a Live than this.
+  const runner = { kind: { id: "claude" }, provider: { modes: () => [] as ModeRow[] } } as Live["runner"]
+  // SAFETY: as above.
+  const live = { runner, store: createSession() } as Live
+  /* oxlint-enable typescript/no-unsafe-type-assertion */
+  const knobs = createKnobs({
+    cwd: process.cwd(),
+    live: () => live,
+    switcher: () => ({ picked: () => {} }),
+    named: false,
+    modesOf: () => Promise.resolve([]),
+  })
+  const effort = settings.effort
+  setKnobs({ effort: "low" })
+  knobs.started(live, { provider: null, id: "sonnet" })
+  expect(knobs.onwards(live)).toMatchObject({ model: { provider: null, id: "sonnet" }, picked: { effort: "low" } })
+  setKnobs({ effort })
 })

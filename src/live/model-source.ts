@@ -3,9 +3,8 @@
 import type { AgentKindId, ModelRef } from "../agent/ids.ts"
 import { log } from "../log/log.ts"
 import { errorText } from "../errors.ts"
-import { effortsFor, listedRows, rowIn } from "../models/listed.ts"
+import { listedRows, rowIn } from "../models/listed.ts"
 import { moveAsk, widerText } from "../models/move.ts"
-import { settings } from "../settings/settings.ts"
 import { buildHandoff, handoffBudget } from "../session/handoff.ts"
 import { leaving, movedTo } from "../session/moved.ts"
 import { setControlProblem } from "../session/problem.ts"
@@ -16,7 +15,7 @@ import type { Definition } from "../subagents/definitions.ts"
 import { modelName, plural } from "../ui/format.ts"
 import type { AppAsks } from "./app-asks.ts"
 import type { Knobs } from "./knobs.ts"
-import type { Live, Runner } from "./live.ts"
+import { CAREFUL_WINDOW, type Live, type Runner } from "./live.ts"
 import type { Sends } from "./send.ts"
 import type { Switch } from "./switch.ts"
 import type { ModelSource } from "../ui/models.ts"
@@ -27,8 +26,6 @@ const labelOf = (id: AgentKindId, model: ModelRef) => {
   return row?.resolves ? modelName(row.resolves) : (row?.label ?? model.id)
 }
 
-// What a chat is cut to for a model whose context window nobody told. Few have a smaller one.
-const CAREFUL_WINDOW = 128_000
 const windowOf = (id: AgentKindId, model: ModelRef) => rowIn(id, model)?.window ?? CAREFUL_WINDOW
 
 // An idle one holds no work, as for /fork.
@@ -119,10 +116,6 @@ export function createModelSource(deps: {
         .startNew(runner, {
           waits: waits(id),
           model,
-          // The level the session had, where the new model has it.
-          ...(effortsFor(id, model)?.some((level) => level.id === settings.effort) && {
-            picked: { effort: settings.effort },
-          }),
           first,
           inherit: (next) => knobs.keepMode(old, next, wider),
           ready: ({ store }) => {

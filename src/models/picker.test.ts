@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { CUT, type PickerGroup, type PickerModel, pickerSections } from "./picker.ts"
+import { CUT, type PickerGroup, modelsNamed, type PickerModel, pickerSections } from "./picker.ts"
 
 const model = (provider: string, id: string): PickerModel => ({
   provider,
@@ -40,6 +40,13 @@ test("expanding, searching and showing hidden models", () => {
   expect(ids(searched[1]?.lines ?? [])).toEqual(["m2", "m20", "m21", "m22", "m23", "m24"])
   const shown = pickerSections(groups, { ...view, showHidden: true })
   expect(ids(shown[1]?.lines ?? [])).toEqual(["opus", "haiku"])
+})
+
+test("a name that /model takes finds its model in the list too", () => {
+  const sonnet = { ...model("claude", "sonnet"), resolves: "claude-sonnet-5-6" }
+  const list: PickerGroup[] = [{ provider: "claude", name: "Claude Code", models: [sonnet] }]
+  for (const query of ["claude-sonnet-5-6", "claude/sonnet"])
+    expect(modelsNamed(list, query)).toHaveLength(pickerSections(list, { ...view, query }).length)
 })
 
 test("the current model stays listed past the cut", () => {

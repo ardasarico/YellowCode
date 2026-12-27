@@ -41,7 +41,7 @@ const EXPECTED: [string, ModeRow[], Record<Permissions, string>, string | null][
     {
       inherit: "?plan plan default default auto bypass ?plan",
       edits: "?plan plan default default default default ?plan",
-      "read-only": "?plan ?plan ?plan ?plan ?plan ?plan ?plan",
+      "read-only": "plan plan plan plan plan plan plan",
     },
     null,
   ],

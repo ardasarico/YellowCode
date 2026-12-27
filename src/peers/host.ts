@@ -33,6 +33,9 @@ export type PeerHost = {
   close(): void
 }
 
+const declineText = ({ text, broadcast }: Pick<PeerMessage, "text" | "broadcast">) =>
+  `The user of this session declined your ${broadcast ? "broadcast" : "message"}, so it did not run here: “${cut(oneLine(text), 200)}”. This needs no reply. Tell your user, and do not send it again unless they ask.`
+
 // This session's place among the others: its record, its inbox, the queue of messages it holds for its next idle
 // moment, and the tools its agent gets.
 export async function startPeers(cwd: string, start: PeerSelf, dir = defaultPeersDir()): Promise<PeerHost> {
@@ -44,6 +47,8 @@ export async function startPeers(cwd: string, start: PeerSelf, dir = defaultPeer
   let confirm: ((message: string) => Promise<boolean>) | null = null
   let take: Take | null = null
   const held = new Map<string, PeerMessage>()
+  // What this session sent that waits for the user of another one.
+  let unanswered: PeerMessage[] = []
   // Set while a sent message has not yet made the session busy, so a second one waits for its own idle moment.
   let starting = false
   let broadcastFrom: string | null = null
@@ -58,12 +63,21 @@ export async function startPeers(cwd: string, start: PeerSelf, dir = defaultPeer
     broadcastFrom = next.broadcast ? next.from.id : null
   }
 
-  function handle(message: PeerMessage): PeerAnswer {
-    // Whether the user declined what this session sent is news about its own message, so nothing holds it back.
-    if (self.hidden && !message.declined) return { error: "hidden" }
+  // The message of this session's own that a report says was declined.
+  function declinedOf({ from, declined }: PeerMessage): PeerMessage | undefined {
+    const sent = unanswered.find((one) => one.to === from.id && one.text === declined)
+    unanswered = unanswered.filter((one) => one !== sent)
+    return sent
+  }
+
+  function handle(received: PeerMessage): PeerAnswer {
+    // Nothing holds back news of this session's own message, so the words of it are not the other session's to choose.
+    const declined = received.declined === undefined ? undefined : declinedOf(received)
+    const message = declined ? { ...received, text: declineText(declined), images: [] } : received
+    if (self.hidden && !declined) return { error: "hidden" }
     if (message.to !== self.session) return { error: "not-active" }
     const id = crypto.randomUUID()
-    if (!message.declined && hold?.(id, message)) {
+    if (!declined && hold?.(id, message)) {
       held.set(id, message)
       return { ok: "held" }
     }
@@ -94,15 +108,16 @@ export async function startPeers(cwd: string, start: PeerSelf, dir = defaultPeer
   }
 
   // The sender's agent was told that its message waits for an approval.
-  function reportDeclined({ from, text, broadcast }: PeerMessage): void {
+  function reportDeclined(message: PeerMessage): void {
+    const { from } = message
     const record = listPeers(dir).find((peer) => peer.session === from.id)
     if (!record || self.session === null) return
     const report: PeerMessage = {
       from: { id: self.session, title: self.title || basename(cwd), agent: self.agent },
       to: from.id,
       broadcast: false,
-      declined: true,
-      text: `The user of this session declined your ${broadcast ? "broadcast" : "message"}, so it did not run here: “${cut(oneLine(text), 200)}”. This needs no reply. Tell your user, and do not send it again unless they ask.`,
+      declined: message.text,
+      text: declineText(message),
       images: [],
     }
     void deliver(record.socket, report).then((answer) => {
@@ -116,7 +131,11 @@ export async function startPeers(cwd: string, start: PeerSelf, dir = defaultPeer
         ? null
         : { id: self.session, title: self.title || basename(cwd), agent: self.agent, cwd, project },
     peers: () => listPeers(dir),
-    deliver: (record, message) => deliver(record.socket, message),
+    async deliver(record, message) {
+      const answer = await deliver(record.socket, message)
+      if ("ok" in answer && answer.ok === "held") unanswered.push(message)
+      return answer
+    },
     loadImage,
     diff: gitDiff,
     broadcastFrom: () => broadcastFrom,
@@ -137,6 +156,7 @@ export async function startPeers(cwd: string, start: PeerSelf, dir = defaultPeer
         starting = false
         broadcastFrom = null
         queue = queue.filter((message) => message.to === self.session)
+        unanswered = []
         for (const [id, message] of held) if (message.to !== self.session) held.delete(id)
       }
       drain()

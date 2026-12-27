@@ -3,7 +3,7 @@
 import type { Agent, StartOptions } from "../agent/agent.ts"
 import type { AgentKindId, ModeId, ModelRef, Outcome } from "../agent/ids.ts"
 import type { ModeRow } from "../agent/lists.ts"
-import { keepLastModel } from "../settings/settings.ts"
+import { keepLastModel, settings } from "../settings/settings.ts"
 import { keepUsed } from "../settings/project-last.ts"
 import { type Across, keptAcross, modeNow } from "./keep.ts"
 import type { Live } from "./live.ts"
@@ -147,10 +147,10 @@ export function createKnobs(deps: {
     },
     // The same for one that goes on with them, as Claude's own /clear does.
     onwards: (old: Live): Pick<NewSession, "model" | "picked" | "inherit"> => ({
-      model: old.store.state.model ?? picks.get(old)?.model ?? null,
+      model: old.store.state.model ?? picks.get(old)?.model ?? startedOn.get(old) ?? null,
       picked: {
         mode: modeOf(old)?.id ?? old.store.state.permissionMode,
-        effort: picks.get(old)?.effort ?? old.store.state.effort ?? null,
+        effort: picks.get(old)?.effort ?? old.store.state.effort ?? settings.effort,
         extraEffort: picks.get(old)?.extraEffort ?? false,
       },
       inherit: (next: Live) => keepMode(old, next),

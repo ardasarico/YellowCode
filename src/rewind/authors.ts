@@ -14,6 +14,8 @@ export type FileCall = Span & { found: Held; left: readonly Held[]; changedAt?: 
 // How far off the times of a call may be: they are taken when its events arrive. Calls on one file this close count as
 // one, as the second may have run before what the first left was read.
 export const SLACK_MS = 1000
+// How much later than its start a hook may be told of.
+const HOOK_LATE_MS = 50
 
 // Agents report some texts without the byte order mark, with other line ends or without the last one.
 const plain = (text: string) =>
@@ -70,10 +72,11 @@ export type Changed = {
 export function otherHand(file: Changed): "yours" | "unsure" | null {
   const { calls, commands, hooks, after, at } = file
   const ran = [...commands, ...hooks]
-  // Who wrote what no call accounts for, some time from `from` to `to`; `point` is when, where that is known. A hook's
-  // end is told after it ended, so what is written later is not its work.
+  // Who wrote what no call accounts for, some time from `from` to `to`; `point` is when, where that is known. A hook is
+  // told of as it starts and after it ended, so what was written outside that is not its work for certain.
   const writer = (from: number, to: number, point?: number) => {
-    if (point !== undefined && hooks.some((hook) => hook.from - SLACK_MS <= point && point <= hook.to + 1)) return null
+    if (point !== undefined && hooks.some((hook) => hook.from - HOOK_LATE_MS <= point && point <= hook.to + 1))
+      return null
     const maybe = ran.some((span) => near(span, from, to)) || calls.some((call) => call.loose && near(call, from, to))
     return maybe ? "unsure" : "yours"
   }

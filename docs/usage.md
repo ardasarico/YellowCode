@@ -199,7 +199,7 @@ It does not open while the agent waits for your answer or another dialog is open
 ## In the prompt
 
 - `/` lists commands: YellowCode's own, your agent's, and those your mods add. Enter runs a command whose name you
-  typed in full, and only completes one you typed part of.
+  typed in full, and only completes one whose beginning you typed.
 - `@` picks a file to mention.
 - `!` on an empty prompt enters shell mode, and Esc leaves it. A line that starts with `!` runs as a shell command in
   your project. Its output goes to the agent with your next message, and Claude Code also reads it at once when it is
@@ -456,8 +456,8 @@ goes through them:
   any folder, as they come from the snapshots a rewind uses.
 
 ↑ and ↓ pick a file, and → goes into its diff, where Esc or ← leads back. In a narrow terminal the diff takes the place of
-the files. A `!` marks a file that also holds changes the agent did not make, and a `?` one that may, as it changed while a
-command or a hook ran. `o` opens the file in your editor.
+the files. A `!` marks a file that also holds changes the agent did not make, and a `?` one that may, as when it changed
+while a command ran. `o` opens the file in your editor.
 
 In a diff, `n` writes a note on the selected line. `s` puts all your notes in the prompt, each with its file, its line
 number and the line, so you can tell the agent what to change.
@@ -554,7 +554,8 @@ Shift+← and Shift+→ walk your favorites across providers, or the models of t
 The prompt shows the model with its provider's logo, and the provider's name while you switch to another one. A terminal
 that can't draw images, tmux included, shows the name instead of the logo.
 
-A model you switch to keeps your effort, where it has that level.
+Another model of the provider in use keeps your effort, where it has that level. On another provider you get the effort
+this project last used there.
 
 A model of the provider in use switches in place. A model of another provider starts a new session on that provider, and
 the chat moves there as text with your next message:
@@ -565,7 +566,7 @@ the chat moves there as text with your next message:
   and neither do those of a resumed session that YellowCode no longer has.
 - When the chat is too long for the new model, the oldest messages are left out. The first one stays.
 
-The whole chat moves each time, however often you switch. The messages that moved stay on the screen above a line such as
+The whole chat moves each time, however often you switch, and keeps its title. The messages that moved stay on the screen above a line such as
 `Claude Code → Codex · 12 messages moved`, and Ctrl+F and `/export` cover them. They are not part of the new session's
 turns: `/rewind` can't go back above that line, and `/diff` starts there. When you resume the session later, the older
 part comes back as the text that moved: messages whole, tools as one line each.
@@ -574,7 +575,7 @@ A session in plan, read only or manual mode stays in one that asks as much on th
 none, as with Pi, YellowCode asks first, and your message stays in the prompt if you stay. It also asks when the switch
 stops something: a running `!` command, background shells or subagents.
 
-`/clear` keeps the model, effort and permission mode of the session it clears. With Claude Code and opencode, `/new`
+`/clear` keeps the model, effort and permission mode of the session it clears. `/new`
 does the same but starts in the Permission mode chosen in `/settings`, where one is.
 
 The old session stays in `/resume`. When Shift+← or Shift+→ lands on another provider's model, the prompt shows it and

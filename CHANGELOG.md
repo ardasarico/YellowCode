@@ -4,10 +4,11 @@
 
 ### Added
 
-- Eight themes on the theme list: Catppuccin, Dracula, Flexoki, GitHub, Gruvbox, Nord, Rosé Pine and Tokyo Night. Add one
-  in `/theme` or with `yellowcode theme add <id>`.
+- Eight themes on the theme list: Catppuccin, Dracula, Flexoki, GitHub, Gruvbox, Nord, Rosé Pine and Tokyo Night. Add
+  one in `/theme` or with `yellowcode theme add <id>`.
 - 3D models in a reply show in the chat, and turn in the large view: STL, OBJ and GLB files.
 - A mod can put a section right above usage in the sidebar, with the zone `usage` (Mod API 1.1).
+- `/resume` names a provider that is slow to answer and adds its sessions when they come.
 
 ### Changed
 
@@ -15,6 +16,27 @@
   view.
 - Texts about usage limits, earlier sessions, rewind and errors are easier to read.
 - opencode has to be 2.4.3 or newer. An older one opened only in a folder you had trusted. Run `opencode upgrade`.
+- Switching providers takes the whole chat along each time, not only what was said since the last switch. What moved
+  stays on the screen above a line that says where the chat went, Ctrl+F and `/export` cover it, and it comes back with
+  `/resume`. The chat keeps its title.
+- YellowCode asks before a switch to a provider that runs more without asking than your plan, read only or manual mode,
+  and says what the switch stops: a running `!` command, background shells or subagents.
+- What changed marks files that may hold changes of yours with `?`, as when a command ran while they changed, and `x`
+  asks before it puts them back. The timeline names them, and marks what a subagent or another session sent with `←`.
+- A `permissions: read-only` subagent that asks to change a file or run a command is refused at once, and the chat says
+  so. On Claude Code and Copilot it starts without a question. A Codex subagent under manual or accept edits runs in
+  Read Only and asks before it edits; it ran in Plan and could change nothing. With `permissions: edits` it runs in
+  Default when your session is in auto or bypass.
+- Passing through a narrower mode with Shift+Tab no longer stops subagents: the mode has to hold for about 1.5 seconds.
+  `/fork` asks before it stops subagents that still work.
+- Enter in the `/` list runs only a command whose name you typed in full, and completes the rest. `/model` with a name
+  your provider doesn't have opens the list searched for it.
+- `/new` works with every provider, and starts in the Permission mode chosen in `/settings`.
+- A session keeps its first title, and YellowCode asks the agent for one only until it has it, not with every message.
+  When you decline a message from another session, that session is told.
+- The usage bars in the sidebar show what is left, as `/usage` does. "Show tools" shows every tool row. Home and End
+  stay on the line. A plan you edited goes to the agent with Keep planning too.
+- `/export` has the output of your `!` commands.
 
 ### Fixed
 
@@ -24,6 +46,29 @@
 - The large view of an image or a video is no longer empty in a terminal that does not tell its colors.
 - A mod's `beforeSend` and `message-sent` see messages to subagents too.
 - `/mods` shows the file and line of an error in a mod you linked into the mods folder.
+- `x` in What changed and a rewind could take your changes, or another window's, without asking when they were made
+  within a second of the agent's. Files a subagent edited were missing there, and the row that ends a turn counted files
+  that only you had changed.
+- The model you pick is the one the project opens with next time, also after your first message.
+- `@` with the name of an agent file runs that agent on Claude Code, which looked for it among its own.
+- Agent files, `--model` and `/model` know a model by its full id, such as `claude-sonnet-5-6`. An agent file with an
+  error shows in `/agents` with what is wrong, where another agent of the same name ran in its place.
+- After you stop a subagent with `x`, your agent hears that you stopped it, and a message that still waited for it shows
+  as not sent.
+- `!` commands and their output are in the chat again after `/resume`. A Claude Code session that starts with a large
+  image is listed again, and a turn that was cut off says so.
+- Search finds Turkish words in any case (İ, I, ı, i), opens only the match you are on and folds it again. A `-` in it
+  no longer breaks it.
+- Pictures no longer flood the terminal after you use your editor, or over SSH.
+- A key in `settings.json` that would stop typing is left out and named at start. An emptied file no longer loses your
+  other settings, and a read-only one is left alone.
+- Chats can move to GitHub Copilot, and to a model whose context window is not known. Pi without a key says how to sign
+  in.
+- A changed `.mcp.json` is asked about after `/clear` too. An answer about a folder closes the same question in your
+  other windows.
+- A command that waits behind another question says so, and one you refused no longer counts as run. A narrower window
+  no longer reports new lines. A long reason no longer hides a server's name in `/mcp`.
+- `/redo` typed right after a rewind is no longer added to the old prompt. `/btw` says why no answer came.
 
 ## 0.9.1
 

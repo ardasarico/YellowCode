@@ -4,7 +4,7 @@ import type { Agent, RestartOptions } from "../agent/agent.ts"
 import type { EffortId, ModelRef, PromptId } from "../agent/ids.ts"
 import type { ListName, ModeRow } from "../agent/lists.ts"
 import type { InputProvider } from "../input/provider.ts"
-import type { Runner } from "../live/live.ts"
+import type { Back, Runner } from "../live/live.ts"
 import { tellOnce } from "../live/told-once.ts"
 import { log } from "../log/log.ts"
 import { buildHandoff, COPIED } from "../session/handoff.ts"
@@ -223,7 +223,11 @@ function acp(profile: Profile, { cwd, store: shown, files, askFolder }: Provider
           const text = copied(window)
           return text.moved + text.tools > 0 ? text : null
         }
-        return { agent, hooks: {}, goBack: () => agent.goBack(before) }
+        const goBack = async (): Promise<Back> => {
+          const done = await agent.goBack(before)
+          return done.ok ? { ok: true, carried: true } : done
+        }
+        return { agent, hooks: {}, goBack }
       },
       refusal: () => {
         const gate = profile.gate(cwd)

@@ -46,6 +46,10 @@ export function childMode(
   const fits =
     widest?.kind === "plan" && parent !== "plan" ? (beyondPlan(parent, permissions, known) ?? widest) : widest
   if (fits) return { fit: "ok", mode: fits, asks: asks(fits) }
+  // What a read-only child asks for beyond reading is refused (asks.ts), so a plan mode that asks first will do for it.
+  // The one provider with an `asking` mode, opencode, runs commands in its plan mode without a word.
+  if (permissions === "read-only" && narrowest.kind === "plan" && asking === null)
+    return { fit: "ok", mode: narrowest, asks: false }
   // A free parent lends its freedom to a child that has only free modes, as pi does.
   const free = permissions === "inherit" && FREE.has(parent) && FREE.has(narrowest.kind)
   return { fit: free ? "ok" : "confirm", mode: narrowest, asks: asks(narrowest) }

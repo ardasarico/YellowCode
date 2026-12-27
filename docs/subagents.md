@@ -34,8 +34,10 @@ Every provider's session gets the tools to run subagents but Pi's, and Pi can ru
   to plan mode, and still asks you.
 - An agent with `permissions: read-only` is held to that. YellowCode refuses at once when it asks to edit, to run a
   command its provider asks about, to get more access or to start its plan. The agent is told to report the change
-  instead, and your chat has a line such as `explore tried to change a file and was refused`. A command its provider runs
-  without asking still runs, and Pi asks about nothing.
+  instead, and your chat has a line such as `explore tried to change a file and was refused`. On Claude Code it runs in
+  plan mode with Auto mode in plan off, whatever you set, so that every command is asked about but those that only read
+  and those your own rules allow. opencode's plan mode asks about no command and Pi asks about nothing, so on these two
+  you are asked before such an agent starts.
 - Its mode is worked out again for every message it gets, and it never goes past the mode it was given at first.
 - When you or your agent narrows your session's mode, every open subagent that is now wider than it is switched, the
   idle ones at once. One that is working is stopped once the mode has held for about 1.5 seconds, so that Shift+Tab can

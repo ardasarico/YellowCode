@@ -11,7 +11,8 @@ import type { SessionStore } from "../session/session.ts"
 import type { Session } from "../session/types.ts"
 import type { Subagents } from "../subagents/tool.ts"
 
-export type Back = { ok: true } | { ok: false; problem: string | null }
+// `carried`: the agent was given what moved here from another provider again.
+export type Back = { ok: true; carried?: boolean } | { ok: false; problem: string | null }
 
 // How the app runs one kind of agent.
 export type Runner = {
@@ -64,6 +65,9 @@ export type View = {
 
 // The agent of the moment, compared by identity: Claude's changes with each claude its agent starts.
 export const runOf = (running: Live) => running.hooks.run ?? running.agent
+
+// What a chat is cut to for a model whose context window nobody told. Few have a smaller one.
+export const CAREFUL_WINDOW = 128_000
 
 // For an agent that told no context window yet.
 const COPY_WINDOW = 200_000
