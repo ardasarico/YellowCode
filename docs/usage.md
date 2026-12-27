@@ -152,6 +152,8 @@ On the welcome screen, ↓ moves into your recent sessions and Enter opens one.
 
 `/help` shows the keys and commands you need most, with your own keys in place of the defaults.
 
+A click on a web address opens it in your browser, in a reply and in your own messages. In a code block it stays text.
+
 In a dialog the wheel scrolls the list. A click on a row selects it, and a click on the selected row is Enter. A click
 on a tab opens it, and one on `esc` in the corner is the key.
 PageUp, PageDown, Home and End jump through a long list. Esc clears a search first, then closes.

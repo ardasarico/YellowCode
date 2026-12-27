@@ -1,15 +1,18 @@
 import { overridable } from "../mods/overridable.tsx"
 import type { BorderCharacters, TextRenderable } from "@opentui/core"
-import { createEffect, createMemo, createSignal, Index, mergeProps, onCleanup, onMount, Show } from "solid-js"
+import { useRenderer } from "@opentui/solid"
+import { createEffect, createMemo, createSignal, For, Index, mergeProps, onCleanup, onMount, Show } from "solid-js"
 import type { SettingChange } from "../agent/settings.ts"
 import type { Command } from "../input/commands.ts"
 import { highlightRanges } from "../input/token.ts"
 import type { UserMessage } from "../session/types.ts"
 import { theme } from "../theme/theme.ts"
 import { agentColor } from "./agent-color.ts"
+import { openUrl } from "./dialog/open-file.ts"
 import { FoldHint } from "./fold-hint.tsx"
 import { printable } from "../text.ts"
 import { labelId, videosOf } from "./image-label.tsx"
+import { linkAt, webLinks } from "./links.ts"
 import { withoutVideoPaths } from "../input/video.ts"
 import { ImageTile, TILE_ROWS } from "./image-tile.tsx"
 import { InlineImages } from "./inline-images.tsx"
@@ -32,7 +35,7 @@ export const barChars: BorderCharacters = {
   cross: " ",
 }
 
-type Part = { text: string; kind: "plain" | "image" | "token" }
+type Part = { text: string; kind: "plain" | "image" | "token" | "link" }
 
 function messageParts(text: string, commands: Command[]): Part[] {
   const images = [...text.matchAll(/\[(?:Image|Video) \d+\]/g)].map((match) => ({
@@ -40,12 +43,13 @@ function messageParts(text: string, commands: Command[]): Part[] {
     end: match.index + match[0].length,
     kind: "image" as const,
   }))
+  const links = webLinks(text).map(({ start, end }) => ({ start, end, kind: "link" as const }))
   const tokens = highlightRanges(text, commands)
-    .filter((token) => !images.some((image) => token.start < image.end && image.start < token.end))
+    .filter((token) => ![...images, ...links].some((mark) => token.start < mark.end && mark.start < token.end))
     .map(({ start, end }) => ({ start, end, kind: "token" as const }))
   const parts: Part[] = []
   let at = 0
-  for (const mark of [...images, ...tokens].toSorted((a, b) => a.start - b.start)) {
+  for (const mark of [...images, ...links, ...tokens].toSorted((a, b) => a.start - b.start)) {
     if (mark.start > at) parts.push({ text: text.slice(at, mark.start), kind: "plain" })
     parts.push({ text: text.slice(mark.start, mark.end), kind: mark.kind })
     at = mark.end
@@ -60,9 +64,17 @@ function partColor(kind: Part["kind"]) {
 
 function MessageText(props: { text: string; commands: Command[] }) {
   return (
-    <Index each={messageParts(props.text, props.commands)}>
-      {(part) => <span style={{ fg: partColor(part().kind) }}>{part().text}</span>}
-    </Index>
+    <For each={messageParts(props.text, props.commands)}>
+      {(part) =>
+        part.kind === "link" ? (
+          <a href={part.text} style={{ fg: theme.accent, underline: true }}>
+            {part.text}
+          </a>
+        ) : (
+          <span style={{ fg: partColor(part.kind) }}>{part.text}</span>
+        )
+      }
+    </For>
   )
 }
 
@@ -82,7 +94,9 @@ export type UserMessageRowProps = {
 }
 
 function UserMessageRowBase(props: UserMessageRowProps) {
+  const renderer = useRenderer()
   let text: TextRenderable | undefined
+  let pressed: { x: number; y: number } | null = null
   const [rows, setRows] = createSignal(0)
   const update = () => setRows(text?.virtualLineCount ?? 0)
   const overflowing = () => rows() > COLLAPSED_ROWS
@@ -169,6 +183,19 @@ function UserMessageRowBase(props: UserMessageRowProps) {
           fg={theme.text}
           wrapMode="word"
           height={collapsed() ? COLLAPSED_ROWS : "auto"}
+          onMouseDown={(event) => {
+            pressed = { x: event.x, y: event.y }
+          }}
+          // A link opens on release where it was pressed, as one in a reply does.
+          onMouseUp={function (event) {
+            const start = pressed
+            pressed = null
+            if (start?.x !== event.x || start.y !== event.y) return
+            const url = linkAt(this, event.x, event.y, renderer.widthMethod)
+            if (url === null) return
+            event.preventDefault()
+            void openUrl(url)
+          }}
         >
           <Show when={props.item.to}>{(to) => <span style={{ fg: theme.accent }}>{`@${to().name} `}</span>}</Show>
           <Show
@@ -178,7 +205,7 @@ function UserMessageRowBase(props: UserMessageRowProps) {
             {(condition) => (
               <>
                 <span style={{ fg: theme.accent }}>{"◎ Goal: "}</span>
-                <span style={{ fg: theme.text }}>{printable(condition())}</span>
+                <MessageText text={printable(condition())} commands={[]} />
               </>
             )}
           </Show>

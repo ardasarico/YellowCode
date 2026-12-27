@@ -4,6 +4,7 @@ import type { Token } from "marked"
 import { createContext, createMemo, For, Show, useContext } from "solid-js"
 import { theme } from "../../theme/theme.ts"
 import { openUrl } from "../dialog/open-file.ts"
+import { columnAt, isWebAddress } from "../links.ts"
 import { isLocalImage } from "./images.ts"
 import { mathSpans } from "./math.ts"
 import { refId, textParts } from "./refs.ts"
@@ -100,6 +101,7 @@ export function toRuns(
   }
   const code = (text: string, ref?: string) => {
     if (ref) return pushRef(text, { ...style, fg: theme.accent }, ref)
+    if (!url && isWebAddress(text)) return push(text, { ...style, fg: theme.accent, underline: true }, text)
     const keys = shortcutKeys(text)
     if (keys) {
       keyCaps(keys)
@@ -241,15 +243,11 @@ export function Inline(props: { tokens: readonly Token[]; fg?: RGBA; bold?: bool
   // Carries the selected reference's id so the chat can scroll it into view.
   const selected = () => runs().find((run) => run.ref !== undefined && run.ref === selection())?.ref
   let pressed: { x: number; y: number } | null = null
-  // The run under a click: the visual row's start column in the text plus the clicked column.
+  // The run under a click.
   const clicked = (text: TextBufferRenderable, x: number, y: number) => {
-    const row = y - text.y
-    const { lineStartCols, lineWidthCols } = text.lineInfo
-    // Past the end of a row, the column would count into the next one.
-    if (x - text.x >= (lineWidthCols[row] ?? 0)) return undefined
-    let at = (lineStartCols[row] ?? 0) + x - text.x
+    let at = columnAt(text, x, y)
+    if (at === null) return undefined
     for (const run of runs()) {
-      // Counts a line break as one column, as `lineStartCols` does.
       at -= measureEditText(run.text, { widthMethod: renderer.widthMethod })
       if (at < 0) return run
     }
