@@ -194,6 +194,14 @@ function stoppedText(child: Child, { stopped, durationMs, by }: ChildResult): st
   return `Stopped${after}: ${stopped}.${asked} It stays open: send goes on with it${mode}, close ends it.`
 }
 
+const TOLD_CHARS = 2000
+// The subagent has all of it; whole, a pasted log would fill the agent's context too.
+function toldOf(message: string): string {
+  if (message.length <= TOLD_CHARS) return message
+  const start = message.slice(0, TOLD_CHARS).replace(/[\uD800-\uDBFF]$/, "")
+  return `${start}…\n(cut here; the subagent got all ${message.length.toLocaleString("en-US")} characters)`
+}
+
 const listed = (title: string, lines: string[]) => (lines.length > 0 ? [title, ...lines.map((one) => `- ${one}`)] : [])
 
 function resultText(child: Child, result: ChildResult, down: TurnedDown): string {
@@ -220,7 +228,7 @@ function resultText(child: Child, result: ChildResult, down: TurnedDown): string
     ...(result.wrote
       ? [
           "",
-          `This is about a message the user themselves sent it, from YellowCode's agent panel:\n${result.wrote.join("\n\n")}`,
+          `This is about a message the user themselves sent it, from YellowCode's agent panel:\n${toldOf(result.wrote.join("\n\n"))}`,
         ]
       : []),
   ].join("\n")
