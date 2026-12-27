@@ -55,7 +55,10 @@ export function useFind(chat: {
   }
 
   let timer: ReturnType<typeof setTimeout> | undefined
-  const stop = () => clearTimeout(timer)
+  const stop = () => {
+    clearTimeout(timer)
+    timer = undefined
+  }
   onCleanup(stop)
 
   function go(next: Found, nth: number): void {
@@ -82,6 +85,7 @@ export function useFind(chat: {
   }
 
   function searchEarlier(): void {
+    stop()
     const now = pattern()
     if (!now) return
     const rows = chat.rows()
@@ -127,6 +131,7 @@ export function useFind(chat: {
       }
       if (fresh || next.done) setFound([...list])
       if (!next.done) return void (timer = setTimeout(slice, 0))
+      stop()
       setDone(true)
       const last = list.at(-1)
       if (waiting && last) return go(last, last.count - 1)
@@ -156,9 +161,14 @@ export function useFind(chat: {
       } else foldBack()
     }),
   )
+  // A reply grows while its row stays the same.
+  const lastLength = () => {
+    const item = chat.session().byId[chat.rows().at(-1)?.id ?? ""]
+    return item?.kind === "text" ? item.markdown.length : 0
+  }
   createEffect(
     on(
-      () => [chat.rows(), chat.session().turn] as const,
+      () => [chat.rows(), chat.session().turn, pattern() && lastLength()] as const,
       () => {
         if (!untrack(pattern)) return
         if (readFrom !== null) {
@@ -167,8 +177,7 @@ export function useFind(chat: {
           timer = setTimeout(searchEarlier, 0)
           return
         }
-        if (!untrack(done)) return
-        stop()
+        if (!untrack(done) || timer) return
         timer = setTimeout(() => scan(untrack(at) === null), CHANGED_MS)
       },
       { defer: true },
