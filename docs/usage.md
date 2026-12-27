@@ -548,8 +548,8 @@ opencode and Pi models carry their own provider as a prefix, as in `anthropic/cl
 `/model <name>` picks the model with that name or full id, on the provider you are on first. When only another provider
 has it, or several models fit, the list opens with the name searched.
 
-- `f` adds or removes a favorite, and Ctrl+F does while you search.
-- `h` hides a model, and `.` shows or leaves out the hidden ones.
+- `f` adds or removes a favorite once ↑ or ↓ has moved to a model. Ctrl+F always does.
+- `h` hides a model in the same way, and `.` shows or leaves out the hidden ones.
 
 Shift+← and Shift+→ walk your favorites across providers, or the models of the provider in use while you have none.
 
