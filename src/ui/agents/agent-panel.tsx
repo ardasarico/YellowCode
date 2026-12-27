@@ -42,7 +42,7 @@ export function shownNodes(nodes: TreeNode[], selected: string | null): TreeNode
 
 function status(node: TreeNode, room: number): { text: string; color: RGBA } {
   if (node.kind === "child" && node.state !== "failed") {
-    const text = [node.state === "running" ? "" : childWord(node), node.detail].filter(Boolean).join(" · ")
+    const text = [node.state === "running" ? "" : childWord(node), node.detail, node.task].filter(Boolean).join(" · ")
     const color = node.state === "running" ? theme.text : node.state === "stopped" ? theme.warning : theme.muted
     return { text, color }
   }
@@ -56,7 +56,8 @@ export function NodeRow(props: { node: TreeNode; selected: boolean; width: numbe
   const duration = useDuration(() => props.node)
   const [hovered, setHovered] = createSignal(false)
   const background = () => (props.selected ? theme.selection : hovered() ? theme.band : null)
-  const time = () => ` · ${formatDuration(duration())}`
+  // One that waits for a slot has not begun, which its word says.
+  const time = () => (props.node.state === "queued" ? "" : ` · ${formatDuration(duration())}`)
   // The selection bar, the mark and the gap after it.
   const room = () => props.width - 4
   const name = () => cut(props.node.name, Math.max(1, room() - Bun.stringWidth(time())))
@@ -102,10 +103,8 @@ export function NodeRow(props: { node: TreeNode; selected: boolean; width: numbe
             <>
               <span style={{ fg: theme.faint }}>{detail().text ? " · " : ""}</span>
               <span style={{ fg: detail().color }}>{detail().text}</span>
-              <span style={{ fg: theme.faint }}>{" · "}</span>
-              <span style={{ fg: props.node.state === "running" ? theme.accent : theme.muted }}>
-                {formatDuration(duration())}
-              </span>
+              <span style={{ fg: theme.faint }}>{time().slice(0, 3)}</span>
+              <span style={{ fg: props.node.state === "running" ? theme.accent : theme.muted }}>{time().slice(3)}</span>
             </>
           }
         >

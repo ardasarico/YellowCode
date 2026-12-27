@@ -20,6 +20,9 @@ import type { Live, Runner } from "./live.ts"
 import type { Sends } from "./send.ts"
 import type { Switch } from "./switch.ts"
 
+// How long a narrower mode has to hold before it stops what the subagents run.
+const HELD_MS = 1500
+
 const STARTING: Outcome = { ok: false, problem: "another session is starting" }
 
 export function createLiveChildren(deps: {
@@ -52,6 +55,7 @@ export function createLiveChildren(deps: {
                 provider: providerOf(child.provider)?.launcher.name ?? child.provider,
                 providerId: child.provider,
                 model: modelText(child.model),
+                task: child.task,
                 state,
                 startedAt: child.startedAt,
                 endedAt: child.endedAt,
@@ -133,6 +137,10 @@ export function createLiveChildren(deps: {
         if (!deps.sends().post({ text, images: [], to: null }, lost, about, own)) lost()
       },
       close: (agent) => deps.switcher().stop(agent),
+      held: (then) => {
+        const timer = setTimeout(then, HELD_MS)
+        return () => clearTimeout(timer)
+      },
       onChange: () => {
         if (deps.live() === owner() && owner().subagents === made) show(made)
       },

@@ -46,16 +46,19 @@ test("project wins over global, global over built-in, and unknown keys are ignor
   expect(definitions.find((entry) => entry.name === "worker")).toMatchObject({ source: "built-in", active: false })
 })
 
-test("a malformed file is skipped with a log line", () => {
+test("a malformed file stands with its error, and hides the agent of its name", () => {
   const warn = spyOn(log, "warn")
+  writeFileSync(join(globalFolder(), "worker.md"), "---\nprovider: opencode\nmodel: openrouter/deepseek-v4\n---\nbody")
   writeFileSync(join(projectFolder(cwd), "worker.md"), "---\npermissions: everything\n---\nbody")
   writeFileSync(join(projectFolder(cwd), "broken.md"), "---\ndescription: [unclosed\n---\nbody")
   const definitions = loadDefinitions(cwd, added)
-  expect(definitions.find((entry) => entry.name === "worker")?.source).toBe("built-in")
-  expect(definitions.some((entry) => entry.name === "broken")).toBe(false)
+  expect(definitions.filter((entry) => entry.name === "worker")).toMatchObject([
+    { source: "project", active: false, problem: "permissions is not read-only, edits or inherit" },
+  ])
+  expect(definitions.find((entry) => entry.name === "broken")?.problem).toBeTruthy()
   expect(warn.mock.calls.map((call) => call[0])).toEqual([
-    `agent file skipped: ${join(projectFolder(cwd), "broken.md")}`,
-    `agent file skipped: ${join(projectFolder(cwd), "worker.md")}`,
+    `agent file can't be used: ${join(projectFolder(cwd), "broken.md")}`,
+    `agent file can't be used: ${join(projectFolder(cwd), "worker.md")}`,
   ])
   warn.mockRestore()
 })

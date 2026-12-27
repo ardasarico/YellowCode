@@ -13,6 +13,7 @@ import { shellColor, useDuration } from "./agents/agent-line.tsx"
 import { addedRows, diffRows } from "./diff.ts"
 import { DiffView, HEAD_LIMIT } from "./diff-view.tsx"
 import { useElapsedSeconds } from "./elapsed.ts"
+import { callStart } from "../session/session.ts"
 import { FoldHint, foldHintWidth } from "./fold-hint.tsx"
 import { cutPath, formatDuration, plural } from "./format.ts"
 import { cut } from "../text.ts"
@@ -171,7 +172,7 @@ export function ToolCallRow(props: {
   const denied = () => props.ask?.status === "denied"
   const behind = () => props.behind === true && props.item.status === "running" && !props.ask
   const running = () => props.item.status === "running" && !waiting() && !behind()
-  const seconds = useElapsedSeconds(running)
+  const seconds = useElapsedSeconds(running, () => callStart(props.item))
   const background = () => isBackgroundShell(props.item, props.task ?? null)
   const shell = () => (background() ? (props.task ?? null) : null)
   const shellMs = useDuration(() => ({

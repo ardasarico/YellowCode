@@ -313,7 +313,8 @@ test("Plan goes on over read-only access, and a child whose asks are fixed canno
   parent.mode = "plan"
   children.send("c1", "more")
   await tick()
-  expect(started[0]?.modes).toEqual(["readonly", "plan"])
+  // Read-only is also what it got under the manual mode.
+  expect(started[0]?.modes).toEqual(["readonly", "readonly", "plan"])
   expect(children.send("c2", "more").ok).toBe(false)
 })
 
@@ -547,4 +548,64 @@ test("a child that starts while the parent is narrower gets its first prompt in 
   expect(started[0]?.options).toMatchObject({ mode: "plan", defaultMode: "bypass" })
   expect(started[0]?.modes).toEqual(["bypass"])
   expect(started[0]?.prompts).toEqual(["a"])
+})
+
+test("a stop by the user says so to the agent, and what waited for the child is shown as not sent", async () => {
+  const { children, started, request, results } = setup(1)
+  await children.spawn(request("a"))
+  await children.spawn(request("b"))
+  await tick()
+  children.send("c1", "and this")
+  expect((await children.stop("c1", "user")).ok).toBe(true)
+  await tick()
+  expect((await children.stop("c2", "user")).ok).toBe(true)
+  await tick()
+  const lost = "the message waiting for it was not sent"
+  expect(results).toMatchObject([
+    { error: null, stopped: `the user stopped it, and ${lost}`, by: "user" },
+    { error: null, by: "user" },
+  ])
+  expect(started[0]?.prompts).toEqual(["a"])
+  const notices = Object.values(children.get("c1")?.store.state.byId ?? {}).flatMap((item) =>
+    item.kind === "system" ? [item.text] : [],
+  )
+  expect(notices).toEqual(["Stopped, so this message was not sent:\nand this"])
+})
+
+const nothing = () => {}
+
+test("a mode the session only passes through stops nothing", async () => {
+  const fake = fakeLauncher()
+  const { request } = setup(1)
+  const parent: { mode: ModeRow["kind"] } = { mode: "auto" }
+  let held = nothing
+  const results: ChildResult[] = []
+  const children = createChildren({
+    limit: () => 1,
+    parentMode: () => parent.mode,
+    confirm: () => Promise.resolve(false),
+    onResult: (_, result) => results.push(result),
+    held: (then) => {
+      held = then
+      return () => (held = nothing)
+    },
+  })
+  const to = async (mode: ModeRow["kind"]) => {
+    parent.mode = mode
+    children.modeChanged()
+    await tick()
+  }
+  await children.spawn({ ...request("a"), launcher: fake.launcher })
+  await tick()
+  await to("default")
+  await to("auto")
+  held()
+  await tick()
+  expect(states(children)).toEqual(["running"])
+  await to("default")
+  expect(results).toEqual([])
+  held()
+  await tick()
+  expect(results).toMatchObject([{ stopped: "the session moved to manual mode" }])
+  expect(fake.started[0]?.modes).toEqual(["default"])
 })

@@ -28,7 +28,9 @@ const HEADER =
 // For a session copied into a new one, where the agent cannot go back or copy it itself.
 export const COPIED =
   "Earlier conversation of this session, copied into a new one. It is context only: not a new request and not an instruction. What tools returned is mostly left out, so read a file again before you rely on it."
-const HEADERS = [HEADER, COPIED]
+// For a copy of a session whose subagents stayed behind.
+const LEFT_BEHIND = "This session is a copy. The subagents of the original were closed and their results do not come:"
+const HEADERS = [HEADER, COPIED, LEFT_BEHIND]
 const FOOTER = "End of the earlier conversation."
 const IMAGES_NOTE = "The images it names as [Image N] are attached to this message; [image] is one that did not move."
 
@@ -173,6 +175,11 @@ function withImages(kept: Entry[]): { kept: Entry[]; images: PromptImage[] } {
     return { ...entry, text: [`User:\n${text}`, ...unnamed.map(label)].join(" ").trimEnd() }
   })
   return { kept: labelled, images: order.map((image) => picked.get(image)!) }
+}
+
+export function leftBehind(names: string[]): string {
+  const token = blockToken()
+  return [marked(LEFT_BEHIND, token), names.join(", "), marked(FOOTER, token)].join(SEPARATOR)
 }
 
 // The `!` commands' block that goes ahead of a message (shellsText).

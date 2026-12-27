@@ -111,6 +111,7 @@ test("a mod sees a message to a subagent too, and can change it or stop it", asy
                 provider: "Claude Code",
                 providerId: "claude",
                 model: "haiku",
+                task: "",
                 state: "idle",
                 startedAt: 0,
                 endedAt: 1,

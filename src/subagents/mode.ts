@@ -16,6 +16,12 @@ const rank = (kind: ModeKind) => Math.max(ORDER.indexOf(kind), 0)
 
 export const narrower = (mode: ModeKind, than: ModeKind) => rank(mode) < rank(than)
 
+// Codex has nothing between Plan and Default. Its Plan makes no change at all, while its Read Only asks before one, so
+// that is what a child gets under a session that asks. One that may edit gets Default where the session itself is free.
+const beyondPlan = (parent: ModeKind, permissions: Permissions, rows: ModeRow[]) =>
+  (permissions === "edits" && FREE.has(parent) ? rows.find((row) => row.kind === "auto") : undefined) ??
+  rows.find((row) => row.kind === "readonly")
+
 // `asking`: a mode the provider can run with every edit and shell command asked, which then counts as a default mode.
 export function childMode(
   parent: ModeKind,
@@ -32,7 +38,9 @@ export function childMode(
   const asks = (row: ModeRow) => asked !== undefined && row.id === asked.id && row.kind === "default"
   const narrowest = known[0]
   if (!narrowest) return { fit: "none" }
-  const fits = known.findLast((row) => rank(row.kind) <= limit)
+  const widest = known.findLast((row) => rank(row.kind) <= limit)
+  const fits =
+    widest?.kind === "plan" && parent !== "plan" ? (beyondPlan(parent, permissions, known) ?? widest) : widest
   if (fits) return { fit: "ok", mode: fits, asks: asks(fits) }
   // A free parent lends its freedom to a child that has only free modes, as pi does.
   const free = permissions === "inherit" && FREE.has(parent) && FREE.has(narrowest.kind)

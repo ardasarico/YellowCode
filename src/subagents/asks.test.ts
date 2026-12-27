@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import type { Ask, AskReply } from "../agent/ask.ts"
+import { type Ask, type AskReply, onceOption } from "../agent/ask.ts"
 import type { AgentEvent } from "../agent/events.ts"
 import { peerAsk } from "../peers/ask.ts"
 import { type AskingChild, childAsks } from "./asks.ts"
@@ -34,6 +34,7 @@ const setup = () => {
     id: "c1",
     name: "worker",
     provider: "opencode",
+    readOnly: false,
     agent: { answer: (ask, reply) => Promise.resolve(void answered.push([ask, reply])) },
   }
   return { events, answered, child, asks: childAsks({ event: (event) => events.push(event) }) }
@@ -74,19 +75,21 @@ test("a child that ends with an ask open closes the parent's copy", () => {
   expect(asks.answer("child-c1-a1", { type: "declined", chat: false })).toBe(false)
 })
 
-test("under a parent that runs without asks, a child's web fetch is allowed and only its edits reach the user", () => {
+test("under a parent that runs without asks, a child's web fetch is allowed and only its edits reach the user", async () => {
   const events: AgentEvent[] = []
   const answered: [string, AskReply][] = []
   const child: AskingChild = {
     id: "c1",
     name: "researcher",
     provider: "Claude Code",
+    readOnly: false,
     agent: { answer: (ask, reply) => Promise.resolve(void answered.push([ask, reply])) },
   }
   const asks = childAsks({ event: (event) => events.push(event) }, () => true)
   const fetch: Ask = { ...edit("a1"), tool: { name: "WebFetch", kind: "fetch", mcp: null }, writes: [] }
   expect(asks.take(child, { type: "ask.open", ask: fetch, at: 1 })).toBe(true)
   expect(asks.take(child, { type: "ask.open", ask: edit("a2"), at: 2 })).toBe(true)
+  await Promise.resolve()
   expect(answered).toEqual([
     [
       "a1",
@@ -98,4 +101,35 @@ test("under a parent that runs without asks, a child's web fetch is allowed and 
     ],
   ])
   expect(events).toMatchObject([{ type: "ask.open", ask: { id: "child-c1-a2" } }])
+})
+
+test("a read-only child's edit, command and plan are refused without the user, and its other asks are not", async () => {
+  const { events, answered, child, asks } = setup()
+  const reader = { ...child, readOnly: true }
+  const no = { ...onceOption("no", "deny", "No"), note: true }
+  const options = [onceOption("yes", "allow", "Yes"), { ...no, id: "stop", endsTurn: true }, no]
+  const shell: Ask = { ...edit("a2"), tool: { name: "Bash", kind: "shell", mcp: null }, target: "touch x", writes: [] }
+  const plan: Ask = { ...edit("a3"), kind: "plan", tool: { name: "ExitPlanMode", kind: "plan", mcp: null }, writes: [] }
+  const mcp: Ask = { ...edit("a4"), tool: { name: "db", kind: "mcp", mcp: null }, writes: [] }
+  for (const ask of [edit("a0"), edit("a1"), shell, plan, mcp])
+    asks.take(reader, { type: "ask.open", ask: { ...ask, options }, at: 1 })
+  // Not before the event is through: Claude Code answers from the store it then stands in.
+  expect(answered).toEqual([])
+  await Promise.resolve()
+  expect(answered.map(([id]) => id)).toEqual(["a0", "a1", "a2", "a3"])
+  for (const [, reply] of answered) {
+    expect(reply).toMatchObject({ option: "no" })
+    expect(reply.type === "option" && reply.note).toContain("read-only")
+  }
+  expect(events.map((event) => (event.type === "notice" ? event.text : event.type))).toEqual([
+    "worker tried to change a file and was refused",
+    "worker tried to run a command and was refused",
+    "worker tried to start its plan and was refused",
+    "ask.open",
+  ])
+
+  asks.answer("child-c1-a4", { type: "option", option: "no", note: null })
+  const asked = ["edit src/a.ts", "edit src/a.ts", "run touch x", "start its plan"]
+  expect(asks.turnedDown("c1")).toEqual({ user: ["use db: src/a.ts"], readOnly: asked })
+  expect(asks.turnedDown("c1")).toEqual({ user: [], readOnly: [] })
 })

@@ -4,7 +4,7 @@ import { homePath } from "../paths.ts"
 import { log } from "../log/log.ts"
 import { foldersUp, folderTrusted } from "../trust/folder.ts"
 import { errorText } from "../errors.ts"
-import { splitFrontmatter } from "../text.ts"
+import { oneLine, splitFrontmatter } from "../text.ts"
 
 export type Permissions = "read-only" | "edits" | "inherit"
 
@@ -20,11 +20,13 @@ export type Definition = {
   // The file it came from, null for a built-in without one.
   path: string | null
   active: boolean
+  // What is wrong with its file. Such an agent does not run, and still takes the place of one of the same name.
+  problem: string | null
 }
 
 export type IsAvailable = (provider: string, model: string) => boolean
 
-type Parsed = Omit<Definition, "name" | "source" | "path" | "active">
+type Parsed = Omit<Definition, "name" | "source" | "path" | "active" | "problem">
 
 const PERMISSIONS: readonly Permissions[] = ["read-only", "edits", "inherit"]
 
@@ -91,6 +93,15 @@ function parse(text: string): Parsed {
   }
 }
 
+const UNREAD: Parsed = {
+  description: "",
+  provider: null,
+  model: null,
+  permissions: "read-only",
+  plugins: false,
+  instructions: "",
+}
+
 function readFolder(folder: string, source: "global" | "project"): Omit<Definition, "active">[] {
   const found: Omit<Definition, "active">[] = []
   let names: string[]
@@ -101,15 +112,13 @@ function readFolder(folder: string, source: "global" | "project"): Omit<Definiti
   }
   for (const file of names.toSorted()) {
     const path = join(folder, file)
+    const agent = { name: basename(file, ".md"), source, path }
     try {
-      found.push({
-        ...parse(readFileSync(path, "utf8")),
-        name: basename(file, ".md"),
-        source,
-        path,
-      })
+      found.push({ ...parse(readFileSync(path, "utf8")), ...agent, problem: null })
     } catch (error) {
-      log.warn(`agent file skipped: ${path}`, errorText(error))
+      const problem = oneLine(errorText(error))
+      log.warn(`agent file can't be used: ${path}`, problem)
+      found.push({ ...UNREAD, ...agent, problem })
     }
   }
   return found
@@ -134,7 +143,7 @@ export function loadDefinitions(cwd: string, isAvailable: IsAvailable): Definiti
       active: entry.provider !== null && entry.model !== null && isAvailable(entry.provider, entry.model),
     })
   for (const entry of BUILT_INS)
-    put({ ...entry, provider: null, model: null, plugins: false, source: "built-in", path: null })
+    put({ ...entry, provider: null, model: null, plugins: false, source: "built-in", path: null, problem: null })
   for (const entry of readFolder(globalFolder(), "global")) put(entry)
   // In the home folder the project's folder is the global one.
   if (projectFolder(cwd) !== globalFolder() && folderTrusted(cwd))

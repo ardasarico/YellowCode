@@ -25,6 +25,7 @@ import { wholeToolInput } from "./summary.ts"
 import { summarizeToolInput } from "../shared/summary.ts"
 import { field, inputFile, kindOf, mcpOf, shownMcp, text, type Tools } from "./tools.ts"
 import { ownAskKeys } from "../../own-tools/ask-answer.ts"
+import { subagentLabel } from "../../subagents/names.ts"
 import type { EventDraft } from "../../agent/events.ts"
 
 type Of<T extends ProtocolMessage["type"]> = Extract<ProtocolMessage, { type: T }>
@@ -58,7 +59,7 @@ function modeWords(mode: string): string {
 }
 
 // The subagent tools in words: what a rule for one covers, and what this call does.
-const idOf = (input: unknown) => text(field(input, "id")) ?? ""
+const nameOf = (input: unknown) => subagentLabel(text(field(input, "id")) ?? "")
 const SUBAGENT_CALLS: Record<string, { covers: string; title(input: unknown): string }> = {
   run: {
     covers: "starting subagents",
@@ -69,9 +70,9 @@ const SUBAGENT_CALLS: Record<string, { covers: string; title(input: unknown): st
       return model ? `Start a subagent on ${model}?` : "Start a subagent?"
     },
   },
-  send: { covers: "giving subagents more work", title: (input) => `Give the subagent ${idOf(input)} more work?` },
-  stop: { covers: "stopping subagents", title: (input) => `Stop the subagent ${idOf(input)}?` },
-  close: { covers: "closing subagents", title: (input) => `Close the subagent ${idOf(input)}?` },
+  send: { covers: "giving subagents more work", title: (input) => `Give the subagent ${nameOf(input)} more work?` },
+  stop: { covers: "stopping subagents", title: (input) => `Stop the subagent ${nameOf(input)}?` },
+  close: { covers: "closing subagents", title: (input) => `Close the subagent ${nameOf(input)}?` },
 }
 function subagentCall(name: string) {
   const mcp = mcpOf(name)

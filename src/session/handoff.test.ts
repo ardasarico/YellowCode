@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { shellsText } from "../live/shell-command.ts"
-import { buildHandoff, handoffBudget, shellsAhead, withoutHandoff } from "./handoff.ts"
+import { buildHandoff, handoffBudget, leftBehind, shellsAhead, withoutHandoff } from "./handoff.ts"
 import { createSession } from "./session.ts"
 import type { Item, Session } from "./types.ts"
 
@@ -122,4 +122,8 @@ test("the user's newest images with their bytes move, numbered after the message
   expect(text).toContain("User:\nlost [image]")
   expect(text).toContain("User:\nlast [Image 5] [Image 4]")
   expect(text).toContain("Assistant:\nsee [image]")
+})
+
+test("the note about the subagents a copy left behind is not read back as the user's text", () => {
+  expect(withoutHandoff(`${leftBehind(["c1 (explore)"])}\n\ngo on`)).toBe("go on")
 })

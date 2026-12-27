@@ -29,8 +29,8 @@ const EXPECTED: [string, ModeRow[], Record<Permissions, string>, string | null][
     "codex",
     CODEX,
     {
-      inherit: "readonly plan plan plan auto bypass readonly",
-      edits: "readonly plan plan plan plan plan readonly",
+      inherit: "readonly plan readonly readonly auto bypass readonly",
+      edits: "readonly plan readonly readonly auto auto readonly",
       "read-only": "readonly readonly readonly readonly readonly readonly readonly",
     },
     null,

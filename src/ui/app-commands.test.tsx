@@ -460,6 +460,7 @@ test("/btw on the welcome screen keeps the question, and Ctrl+T opens a subagent
                 provider: "Claude Code",
                 providerId: "claude",
                 model: "haiku",
+                task: "",
                 state: "idle",
                 startedAt: 0,
                 endedAt: 1,

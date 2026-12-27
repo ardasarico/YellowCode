@@ -81,6 +81,9 @@ import { noticeRewind, keptNotice, createRewinds } from "./live/rewinds.ts"
 import { followScreen } from "./live/follow-screen.ts"
 import { createModelSource } from "./live/model-source.ts"
 import { createLiveChildren } from "./live/children.ts"
+import { leftBehind } from "./session/handoff.ts"
+import { copyAsk } from "./subagents/asks.ts"
+import { gone, nameOf } from "./subagents/children.ts"
 import { openScreen } from "./ui/screen.ts"
 import { createInstalled, createSessionList, manageSessions } from "./live/session-list.ts"
 
@@ -602,24 +605,38 @@ const forkLive: NonNullable<AppProps["onFork"]> = ({ title, typed, at }) => {
     return false
   }
   if (switcher.working("open a copy")) return false
+  const from = live
+  const kept = () => from.subagents.list().filter((child) => !gone(child))
+  const working = () =>
+    kept()
+      .filter((child) => child.state !== "idle")
+      .map(nameOf)
   // What a rewind hid is not in the copy either.
   const rewound = state.rewound ? state.byId[state.rewound.userId] : undefined
   const before = at?.prompt ?? (rewound?.kind === "user" ? rewound.uuid : undefined) ?? null
   const first = state.items.map((id) => state.byId[id]).find((item) => item?.kind === "user")?.text
   const named = `“${cut(oneLine(title || first), 20)}”`
   const entry = { ref: liveRef(), title, firstPrompt: "", cwd, branch: null, model: null, modified: Date.now() }
-  switcher
-    .copy(entry, before, {
+  const copy = () =>
+    switcher.copy(entry, before, {
       typed,
-      ...knobs.onwards(live),
-      ready: ({ store }) =>
-        store.event({
-          type: "notice",
-          level: "info",
-          text: `Copy of ${named} · original in /resume · files unchanged`,
-          at: Date.now(),
-        }),
+      ...knobs.onwards(from),
+      ready: ({ store }) => {
+        const tell = (level: "info" | "warning", text: string) =>
+          store.event({ type: "notice", level, text, at: Date.now() })
+        tell("info", `Copy of ${named} · original in /resume · files unchanged`)
+        // The chat the copy took over still says that they run.
+        const stops = working()
+        if (stops.length > 0) tell("warning", `Stopped: ${stops.join(", ")}. The results do not come here.`)
+        const names = kept().map((child) => `${child.id} (${nameOf(child)})`)
+        if (names.length > 0) sends.carry({ store, handoff: { textFor: () => leftBehind(names), images: [] } })
+      },
     })
+  const stops = working()
+  const asked =
+    stops.length === 0 ? Promise.resolve(true) : appAsks.confirm(from.store, copyAsk(crypto.randomUUID(), stops))
+  asked
+    .then((yes) => yes && live === from && copy())
     .then((opened) => {
       if (opened && at) switcher.giveBack({ text: at.draft.text, images: [], draft: at.draft })
     })

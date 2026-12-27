@@ -8,7 +8,7 @@ import { shellNodeId, shellTasks } from "../../session/shells.ts"
 import type { ItemId, Session, Task, TaskState, ToolCall } from "../../session/types.ts"
 import type { WorkflowProgress } from "../../agent/events.ts"
 import { workflowPlan } from "../../session/workflow-script.ts"
-import { plain } from "../../text.ts"
+import { oneLine, plain } from "../../text.ts"
 
 export type TreeNode = {
   id: string
@@ -27,6 +27,8 @@ export type TreeNode = {
   progress?: WorkflowBar
   // A failed agent's error, from its task or its error result.
   error?: string
+  // What a subagent of YellowCode's was given to do.
+  task?: string
   // How many lines of its script claude has written so far, while the workflow call is still being written.
   scriptLines?: number
 }
@@ -341,6 +343,7 @@ export type ChildView = {
   provider: string
   providerId: string
   model: string
+  task: string
   state: Exclude<ChildState, "closed">
   startedAt: number | null
   endedAt: number | null
@@ -390,6 +393,7 @@ export function childNodes(children: ChildView[], first = 0): TreeNode[] {
     colorIndex: first + index,
     selectable: true,
     error: child.problem ?? undefined,
+    task: oneLine(child.task),
   }))
 }
 

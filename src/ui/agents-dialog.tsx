@@ -2,12 +2,18 @@ import { createMemo, createSignal, Show } from "solid-js"
 import type { PickerGroup, PickerModel } from "../models/picker.ts"
 import { type Definition, fileOf, loadDefinitions, projectAgentsOff, writeModel } from "../subagents/definitions.ts"
 import { modelText, rowNamed } from "../models/named.ts"
+import { KNOWN_AGENTS } from "../cli/known-agents.ts"
 import { theme } from "../theme/theme.ts"
 import { Dialog } from "./dialog/dialog.tsx"
 import { openFile } from "./dialog/open-file.ts"
 import type { DialogRow } from "./dialog/list.ts"
 import { ModelPicker } from "./model-picker.tsx"
 import { errorText } from "../errors.ts"
+
+const missing = (provider: string) => {
+  const known = KNOWN_AGENTS.find(({ id }) => id === provider)
+  return known ? `${known.name} is not added` : `unknown provider ${provider}`
+}
 
 // /agents: the subagent definitions and the model each runs on. Enter picks a model into the agent's file.
 export function AgentsDialog(props: {
@@ -31,12 +37,21 @@ export function AgentsDialog(props: {
 
   const rowOf = (agent: Definition): DialogRow => {
     const group = groupOf(agent)
+    if (agent.problem !== null)
+      return {
+        id: agent.name,
+        label: agent.name,
+        tag: agent.source,
+        note: agent.problem,
+        value: "error in its file",
+        valueColor: theme.error,
+      }
     const why =
-      agent.provider === null || agent.model === null
-        ? "no model"
-        : !group
-          ? "provider removed"
-          : group.models && !modelOf(agent)
+      agent.provider !== null && !group
+        ? missing(agent.provider)
+        : agent.provider === null || agent.model === null
+          ? "no model"
+          : group?.models && !modelOf(agent)
             ? "model not listed"
             : null
     const row: DialogRow = {
@@ -91,7 +106,12 @@ export function AgentsDialog(props: {
           width={72}
           initialSelected={selected()}
           onSelect={(row) => setSelected(row.id)}
-          onEnter={(row) => setPicking(definitions().find((agent) => agent.name === row.id) ?? null)}
+          onEnter={(row) => {
+            const agent = definitions().find((one) => one.name === row.id)
+            if (!agent) return
+            setNotice(agent.problem === null ? "" : `Fix ${agent.name}'s file first · e opens it`)
+            if (agent.problem === null) setPicking(agent)
+          }}
           onKey={(key, row) => {
             if (key.name !== "e" || key.ctrl || key.meta || key.shift) return false
             const agent = definitions().find((one) => one.name === row?.id)

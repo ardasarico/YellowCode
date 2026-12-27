@@ -101,6 +101,7 @@ const child = (id: string, name: string, state: ChildView["state"]): ChildView =
   provider: "Pi",
   providerId: "pi",
   model: "pi-model",
+  task: "",
   state,
   startedAt: state === "queued" ? null : 1000,
   endedAt: state === "idle" ? 4000 : null,

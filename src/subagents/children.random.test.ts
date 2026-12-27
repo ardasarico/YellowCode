@@ -12,6 +12,8 @@ import { type Child, type ChildResult, createChildren, type Launcher } from "./c
 const RUNS = Number(process.env["CHILDREN_RUNS"] ?? 3000)
 const SEED = Number(process.env["CHILDREN_SEED"] ?? 1)
 
+const HELD_MS = 1500
+
 const PARENT: ModeKind[] = ["plan", "default", "edits", "auto", "bypass"]
 const width = (kind: ModeKind) => ["readonly", ...PARENT].indexOf(kind)
 
@@ -140,7 +142,8 @@ type Real = {
 // What the provider really does, which the child only hears of later.
 function provider(style: Style, plan: Plan, random: Random, clock: Clock, options: StartOptions, store: SessionStore) {
   const { chance, upTo, pick } = random
-  const mode: ModeKind = PARENT.find((kind) => kind === options.mode) ?? pick("edits", "readonly")
+  const mode: ModeKind =
+    (["readonly", ...PARENT] as const).find((kind) => kind === options.mode) ?? pick("edits", "readonly")
   const real: Real = {
     mode,
     access: mode,
@@ -422,6 +425,7 @@ async function sequence(seed: number): Promise<string[]> {
   const watches: Watch[] = []
   const starting: Omit<Watch, "child">[] = []
   let words = 0
+  const holds = chance(0.5)
   const word = () => `${chance(0.1) ? "/local " : ""}w${++words}.`
 
   // What the child may run in now: what it was given, or less while the session is narrower.
@@ -432,6 +436,8 @@ async function sequence(seed: number): Promise<string[]> {
     return widest(style)
   }
   function widest(style: Style): ModeKind {
+    // Codex asks before an edit in its read-only mode, and makes none in its plan mode.
+    if (style === "codex" && parent === "default") return "readonly"
     const kinds: ModeKind[] = style === "opencode" ? ["plan", "default", "auto"] : MODES[style]
     return kinds.findLast((kind) => width(kind) <= width(parent)) ?? "bypass"
   }
@@ -442,6 +448,7 @@ async function sequence(seed: number): Promise<string[]> {
     parentMode: () => parent,
     confirm: () => Promise.resolve(true),
     now: () => clock.now(),
+    ...(holds && { held: (then: () => void) => clock.after(HELD_MS, then) }),
     every: (beat) => clock.every(beat),
     onChange(child) {
       const [next] = starting.splice(0)
@@ -458,14 +465,15 @@ async function sequence(seed: number): Promise<string[]> {
     const { child, real, plan, waiting } = watch
     const { id, state } = child
     const lost = result.error?.endsWith("so the message was not sent") ?? false
-    const stopped = result.stopped !== undefined
+    const stopped = result.stopped !== undefined && result.by === undefined
     if (stopped && watch.halted) wrong(`${id} told twice of one stop`)
     if (stopped) watch.stops++
     if (stopped) watch.halted = true
     if (watch.out !== null && (state === "failed" || !lost)) {
       const text = real?.texts.get(watch.out) ?? ""
       const answered = result.text.includes(text)
-      const cut = stopped || result.error !== null || watch.userStopped || text.includes("/local")
+      const cut =
+        stopped || result.error !== null || result.by !== undefined || watch.userStopped || text.includes("/local")
       if (!answered && !plan.mute && (result.text || !cut)) wrong(`${id} told "${result.text}" for "${text}"`)
       watch.out = null
     } else if (result.text) wrong(`${id} told "${result.text}" again`)
@@ -590,6 +598,8 @@ async function sequence(seed: number): Promise<string[]> {
     if (what === "mode") {
       parent = anyParent()
       note(`the session goes to ${parent}`)
+      // The narrower mode counts from its last change on.
+      if (holds) for (const one of watches) if (one.past !== null) one.past = clock.now()
       children.modeChanged()
     } else if (what === "send") {
       const text = word()
@@ -625,7 +635,7 @@ async function sequence(seed: number): Promise<string[]> {
       const wide = kinds.some((kind) => past(watch, kind)) || (watch.halted && real?.runs && real.turn?.itself)
       watch.past = wide ? (watch.past ?? clock.now()) : null
       // Its deadline, and what the news takes to get there and back.
-      if (watch.past !== null && clock.now() - watch.past > 5000 + 6 * plan.delay) wrong(`${id} works on`)
+      if (watch.past !== null && clock.now() - watch.past > HELD_MS + 5000 + 6 * plan.delay) wrong(`${id} works on`)
       if (child.state !== "failed" || !child.agent || plan.dies) continue
       // One that cannot be switched is closed only for a turn it began itself.
       const stays = plan.reports === 0 || (plan.refuses === 0 && style !== "pi")

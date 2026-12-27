@@ -122,6 +122,7 @@ test("a run says beforehand whether its question comes, and one held to a questi
     source: "project",
     path: null,
     active: true,
+    problem: null,
   }
   const started: string[] = []
   const parent: { mode: ModeKind } = { mode: "default" }
@@ -174,4 +175,34 @@ test("a run says beforehand whether its question comes, and one held to a questi
   await subagents.call("run", { task, agent: "helper" })
   await new Promise((resolve) => setTimeout(resolve, 0))
   expect(started).toEqual(["opencode"])
+})
+
+test("an agent that can't run says what is wrong with its file", async () => {
+  const definition: Definition = {
+    name: "helper",
+    description: "",
+    provider: "foo",
+    model: "m",
+    permissions: "inherit",
+    plugins: false,
+    instructions: "",
+    source: "project",
+    path: null,
+    active: false,
+    problem: null,
+  }
+  const { subagents } = setup([], {
+    definitions: () => [
+      definition,
+      { ...definition, name: "away", provider: "codex" },
+      { ...definition, name: "broken", provider: null, model: null, problem: "no frontmatter" },
+    ],
+    launcher: (id) =>
+      id === "codex" ? { id, name: "Codex", caps: memoryCaps, start: () => Promise.reject(new Error("a test")) } : null,
+  })
+  const run = async (agent: string) => (await subagents.call("run", { agent, task: "review" })).text
+  expect(await run("helper")).toBe("helper's file names the provider foo, which YellowCode does not know.")
+  expect(await run("away")).toBe("away runs on Codex, which the user has not added; /providers adds it.")
+  expect(await run("broken")).toContain("can't be used: no frontmatter")
+  expect((await subagents.call("agents", {})).text).toContain("- broken: no frontmatter")
 })

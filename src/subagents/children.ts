@@ -7,7 +7,7 @@ import { follow, showEarly } from "../session/follow.ts"
 import { createSession, type SessionStore } from "../session/session.ts"
 import { oneLine } from "../text.ts"
 import type { Definition } from "./definitions.ts"
-import { childMode, narrower, type Permissions } from "./mode.ts"
+import { childMode, FREE, narrower, type Permissions } from "./mode.ts"
 import { errorText } from "../errors.ts"
 
 export type ChildState = "queued" | "running" | "idle" | "failed" | "stopped" | "closed"
@@ -32,6 +32,7 @@ export type Child = {
   provider: AgentKindId
   model: ModelRef
   task: string
+  permissions: Permissions
   state: ChildState
   // When its latest turn started.
   startedAt: number | null
@@ -43,7 +44,8 @@ export type Child = {
 }
 
 // At each turn end. `files`: what the child's edit and write calls changed; a shell command's changes are missed.
-// `stopped`: why YellowCode stopped the turn itself. `ended`: the background work it stopped with that.
+// `stopped`: why the turn was stopped. `ended`: the background work that was stopped with it. `by`: who asked for the
+// stop, when it was not YellowCode.
 export type ChildResult = {
   text: string
   files: string[]
@@ -51,7 +53,10 @@ export type ChildResult = {
   error: string | null
   stopped?: string
   ended?: string[]
+  by?: Stopper
 }
+
+export type Stopper = "user" | "agent"
 
 export type SpawnRequest = {
   launcher: Launcher
@@ -88,6 +93,9 @@ export type ChildrenOptions = {
   now?(): number
   // Calls `beat` every BEAT_MS until the function it gives back is called; a test has a clock of its own.
   every?: (beat: () => void) => () => void
+  // Calls `then` once the session's mode has held for a moment, until the function it gives back is called: Shift+Tab
+  // passes through modes on its way to another, and those stop no work. Without it every mode counts at once.
+  held?: (then: () => void) => () => void
   relay?: StartOptions["relay"]
   skills?: string[]
   // The shared MCP servers, which a child gets when it keeps the user's own.
@@ -162,6 +170,8 @@ type Run = {
   // Why that was, until the main agent is told, and the background work that went with it.
   untold: string | null
   ended: string[]
+  // Who asked for the stop that is untold, when a narrower mode did not.
+  stopper: Stopper | null
   // It began a turn by itself in a mode too wide, and has not been switched since.
   itself: boolean
   // Its provider's calls that are not answered yet.
@@ -174,6 +184,12 @@ type Entry = { child: Child; run: Run }
 
 // Why a child stops when the user rewinds past the turn that asked for its work.
 export const UNDONE = "the turn that asked for this work was rewound"
+const STOPPED: Record<Stopper, string> = { user: "the user stopped it", agent: "you stopped it" }
+
+// What a read-only agent is told beside its own instructions, as not every provider passes on why it was refused.
+export const READ_ONLY =
+  "You are read-only. YellowCode refuses every edit, and every command that needs permission. When something should be " +
+  "changed, say in your reply what and where, and leave the change to the agent that gave you the task."
 
 const EDITS = new Set(["edit", "write"])
 // What lets a child go on.
@@ -225,9 +241,18 @@ function changedFiles(store: SessionStore, from: number): string[] {
   return [...paths]
 }
 
-function confirmText(launcher: Launcher, name: string, mode: ModeRow): string {
-  const how = mode.kind === "bypass" ? "without approvals" : `in ${mode.label}, wider than allowed here`
-  return `${launcher.name} runs ${name} ${how}. Run it anyway?`
+// What was asked for, and what the provider has instead.
+function confirmText(launcher: Launcher, name: string, mode: ModeRow, permissions: Permissions, parent: ModeKind) {
+  const has =
+    mode.kind === "bypass"
+      ? `${launcher.name} runs every tool without asking`
+      : mode.kind === "plan"
+        ? `${launcher.name}'s ${mode.label} mode can run commands`
+        : `${launcher.name}'s narrowest mode is ${mode.label}`
+  if (permissions === "read-only") return `${name} is read-only; ${has}. Run it?`
+  if (permissions === "edits" && FREE.has(parent)) return `${name} may only edit files; ${has}. Run it?`
+  const session = parent === "other" ? "a mode of its own" : MOVED_TO[parent]
+  return `Your session is in ${session}; ${has}. Run ${name}?`
 }
 
 // From the parent's mode now, never past what the child was allowed; null when the provider has no mode that narrow.
@@ -270,7 +295,7 @@ const tasksRunning = (store: SessionStore) =>
     .filter((task) => task.state === "running")
     .map((task) => task.id)
 
-const gone = ({ state }: Child) => state === "failed" || state === "stopped" || state === "closed"
+export const gone = ({ state }: Child) => state === "failed" || state === "stopped" || state === "closed"
 
 // Codex's Plan gives back the access from before it when it ends, so a child is made read-only before it goes into it.
 const accessBefore = (mode: ModeRow, modes: ModeRow[]) =>
@@ -298,6 +323,8 @@ export function createChildren(options: ChildrenOptions) {
   const entries: Entry[] = []
   let count = 0
   let closed = false
+  // Set while the session's mode changed a moment ago.
+  let passing: (() => void) | null = null
 
   const changed = (child: Child) => options.onChange?.(child)
   const reserve = () => `c${++count}`
@@ -382,7 +409,12 @@ export function createChildren(options: ChildrenOptions) {
     const tasks = tasksRunning(child.store)
     const busy = run.open || run.prompt !== null
     const wide = tooWide(run, parent)
-    if ((wide || run.halted) && (busy || tasks.length > 0) && !run.halt?.all) stopWork(entry, reasonFor(run, parent))
+    const { prompt } = run
+    const waits = child.state === "running" && prompt === null
+    const working = busy || tasks.length > 0
+    // A message that waits needs the new mode now, and a child that went past the mode by itself is stopped at once.
+    if (wide && working && passing && !waits && !run.halt && !run.halted && !run.actual.own) return null
+    if ((wide || run.halted) && working && !run.halt?.all) stopWork(entry, reasonFor(run, parent))
     if (run.halt) return halting(entry, agent, run.halt, tasks)
     if (run.switching) {
       if (run.switching.problem === null && !late(run, "mode", SWITCH_BEATS)) return "mode"
@@ -390,8 +422,6 @@ export function createChildren(options: ChildrenOptions) {
       return null
     }
 
-    const { prompt } = run
-    const waits = child.state === "running" && prompt === null
     if (prompt?.ended && !run.open) {
       if (late(run, "turn", STOP_BEATS)) finish(entry, prompt.ended.error)
       return "turn"
@@ -455,6 +485,7 @@ export function createChildren(options: ChildrenOptions) {
     if (run.halted) return
     run.halted = true
     run.untold = reason
+    run.stopper = null
     run.ended = []
     options.halted?.(child)
     child.store.event({ type: "notice", level: "warning", text: `Stopped: ${reason}`, at: now() })
@@ -489,6 +520,8 @@ export function createChildren(options: ChildrenOptions) {
       return null
     } else {
       run.halt = null
+      run.untold = null
+      run.stopper = null
       halt.done.resolve({ ok: false, problem: `${name} did not stop` })
     }
     wake(entry)
@@ -573,11 +606,12 @@ export function createChildren(options: ChildrenOptions) {
 
   function finish(entry: Entry, error: string | null): void {
     const { child, run } = entry
-    const stopped = run.untold
+    const { untold: stopped, stopper } = run
     run.untold = null
+    run.stopper = null
     if (run.prompt) run.prompt.taken = true
     child.endedAt = now()
-    const why = stopped === null ? null : { stopped, ended: run.ended }
+    const why = stopped === null ? null : { stopped, ended: run.ended, ...(stopper && { by: stopper }) }
     const result = { ...done(entry), error: stopped === null ? error : null, ...why }
     run.prompt = null
     rest(entry, result)
@@ -695,10 +729,15 @@ export function createChildren(options: ChildrenOptions) {
       return { ok: false, problem: "what it may do changed before the user was asked; run it again" }
     let reserved = request.id
     if (fit.fit === "confirm") request.asking?.((reserved ??= reserve()))
-    if (fit.fit === "confirm" && !(await options.confirm(confirmText(launcher, shown, fit.mode), request.task)))
+    if (
+      fit.fit === "confirm" &&
+      !(await options.confirm(confirmText(launcher, shown, fit.mode, permissions, parent), request.task))
+    )
       return { ok: false, problem: `the user did not let ${shown} run on ${launcher.name}` }
     if (closed) return { ok: false, problem: "the session closed" }
-    const instructions = definition?.instructions ?? ""
+    const instructions = [definition?.instructions, permissions === "read-only" ? READ_ONLY : ""]
+      .filter(Boolean)
+      .join("\n\n")
     const own = launcher.caps.instructions
     const plain = !(definition?.plugins ?? false)
     // Shared servers go only where the agent's own are kept, so a plain child has neither where its own can go off.
@@ -719,6 +758,7 @@ export function createChildren(options: ChildrenOptions) {
       provider: launcher.id,
       model: request.model,
       task: request.task,
+      permissions,
       state: "queued",
       startedAt: null,
       endedAt: null,
@@ -777,6 +817,7 @@ export function createChildren(options: ChildrenOptions) {
       halted: false,
       untold: null,
       ended: [],
+      stopper: null,
       itself: false,
       calls: new Set(),
       waiting: null,
@@ -807,15 +848,23 @@ export function createChildren(options: ChildrenOptions) {
     return OK
   }
 
-  // A running child is interrupted and stays open; a queued one is dropped.
-  async function stop(id: string): Promise<Outcome> {
+  // A running child is interrupted and stays open; a queued one is dropped. What waited for it does not go out.
+  async function stop(id: string, by: Stopper = "agent"): Promise<Outcome> {
     const entry = entryOf(id)
     if (!entry) return { ok: false, problem: `no subagent ${id}` }
     const { child, run } = entry
     if (child.state !== "queued" && child.state !== "running")
       return { ok: false, problem: `${nameOf(child)} is ${child.state}` }
+    // One without an agent has only its task, which its own row shows as stopped.
+    const unsent = child.agent ? run.pending : null
     run.pending = null
+    if (unsent !== null) {
+      const text = `Stopped, so this message was not sent:\n${unsent}`
+      child.store.event({ type: "notice", level: "warning", text, at: now() })
+    }
+    const stopped = `${STOPPED[by]}${unsent === null ? "" : ", and the message waiting for it was not sent"}`
     if (run.prompt) {
+      if (run.untold === null) Object.assign(run, { untold: stopped, ended: [], stopper: by })
       run.halt ??= newHalt(false)
       wake(entry)
       return run.halt.done.promise
@@ -824,6 +873,8 @@ export function createChildren(options: ChildrenOptions) {
     child.state = child.agent ? "idle" : "stopped"
     if (gone(child)) over(entry)
     changed(child)
+    // The agent that asked for the stop has its answer; it does not know of the user's.
+    if (by === "user") options.onResult(child, { text: "", files: [], durationMs: 0, error: null, stopped, by })
     pump()
     return OK
   }
@@ -865,6 +916,12 @@ export function createChildren(options: ChildrenOptions) {
     close,
     // The parent's mode changed.
     modeChanged: () => {
+      passing?.()
+      passing =
+        options.held?.(() => {
+          passing = null
+          for (const entry of entries) wake(entry)
+        }) ?? null
       for (const entry of entries) {
         entry.run.stuck = false
         entry.run.actual.own = false
@@ -874,6 +931,7 @@ export function createChildren(options: ChildrenOptions) {
     // For a parent session that is replaced, cleared or quit; a spawn still waiting for the user's yes is refused.
     closeAll: () => {
       closed = true
+      passing?.()
       return Promise.all(entries.map(({ child }) => close(child.id))).then(() => {})
     },
     list: (): Child[] => entries.map(({ child }) => child),

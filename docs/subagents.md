@@ -25,15 +25,25 @@ Every provider's session gets the tools to run subagents but Pi's, and Pi can ru
 - A subagent works in the same folder as your session. Its sessions are not saved and do not show in `/resume`. Copilot
   can't delete one, so its own list still shows it.
 - It never gets a wider permission mode than your session's. If its provider has no mode as narrow as your session's, as
-  with Pi (which asks for nothing), you are asked once in your chat whether it may run. With your session in auto or
-  bypass and the agent's permissions on `inherit`, it runs without asking. An opencode subagent under a session that
-  asks runs in build mode and asks you before each edit and shell command.
+  with Pi (which asks for nothing), you are asked once in your chat whether it may run. The question says what was asked
+  for and what the provider has instead. With your session in auto or bypass and the agent's permissions on `inherit`,
+  it runs without asking. An opencode subagent under a session that asks runs in build mode and asks you before each
+  edit and shell command.
+- A Codex subagent under manual or accept edits runs in Read Only, which asks you before it edits. It runs in Plan, where
+  it changes nothing, only when your session plans. One that already runs in Read Only stays in it when your session goes
+  to plan mode, and still asks you.
+- An agent with `permissions: read-only` is held to that. YellowCode refuses at once when it asks to edit, to run a
+  command its provider asks about, to get more access or to start its plan. The agent is told to report the change
+  instead, and your chat has a line such as `explore tried to change a file and was refused`. A command its provider runs
+  without asking still runs, and Pi asks about nothing.
 - Its mode is worked out again for every message it gets, and it never goes past the mode it was given at first.
-- When you or your agent narrows your session's mode, every open subagent that is now wider than it is switched at once,
-  the idle ones too. One that is working is stopped: its turn, its background commands and the subagents of its own, and
-  its open asks close. It takes no turn on its own after that. It stays open: the next message runs in the new mode, and
-  one already waiting runs right away. A subagent that will not stop within 5 seconds, or that starts turns by itself
-  and can't be switched, is closed, which ends all it runs.
+- When you or your agent narrows your session's mode, every open subagent that is now wider than it is switched, the
+  idle ones at once. One that is working is stopped once the mode has held for about 1.5 seconds, so that Shift+Tab can
+  pass through a mode on its way to another. What it does until then still runs in the mode it had. The stop ends its
+  turn, its background commands and the subagents of its own, and its open asks close. It takes no turn on its own after
+  that. It stays open: the next message runs in the new mode, and one already waiting runs right away. A subagent that
+  will not stop within 5 seconds, or that starts turns by itself and can't be switched, is closed, which ends all it
+  runs.
 - The same happens to a subagent that goes past your session's mode on its own, as a Claude Code one may when you
   approve its plan: with your session in plan mode it is stopped and put back in plan mode.
 - Where its provider can't switch an open subagent that far, as with Pi, a message is not sent: close it and start a new
@@ -41,12 +51,15 @@ Every provider's session gets the tools to run subagents but Pi's, and Pi can ru
   in plan mode also reads only.
 - Its permission questions and other questions show in your chat, marked with its name. They offer no "always" option or
   other answer that would outlive the subagent; if you say yes for this session, that covers the subagent's own session.
-- When it finishes, its last message, the files it edited and how long it took come back to your agent as a message.
-  It stays open, so your agent can send it more work, until your agent closes it or your session ends.
+- When it finishes, its last message, the files it edited and how long it took come back to your agent as a message,
+  with what it was refused, by you or as read-only. It stays open, so your agent can send it more work, until your agent
+  closes it or your session ends.
 - At most 6 run at once by default; more wait for a free slot. Subagents at once in `/settings` changes the number,
   from 1 to 10.
 - Ctrl+T shows them in the agent panel, where you can follow one. There `m` sends it a message, `x` stops it (in its
-  own view) and `c` closes it.
+  own view) and `c` closes it. After an `x` your agent is told that you stopped it. A message still waiting for the
+  subagent is not sent; its view shows the text.
+- `/fork` ends your session's subagents. When some still work, you are asked first, and the copy says which were stopped.
 
 A subagent gets none of your session's own tools: no subagents of its own, no other sessions and no mod tools.
 
@@ -77,8 +90,10 @@ subagent. On Claude Code, a subagent without `plugins: true` has your plugins on
 `plugins: true` it has them whatever the setting says.
 
 Its permission mode is the widest one its provider has that is no wider than both your session's mode and the agent's
-`permissions`. A subagent and your session share the working tree, and rewind snapshots follow your session only, so a
-rewind in your session can also undo a subagent's edits.
+`permissions`. Codex has no mode between Plan and Default, so there a subagent gets Read Only under a session in manual
+or accept edits. With `permissions: edits` it gets Default when your session is in auto or bypass, which also runs
+commands in the folder without asking. A subagent and your session share the working tree, and rewind snapshots follow
+your session only, so a rewind in your session can also undo a subagent's edits.
 
 ## Agent files
 
@@ -91,7 +106,8 @@ An agent file is a task description with a model. Three are built in:
 Add your own as Markdown files in `~/.yellowcode/agents/` or in your project's `.yellowcode/agents/`, the nearest one
 from the folder you start in up to the project's root. The file name is the agent's name. A project's files count only
 in a [folder you trust](usage.md#trusting-a-folder). A project file wins over a global one of the same name, and both
-over a built-in one.
+over a built-in one. A file with an error counts too: `/agents` shows what is wrong with it, and nothing runs by that name
+until you fix it.
 
 ```markdown
 ---

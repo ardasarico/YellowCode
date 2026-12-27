@@ -140,6 +140,10 @@ function toolStatus(state: TaskState): ToolCall["status"] {
   return state
 }
 
+const callStarts = new WeakMap<ToolCall, number>()
+// When a call of this run began, for a row that is drawn only later.
+export const callStart = (call: ToolCall): number | undefined => callStarts.get(unwrap(call))
+
 function toolItem(start: Pick<Event<"tool.start">, "id" | "name" | "kind" | "title" | "mcp">): ToolCall {
   return {
     kind: "tool",
@@ -445,6 +449,7 @@ export function createSession(options?: { idPrefix?: string; starting?: boolean;
     const parent = event.parent
     const item: ToolCall = { ...toolItem(event), ...(event.quiet ? { quiet: true } : {}) }
     if (!add(item, parent)) return
+    callStarts.set(item, Date.now())
     toolParents.set(item.id, parent)
   }
 

@@ -6,7 +6,17 @@ import type { AgentEvent } from "../agent/events.ts"
 import type { AgentKindId, AskId } from "../agent/ids.ts"
 import type { ModeKind, ModelRow, ModeRow } from "../agent/lists.ts"
 import { subagentMessage } from "../peers/envelope.ts"
-import { childAsks, confirmAsk, modelAsk, type ModelChoice, ownAskId, ownAskOf, pickedOf, ranOf } from "./asks.ts"
+import {
+  childAsks,
+  confirmAsk,
+  modelAsk,
+  type ModelChoice,
+  ownAskId,
+  ownAskOf,
+  pickedOf,
+  ranOf,
+  type TurnedDown,
+} from "./asks.ts"
 import {
   type Child,
   type ChildrenOptions,
@@ -21,6 +31,7 @@ import type { Definition } from "./definitions.ts"
 import { resolveName, resolveOwnFirst } from "./mentions.ts"
 import { rowNamed } from "../models/named.ts"
 import { childMode, FREE } from "./mode.ts"
+import { nameSubagent } from "./names.ts"
 import { invalidInput } from "../own-tools/invalid-input.ts"
 
 // The tools reach the user's own session as client tools of this server; children get none.
@@ -59,6 +70,8 @@ export type SubagentDeps = {
   // The chat item of the turn the session is on.
   turn?(): string | undefined
   close(agent: Agent): Promise<void>
+  // When a narrower mode of the session counts for the work that runs (ChildrenOptions.held).
+  held?: ChildrenOptions["held"]
   // A child started, changed state or closed.
   onChange?(): void
 }
@@ -148,14 +161,6 @@ const RUN = z.object({
 })
 const SEND = z.object({ id: z.string().min(1), message: z.string().min(1) })
 
-// Why the agent can't run, for the model that asked for it to pass on.
-const unready = ({ name, provider, model }: Definition, added: Provider | undefined): string =>
-  model === null || provider === null
-    ? `${name} has no model on an added provider yet; the user assigns one.`
-    : added
-      ? `${added.name} lists no model ${model}, which ${name}'s file names; the user assigns one in /agents.`
-      : `${name}'s file names ${model} on ${provider}, which is not an added provider; the user assigns another in /agents.`
-
 const error = (text: string): ToolResult => ({ text, error: true })
 const done = (text: string): ToolResult => ({ text, error: false })
 
@@ -166,24 +171,36 @@ function duration(ms: number): string {
   return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`
 }
 
-function resultText(child: Child, result: ChildResult): string {
+const AGAIN = "Do not give its work to another subagent, or to it again, unless the user asks for that."
+
+// Why it was stopped, and what can come of it now.
+function stoppedText(child: Child, { stopped, durationMs, by }: ChildResult): string {
+  const asked = by === "user" ? ` ${AGAIN}` : ""
+  if (child.state === "stopped") return `Stopped before it started: ${stopped}.${asked}`
+  // No time for one whose background work alone was stopped.
+  const after = durationMs > 0 ? ` after ${duration(durationMs)}` : ""
+  const mode = by || stopped === UNDONE ? "" : " in the new mode"
+  return `Stopped${after}: ${stopped}.${asked} It stays open: send goes on with it${mode}, close ends it.`
+}
+
+const listed = (title: string, lines: string[]) => (lines.length > 0 ? [title, ...lines.map((one) => `- ${one}`)] : [])
+
+function resultText(child: Child, result: ChildResult, down: TurnedDown): string {
   const took = duration(result.durationMs)
   const how =
     child.state === "failed"
       ? `Failed after ${took}: ${result.error}`
       : result.stopped
-        ? // No time for one whose background work alone was stopped.
-          `Stopped${result.durationMs > 0 ? ` after ${took}` : ""}: ${result.stopped}. It stays open: send goes on with it${result.stopped === UNDONE ? "" : " in the new mode"}, close ends it.`
+        ? stoppedText(child, result)
         : `${result.error === null ? "Finished" : `Ended with an error (${result.error})`} after ${took}. It stays open: ` +
           `send gives it more work, close ends it.`
-  const ended = result.ended?.length
-    ? ["Its background work was stopped:", ...result.ended.map((one) => `- ${one}`)]
-    : []
   return [
     result.text || "(no reply)",
     "",
     `Files edited: ${result.files.length > 0 ? result.files.join(", ") : "none"}`,
-    ...ended,
+    ...listed("The user said no when it asked to:", down.user),
+    ...listed("YellowCode refused this, as it is read-only:", down.readOnly),
+    ...listed("Its background work was stopped:", result.ended ?? []),
     how,
   ].join("\n")
 }
@@ -221,7 +238,7 @@ function begunText(begun: Begun, provider: Provider): ToolResult {
 
 // The subagents of one session of the user's: its tools, the asks they open in its chat, and its children.
 export function createSubagents(deps: SubagentDeps) {
-  const asks = childAsks(deps.parent, () => FREE.has(deps.parentMode()))
+  const asks = childAsks(deps.parent, () => FREE.has(deps.parentMode()), deps.cwd)
   const waiting = new Map<string, (reply: AskReply | null) => void>()
   let closed = false
 
@@ -243,8 +260,11 @@ export function createSubagents(deps: SubagentDeps) {
     limit: () => deps.limit(),
     parentMode: () => deps.parentMode(),
     confirm: (text, task) => ask((id) => confirmAsk(id, text, task)).then((reply) => reply !== null && ranOf(reply)),
-    onResult: (child, result) => tell(child.id, nameOf(child), child.provider, resultText(child, result)),
+    onResult: (child, result) =>
+      tell(child.id, nameOf(child), child.provider, resultText(child, result, asks.turnedDown(child.id))),
+    held: deps.held,
     onChange: (child) => {
+      nameSubagent(child.id, nameOf(child))
       if (child.state === "failed" || child.state === "stopped" || child.state === "closed") asks.end(child.id)
       deps.onChange?.()
     },
@@ -255,6 +275,7 @@ export function createSubagents(deps: SubagentDeps) {
           id: child.id,
           name: nameOf(child),
           provider: launcher.name,
+          readOnly: child.permissions === "read-only",
           agent: { answer: (id, reply) => child.agent?.answer(id, reply) ?? Promise.resolve() },
         },
         event,
@@ -320,8 +341,25 @@ export function createSubagents(deps: SubagentDeps) {
       // An agent on a provider whose models are still listed is known once they are.
       if (!first.active && first.provider !== null && !deps.listed(first.provider)) await deps.models(first.provider)
       const definition = named() ?? first
+      if (definition.problem !== null)
+        return none(
+          `The file of the agent ${agent} can't be used: ${definition.problem}. The user can fix it from /agents.`,
+        )
       const provider = deps.providers().find((one) => one.id === definition.provider)
-      if (!definition.active || !provider || definition.model === null) return none(unready(definition, provider))
+      if (!provider && definition.provider !== null) {
+        const known = deps.launcher(definition.provider)
+        return none(
+          known
+            ? `${agent} runs on ${known.name}, which the user has not added; /providers adds it.`
+            : `${agent}'s file names the provider ${definition.provider}, which YellowCode does not know.`,
+        )
+      }
+      if (!provider || definition.model === null)
+        return none(`${agent} has no model on an added provider yet; the user assigns one.`)
+      if (!definition.active)
+        return none(
+          `${provider.name} lists no model ${definition.model}, which ${agent}'s file names; the user assigns one in /agents.`,
+        )
       const row = rowNamed(await deps.models(provider.id), definition.model)
       if (!row) return none(`${provider.name} no longer lists ${definition.model}.`)
       return { kind: "start", definition, provider, row, task }
@@ -391,7 +429,10 @@ export function createSubagents(deps: SubagentDeps) {
     const active = definitions.filter((one) => one.active)
     const waits = (one: Definition) => one.model !== null && loading.some((provider) => provider.id === one.provider)
     const pending = definitions.filter((one) => !one.active && waits(one))
-    const inactive = definitions.filter((one) => !one.active && !waits(one)).map((one) => one.name)
+    const broken = definitions.filter((one) => one.problem !== null)
+    const inactive = definitions
+      .filter((one) => !one.active && !waits(one) && one.problem === null)
+      .map((one) => one.name)
     return [
       "Agents:",
       ...(active.length > 0
@@ -404,6 +445,10 @@ export function createSubagents(deps: SubagentDeps) {
           `- ${one.name}: ${one.description} · ${one.model} · ${providerName(one.provider)} · assigned (model list still loading)`,
       ),
       ...(inactive.length > 0 ? ["", `Without a model until the user assigns one: ${inactive.join(", ")}`] : []),
+      ...listed(
+        "Agents whose file has an error, so they can't run:",
+        broken.map((one) => `${one.name}: ${one.problem}`),
+      ),
       "",
       `Providers whose models run takes by name: ${providers.map((one) => `${one.name} (${one.id})`).join(", ")}`,
       ...(loading.length > 0
@@ -490,7 +535,7 @@ export function createSubagents(deps: SubagentDeps) {
     list: children.list,
     // The user's own, from the agent panel.
     send,
-    stop: children.stop,
+    stop: (id: string) => children.stop(id, "user"),
     close: children.close,
   }
 }

@@ -11,6 +11,8 @@ const CLEAR = RGBA.fromValues(0, 0, 0, 0)
 // The selection bar sits in the first column, so rows keep a two-column margin on each side.
 const MARGIN = 2
 const MIN_NAME = 8
+// What a long name leaves for the task behind it.
+const TASK_ROOM = 11
 
 export const colorAt = (index: number) => theme.agents[index % theme.agents.length] ?? theme.accent
 
@@ -27,6 +29,7 @@ function Row(props: Omit<RowsProps, "selected"> & { node: TreeNode; selected: bo
   const right = () => {
     if (props.node.kind === "phase") return props.node.detail
     if (props.node.kind === "queued") return ""
+    if (props.node.state === "queued") return "queued"
     return formatDuration(duration())
   }
   const rightColor = () => (props.node.state === "running" && props.node.kind !== "phase" ? theme.accent : theme.muted)
@@ -38,6 +41,12 @@ function Row(props: Omit<RowsProps, "selected"> & { node: TreeNode; selected: bo
     return " ".repeat(Math.max(0, Math.min(wanted, props.width - fixed() - MIN_NAME)))
   }
   const room = () => props.width - fixed() - indent().length
+  // Several subagents can go by one name, and an agent of the provider's own too, so its task stands behind it.
+  const name = () => cut(props.node.name, Math.max(1, room() - (props.node.task ? TASK_ROOM : 0)))
+  const task = () => {
+    const left = room() - Bun.stringWidth(name()) - 3
+    return props.node.task && left >= 4 ? ` · ${cut(props.node.task, left)}` : ""
+  }
   const nameColor = () => (props.node.kind === "queued" ? theme.faint : theme.text)
   return (
     <box
@@ -77,9 +86,8 @@ function Row(props: Omit<RowsProps, "selected"> & { node: TreeNode; selected: bo
         </Match>
       </Switch>
       <text wrapMode="none" flexGrow={1} flexShrink={1}>
-        <span style={{ fg: nameColor(), bold: props.selected || props.node.kind === "phase" }}>
-          {cut(props.node.name, Math.max(1, room()))}
-        </span>
+        <span style={{ fg: nameColor(), bold: props.selected || props.node.kind === "phase" }}>{name()}</span>
+        <span style={{ fg: theme.muted }}>{task()}</span>
       </text>
       <text wrapMode="none" flexShrink={0} fg={rightColor()}>
         {right() ? ` ${right()}` : ""}
