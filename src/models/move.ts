@@ -1,6 +1,7 @@
 import { type Ask, onceOption, appAsk } from "../agent/ask.ts"
 import type { ModeRow } from "../agent/lists.ts"
 import { type Handoff, moving } from "../session/handoff.ts"
+import { inWords } from "../session/stops.ts"
 
 // What a session of the provider `name` would run without asking that the one on the screen, in the mode `from`, asks
 // about. `mode` is null when the provider did not say which it has.
@@ -28,9 +29,6 @@ export type Move = {
   sends: boolean
 }
 
-const listed = (names: string[]) =>
-  names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : (names[0] ?? "")
-
 function chatText({ handoff, from, to }: Move): string {
   if (!handoff) return ""
   const left = handoff.leftOut > 0 ? ` (${handoff.leftOut} left out)` : ""
@@ -45,7 +43,7 @@ function chatText({ handoff, from, to }: Move): string {
 // asking, or stops something. Esc stays.
 export function moveAsk(id: string, move: Move): Ask {
   const { from, to, model, wider, stops } = move
-  const stopped = stops.length > 0 ? `This stops ${listed(stops)}.` : ""
+  const stopped = stops.length > 0 ? `This stops ${inWords(stops)}.` : ""
   return appAsk("switch", {
     id: `move-${id}`,
     title: `Switch to ${model} · ${to}`,

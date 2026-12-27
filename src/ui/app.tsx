@@ -61,6 +61,7 @@ import { conversationMarkdown, exportFileName, freeExportName } from "../session
 import { skillUses } from "../session/skills.ts"
 import { foregroundTasks, runningShellCount, shellNodeId, shellTasks } from "../session/shells.ts"
 import type { PushedLists } from "../session/session.ts"
+import { stopsWith } from "../session/stops.ts"
 import { type OneShot, type SessionTitle } from "../session/titler.ts"
 import type { Ask, ChatImage, ItemId, Session, SessionInfo, UserMessage } from "../session/types.ts"
 import { isMoved, movedPart } from "../session/moved.ts"
@@ -1254,6 +1255,7 @@ export function App(props: AppProps) {
     disarm = setTimeout(() => setQuitArmed(false), QUIT_WINDOW)
   }
   onCleanup(() => clearTimeout(disarm))
+  const quitStops = () => stopsWith(props.session, props.children?.list() ?? [])
 
   // Esc on an empty idle prompt arms the rewind; a second Esc within the window opens it.
   const [rewindArmed, setRewindArmed] = createSignal(false)
@@ -2290,7 +2292,7 @@ export function App(props: AppProps) {
   })
 
   const welcomeNotice = () => {
-    if (quitArmed()) return quitHint()
+    if (quitArmed()) return quitHint(quitStops())
     const answered = promptNotice()
     if (answered) return problemNotice(answered)
     // What answers the last command goes before what stays on the row.
@@ -2359,6 +2361,7 @@ export function App(props: AppProps) {
       compacting: props.session.compacting ? compactingFor() : null,
       goingBack: props.rewind?.goingBack?.() ?? false,
       quitArmed: quitArmed(),
+      stops: quitArmed() ? quitStops() : [],
       rewindArmed: rewindArmed(),
       note: rewindNote(),
       held: held() && heldWithdrawn(),

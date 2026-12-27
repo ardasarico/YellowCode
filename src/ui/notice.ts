@@ -2,6 +2,7 @@ import { type UpdateState } from "../update/apply.ts"
 import { updateText } from "../update/updater.ts"
 import type { RGBA } from "@opentui/core"
 import type { ModNotice } from "../mods/mods.ts"
+import { inWords } from "../session/stops.ts"
 import type { SessionStatus, Usage, Window } from "../session/types.ts"
 import { theme } from "../theme/theme.ts"
 import { hinted } from "../keys/keymap.ts"
@@ -35,6 +36,8 @@ type NoticeState = {
   // The first send after a rewind waits for the agent to go back in the conversation.
   goingBack: boolean
   quitArmed: boolean
+  // What quitting stops, in words.
+  stops: string[]
   rewindArmed: boolean
   // A short-lived message, such as why a command cannot run now.
   note: string | null
@@ -64,7 +67,10 @@ const STATUS_TEXT = {
   finished: "finished · Ctrl+C: quit",
 } as const
 
-export const quitHint = (): Span => ({ text: "Press Ctrl+C again to quit", fg: theme.muted })
+export const quitHint = (stops: string[]): Span => ({
+  text: `Press Ctrl+C again to quit${stops.length > 0 ? ` · this stops ${inWords(stops)}` : ""}`,
+  fg: theme.muted,
+})
 const rewindHint = (): Span => ({ text: "Press Esc again to rewind", fg: theme.muted })
 export const problemNotice = (problem: string): Span => ({ text: `! ${problem}`, fg: theme.warning, bold: true })
 export const modSpan = (notice: ModNotice): Span =>
@@ -121,8 +127,7 @@ function warningText(usage: Usage, now: number): Span | null {
 }
 
 function leftSpans(state: NoticeState): Span[] {
-  if (state.quitArmed)
-    return [quitHint(), ...(state.limitWait === null ? [] : [{ text: " · this also stops the wait", fg: theme.muted }])]
+  if (state.quitArmed) return [quitHint([...state.stops, ...(state.limitWait === null ? [] : ["the wait"])])]
   if (state.rewindArmed) return [rewindHint()]
   if (state.note) return [{ text: state.note, fg: theme.muted }]
   if (state.held) return [{ text: `${state.agent} withdrew the request`, fg: theme.muted }]

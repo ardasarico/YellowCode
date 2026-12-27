@@ -8,11 +8,9 @@ import { moveAsk, widerText } from "../models/move.ts"
 import { buildHandoff, handoffBudget } from "../session/handoff.ts"
 import { leaving, movedTo } from "../session/moved.ts"
 import { setControlProblem } from "../session/problem.ts"
-import { runningShellCount } from "../session/shells.ts"
-import { itemsOf } from "../session/walk.ts"
-import type { ChildState } from "../subagents/children.ts"
+import { stopsWith } from "../session/stops.ts"
 import type { Definition } from "../subagents/definitions.ts"
-import { modelName, plural } from "../ui/format.ts"
+import { modelName } from "../ui/format.ts"
 import type { AppAsks } from "./app-asks.ts"
 import type { Knobs } from "./knobs.ts"
 import { CAREFUL_WINDOW, type Live, type Runner } from "./live.ts"
@@ -27,26 +25,6 @@ const labelOf = (id: AgentKindId, model: ModelRef) => {
 }
 
 const windowOf = (id: AgentKindId, model: ModelRef) => rowIn(id, model)?.window ?? CAREFUL_WINDOW
-
-// An idle one holds no work, as for /fork.
-const WORKING = new Set<ChildState>(["queued", "running"])
-
-// What ends with the session, in the user's words.
-function stopsWith({ store, subagents }: Live): string[] {
-  const { state } = store
-  const commands = itemsOf(state, "tool").filter((tool) => tool.local && tool.status === "running").length
-  const shells = runningShellCount(state)
-  const agents =
-    subagents.list().filter((child) => WORKING.has(child.state)).length +
-    Object.values(state.tasks).filter(
-      ({ kind, parentId, state: now }) => kind === "agent" && !parentId && now === "running",
-    ).length
-  return [
-    ...(commands > 0 ? [`the running ! ${commands === 1 ? "command" : "commands"}`] : []),
-    ...(shells > 0 ? [plural(shells, "background shell")] : []),
-    ...(agents > 0 ? [plural(agents, "subagent")] : []),
-  ]
-}
 
 export function createModelSource(deps: {
   cwd: string
@@ -82,7 +60,7 @@ export function createModelSource(deps: {
     const [across] = await Promise.all([knobs.across(old, id), deps.whole()])
     if (live() !== old || switcher.working(waits(id))) return null
     const wider = across?.wider ? widerText(to, across.mode, across.from) : null
-    const stops = stopsWith(old)
+    const stops = stopsWith(old.store.state, old.subagents.list())
     if ((first && talked) || wider !== null || stops.length > 0) {
       const handoff = talked ? buildHandoff(old.store.state, windowOf(id, model), deps.cwd) : null
       const ask = moveAsk(crypto.randomUUID(), { handoff, from, to, model: label, wider, stops, sends: first })
