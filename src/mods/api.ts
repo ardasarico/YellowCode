@@ -131,13 +131,15 @@ export type ModPane = {
   remove(): void
 }
 
-export type ModSidebarZone = "top" | "body" | "bottom"
+// "usage" since 1.1.
+export type ModSidebarZone = "top" | "body" | "usage" | "bottom"
 
 // A section in the sidebar. The app draws its heading with the open/closed arrow; the mod gives what goes under it.
 export type ModSectionOptions = {
   id: string
   title: string
-  // "top" is above the session title, "body" between the title and usage, "bottom" under usage. "body" by default.
+  // "top" is above the session title, "body" between the title and usage, "bottom" under usage. "usage" is right above
+  // usage and stays there while the body scrolls; its section has no heading. "body" by default.
   zone?: ModSidebarZone
   // The place in its zone, low first. Tasks is 10, Changes 15 and MCP 20; 30 by default.
   order?: number

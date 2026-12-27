@@ -484,10 +484,11 @@ export default defineMod({
 `right` is a short text at the right of the heading, and `visible` hides the whole section while it returns false. The
 view gets the sidebar's `width`.
 
-`zone` puts the section in one of three places:
+`zone` puts the section in one of four places:
 
 - `"top"`: above the session title,
 - `"body"`, the default: between the session title and usage,
+- `"usage"`, since API 1.1: right above usage, where it stays while the body scrolls. It has no heading,
 - `"bottom"`: under usage.
 
 `order` places it in its zone, lowest first. The built-in Tasks section is 10, Changes 15 and MCP 20; a mod's section is

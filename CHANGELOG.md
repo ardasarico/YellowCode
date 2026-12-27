@@ -7,6 +7,7 @@
 - Eight themes on the theme list: Catppuccin, Dracula, Flexoki, GitHub, Gruvbox, Nord, Rosé Pine and Tokyo Night. Add one
   in `/theme` or with `yellowcode theme add <id>`.
 - 3D models in a reply show in the chat, and turn in the large view: STL, OBJ and GLB files.
+- A mod can put a section right above usage in the sidebar, with the zone `usage` (Mod API 1.1).
 
 ### Changed
 

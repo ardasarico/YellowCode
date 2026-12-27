@@ -2,7 +2,7 @@
 import type { KeyEvent, RGBA, SyntaxStyle } from "@opentui/core"
 import type { Component, JSX } from "solid-js"
 
-export declare const apiVersion = "1.0.0"
+export declare const apiVersion = "1.1.0"
 
 export type ModColor = RGBA
 export type ModTheme = {
@@ -143,7 +143,7 @@ export type ModPane = {
   focused(): boolean
   remove(): void
 }
-export type ModSidebarZone = "top" | "body" | "bottom"
+export type ModSidebarZone = "top" | "body" | "usage" | "bottom"
 export type ModSectionOptions = {
   id: string
   title: string

@@ -404,6 +404,24 @@ function SectionOf(props: SectionProps) {
   )
 }
 
+// A section in the usage zone has no heading, and lies over usage, so that it can reach down to usage's line.
+const BareSection = (props: { section: RegisteredSection; width: number }) => (
+  <ModView
+    mod={props.section.mod}
+    view={() => (
+      <Show when={props.section.visible?.() ?? true}>
+        <box flexDirection="column" flexShrink={0} zIndex={1}>
+          {createComponent(props.section.view, {
+            get width() {
+              return props.width
+            },
+          })}
+        </box>
+      </Show>
+    )}
+  />
+)
+
 const TASKS_ORDER = 10
 const CHANGES_ORDER = 15
 const MCP_ORDER = 20
@@ -520,6 +538,7 @@ export function Sidebar(props: SidebarProps) {
             }
           </For>
         </scrollbox>
+        <For each={zoneSections("usage")}>{(section) => <BareSection section={section} width={inner()} />}</For>
         <Usage session={props.session} model={props.model} caps={props.caps} width={inner()} now={now()} />
         <For each={zoneSections("bottom")}>
           {(section) => <ModSection section={section} width={inner()} above={SECTION_GAP} below={0} />}
