@@ -12,6 +12,7 @@ import ocLightPng from "../../assets/opencode-mark-light.png" with { type: "file
 import piPng from "../../assets/pi-mark.png" with { type: "file" }
 import type { AgentKindId } from "../agent/ids.ts"
 import { cut } from "../text.ts"
+import { NO_COLOR } from "../theme/no-color.ts"
 import { theme } from "../theme/theme.ts"
 import { agentColor } from "./agent-color.ts"
 import { modelName } from "./format.ts"
@@ -35,7 +36,10 @@ const MARKS: Record<string, { dark: NativeImage; light: NativeImage }> = {
 
 const MARK_WIDTH = 2
 
-// Nothing for a provider without a mark. Only for where `drawsMarks()`.
+// Whether the provider's mark is drawn: it has colors of its own, so not under NO_COLOR.
+export const hasMark = (provider: AgentKindId) => !NO_COLOR && drawsMarks() && MARKS[provider] !== undefined
+
+// Only for where `hasMark` is true.
 export function ProviderMark(props: { provider: AgentKindId; background: RGBA | null }) {
   const mark = () => {
     const marks = MARKS[props.provider]
@@ -75,7 +79,7 @@ export function modelLabelParts(
 ): ModelLabelParts {
   if (!model) return { mark: false, model: "", name: "", width: 0 }
   const full = modelName(model)
-  const drawn = owner !== undefined && drawsMarks() && MARKS[owner.id] !== undefined
+  const drawn = owner !== undefined && hasMark(owner.id)
   const mark = drawn && MARK_WIDTH + 1 + Bun.stringWidth(full) <= room
   const shown = cut(full, room)
   const width = (mark ? MARK_WIDTH + 1 : 0) + Bun.stringWidth(shown)

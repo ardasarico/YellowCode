@@ -8,8 +8,7 @@ import { Counts } from "./changes/file-row.tsx"
 import { countText } from "./changes/rows.ts"
 import { formatClock, formatDuration, plural } from "./format.ts"
 import { cut } from "../text.ts"
-import { drawsMarks } from "./images.ts"
-import { ProviderMark } from "./provider-mark.tsx"
+import { hasMark, ProviderMark } from "./provider-mark.tsx"
 
 // The id of the agent whose chat this is.
 export const AgentOfChat = createContext<() => string>()
@@ -65,7 +64,7 @@ function TurnEndRowBase(props: TurnEndRowProps) {
       <Switch
         fallback={
           <box flexDirection="row" gap={1}>
-            <Show when={drawsMarks()} fallback={<text fg={theme.success}>✓</text>}>
+            <Show when={hasMark(agent?.() ?? "")} fallback={<text fg={theme.success}>✓</text>}>
               <ProviderMark provider={agent?.() ?? ""} background={theme.background} />
             </Show>
             <text fg={theme.text}>{`done in ${duration()} · ${clock()}`}</text>

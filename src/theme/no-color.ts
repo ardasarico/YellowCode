@@ -2,7 +2,7 @@ import { RGBA } from "@opentui/core"
 import { brightness } from "./palette.ts"
 
 // https://no-color.org: any value but an empty one asks for no color.
-const NO_COLOR = Boolean(process.env["NO_COLOR"])
+export const NO_COLOR = Boolean(process.env["NO_COLOR"])
 
 const GREYS = new Set([0, 7, 8, 15])
 
