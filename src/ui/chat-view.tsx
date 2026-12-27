@@ -111,6 +111,8 @@ type RowProps = ChatProps & {
   // The row's call waits behind another call's question.
   behind: boolean
   viewport: () => ScrollBoxRenderable["viewport"] | undefined
+  // The file of the plan the user is asked about. The ask shows its text, so its row here is one line meanwhile.
+  askedPlan: string | null
   // The height a row far off screen keeps while it draws nothing.
   frozen: number | undefined
   onBox: (box: Renderable) => void
@@ -201,7 +203,7 @@ function RowView(props: RowProps) {
                 selected={props.selected === tool().id}
                 expanded={props.expanded[tool().id] === true}
                 selection={props.selected}
-                brief={props.row.kind === "brief"}
+                brief={props.row.kind === "brief" || (props.askedPlan !== null && tool().summary === props.askedPlan)}
                 behind={props.behind}
                 onToggle={props.onToggle}
                 onOpenShell={openShell}
@@ -755,8 +757,11 @@ export function ChatView(props: ChatViewProps) {
     setFrozen(next)
   }
 
+  const openAsk = createMemo(() => pendingAsk(props.session))
+  // Every row reads it, so it is made again only for another ask, not for each change of the chat.
+  const askedPlan = createMemo(() => openAsk()?.plan?.path || null)
   const asked = createMemo(() => {
-    const ask = pendingAsk(props.session)
+    const ask = openAsk()
     const from = ask && textBefore(props.session, ask)
     return ask && from ? { id: ask.requestId, from, plan: ask.toolKind === "plan" } : null
   })
@@ -840,6 +845,7 @@ export function ChatView(props: ChatViewProps) {
                 row={place().row}
                 ask={ask()}
                 askOf={askOf}
+                askedPlan={askedPlan()}
                 todoChange={(tool) => changes().get(tool) ?? null}
                 previous={place().previous}
                 agentIndex={place().agentIndex}

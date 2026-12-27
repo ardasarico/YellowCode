@@ -266,7 +266,7 @@ export function ToolCallRow(props: {
   const output = () => (denied() || background() || props.ask?.status === "answered" ? "" : props.item.result)
   const diff = () => {
     const tool = props.item
-    if (tool.status !== "done" || denied()) return null
+    if (tool.status !== "done" || denied() || folded()) return null
     return !tool.createdFile && tool.patch && tool.patch.length > 0 ? { rows: diffRows(tool.patch), tail: false } : null
   }
 
@@ -277,7 +277,7 @@ export function ToolCallRow(props: {
   // A new file reads as code from its first line; a long one folds after a few.
   const created = () => {
     const tool = props.item
-    const content = tool.status === "done" && !denied() && tool.createdFile ? tool.content : null
+    const content = tool.status === "done" && !denied() && !folded() && tool.createdFile ? tool.content : null
     if (content === null) return null
     const all = content.replace(/\n$/, "").split("\n")
     const hidden = all.length > LONG_CODE && !props.expanded ? all.length - FOLDED_CODE : 0
