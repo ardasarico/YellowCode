@@ -22,28 +22,44 @@ export type SessionKind = Pick<
 // So that an agent whose service is slow to come up does not hold back the others' sessions.
 const LIST_MS = 3_000
 
+class TooSlow extends Error {}
+
 const within = <T>(list: Promise<T>, ms: number): Promise<T> =>
   Promise.race([
     list,
     Bun.sleep(ms).then(() => {
-      throw new Error(`no answer in ${ms} ms`)
+      throw new TooSlow(`no answer in ${ms} ms`)
     }),
   ])
+
+// An agent whose sessions are not in the list: `entries` settles once it answered, or failed to.
+export type Missing = { name: string; entries: Promise<SessionEntry[]> }
 
 // The agents installed here.
 export function createRegistry(kinds: SessionKind[], waitMs = LIST_MS) {
   return {
     // Every installed agent's sessions for the folder, merged newest first. An agent whose list cannot be read, or
-    // takes longer than `waitMs`, is left out, unless none can be read. The running agent's list is waited for.
-    async sessions(cwd: string, running: AgentKindId | null = null): Promise<SessionEntry[]> {
+    // takes longer than `waitMs`, is left out and goes to `missed`, unless none can be read. The running agent's list is
+    // waited for.
+    async sessions(
+      cwd: string,
+      running: AgentKindId | null = null,
+      missed?: (missing: Missing) => void,
+    ): Promise<SessionEntry[]> {
+      const asked = kinds.map((kind) => kind.sessions(cwd))
       const lists = await Promise.allSettled(
-        kinds.map((kind) => (kind.id === running ? kind.sessions(cwd) : within(kind.sessions(cwd), waitMs))),
+        asked.map((list, i) => (kinds[i]?.id === running ? list : within(list, waitMs))),
       )
       const read = lists.flatMap((list) => (list.status === "fulfilled" ? [list.value] : []))
       const [first] = lists
-      if (read.length === 0 && first?.status === "rejected") throw first.reason
+      const slow = lists.some((list) => list.status === "rejected" && list.reason instanceof TooSlow)
+      if (read.length === 0 && first?.status === "rejected" && !(missed && slow)) throw first.reason
       lists.forEach((list, i) => {
-        if (list.status === "rejected") log.warn(`${kinds[i]?.id} sessions could not be read`, String(list.reason))
+        const kind = kinds[i]
+        const entries = asked[i]
+        if (list.status !== "rejected" || !kind || !entries) return
+        log.warn(`${kind.id} sessions could not be read`, String(list.reason))
+        missed?.({ name: kind.name, entries })
       })
       return read.flat().toSorted((a, b) => b.modified - a.modified)
     },

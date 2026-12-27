@@ -3,6 +3,7 @@ import { batch, createSignal, onCleanup, onMount, untrack } from "solid-js"
 import type { Found } from "../../agent/agent.ts"
 import type { SessionEntry, SessionHit } from "../../agent/sessions.ts"
 import type { Removal } from "../../live/saved.ts"
+import type { Missing } from "../../agent/registry.ts"
 import { log } from "../../log/log.ts"
 import { theme } from "../../theme/theme.ts"
 import { Dialog, panelWidth } from "../dialog/dialog.tsx"
@@ -43,10 +44,41 @@ export function ResumeDialog(props: { sessions: ResumeSessions; onClose: () => v
   const inner = () => panelWidth(dimensions().width, WIDTH) - PAD_X * 2
   const [list, setList] = createSignal<SessionList | null>(null)
   const [failed, setFailed] = createSignal(false)
+  // The agents whose sessions are still to come, and those whose sessions could not be read.
+  const [slow, setSlow] = createSignal<string[]>([])
+  const [unread, setUnread] = createSignal<string[]>([])
+  const awaitMissing = ({ name, entries: late }: Missing) => {
+    setSlow((names) => [...names, name])
+    void late
+      .then(
+        (come) =>
+          batch(() => {
+            setSlow((names) => names.filter((one) => one !== name))
+            // The row under the cursor stays the one Enter opens.
+            const first = untrack(() => shown(query())).flatMap(({ rows }) => rows)[0]?.id
+            setSelected((id) => id ?? first)
+            setList(
+              (now) =>
+                now && { ...now, entries: [...now.entries, ...come].toSorted((a, b) => b.modified - a.modified) },
+            )
+          }),
+        () =>
+          batch(() => {
+            setSlow((names) => names.filter((one) => one !== name))
+            setUnread((names) => [...names, name])
+          }),
+      )
+      .then(() => {
+        if (!closed && untrack(removing) === null) search(untrack(query))
+      })
+  }
   const read = () =>
     props.sessions
       .list()
-      .then(setList)
+      .then((found) => {
+        setList(found)
+        found.missing?.forEach(awaitMissing)
+      })
       .catch((error: unknown) => {
         log.warn("sessions could not be read", String(error))
         setFailed(true)
@@ -69,7 +101,11 @@ export function ResumeDialog(props: { sessions: ResumeSessions; onClose: () => v
     searching.abort()
     clearTimeout(waiting)
   }
-  onCleanup(stop)
+  let closed = false
+  onCleanup(() => {
+    closed = true
+    stop()
+  })
   const search = (text: string) => {
     stop()
     if (text !== untrack(query)) setSaid(null)
@@ -209,7 +245,13 @@ export function ResumeDialog(props: { sessions: ResumeSessions; onClose: () => v
   const pinnedLines = (): DialogText[] => {
     const told = said()
     const count = removing() ? null : looked()
-    const left = removing() ? [] : skipped()
+    const left = removing()
+      ? []
+      : [
+          ...slow().map((name) => `Still reading the sessions of ${name}…`),
+          ...unread().map((name) => `Couldn't read the sessions of ${name}`),
+          ...skipped(),
+        ]
     return [
       ...(told || count !== null || left.length > 0 ? [{ id: "gap-said", spans: [] }] : []),
       ...(told ? [line("said", cut(told.text, inner()), told.bad ? theme.warning : theme.panelMuted)] : []),
@@ -294,6 +336,7 @@ export function ResumeDialog(props: { sessions: ResumeSessions; onClose: () => v
         if (entries() === null) return "Reading the sessions…"
         if (failed()) return "Couldn't read the sessions."
         if (looked() !== null) return "Searching the chats…"
+        if (text === "" && slow().length > 0) return "Reading the sessions…"
         return text === "" ? "No sessions in this folder." : `No sessions match "${text}".`
       }}
     />

@@ -8,7 +8,13 @@ import { settings } from "../settings/settings.ts"
 // A bare /rename takes up the title the agent sets this soon after.
 const ADOPT_TITLE_MS = 10_000
 
-// Refreshes the title after every user message; one request at a time, then once more if messages arrived meanwhile.
+const words = (text: string) => text.replace(/\s+/g, " ").trim()
+
+// A session listed without a title of its own goes by its first message.
+const fromPrompt = ({ title, summary }: SessionTitle): boolean =>
+  words(summary).startsWith(words(title).replace(/…$/, "").trim())
+
+// The first title stays; a later message only refreshes the summary. It asks after every user message: one request at a time, then once more if messages arrived meanwhile.
 // A message isCommand rules out (/model sonnet, /clear) names no work, so it neither asks nor counts.
 function useSessionTitle(
   session: () => Session,
@@ -16,6 +22,7 @@ function useSessionTitle(
   enabled: () => boolean,
   initial?: SessionTitle,
   isCommand: (text: string) => boolean = () => false,
+  free: (title: string) => string = (title) => title,
 ): Accessor<SessionTitle | null> {
   const [title, setTitle] = createSignal<SessionTitle | null>(initial ?? null)
   // A message held for another session is none of this one's.
@@ -24,6 +31,7 @@ function useSessionTitle(
     equals: (a, b) => a.length === b.length && a.every((text, index) => text === b[index]),
   })
   const conversation = () => session().conversation
+  let settled = initial !== undefined && !fromPrompt(initial)
   let running = false
   let again = false
 
@@ -38,12 +46,24 @@ function useSessionTitle(
     // A request that throws must not leave `running` set, or no later message would ever refresh the title.
     const next = await titleSession(messages(), ask).catch(() => null)
     // A title for the conversation before a /clear would name the new one.
-    if (next && asked === untrack(conversation)) setTitle(next)
+    if (next && asked === untrack(conversation)) {
+      setTitle((now) => ({ ...next, title: now && settled ? now.title : free(next.title) }))
+      settled = true
+    }
     running = false
     if (again) void refresh()
   }
 
-  createEffect(on(conversation, () => setTitle(null), { defer: true }))
+  createEffect(
+    on(
+      conversation,
+      () => {
+        settled = false
+        setTitle(null)
+      },
+      { defer: true },
+    ),
+  )
   // A message sent from here on, not the history a resumed session starts with or an earlier part loaded in front.
   const last = createMemo(() => work().at(-1)?.id)
   createEffect(
@@ -58,7 +78,10 @@ function useSessionTitle(
   return title
 }
 
-type TitleProps = Pick<AppProps, "session" | "caps" | "oneShot" | "readOnly" | "title" | "onTitle" | "onShownTitle">
+type TitleProps = Pick<
+  AppProps,
+  "session" | "caps" | "oneShot" | "readOnly" | "title" | "onTitle" | "onShownTitle" | "freeTitle"
+>
 
 // What makes YellowCode's own titles; undefined for an agent that is not asked for one.
 export const titlerOf = (app: Pick<AppProps, "caps" | "oneShot">): OneShot | undefined =>
@@ -73,6 +96,7 @@ export function useShownTitle(props: TitleProps, runsBuiltin: (text: string) => 
     () => titler() !== undefined && settings.sessionTitle === "yellowcode",
     untrack(() => props.readOnly ?? props.title),
     runsBuiltin,
+    (title) => props.freeTitle?.(title) ?? title,
   )
   // A name given with /rename (or the one the agent makes for a bare /rename) wins over both sources until a /clear.
   const [renamed, setName] = createSignal<string | null>(null)
@@ -111,7 +135,8 @@ export function useShownTitle(props: TitleProps, runsBuiltin: (text: string) => 
       { defer: true },
     ),
   )
-  createEffect(on(ownTitle, (next) => next && !renamed() && toAgentTitle(next.title), { defer: true }))
+  const ownName = createMemo(() => ownTitle()?.title)
+  createEffect(on(ownName, (name) => name && !renamed() && toAgentTitle(name), { defer: true }))
   // The agent's own title has no summary, so the sidebar shows the first message under it.
   const agentTitle = () => {
     const text = props.session.agentTitle

@@ -1,10 +1,14 @@
 import { basename } from "node:path"
 import type { ClientTool, RelayedCall, RelayedReply } from "../agent/agent.ts"
 import { loadImage } from "../input/image-file.ts"
+import { log } from "../log/log.ts"
+import { oneLine } from "../session/agent-message.ts"
+import { cut } from "../text.ts"
 import { openInbox, type PeerAnswer, type PeerMessage, type Take } from "./inbox.ts"
 import { deliver, relay } from "./outbox.ts"
 import { defaultPeersDir, listPeers, openRegistry, ownSocket, type PeerState, type Registry } from "./registry.ts"
-import { projectOf } from "./project.ts"
+import { projectOf, sameProject } from "./project.ts"
+import { freeTitle } from "./titles.ts"
 import { gitDiff, type PeerContext, peerClientTools } from "./tools.ts"
 
 export type PeerSelf = Omit<PeerState, "cwd" | "project">
@@ -12,6 +16,8 @@ export type PeerSelf = Omit<PeerState, "cwd" | "project">
 export type PeerHost = {
   tools: ClientTool[]
   update(patch: Partial<PeerSelf>): void
+  // The title, or one like it that no other open session of the project has.
+  freeTitle(title: string): string
   // How a message goes out as this session's prompt; false when the agent cannot take one now.
   sendWith(send: (message: PeerMessage) => boolean): void
   // Holds a message for the user's approval instead of running it; false lets it run.
@@ -53,10 +59,11 @@ export async function startPeers(cwd: string, start: PeerSelf, dir = defaultPeer
   }
 
   function handle(message: PeerMessage): PeerAnswer {
-    if (self.hidden) return { error: "hidden" }
+    // Whether the user declined what this session sent is news about its own message, so nothing holds it back.
+    if (self.hidden && !message.declined) return { error: "hidden" }
     if (message.to !== self.session) return { error: "not-active" }
     const id = crypto.randomUUID()
-    if (hold?.(id, message)) {
+    if (!message.declined && hold?.(id, message)) {
       held.set(id, message)
       return { ok: "held" }
     }
@@ -77,6 +84,32 @@ export async function startPeers(cwd: string, start: PeerSelf, dir = defaultPeer
     throw error
   }
 
+  const unlikeOthers = (title: string): string => {
+    if (title === "") return title
+    const others = listPeers(dir).filter((peer) => peer.pid !== process.pid && sameProject(peer.project, project))
+    return freeTitle(
+      title,
+      others.map((peer) => peer.title),
+    )
+  }
+
+  // The sender's agent was told that its message waits for an approval.
+  function reportDeclined({ from, text, broadcast }: PeerMessage): void {
+    const record = listPeers(dir).find((peer) => peer.session === from.id)
+    if (!record || self.session === null) return
+    const report: PeerMessage = {
+      from: { id: self.session, title: self.title || basename(cwd), agent: self.agent },
+      to: from.id,
+      broadcast: false,
+      declined: true,
+      text: `The user of this session declined your ${broadcast ? "broadcast" : "message"}, so it did not run here: “${cut(oneLine(text), 200)}”. This needs no reply. Tell your user, and do not send it again unless they ask.`,
+      images: [],
+    }
+    void deliver(record.socket, report).then((answer) => {
+      if ("error" in answer) log.info("a decline was not reported", answer.error)
+    })
+  }
+
   const context: PeerContext = {
     self: () =>
       self.session === null
@@ -92,7 +125,8 @@ export async function startPeers(cwd: string, start: PeerSelf, dir = defaultPeer
 
   return {
     tools: peerClientTools(context),
-    update(patch) {
+    update(change) {
+      const patch = change.title === undefined ? change : { ...change, title: unlikeOthers(change.title) }
       const was = self.status
       self = { ...self, ...patch }
       registry.update(patch)
@@ -107,6 +141,7 @@ export async function startPeers(cwd: string, start: PeerSelf, dir = defaultPeer
       }
       drain()
     },
+    freeTitle: unlikeOthers,
     sendWith(next) {
       send = next
       drain()
@@ -136,7 +171,8 @@ export async function startPeers(cwd: string, start: PeerSelf, dir = defaultPeer
     release(id, run) {
       const message = held.get(id)
       held.delete(id)
-      if (!message || !run || message.to !== self.session) return
+      if (!message || message.to !== self.session) return
+      if (!run) return reportDeclined(message)
       queue.push(message)
       drain()
     },

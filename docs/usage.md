@@ -79,6 +79,8 @@ off, on every provider. Yours stay on, but for the MCP servers [below](#your-own
   `/trust` asks again.
 - Esc leaves the question for the next start.
 
+An answer also closes the same question in your other open windows, and holds there too.
+
 One answer covers a Git repository with its subfolders and worktrees. A repository inside it, and a folder outside Git,
 are asked about on their own. The answer counts in YellowCode only and is not written to your providers' files. It wins
 over what a provider itself remembers about the folder.
@@ -294,7 +296,8 @@ question, which knows the ones before it. Ctrl+Y copies the last answer and Esc 
 Build it works [a little differently](#github-copilot-and-grok-build).
 
 Without a name, `/rename` makes one from your messages; with Copilot and Grok Build, type it. `/export [file]` saves
-straight to that file, relative to the folder you started in, and never replaces an existing one.
+straight to that file, relative to the folder you started in, and never replaces an existing one. The file has the
+messages, a line for each tool call, and your `!` commands with the end of their output.
 
 In `/permissions`, Del twice removes a rule. Claude Code keeps its rules in `.claude/settings.local.json` and
 `~/.claude/settings.json`, and `/permissions` says so there.
@@ -308,7 +311,11 @@ With Claude Code and Codex, `/reload-skills` reloads the skills.
 `/resume` lists the sessions of this project folder, from every provider you have. Type to search: first come the
 sessions with your words in their title or first prompt, then those where you or the agent said them, with the line that
 has them. What tools printed is not searched. YellowCode reads the providers' own files for this, or asks the provider,
-and keeps no index of your chats.
+and keeps no index of your chats. A provider that takes long to answer is named under the list, and its sessions join the
+list once they come.
+
+The chat comes back with your `!` commands and their output. A turn that was cut off, as when you closed the window while
+the agent worked, says so.
 
 Ctrl+F pins a session to the top of the list, or takes it off.
 

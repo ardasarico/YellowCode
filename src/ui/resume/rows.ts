@@ -1,4 +1,5 @@
 import type { AgentKindId } from "../../agent/ids.ts"
+import type { Missing } from "../../agent/registry.ts"
 import type { SessionEntry, SessionHit, SessionRef } from "../../agent/sessions.ts"
 import { foldCase } from "../../text.ts"
 import { theme } from "../../theme/theme.ts"
@@ -7,12 +8,14 @@ import { cutStart, formatAgo, NO_PROMPT, pad } from "../format.ts"
 import type { Span } from "../notice.ts"
 
 // `names` are the agents' names for the rows; null while one agent is listed, whose rows show no name. `pinned` are the
-// sessions the user keeps at the top of /resume, `copies` those that began as a copy of another.
+// sessions the user keeps at the top of /resume, `copies` those that began as a copy of another, `missing` the agents
+// whose sessions could not be read in time.
 export type SessionList = {
   entries: SessionEntry[]
   names: Record<AgentKindId, string> | null
   pinned?: readonly SessionRef[]
   copies?: readonly SessionRef[]
+  missing?: readonly Missing[]
 }
 
 const widest = (texts: string[]) => Math.max(0, ...texts.map((text) => Bun.stringWidth(text)))

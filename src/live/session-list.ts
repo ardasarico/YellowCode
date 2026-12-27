@@ -1,7 +1,7 @@
 // The installed agents and their saved sessions of the folder, for /providers and /resume.
 import { createSignal } from "solid-js"
 import type { AgentKindId } from "../agent/ids.ts"
-import { createRegistry, detectSafely, type SessionKind } from "../agent/registry.ts"
+import { createRegistry, detectSafely, type Missing, type SessionKind } from "../agent/registry.ts"
 import type { SessionEntry, SessionRef } from "../agent/sessions.ts"
 import { errorText } from "../errors.ts"
 import { log } from "../log/log.ts"
@@ -73,7 +73,9 @@ export function createSessionList(deps: {
       const kinds = await deps.kinds()
       const id = running?.runner.kind.id ?? null
       const added = [...deps.added(), ...(id === null ? [] : [{ id }])]
-      const entries = await createRegistry(kinds.map((kind) => listedKind(kind, added))).sessions(cwd, id)
+      const missing: Missing[] = []
+      const registry = createRegistry(kinds.map((kind) => listedKind(kind, added)))
+      const entries = await registry.sessions(cwd, id, (one) => missing.push(one))
       const starting = running && running.store.state.info === null ? running.agent.session : null
       return {
         entries: entries.filter((entry) => !starting || !sameSession(entry.ref, starting)),
@@ -82,6 +84,7 @@ export function createSessionList(deps: {
           kinds.length > 1 ? Object.fromEntries(kinds.map((kind) => [kind.id, kind.shortName ?? kind.name])) : null,
         pinned: pinned(cwd),
         copies: copies(),
+        missing,
       }
     },
     open: (entry: SessionEntry): void => {

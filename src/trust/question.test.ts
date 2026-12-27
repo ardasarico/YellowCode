@@ -7,9 +7,8 @@ import { createSession, type SessionStore } from "../session/session.ts"
 import { folderTrust, folderTrusted } from "./folder.ts"
 import { createFolderQuestion } from "./question.ts"
 
-function setup(begun = false) {
-  const cwd = realpathSync(mkdtempSync(join(tmpdir(), "question-")))
-  mkdirSync(join(cwd, ".git"))
+function setup(begun = false, cwd = realpathSync(mkdtempSync(join(tmpdir(), "question-"))), lookMs = 1000) {
+  mkdirSync(join(cwd, ".git"), { recursive: true })
   const files = { folders: join(cwd, "trust.json"), mcp: join(cwd, "mcp-trust.json") }
   const serve = (command: string) =>
     writeFileSync(join(cwd, ".mcp.json"), JSON.stringify({ mcpServers: { docs: { command } } }))
@@ -24,6 +23,7 @@ function setup(begun = false) {
   const question = createFolderQuestion({
     cwd,
     files,
+    lookMs,
     store: () => store,
     begun: () => begun,
     startAgain: () => {
@@ -94,6 +94,36 @@ test("/trust in a session with messages counts from the next one", async () => {
   await one.answer("yes")
   expect(one.folder()).toBe("trusted")
   expect(one.seen).toEqual(["next", "later"])
+})
+
+test("an answer closes the same question in another window", async () => {
+  for (const option of ["yes", "no"] as const) {
+    const one = setup(false, undefined, 5)
+    const two = setup(false, one.cwd, 5)
+    one.start()
+    two.start()
+    // oxlint-disable-next-line no-await-in-loop -- one after the other
+    await one.answer(option)
+    // oxlint-disable-next-line no-await-in-loop
+    while (two.asks().length > 0) await Bun.sleep(5)
+    // oxlint-disable-next-line no-await-in-loop
+    await Bun.sleep(0)
+    expect(two.seen).toEqual(option === "yes" ? ["again", "next"] : ["next"])
+    expect(two.folder()).toBe(option === "yes" ? "trusted" : "refused")
+  }
+})
+
+test("a no does not undo a yes another window gave meanwhile, but /trust does", async () => {
+  const one = setup()
+  const two = setup(false, one.cwd)
+  one.start()
+  two.start()
+  await one.answer("yes")
+  await two.answer("no")
+  expect([two.folder(), two.seen]).toEqual(["trusted", ["next"]])
+  two.question.ask()
+  await two.answer("no")
+  expect(two.folder()).toBe("refused")
 })
 
 test("a question left open by a session that is replaced comes back in the next one", async () => {

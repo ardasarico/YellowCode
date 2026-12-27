@@ -39,6 +39,14 @@ test("an agent whose list never settles is left out after the wait, unless it is
   const registry = createRegistry([stuck, quick], 20)
   const merged = await registry.sessions("/work", "quick")
   expect(merged.map((row) => row.ref.agent)).toEqual(["quick"])
+  const missed: string[] = []
+  const late = kind("late", () => Bun.sleep(40).then(() => [entry("late", "b", 20)]))
+  const none = await createRegistry([late], 20).sessions("/work", null, ({ name, entries }) => {
+    void entries.then((rows) => missed.push(name, ...rows.map((row) => row.ref.id)))
+  })
+  expect(none).toEqual([])
+  await Bun.sleep(40)
+  expect(missed).toEqual(["late", "b"])
   const waited = await Promise.race([
     registry.sessions("/work", "stuck").then(() => "listed"),
     Bun.sleep(60).then(() => "waiting"),

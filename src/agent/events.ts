@@ -115,6 +115,8 @@ type Events =
       to: { task: TaskId; name: string } | null
       history: boolean
       cutPoint: boolean
+      // The user's `!` commands the agent got with it, for a prompt read back from history.
+      shells?: { command: string; output: string }[]
     }
   // Prompts that waited were taken in.
   | { type: "user.taken"; prompts: PromptId[] }

@@ -848,6 +848,7 @@ function Main() {
               tasks={mode.kind === "live" ? taskActions : undefined}
               children={mode.kind === "live" ? children.actions : undefined}
               onTitle={mode.kind === "live" ? (title) => rename(current.session, title) : undefined}
+              freeTitle={mode.kind === "live" ? (title) => peers?.freeTitle(title) ?? title : undefined}
               onShownTitle={mode.kind === "live" ? (title) => peers?.update({ title }) : undefined}
               knobs={mode.kind === "live" ? knobs.actions : undefined}
               models={mode.kind === "live" ? modelSource : undefined}

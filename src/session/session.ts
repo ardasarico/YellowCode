@@ -7,7 +7,7 @@ import type { Lists, McpServerRow } from "../agent/lists.ts"
 import type { SubagentCall } from "../agent/tools.ts"
 import { log } from "../log/log.ts"
 import { readSessionMessage, readSubagentMessage } from "../peers/envelope.ts"
-import { withoutHandoff } from "./handoff.ts"
+import { shellsAhead, withoutHandoff } from "./handoff.ts"
 import { hiddenSpan, type Rewound } from "./rewind.ts"
 import { messageSummary } from "./tool-summary.ts"
 import type {
@@ -894,6 +894,7 @@ export function createSession(options?: { idPrefix?: string; starting?: boolean;
       // A background task's call only says it launched; its outcome comes with the task.
       const launched = event.status === "done" && (task?.background === true || event.background)
       item.status = launched && task ? toolStatus(task.state) : event.status
+      if (event.background && !task && item.toolKind === "shell") item.background = true
       item.result = event.result
       item.images = event.images
       if (event.patch) item.patch = event.patch
@@ -1362,6 +1363,12 @@ export function createSession(options?: { idPrefix?: string; starting?: boolean;
     untold.clear()
     const running = state.status === "running"
     const text = withoutHandoff(user.text)
+    if (user.history)
+      for (const { command, output } of [...shellsAhead(user.text), ...(user.shells ?? [])]) {
+        const tool = toolItem({ id: newId("shell"), name: "Bash", kind: "shell", title: "Bash", mcp: null })
+        const local = { told: true }
+        add({ ...tool, status: "done", input: { command }, summary: command, result: output, local }, null)
+      }
     // A prompt that only carries `!` output starts a turn without a row of its own.
     if (text === "" && user.images.length === 0) {
       if (user.history) return

@@ -3,7 +3,7 @@ import { basename, join } from "node:path"
 import { z } from "zod"
 import type { TaskId, ToolId } from "../../agent/ids.ts"
 import type { FileChange, Image, SubagentCall, ToolKind } from "../../agent/tools.ts"
-import { type ProtocolMessage, type UserBlock, INTERRUPTED_CALL } from "./wire/messages.ts"
+import { type ProtocolMessage, type UserBlock, CUT_OFF_CALL, INTERRUPTED_CALL } from "./wire/messages.ts"
 import { OWN_ASK, OWN_SESSIONS } from "../../own-tools/names.ts"
 import { oneLine } from "../../text.ts"
 import { questionsOf } from "./questions.ts"
@@ -151,6 +151,9 @@ function countOf(name: string | undefined, result: string): Extract<EventDraft, 
   return null
 }
 
+// claude's words for a Bash that went to the background, with its task.
+const BACKGROUNDED = /^Command (?:running in background|was manually backgrounded by user) with ID: (\w+)/
+
 type Call = { name: string; kind: ToolKind; parent: ToolId | null; input: unknown }
 
 const OWN_TOOLS = OWN_SESSIONS.slice(0, OWN_SESSIONS.lastIndexOf("__") + 2)
@@ -227,7 +230,7 @@ export function createTools(relay: Relay) {
       const result = resultText(block.content)
       if (call?.name === "SendMessage") out.push(...relay.settle(call.input, block.is_error === true, result))
       const skipped = message.tool_result_meta?.find((meta) => meta.id === id)?.non_execution_kind
-      const stopped = skipped === "user-rejected" || skipped === "interrupted"
+      const stopped = skipped === "user-rejected" || skipped === "interrupted" || result.startsWith(CUT_OFF_CALL)
       const status = stopped ? "stopped" : block.is_error ? "error" : "done"
       // A subagent's lines carry no tool_use_result; Write's own reply says whether it made the file.
       const created =
@@ -236,6 +239,7 @@ export function createTools(relay: Relay) {
       const written = call?.name === "Write" ? writtenContent(call.input) : null
       const patch = fileResult?.structuredPatch ?? null
       const files: FileChange[] = []
+      const shell = call?.kind === "shell" ? BACKGROUNDED.exec(result)?.[1] : undefined
       // What an Edit or Write found in its file is only told on the main thread.
       const before = main ? fileResult?.originalFile : undefined
       const writes = call?.kind === "edit" || call?.kind === "write"
@@ -268,8 +272,8 @@ export function createTools(relay: Relay) {
           call?.kind === "question"
             ? resultOutcome(call.input, result.startsWith(INTERRUPTED_CALL) ? "stopped" : status, result)
             : null,
-        background: fileResult?.isAsync === true,
-        task: call?.kind === "agent" ? (fileResult?.agentId ?? null) : null,
+        background: fileResult?.isAsync === true || shell !== undefined,
+        task: call?.kind === "agent" ? (fileResult?.agentId ?? null) : (shell ?? null),
         files,
       })
       // Only a result reads the input; a Write's can be a whole file.

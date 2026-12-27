@@ -104,8 +104,12 @@ function readAnswers(store: string): z.output<typeof Answers> {
   return answers?.success ? answers.data : {}
 }
 
+// The answer about the folder and when it was given; null while there is none.
+export const folderAnswer = (cwd: string, store = folderFile(), home = homedir()) =>
+  readAnswers(store)[trustRoot(cwd, home)] ?? null
+
 export function folderTrust(cwd: string, store = folderFile(), home = homedir()): FolderTrust {
-  const answer = readAnswers(store)[trustRoot(cwd, home)]
+  const answer = folderAnswer(cwd, store, home)
   if (!answer) return "new"
   return answer.trusted ? "trusted" : "refused"
 }

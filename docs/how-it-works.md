@@ -124,9 +124,10 @@ providers keep your plugins and how permissions work are in [Subagents and sessi
   YellowCode's own dialog. Pi has no question tool, so it gets none.
 - Permission questions come to YellowCode, and you answer them there. Pi asks none.
 - Session titles. After each message you send, YellowCode asks the agent for a title in a separate request, with your
-  last 12 messages, each cut to 300 characters. That is one small extra request each time. Set Session title to your
-  agent's name in `/settings` to turn it off. Copilot and Grok Build title their sessions themselves, so there is no
-  such request. The request for each provider:
+  last 12 messages, each cut to 300 characters. That is one small extra request each time. The first title stays: later
+  requests only refresh the line under it in the sidebar. A title that another open session of the project has gets a
+  number. Set Session title to your agent's name in `/settings` to turn the requests off. Copilot and Grok Build title
+  their sessions themselves, so there is no such request. The request for each provider:
 
   | Provider    | Title request                                                                                             |
   | ----------- | --------------------------------------------------------------------------------------------------------- |

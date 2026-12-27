@@ -8,6 +8,24 @@ function changeCounts(patch: Hunk[]): string {
   return plus + minus > 0 ? ` +${plus} −${minus}` : ""
 }
 
+// The end of a long `!` output is enough for the replies about it.
+const SHELL_LINES = 100
+
+// A fence longer than any in the text, so the text cannot close it.
+function fenced(text: string): string {
+  const longest = Math.max(2, ...(text.match(/`+/g) ?? []).map((run) => run.length))
+  const fence = "`".repeat(longest + 1)
+  return `${fence}\n${text}\n${fence}`
+}
+
+function shellPart(tool: ToolCall): string {
+  const lines = Bun.stripANSI(tool.result).trimEnd().split("\n")
+  const left = lines.length - SHELL_LINES
+  const shown = left > 0 ? [`… ${left} earlier ${left === 1 ? "line" : "lines"}`, ...lines.slice(left)] : lines
+  const output = shown.join("\n")
+  return `! ${tool.summary}${output === "" ? "" : `\n\n${fenced(output)}`}`
+}
+
 const FAILED_LINES = 8
 const FAILED_WIDTH = 200
 
@@ -31,7 +49,8 @@ function toolLine(tool: ToolCall, cwd: string, answered: boolean): string {
 }
 
 // The shown conversation as Markdown: the user's messages, the agent's replies and one line per tool call. Thinking,
-// quiet lines and tool output stay out, except the last lines of a failed call.
+// quiet lines and tool output stay out, except the output of the user's `!` commands and the last lines of a failed
+// call.
 export function conversationMarkdown(
   session: Session,
   meta: { title: string; model: string; cwd: string; date: Date; agent: string },
@@ -67,7 +86,7 @@ export function conversationMarkdown(
       parts.push(item.markdown.trim())
     } else if (item?.kind === "tool" && item.local) {
       say("you")
-      parts.push(`! ${item.summary}`)
+      parts.push(shellPart(item))
     } else if (item?.kind === "tool" && !item.quiet) {
       if (speaker !== "claude") say("claude")
       const answer = answers.get(item.id)

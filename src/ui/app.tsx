@@ -203,7 +203,7 @@ export type AppProps = {
   workspace: Workspace
   replay: ReplayInfo | null
   readOnly?: SessionTitle & { modified: number }
-  // A resumed session's listed title, kept until a new message titles it again.
+  // A resumed session's listed title; its first message until it has one.
   title?: SessionTitle
   // YellowCode's titler asks it; without it nothing is titled.
   oneShot?: OneShot
@@ -277,6 +277,8 @@ export type AppProps = {
   onTitle?: (title: string) => void
   // The title the session shows, whatever its source.
   onShownTitle?: (title: string) => void
+  // Live only: a title YellowCode made, told apart from those of the project's other open sessions.
+  freeTitle?: (title: string) => string
   // The running agent's /context, /usage and settings; none in a replay or a saved conversation.
   info?: Pick<Agent, "context" | "usage" | "settings">
   // Live only: what is left of the limits of every added provider.
@@ -507,7 +509,17 @@ export function App(props: AppProps) {
   const notShown = (entry: SessionEntry) =>
     entry.ref.agent !== props.agent.id || entry.ref.id !== props.session.info?.id
   const unlisted = {
-    list: () => props.sessions.list().then((list) => ({ ...list, entries: list.entries.filter(notShown) })),
+    list: () =>
+      props.sessions.list().then((list) => ({
+        ...list,
+        entries: list.entries.filter(notShown),
+        missing: list.missing?.map(({ name, entries }) => {
+          const late = entries.then((come) => come.filter(notShown))
+          // Only /resume waits for them.
+          late.catch(() => {})
+          return { name, entries: late }
+        }),
+      })),
     open: (entry: SessionEntry) => props.sessions.open(entry),
     manage: untrack(() => props.sessions.manage),
   }

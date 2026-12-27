@@ -6,6 +6,7 @@ import { readSessionMessage, readSubagentMessage } from "../../peers/envelope.ts
 import { agentMessageLabel } from "../../session/agent-message.ts"
 import { withoutHandoff } from "../../session/handoff.ts"
 import { projectKey } from "../../project-key.ts"
+import { splitShellContext } from "./user.ts"
 
 const WHOLE_LIMIT = 128 * 1024
 const PART_SIZE = 64 * 1024
@@ -94,7 +95,10 @@ export function isCommandOutput(entry: Said): boolean {
 }
 
 const listPrompt = (prompt: string) => {
-  const text = withoutHandoff(prompt)
+  const { text: own, shells } = splitShellContext(prompt)
+  // A prompt that only carries `!` output is named by its command.
+  if (own === "" && shells[0]) return `! ${shells[0].command}`
+  const text = withoutHandoff(own)
   return (
     agentMessageLabel(text) ?? readSessionMessage(text)?.text ?? readSubagentMessage(text)?.text ?? commandPrompt(text)
   )
@@ -202,14 +206,15 @@ export function sessionEntry(path: string, lines: HeadTail, modified: number): T
   }
 }
 
-// A head that gives no entry is read again, four times longer, until it does or holds the whole file.
+// A head that gives no entry, or no folder (its first line can hold a large image), is read again, four times longer,
+// until it does or holds the whole file.
 async function readEntry(path: string, size: number, modified: number): Promise<TranscriptEntry | null> {
   try {
     for (let headSize = PART_SIZE; ; headSize *= 4) {
       // oxlint-disable-next-line no-await-in-loop
       const entry = sessionEntry(path, await readHeadTail(path, size, headSize), modified)
       if (entry === "sidechain") return null
-      if (entry || readsWhole(size, headSize) || headSize >= HEAD_LIMIT) return entry
+      if ((entry && entry.cwd !== "") || readsWhole(size, headSize) || headSize >= HEAD_LIMIT) return entry
     }
   } catch {
     return null

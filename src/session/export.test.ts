@@ -39,6 +39,14 @@ test("exports messages, replies and one line per tool call", () => {
   expect(text).not.toContain("## You\n\n## You")
 })
 
+test("a `!` command is exported with its output, which cannot end its own fence", () => {
+  const session = createSession()
+  const id = session.startShell("cat notes.md", true)
+  session.endShell(id, "```\nhi\n```\n", 0, false)
+  const meta = { title: "t", model: "", cwd: "", date: new Date("2026-10-23"), agent: "Claude" }
+  expect(conversationMarkdown(session.state, meta)).toContain("! cat notes.md\n\n````\n```\nhi\n```\n````\n")
+})
+
 test("a failed tool call carries the last lines of its output", () => {
   const session = createSession()
   const path = join(import.meta.dir, "..", "..", "fixtures", "sessions", "tools.jsonl")

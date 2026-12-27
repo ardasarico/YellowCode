@@ -142,6 +142,7 @@ machine always asks.
 Two settings under Other sessions in `/settings` apply to the open session only:
 
 - **Incoming messages**: Run right away, or Ask first. With Ask first, each message waits until you say yes.
+  If you decline one, the session that sent it is told.
 - **Show them this session**: No hides the session from the others, and it takes no messages. It can still send.
 
 Only sessions open in YellowCode on this machine take part. Closed sessions, sessions started outside YellowCode and

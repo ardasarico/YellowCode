@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { shellsText } from "../live/shell-command.ts"
-import { buildHandoff, handoffBudget, withoutHandoff } from "./handoff.ts"
+import { buildHandoff, handoffBudget, shellsAhead, withoutHandoff } from "./handoff.ts"
 import { createSession } from "./session.ts"
 import type { Item, Session } from "./types.ts"
 
@@ -76,6 +76,11 @@ test("a prompt whose parts Codex's list joined without a line break is still the
   const { text } = buildHandoff(conversation(1, 10), 200_000)
   expect(withoutHandoff(`${text}Go on`)).toBe("Go on")
   expect(withoutHandoff(`${text}${shellsText([{ command: "ls", output: "a" }])}Go on`)).toBe("Go on")
+  const shells = [
+    { command: "ls", output: "a\n\nb\n" },
+    { command: "true", output: "" },
+  ]
+  expect(shellsAhead(`${text}${shellsText(shells)}\n\nGo on`)).toEqual(shells)
 })
 
 test("a handoff saved before the token is still stripped", () => {

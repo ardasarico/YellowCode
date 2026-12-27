@@ -71,6 +71,19 @@ test("a first prompt longer than the head still lists the session under it", asy
   expect(await listSessions(folder, CWD)).toMatchObject([{ id: "huge", firstPrompt: prompt }])
 })
 
+test("a session whose first line holds a large image is listed under its folder", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "yellowcode-sessions-"))
+  const image = { type: "image", source: { type: "base64", media_type: "image/png", data: "A".repeat(300_000) } }
+  const content = [image, { type: "text", text: "What is this?" }]
+  writeFileSync(
+    join(folder, "picture.jsonl"),
+    line({ type: "user", message: { role: "user", content }, cwd: CWD }) +
+      line({ type: "ai-title", aiTitle: "Coffee cup" }) +
+      line({ type: "last-prompt", lastPrompt: "What is this?" }),
+  )
+  expect(await listSessions(folder, CWD)).toMatchObject([{ title: "Coffee cup", firstPrompt: "What is this?" }])
+})
+
 test("a session that starts with only an image is listed by its image label", () => {
   const image = { type: "image", source: { type: "base64", media_type: "image/png", data: "iVBORw0KGgo=" } }
   const head = [JSON.stringify({ type: "user", cwd: CWD, message: { role: "user", content: [image] } })]

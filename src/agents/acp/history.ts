@@ -1,7 +1,6 @@
 // A session as the agent gives it back when it opens: the same updates as live ones, with the prompts among them.
 import type { PromptImage } from "../../agent/agent.ts"
 import type { AgentEvent } from "../../agent/events.ts"
-import { withoutHandoff } from "../../session/handoff.ts"
 import { identify, type Kept, type Past } from "./kept.ts"
 import type { Profile } from "./profile.ts"
 import { createTranslator } from "./translate.ts"
@@ -60,12 +59,7 @@ export function historyEvents(
     time = told ?? time
     if (prompt) {
       const known = prompt.hidden ? null : past[next++]
-      events.push(
-        ...translator.past(
-          known ? { id: known.id, text: withoutHandoff(known.text), images: prompt.images } : null,
-          time,
-        ),
-      )
+      events.push(...translator.past(known ? { id: known.id, text: known.text, images: prompt.images } : null, time))
     } else if (one.update?.sessionUpdate !== "user_message_chunk") events.push(...translator.update(one, session, time))
   })
   events.push(...translator.pastEnd(time, timed))

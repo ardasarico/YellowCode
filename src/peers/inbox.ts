@@ -12,6 +12,8 @@ const MESSAGE = z.object({
   from: z.object({ id: z.string(), title: z.string(), agent: z.string() }),
   to: z.string(),
   broadcast: z.boolean(),
+  // A report that the user declined a message this session sent.
+  declined: z.boolean().optional(),
   text: z.string(),
   images: z.array(
     z.object({ mediaType: z.enum(["image/png", "image/jpeg", "image/gif", "image/webp"]), base64: z.string() }),

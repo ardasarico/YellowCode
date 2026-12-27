@@ -339,6 +339,8 @@ export const askUserQuestionInput = z.looseObject({
 
 // claude's result for a call the user interrupted.
 export const INTERRUPTED_CALL = "The user doesn't want to proceed with this tool use."
+// Its result for a call the session ended in, written as the session is resumed.
+export const CUT_OFF_CALL = "[Tool call interrupted: the session ended"
 
 const rpcId = z.union([z.string(), z.number()])
 

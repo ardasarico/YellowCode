@@ -198,11 +198,26 @@ function withoutOldHandoff(prompt: string): string {
   return end === -1 ? prompt : prompt.slice(end + FOOTER.length).replace(/^\n{1,2}/, "")
 }
 
-// A prompt read back as the user wrote it, without the handoff and the `!` commands that went ahead of it.
-export function withoutHandoff(prompt: string): string {
+function withoutCarried(prompt: string): string {
   // A session copied from one that was carried over has both.
   const own = HEADERS.reduceRight((text, header) => withoutBlock(text, header, FOOTER), prompt)
-  return withoutBlock(withoutOldHandoff(own), SHELLS_HEADER, SHELLS_FOOTER)
+  return withoutOldHandoff(own)
+}
+
+// A prompt read back as the user wrote it, without the handoff and the `!` commands that went ahead of it.
+export const withoutHandoff = (prompt: string): string =>
+  withoutBlock(withoutCarried(prompt), SHELLS_HEADER, SHELLS_FOOTER)
+
+const SHELL = /<command>([\s\S]*?)<\/command>\n<output>\n([\s\S]*?)\n<\/output>(?=\n\n)/g
+
+// Those `!` commands, read back from the block shellsText wrote.
+export function shellsAhead(prompt: string): { command: string; output: string }[] {
+  const own = withoutCarried(prompt)
+  const block = own.slice(0, own.length - withoutBlock(own, SHELLS_HEADER, SHELLS_FOOTER).length)
+  return [...block.matchAll(SHELL)].map(([, command = "", output = ""]) => ({
+    command,
+    output: output === "(no output)" ? "" : output,
+  }))
 }
 
 // The shown conversation as plain text for another agent's model whose context window is `window` tokens. Over the

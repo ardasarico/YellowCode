@@ -59,8 +59,8 @@ const PEER_TOOLS = [
     name: "send",
     description:
       "Send a message to another open YellowCode session, for example to hand it a piece of work. It runs there as " +
-      "a new turn (after the current one if that session is busy). You do not wait: any reply arrives later as a " +
-      "message from that session. Write the message so it stands alone; the other session has none of your context.",
+      "a new turn (after the current one if that session is busy). You do not wait: any reply, or word that its user " +
+      "declined the message, arrives later as a message from that session. Write the message so it stands alone; the other session has none of your context.",
     inputSchema: {
       type: "object",
       additionalProperties: false,

@@ -4,11 +4,13 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createSession, loadHistory, type SessionStore } from "../../session/session.ts"
 import { parse } from "./wire/parse.ts"
+import { shellContext } from "./wire/outgoing.ts"
 import { activeNodes } from "../../ui/agents/tree.ts"
 import { listSessions } from "./session-list.ts"
 import { readTranscript } from "./transcript.ts"
 import { feed, translateLines } from "./translate.ts"
 
+const CUT = "This turn was cut off before it ended."
 const FOLDER = join(import.meta.dir, "..", "..", "..", "fixtures", "transcripts", "-Users-user-project")
 
 async function pathOf(title: string): Promise<string> {
@@ -215,7 +217,89 @@ test("commands claude ran itself drop out with their output, /compact stays", as
   writeFileSync(path, lines.join("\n") + "\n")
   const session = createSession()
   loadHistory(session, (await readTranscript(path)).events)
-  expect(rows(session)).toEqual(["user first", "user /compact", "user second"])
+  expect(rows(session)).toEqual(["user first", "user /compact", "user second", `system ${CUT}`])
+})
+
+const said = (id: string, text: string, model = "claude-sonnet-5-6") => ({
+  type: "assistant",
+  message: { id, model, role: "assistant", content: [{ type: "text", text }] },
+})
+
+async function opened(entries: object[]): Promise<SessionStore> {
+  const lines = entries.map((entry, index) =>
+    JSON.stringify({ ...entry, uuid: `u${index}`, parentUuid: index === 0 ? null : `u${index - 1}` }),
+  )
+  const path = join(mkdtempSync(join(tmpdir(), "yellowcode-transcript-")), "chain.jsonl")
+  writeFileSync(path, lines.join("\n") + "\n")
+  const session = createSession()
+  loadHistory(session, (await readTranscript(path)).events)
+  return session
+}
+
+test("`!` commands come back above the message they went with, also when they went alone", async () => {
+  const session = await opened([
+    user(shellContext("ls /none", "ls: /none: No such file or directory\n")),
+    said("m1", "There is no such folder."),
+    user(`and now?\n\n${shellContext("echo a", "a\n")}\n\n${shellContext("true", "")}`),
+    said("m2", "Fine."),
+  ])
+  const shown = session.state.items.map((id) => {
+    const item = session.state.byId[id]
+    if (item?.kind === "tool") return [item.local?.told, item.status, item.summary, item.result]
+    return item?.kind === "user" ? item.text : item?.kind === "text" ? item.markdown : item?.kind
+  })
+  expect(shown).toEqual([
+    [true, "done", "ls /none", "ls: /none: No such file or directory\n"],
+    "There is no such folder.",
+    [true, "done", "echo a", "a\n"],
+    [true, "done", "true", ""],
+    "and now?",
+    "Fine.",
+  ])
+})
+
+const bash = (id: string) => ({
+  type: "assistant",
+  message: { id: `m-${id}`, role: "assistant", content: [{ type: "tool_use", id, name: "Bash", input: {} }] },
+})
+const ended = (id: string, content: string, failed: boolean) => ({
+  type: "user",
+  message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content, is_error: failed }] },
+})
+
+test("a turn the session ended in says so, without claude's own notes about it", async () => {
+  const unanswered = (id: string) => said(id, "No response requested.", "<synthetic>")
+  const session = await opened([
+    user("sleep"),
+    bash("t1"),
+    ended("t1", "[Tool call interrupted: the session ended before this call's result was recorded.]", true),
+    unanswered("s1"),
+    user("sleep again"),
+    unanswered("s2"),
+    user("hi"),
+    said("m1", "Hello."),
+    unanswered("s3"),
+    user("stop"),
+    user("[Request interrupted by user]"),
+    unanswered("s4"),
+    user("in the background"),
+    bash("t2"),
+    ended("t2", "Command was manually backgrounded by user with ID: b2. Output is being written to: /tmp/b2", false),
+  ])
+  expect(rows(session)).toEqual([
+    "user sleep",
+    `system ${CUT}`,
+    "user sleep again",
+    `system ${CUT}`,
+    "user hi",
+    "user stop",
+    "user in the background",
+    `system ${CUT}`,
+  ])
+  const { byId } = session.state
+  expect(byId["t1"]).toMatchObject({ status: "stopped", result: "" })
+  expect(byId["t2"]).toMatchObject({ background: true, taskId: "b2" })
+  expect(Object.values(byId).flatMap((item) => (item.kind === "text" ? [item.markdown] : []))).toEqual(["Hello."])
 })
 
 const line = (message: object) => ({ dir: "in" as const, line: JSON.stringify(message), at: 0 })

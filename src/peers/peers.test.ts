@@ -257,6 +257,77 @@ test("a busy session runs its messages one by one, each in its own idle moment",
   expect(existsSync(socket)).toBe(false)
 })
 
+// Another window of the project, as this one sees it: its record and its inbox.
+async function otherWindow(dir: string, over: Partial<PeerRecord>) {
+  const other = Bun.spawn(["sleep", "30"])
+  const socket = join(dir, `${other.pid}.sock`)
+  const got: PeerMessage[] = []
+  const inbox = await openInbox(
+    socket,
+    (message) => {
+      got.push(message)
+      return { ok: "run" }
+    },
+    () => Promise.resolve(null),
+  )
+  writeFileSync(
+    join(dir, `${other.pid}.json`),
+    JSON.stringify({ ...state, pid: other.pid, socket, version: "1.0.0", ...over }),
+  )
+  return {
+    got,
+    close: () => {
+      inbox.close()
+      other.kill()
+    },
+  }
+}
+
+test("a declined message is reported to the session that sent it, and the report is held by nothing", async () => {
+  const dir = join(temp, "declined")
+  const host = await startPeers("/w", { ...state }, dir)
+  const sender = await otherWindow(dir, { session: "b" })
+  let asked = ""
+  host.holdWith((id) => {
+    asked = id
+    return true
+  })
+  const socket = join(dir, `${process.pid}.sock`)
+  expect(await deliver(socket, peerMessage("delete the tests"))).toEqual({ ok: "held" })
+  host.release(asked, false)
+  // oxlint-disable-next-line no-await-in-loop
+  while (sender.got.length === 0) await Bun.sleep(5)
+  expect(sender.got).toMatchObject([{ to: "b", declined: true, from: { id: "s1", title: "t" } }])
+  expect(sender.got[0]?.text).toContain("declined your message, so it did not run here: “delete the tests”")
+
+  const ran: string[] = []
+  host.sendWith((message) => {
+    ran.push(message.text)
+    return true
+  })
+  host.update({ hidden: true })
+  expect(await deliver(socket, { ...peerMessage("no"), declined: true })).toEqual({ ok: "run" })
+  expect(ran).toEqual(["no"])
+  sender.close()
+  host.close()
+})
+
+test("two open sessions of a project do not share a title", async () => {
+  const dir = join(temp, "titles")
+  const host = await startPeers("/w", { ...state, title: "" }, dir)
+  const same = await otherWindow(dir, { title: "File tasks" })
+  const elsewhere = await otherWindow(dir, { title: "Docs", project: "/other" })
+  const title = () => listPeers(dir).find((record) => record.pid === process.pid)?.title
+  host.update({ title: "File Tasks" })
+  expect(title()).toBe("File Tasks 2")
+  expect(host.freeTitle("Docs")).toBe("Docs")
+  host.update({ title: "Docs" })
+  expect(title()).toBe("Docs")
+  same.close()
+  elsewhere.close()
+  host.close()
+})
+
 test("a passed-on call runs past the claim timeout once claimed, and a session that does not own it says no", async () => {
   const socket = join(temp, "relay.sock")
   const inbox = await openInbox(
