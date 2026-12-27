@@ -116,6 +116,8 @@ const rows = (changes: TurnChanges) =>
     [path, from, status, plus, minus, what, by].filter((value) => value !== null),
   )
 
+const losing = (file: string): Losing => ({ edited: [], unsure: [file], later: 0 })
+
 const LINES = "1\n2\n3\n4\n5\n6\n"
 
 test("a file a subagent's command wrote after the turn is in it as unsure, and x asks before it puts it back", async () => {
@@ -138,6 +140,43 @@ test("a file a subagent's command wrote after the turn is in it as unsure, and x
   expect([text("a.txt"), text("b.txt")]).toEqual(["a1\n", "b\n"])
   expect(await session.back.bring("b.txt")).toMatchObject({ kind: "done" })
   expect(text("b.txt")).toBe("made\n")
+})
+
+test("while a subagent's command runs, a file put back can come back, and a rewind is no work of the command", async () => {
+  const { path, open, text } = project("meanwhile", { "a.txt": "a\n", "b.txt": "b\n", "c.txt": "c\n" })
+  const { session, capture, state, item, turn, of, back } = await open()
+  const child = createSession({ idPrefix: "c1-" })
+  capture.helper(session, child, () => "u1")
+  await turn("u1", () => writeFileSync(path("a.txt"), "a1\n"))
+  await turn("u2", () => writeFileSync(path("c.txt"), "c2\n"))
+  const shell = { parent: null, name: "s", kind: "shell", title: "s", mcp: null, quiet: false } as const
+  child.event({ type: "tool.start", id: "s1", ...shell, at: Date.now() })
+  writeFileSync(path("b.txt"), "made\n")
+  const backAndForth = async (file: string, was: string) => {
+    const left = text(file)
+    expect(await back.put("u1", [file], losing(file))).toMatchObject({ kind: "done" })
+    expect(text(file)).toBe(was)
+    expect((await of(0)).files.find((one) => one.path === file)?.putBack).toBe(true)
+    expect(await back.bring(file)).toMatchObject({ kind: "done" })
+    expect(text(file)).toBe(left)
+  }
+  await backAndForth("a.txt", "a\n")
+  await backAndForth("b.txt", "b\n")
+
+  const files = createFileRewind(capture, path(""))
+  expect(await files.rewind(state, item("u2"), new Set())).toMatchObject({ kind: "done", paths: ["c.txt"] })
+  expect((await of(0)).files.map((file) => file.path)).toEqual(["a.txt", "b.txt"])
+  // Put back and brought back, it is still not the agent's for certain.
+  expect(await files.rewind(state, item("u1"), new Set())).toMatchObject({ kind: "done", kept: ["b.txt"] })
+  expect(text("b.txt")).toBe("made\n")
+  expect(await files.redo(state)).toMatchObject({ kind: "done", kept: [] })
+  expect([text("a.txt"), text("b.txt"), text("c.txt")]).toEqual(["a1\n", "made\n", "c2\n"])
+
+  // The command writes it once more after it was put back, so x puts it back again.
+  expect(await back.put("u1", ["b.txt"], losing("b.txt"))).toMatchObject({ kind: "done" })
+  await Bun.sleep(20)
+  writeFileSync(path("b.txt"), "again\n")
+  expect((await of(0)).files.find((one) => one.path === "b.txt")?.putBack).toBe(false)
 })
 
 test("a turn has what it changed, the session what is left of it, and the user's edits are told apart", async () => {

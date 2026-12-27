@@ -22,6 +22,7 @@ import { projectFolder, snapshotsRoot } from "../paths.ts"
 import { BIG_FILE, type GitRun, gitEnv, runGit } from "../git.ts"
 import { alive } from "../process.ts"
 import { saveFile } from "../files.ts"
+import { statAt } from "./common.ts"
 
 // Paths are relative to `root`, with `/` separators, as git prints them.
 export type Change = { path: string; status: "A" | "D" | "M" | "T"; plus: number | null; minus: number | null }
@@ -440,7 +441,7 @@ export async function openSnapshots(cwd: string, onOff?: (reason: string) => voi
     const stale: string[] = []
     for (const path of new Set([...gitlinks, ...nested])) {
       const full = join(root, path)
-      const stat = lstatSync(full, { throwIfNoEntry: false })
+      const stat = statAt(full)
       if (stat?.isDirectory() && existsSync(join(full, ".git"))) repos.push(path)
       else if (stat?.isDirectory() && readdirSync(full).length === 0) kept.push(path)
       else stale.push(path)
@@ -517,7 +518,7 @@ export async function openSnapshots(cwd: string, onOff?: (reason: string) => voi
       if (++checked % 1000 === 0) await new Promise((resolve) => setTimeout(resolve, 0))
       const full = join(root, entry[3])
       try {
-        if (!lstatSync(full, { throwIfNoEntry: false })?.isFile()) continue
+        if (!statAt(full)?.isFile()) continue
         accessSync(full, constants.R_OK)
         copied.push({ path: entry[3], sha: entry[2] })
       } catch {
@@ -649,16 +650,15 @@ export async function openSnapshots(cwd: string, onOff?: (reason: string) => voi
       skipped.push(...fresh)
     }
     // Files the project started tracking after open may be ignored or excluded here, so they are added by name.
-    const files = added.filter(
-      (path) => lstatSync(join(root, path), { throwIfNoEntry: false })?.isDirectory() === false,
-    )
+    const files = added.filter((path) => statAt(join(root, path))?.isDirectory() === false)
     for (const path of dropped) {
       try {
         accessSync(join(root, path), constants.R_OK)
         files.push(path)
         dropped.delete(path)
       } catch (error) {
-        if (error instanceof Error && "code" in error && error.code === "ENOENT") dropped.delete(path)
+        const code = error instanceof Error && "code" in error ? error.code : null
+        if (code === "ENOENT" || code === "ENOTDIR") dropped.delete(path)
         else unknownPaths.add(path)
       }
     }
@@ -677,8 +677,7 @@ export async function openSnapshots(cwd: string, onOff?: (reason: string) => voi
       log.warn("snapshot could not read some files", { id, unknown: [...unknownPaths].slice(0, 20) })
     const left = new Map<string, string>()
     for (const path of new Set([...linesOf(bigList), ...big])) {
-      const stat =
-        path !== "" && !tracked.has(path) ? lstatSync(join(root, path), { throwIfNoEntry: false }) : undefined
+      const stat = path !== "" && !tracked.has(path) ? statAt(join(root, path)) : undefined
       if (!stat?.isFile()) continue
       unknownPaths.add(path)
       left.set(path, `${stat.size} ${stat.mtimeMs}`)

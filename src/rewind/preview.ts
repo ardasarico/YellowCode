@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto"
-import { existsSync, lstatSync, realpathSync } from "node:fs"
+import { existsSync, realpathSync } from "node:fs"
 import { isAbsolute, join, relative } from "node:path"
 import { log } from "../log/log.ts"
 import type { RewindDry, RewindExtras, RewindPreview } from "../session/rewind.ts"
 import type { ItemId, Session } from "../session/types.ts"
-import { blobId, covers, inRoot } from "./common.ts"
+import { blobId, covers, inRoot, statAt } from "./common.ts"
 import { tildePath } from "../files.ts"
 import {
   type AgentWrite,
@@ -68,11 +68,21 @@ export async function restoreInput(
   const segments = undone.flatMap((later) => later?.segments ?? [])
   const after = segments.findLast((segment) => segment.after)?.after ?? null
   if (!first?.before || (!after && first.kind !== "imported")) return null
+  // What only a subagent's command may have changed stays, and so does a file that was only put back and brought back
+  // again, which left it as it was.
+  const besides = new Set(segments.flatMap(({ beside }) => (beside ?? []).map((change) => change.path)))
+  const changed = new Set<string>()
+  const brought = new Map<string, boolean>()
+  for (const { kind, undo, changes } of segments)
+    for (const { path } of changes)
+      if (kind === "back") brought.set(path, undo === true)
+      else changed.add(path)
+  const stays = (path: string) => !changed.has(path) && (besides.has(path) || brought.get(path) === true)
   const input = {
     snapshots,
     targetAt: first.beforeAt,
     after,
-    paths: segments.flatMap((segment) => segment.changes.map((change) => change.path)),
+    paths: segments.flatMap(({ changes }) => changes.flatMap(({ path }) => (stays(path) ? [] : [path]))),
     created: createdIn(segments.map((segment) => segment.changes)),
     writes: segments.flatMap((segment) => segment.writes),
     modes: modesBefore(segments),
@@ -316,8 +326,7 @@ async function unsnapped(snapshots: Snapshots, segments: Segment[], target: Targ
   const trees = [after, ...("tree" in target ? [target] : [])]
   const held = await Promise.all(trees.map((taken) => snapshots.entries(taken.tree, paths)))
   // One a turn made and removed again left nothing behind.
-  const there = (path: string) =>
-    first.get(path) === "update" || lstatSync(join(snapshots.root, path), { throwIfNoEntry: false }) !== undefined
+  const there = (path: string) => first.get(path) === "update" || statAt(join(snapshots.root, path)) !== undefined
   return [...unheld, ...paths.filter((path) => !held.some((entries) => entries.has(path)) && there(path))]
 }
 

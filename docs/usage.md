@@ -427,7 +427,7 @@ Results of subagents and messages of other sessions are in the list too, faint a
 
 The prompt you went back to returns to the input. When files hold changes the agent did not make, YellowCode lists them
 and asks before it takes them. Of files that changed while a command ran it can't tell. It does not ask about those, but
-the timeline names them after a `?`.
+the timeline names them after a `?`. A file you put back with `x` after that prompt goes back too, to how it was then.
 
 `/redo` undoes the rewind, until you send your next message. Until then, anything that would reach the agent on its own
 waits: a subagent's result, a late answer, a message from another session and the output of a `!` command. It is sent

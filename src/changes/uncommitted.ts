@@ -1,7 +1,8 @@
-import { lstatSync, readlinkSync } from "node:fs"
+import { readlinkSync } from "node:fs"
 import { lstat, readFile } from "node:fs/promises"
 import { join } from "node:path"
 import { gitDiff, gitRead } from "../git.ts"
+import { statAt } from "../rewind/common.ts"
 import { emptyTree, findProject } from "../rewind/snapshots.ts"
 import { addedDiff, type ChangedFile, diffOf, type FileDiff, parseListing } from "./changed-file.ts"
 
@@ -55,7 +56,7 @@ export async function readUncommitted(cwd: string): Promise<Uncommitted> {
   return { kind: "read", root, base, files: [...tracked, ...others].toSorted((a, b) => (a.path < b.path ? -1 : 1)) }
 }
 
-const sizeOf = (full: string) => lstatSync(full, { throwIfNoEntry: false })?.size ?? 0
+const sizeOf = (full: string) => statAt(full)?.size ?? 0
 
 // The paths a filter that did not run would have changed on the way in, so comparing them says nothing.
 async function filtered(root: string, paths: string[], filters: ReadonlySet<string>): Promise<Set<string>> {

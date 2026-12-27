@@ -103,7 +103,8 @@ export function createPutBack(capture: Capture, cwd: string) {
     try {
       const found = await work(snapshots, safety)
       if ("kind" in found) return found
-      const done = await write(snapshots, found, () => (used = true))
+      const written = capture.own(found.plan.steps.map((step) => step.path))
+      const done = await write(snapshots, found, () => (used = true)).finally(written)
       if ("reason" in done) {
         used = false
         return { kind: "kept", reason: done.reason }

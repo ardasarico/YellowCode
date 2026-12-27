@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto"
-import { closeSync, fchmodSync, openSync, rmSync, writeFileSync } from "node:fs"
+import { closeSync, fchmodSync, lstatSync, openSync, rmSync, type Stats, writeFileSync } from "node:fs"
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path"
 import type { Manifest } from "./live-rewind.ts"
 import { realPath, replaceFile, saveFile } from "../files.ts"
@@ -9,6 +9,16 @@ import { realPath, replaceFile, saveFile } from "../files.ts"
 // A path in `unknown` stands for itself; one ending in "/" for everything under it.
 export const covers = (unknown: readonly string[], path: string) =>
   unknown.some((entry) => entry === path || (entry.endsWith("/") && path.startsWith(entry)))
+
+// What is at the path itself, undefined when nothing is. Under what is a file by now lstat throws, `throwIfNoEntry` or not.
+export function statAt(path: string): Stats | undefined {
+  try {
+    return lstatSync(path, { throwIfNoEntry: false })
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOTDIR") return undefined
+    throw error
+  }
+}
 
 // The blob id git gives these bytes, in the hash `like` is written in (40 hex digits for sha1, 64 for sha256).
 export function blobId(bytes: Uint8Array, like: string): string {

@@ -1,4 +1,4 @@
-import { afterAll, expect, test } from "bun:test"
+import { afterAll, expect, spyOn, test } from "bun:test"
 import {
   chmodSync,
   lstatSync,
@@ -15,6 +15,7 @@ import { join } from "node:path"
 import { createStore } from "solid-js/store"
 import { createSession, type SessionStore } from "../session/session.ts"
 import type { Agent, Session, ToolCall } from "../session/types.ts"
+import { appAsk } from "../agent/ask.ts"
 import type { AgentEvent } from "../agent/events.ts"
 import type { FileChange, ToolKind } from "../agent/tools.ts"
 import { createCapture, readManifest } from "./live-rewind.ts"
@@ -463,6 +464,99 @@ test("a file a subagent's command wrote after the turn is shown as unsure, and a
   const answer = await files.rewind(session.state, session.state.items[0] ?? "", new Set())
   expect(answer).toMatchObject({ kind: "done", paths: [], kept: ["a.txt", "b.txt"] })
   expect([readFileSync(path("b.txt"), "utf8"), readFileSync(path("hand.txt"), "utf8")]).toEqual(["made\n", "mine\n"])
+}, 15_000)
+
+test("what the user changes is theirs once a subagent is closed, and while a command waits for a yes it does not get", async () => {
+  const { dir, session, capture, send, start, call, end } = await turn("not running", {
+    "a.txt": "a\n",
+    "mine.txt": "0\n",
+  })
+  const child = createSession({ idPrefix: "c1-" })
+  capture.helper(session, child, () => "A")
+  const shell = { parent: null, name: "s", kind: "shell", title: "s", mcp: null, quiet: false } as const
+  child.event({ type: "tool.start", id: "s1", ...shell, at: Date.now() })
+  child.event({ type: "ended", problem: null, at: Date.now() })
+  const id = start("shell")
+  const asked = appAsk("Bash", { id: "ask", title: "Bash", target: "rm a.txt", options: [] }, "shell")
+  send({ type: "ask.open", ask: { ...asked, call: id } })
+  await Bun.sleep(1100)
+  writeFileSync(join(dir, "mine.txt"), "mine\n")
+  await Bun.sleep(1100)
+  send({ type: "ask.close", id: "ask", outcome: { status: "denied", said: "", why: "declined", note: "" } })
+  call("edit", () => {
+    writeFileSync(join(dir, "a.txt"), "agent\n")
+    return [update(join(dir, "a.txt"), "agent\n", "a\n")]
+  })
+  const { segment, userId } = await end()
+  expect(segment).toMatchObject({ yours: ["mine.txt"], unsure: [] })
+  const answer = await createFileRewind(capture, dir).rewind(session.state, userId, new Set())
+  expect(answer).toMatchObject({ kind: "changed", edited: ["mine.txt"] })
+}, 15_000)
+
+test("an edit by hand before two quick calls that do not say what they found is still the user's", async () => {
+  const { dir, send, start, finish, end } = await turn("two quick", { "a.txt": "1\n2\n" })
+  const path = join(dir, "a.txt")
+  writeFileSync(path, "1\n2\nmine\n")
+  await Bun.sleep(1100)
+  for (const text of ["x\n2\nmine\n", "x\nx\nmine\n"]) {
+    const id = start("edit")
+    const none = { kind: null, name: null, title: null, mcp: null, summary: "", detail: null, command: null }
+    const more = { background: false, questions: null, agent: null, message: null, todos: null }
+    send({ type: "tool.called", id, input: { file_path: path }, ...none, ...more })
+    writeFileSync(path, text)
+    finish(id, [update(path, null)])
+  }
+  expect((await end()).segment).toMatchObject({ yours: ["a.txt"], unsure: [] })
+}, 15_000)
+
+test("a folder a command replaced with a file goes back, and the calls after it are still told", async () => {
+  const { dir, session, capture, call, end } = await turn("folder", { "a.txt": "a\n" })
+  const [folder, inside, a] = [join(dir, "d"), join(dir, "d", "x.txt"), join(dir, "a.txt")]
+  const write = (path: string, text: string, change: FileChange) =>
+    call("write", () => {
+      writeFileSync(path, text)
+      return [change]
+    })
+  mkdirSync(folder)
+  write(inside, "1\n", { ...update(inside, "1\n"), change: "create" })
+  call("shell", () => {
+    rmSync(folder, { recursive: true })
+    writeFileSync(folder, "a file\n")
+    return []
+  })
+  write(a, "agent\n", update(a, "agent\n", "a\n"))
+  const { segment, userId } = await end()
+  expect(segment?.changes.map((change) => change.path)).toEqual(["a.txt", "d"])
+  const answer = await createFileRewind(capture, dir).rewind(session.state, userId, new Set())
+  expect(answer).toMatchObject({ kind: "done", kept: [] })
+  expect([readFileSync(a, "utf8"), lstatSync(folder, { throwIfNoEntry: false })]).toEqual(["a\n", undefined])
+}, 15_000)
+
+test("what the agent does in a turn it starts by itself is no work of a subagent's command that runs then", async () => {
+  const { dir, session, capture, send, call, end } = await turn("own turn", { "b.txt": "b\n" })
+  const child = createSession({ idPrefix: "c1-" })
+  capture.helper(session, child, () => "A")
+  await end()
+  const shell = { parent: null, name: "s", kind: "shell", title: "s", mcp: null, quiet: false } as const
+  child.event({ type: "tool.start", id: "s1", ...shell, at: Date.now() })
+  // In a long chat a take lasts longer than a millisecond.
+  const real = Date.now.bind(Date)
+  let reads = 0
+  const clock = spyOn(Date, "now").mockImplementation(() => real() + reads++)
+  send({ type: "turn.step", prompts: [] })
+  clock.mockRestore()
+  await Bun.sleep(300)
+  call("shell", () => {
+    writeFileSync(join(dir, "b.txt"), "agent\n")
+    return []
+  })
+  await end()
+  const store = (await capture.snapshots)?.store ?? ""
+  const segments = readManifest(store, "A")?.segments ?? []
+  expect(segments.map(({ kind, beside }) => [kind, beside])).toEqual([
+    ["turn", undefined],
+    ["turn", undefined],
+  ])
 }, 15_000)
 
 test("what the user changes while only a server runs in the background is theirs", async () => {

@@ -1,9 +1,9 @@
-import { existsSync, lstatSync } from "node:fs"
+import { existsSync } from "node:fs"
 import { join } from "node:path"
 import type { PromptId } from "../agent/ids.ts"
 import type { FileBackup } from "../agent/sessions.ts"
 import { log } from "../log/log.ts"
-import { blobId, inRoot, writeManifest } from "./common.ts"
+import { blobId, inRoot, statAt, writeManifest } from "./common.ts"
 import type { Manifest } from "./live-rewind.ts"
 import type { Write } from "./restore.ts"
 import type { Change, Planted, Snapshots } from "./snapshots.ts"
@@ -43,7 +43,7 @@ async function imported(snapshots: Snapshots, sessionId: string, prompt: FileBac
     if (file.after !== null) texts.set(path, file.after)
     if (file.before === "missing") unknown.push(path)
     else if (copy) {
-      const executable = ((lstatSync(join(root, path), { throwIfNoEntry: false })?.mode ?? 0) & 0o111) !== 0
+      const executable = ((statAt(join(root, path))?.mode ?? 0) & 0o111) !== 0
       planted.push({ path, source: copy, mode: executable ? "100755" : "100644" })
     }
     changes.push({ path, status: file.before === null ? "A" : "M", plus: null, minus: null })

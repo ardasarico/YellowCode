@@ -26,11 +26,13 @@ test("what a call found is told from the patch it reports", () => {
   const patch = [{ oldStart: 1, oldLines: 2, newStart: 1, newLines: 2, lines: ["-1", "+1x", " 2"] }]
   const later = [{ oldStart: 4, oldLines: 1, newStart: 4, newLines: 2, lines: ["-4", "+4x", "+5"] }]
   const work = [patch, later].map((hunks) => ({ change: "update" as const, patch: hunks }))
-  expect(undoWork("1x\r\n2\r\nMINE\r\n4x\r\n5\r\n", work)).toBe("1\n2\nMINE\n4")
+  expect(undoWork("1x\r\n2\r\nMINE\r\n4x\r\n5\r\n", work)).toBe("1\n2\nMINE\n4\n")
   // Something wrote over it since.
   expect(undoWork("other\n2\nMINE\n4x\n5\n", work)).toBeUndefined()
   expect(undoWork("made\n", [{ change: "create", patch: null }])).toBeNull()
 
+  // A blank line at the end is the file's own.
+  expect(undoWork("1x\n2\n\n", work.slice(0, 1))).toBe("1\n2\n\n")
   expect(undoWork("a new b", edits("old", "new"))).toBe("a old b")
   expect(undoWork("new new", edits("old", "new"))).toBeUndefined()
 })

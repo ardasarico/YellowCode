@@ -386,7 +386,8 @@ export function createFileRewind(capture: Capture | null, cwd: string): FileRewi
       }
 
       rewinds = next
-      const result = await applyRestore(check.plan)
+      const written = capture.own([...check.touched])
+      const result = await applyRestore(check.plan).finally(written)
       const undoable = new Set(undo.map((file) => file.path))
       const moved = await restoreOutside(
         snapshots.store,
@@ -483,7 +484,8 @@ export function createFileRewind(capture: Capture | null, cwd: string): FileRewi
       })
       state.doing = { what: "redo", at: safety.at, files: steps }
       save(snapshots, state)
-      const result = await applyRestore(plan)
+      const written = capture?.own(paths)
+      const result = await applyRestore(plan).finally(written)
       const moved = await restoreOutside(snapshots.store, [...state.outside.values()])
       const shown = chatPaths(snapshots.root, state.session?.info?.cwd || cwd)
       return {

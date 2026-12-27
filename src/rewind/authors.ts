@@ -18,11 +18,8 @@ export const SLACK_MS = 1000
 const HOOK_LATE_MS = 50
 
 // Agents report some texts without the byte order mark, with other line ends or without the last one.
-const plain = (text: string) =>
-  text
-    .replace(/^\uFEFF/, "")
-    .replaceAll("\r\n", "\n")
-    .replace(/\n$/, "")
+const unified = (text: string) => text.replace(/^\uFEFF/, "").replaceAll("\r\n", "\n")
+const plain = (text: string) => unified(text).replace(/\n$/, "")
 
 export const textKey = (text: string): string => Bun.hash(plain(text)).toString(36)
 
@@ -115,7 +112,7 @@ export type Work = Pick<FileChange, "change" | "patch" | "edits">
 // The text the file held before the work, from the one it left: null when the work made the file, undefined when that
 // cannot be told.
 export function undoWork(text: string, work: readonly Work[]): string | null | undefined {
-  let result: string | null | undefined = plain(text)
+  let result: string | null | undefined = unified(text)
   for (const one of work.toReversed()) {
     if (typeof result !== "string") return undefined
     if (one.change === "create") result = null
@@ -127,7 +124,7 @@ export function undoWork(text: string, work: readonly Work[]): string | null | u
 }
 
 function undoPatch(text: string, patch: readonly Hunk[]): string | undefined {
-  const lines = text.split("\n")
+  const lines = plain(text).split("\n")
   // From the last hunk up, so the places of the others stay.
   for (const hunk of patch.toSorted((a, b) => b.newStart - a.newStart)) {
     const side = (sign: string) =>
@@ -137,7 +134,8 @@ function undoPatch(text: string, patch: readonly Hunk[]): string | undefined {
     if (at < 0 || now.some((line, index) => (lines[at + index] ?? "") !== line)) return undefined
     lines.splice(at, now.length, ...side("-").map((line) => line.replace(/\r$/, "")))
   }
-  return lines.join("\n").replace(/\n$/, "")
+  // Its own last line end, so that a blank line at the end of the file is not taken for it.
+  return lines.join("\n") + (text.endsWith("\n") ? "\n" : "")
 }
 
 function undoEdits(text: string, edits: NonNullable<FileChange["edits"]>): string | undefined {

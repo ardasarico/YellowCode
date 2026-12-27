@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto"
-import { constants, lstatSync, readFileSync, type Stats } from "node:fs"
+import { constants, readFileSync, type Stats } from "node:fs"
 import { type FileHandle, lstat, open as openFile } from "node:fs/promises"
 import { basename, dirname, isAbsolute, join } from "node:path"
 import { homedir } from "node:os"
 import { createEffect, createRoot, on } from "solid-js"
 import { z } from "zod"
-import type { PromptId } from "../agent/ids.ts"
+import type { AskId, PromptId } from "../agent/ids.ts"
 import type { FileBackup } from "../agent/sessions.ts"
 import type { FileChange, ToolKind } from "../agent/tools.ts"
 import { log } from "../log/log.ts"
@@ -28,7 +28,7 @@ import {
   type Work,
 } from "./authors.ts"
 import type { Write } from "./restore.ts"
-import { blobId, covers, inRoot, writeJson, writeManifest } from "./common.ts"
+import { blobId, covers, inRoot, statAt, writeJson, writeManifest } from "./common.ts"
 import { within } from "../async.ts"
 import { importBackups } from "./import.ts"
 import { fileHash, keepBytes } from "./outside.ts"
@@ -133,6 +133,9 @@ export type Capture = {
   snapshot(): Promise<Shot | null>
   // The snapshot is not needed any more; its ref goes unless a manifest names it.
   release(point: Promise<Point | null>): void
+  // Files inside the root YellowCode writes itself, for a rewind, a /redo or a file put back, until the function returned
+  // is called: no work of a subagent's command that runs meanwhile.
+  own(paths: readonly string[]): () => void
   // Snapshots a saved /redo names, which stay when the app quits.
   keep(ids: readonly string[]): void
   // A session made elsewhere opens: the agent's own backups of its prompts that have no manifest are imported once.
@@ -215,11 +218,16 @@ type Ran = {
   about: string
   // It ended without having written.
   idle: boolean
+  // Its ask, from when that opened until the yes: the call does not run meanwhile, and never does after a no. `ran` is
+  // when it may have run before that, as an agent may ask to run again what failed.
+  ask: AskId | null
+  ran: Span[]
 }
 type Disk = { key: Held; at: number }
 
 // The calls that wrote a file, as authors.ts takes them. `told` is what they found there, where the agent said so.
-type Touch = FileCall & { ids: string[]; told?: string; work: Work[]; stat: string }
+// `seen` is what the file held as the first of them started, where that was read.
+type Touch = FileCall & { ids: string[]; told?: string; seen?: Disk; work: Work[]; stat: string }
 
 // Where Claude Code keeps its plans. They are its own files, and no work of the session's.
 const plansFolder = () => join(process.env["CLAUDE_CONFIG_DIR"] || join(homedir(), ".claude"), "plans")
@@ -330,9 +338,10 @@ const inChat = (session: Session, id: string | null) => {
 function commandSpans(sessions: readonly Session[], ran: Iterable<Ran>): Command[] {
   const now = Date.now()
   const calls = [...ran].flatMap((call): Command[] => {
-    const span = { from: call.from, to: call.to ?? now }
-    if (WRITING.has(call.kind)) return call.idle || call.wrote.size > 0 ? [] : [{ ...span, about: call.about }]
-    return NAMING.has(call.kind) || (call.kind === "agent" && inChat(call.session, call.id)) ? [] : [span]
+    const spans = call.ran.concat(call.ask === null ? [{ from: call.from, to: call.to ?? now }] : [])
+    if (WRITING.has(call.kind))
+      return call.idle || call.wrote.size > 0 ? [] : spans.map(({ from, to }) => ({ from, to, about: call.about }))
+    return NAMING.has(call.kind) || (call.kind === "agent" && inChat(call.session, call.id)) ? [] : spans
   })
   const tasks = sessions.flatMap((session) =>
     Object.values(session.tasks).flatMap((task) =>
@@ -355,7 +364,7 @@ const bare = ({ id, tree, unknown }: Point): Point => ({ id, tree, unknown })
 // What a file holds now, read at once so what follows cannot change it first.
 function readNow(file: string): { bytes: Uint8Array | null | undefined; stat: Stats | undefined } {
   try {
-    const stat = lstatSync(file, { throwIfNoEntry: false })
+    const stat = statAt(file)
     if (!stat) return { bytes: null, stat }
     return { bytes: stat.isFile() && stat.size <= OUTSIDE_LIMIT ? readFileSync(file) : undefined, stat }
   } catch {
@@ -369,7 +378,7 @@ const statKey = (stat: Stats | undefined) => (stat ? `${stat.ino} ${stat.size} $
 // When a file's content was last written: a move or a copy may keep an older time, and then the change of its entry
 // counts. Null when there is no file.
 function writtenAt(file: string, since: number): number | null {
-  const stat = lstatSync(file, { throwIfNoEntry: false })
+  const stat = statAt(file)
   if (!stat || stat.isDirectory()) return null
   return stat.mtimeMs >= since ? stat.mtimeMs : stat.ctimeMs
 }
@@ -512,6 +521,7 @@ export function createCapture(cwd: string): Capture {
   // An id may be the hook's own, and so come back with each run of it.
   let hooks: { id: string; from: number; to: number | null }[] = []
   const touches = new Map<string, Touch[]>()
+  const owned: { paths: ReadonlySet<string>; to: number }[] = []
   let root: string | null = null
   void opened.then((snapshots) => {
     root = snapshots?.root ?? null
@@ -573,11 +583,15 @@ export function createCapture(cwd: string): Capture {
     return point
   }
 
+  // When the latest take began. A turn that starts from it has no gap before it, so no work of the turn's is taken for
+  // what a subagent did between turns.
+  const takenAt = () => latest?.at ?? Date.now()
+
   // The files earlier calls wrote that something has written since.
   const changedSince = (): Map<string, Disk> => {
     const found = new Map<string, Disk>()
     for (const [path, list] of touches) {
-      const stat = lstatSync(path, { throwIfNoEntry: false })
+      const stat = statAt(path)
       if (stat && statKey(stat) !== list.at(-1)?.stat)
         found.set(path, { key: keyOf(readNow(path).bytes), at: stat.mtimeMs })
     }
@@ -604,11 +618,12 @@ export function createCapture(cwd: string): Capture {
     const before = path === file.path && file.before ? file.before : undefined
     const told = previous ? previous.told : before
     const undone = held === null ? undefined : undoWork(held, work)
-    const seen = previous ? undefined : call.seen.get(path)
+    const read = previous ? previous.seen : call.seen.get(path)
+    // Unless the first call had run by then.
+    const seen = previous || !left.includes(read?.key) ? read : undefined
     let found: Held = told === undefined || strange(undone, told) ? undefined : textKey(told)
     if (found === undefined) found = typeof undone === "string" ? textKey(undone) : undone
-    // What was read as the call started stands in, unless the call had run by then.
-    if (found === undefined && seen && !left.includes(seen.key)) found = seen.key
+    if (found === undefined) found = seen?.key
     const odd =
       held !== null &&
       (file.after === null ? !fits(held, file, file.loose) : !alike(held, file.after)) &&
@@ -623,6 +638,7 @@ export function createCapture(cwd: string): Capture {
       to: now,
       found,
       told,
+      seen,
       left,
       work,
       stat: statKey(stat),
@@ -642,9 +658,31 @@ export function createCapture(cwd: string): Capture {
       else if (hook) hook.to = now
       return
     }
+    if (event.type === "ask.open") {
+      const call = ran.get(event.ask.call ?? "")
+      if (!call || call.to !== null) return
+      if (call.ask === null) call.ran.push({ from: call.from, to: now })
+      call.ask = event.ask.id
+      return
+    }
+    if (event.type === "ask.close") {
+      if (event.outcome.status === "denied") return
+      for (const call of ran.values())
+        if (call.ask === event.id) Object.assign(call, { ask: null, from: call.to === null ? now : call.from })
+      return
+    }
     if (event.type === "tool.start") {
       const seen = WRITING.has(event.kind) ? changedSince() : new Map<string, Disk>()
-      const started = { from: now, to: null, called: false, wrote: new Map(), about: "", idle: false }
+      const started = {
+        from: now,
+        to: null,
+        called: false,
+        wrote: new Map(),
+        about: "",
+        idle: false,
+        ask: null,
+        ran: [],
+      }
       ran.set(event.id, { ...started, id: event.id, session, asker, kind: event.kind, seen })
       return
     }
@@ -680,6 +718,17 @@ export function createCapture(cwd: string): Capture {
         // Read as it was written: what it holds by the end may be the user's.
         if (!ended || times <= 0) wrote(event.id, call, path, now, file)
       }
+  }
+
+  // Calls no end comes for any more: their turn ended without it, or their agent is gone. Left as running, they would
+  // make all the user changes from then on perhaps theirs.
+  const endCalls = (session: Session, all = session.status === "ended") => {
+    const now = Date.now()
+    for (const call of ran.values()) {
+      if (call.session !== session || call.to !== null) continue
+      const item = session.byId[call.id]
+      if (all || (item?.kind === "tool" && item.status !== "running")) call.to = now
+    }
   }
 
   // What the prune must leave alone for this window: the prompts of its session, the sessions they were sent in, and
@@ -741,7 +790,7 @@ export function createCapture(cwd: string): Capture {
         before: held(before, was, path),
         after: held(end, is, path),
         at,
-        still: own.at(-1)?.stat === statKey(lstatSync(file, { throwIfNoEntry: false })),
+        still: own.at(-1)?.stat === statKey(statAt(file)),
       })
       if (verdict === "yours") yours.push(path)
       else if (verdict === "unsure") unsure.push(path)
@@ -821,6 +870,7 @@ export function createCapture(cwd: string): Capture {
     commands: Command[] = [],
   ): Promise<Segment> => {
     const since = from.base?.at ?? from.at
+    const ours = owned.filter((one) => one.to >= since)
     const calling = opened.then((snapshots) => (snapshots ? callsByFile(snapshots, since) : new Map<string, Touch[]>()))
     // After the segment's end, and after the prompt's segments before it.
     const outsideFiles = prompt.outsideDone.then(async () => {
@@ -843,6 +893,8 @@ export function createCapture(cwd: string): Capture {
         const maybe = snapshots && !touched.has(path) ? commandsOn(commands, path) : []
         if (!snapshots || maybe.length === 0) return false
         const at = status === "D" ? null : writtenAt(join(snapshots.root, path), since)
+        // Files have finer times than the clock.
+        if (ours.some((one) => one.paths.has(path) && (at === null || at <= one.to + 1))) return false
         const file = { calls: [], commands: maybe, hooks: [], start: since, before: undefined, after: undefined, at }
         return otherHand(file) !== "yours"
       })
@@ -1042,7 +1094,9 @@ export function createCapture(cwd: string): Capture {
     helper(session, helper, asker) {
       const follower = followers.find((one) => one.state === session.state)
       if (!follower) return
-      follower.helpers.push(helper.state)
+      const { state } = helper
+      follower.helpers.push(state)
+      createRoot(() => createEffect(on([() => state.turn, () => state.status], () => endCalls(state), { defer: true })))
       helper.onTool((event) => {
         if (!followers.includes(follower)) return
         toolRan(event, helper.state, asker())
@@ -1091,6 +1145,14 @@ export function createCapture(cwd: string): Capture {
     },
 
     release: discard,
+
+    own(paths) {
+      const one = { paths: new Set(paths), to: Infinity }
+      owned.push(one)
+      return () => {
+        one.to = Date.now()
+      }
+    },
 
     keep(names) {
       for (const id of names) named.add(id)
@@ -1199,6 +1261,7 @@ export function createCapture(cwd: string): Capture {
       followers.push(follower)
 
       const turnEnded = () => {
+        endCalls(state)
         noteOpen()
         for (const call of agentWrites(state)) seen.add(call.id)
         const at = promptsAt(state)
@@ -1222,7 +1285,7 @@ export function createCapture(cwd: string): Capture {
         // A message that waited through this turn runs next, from the files as this turn left them.
         for (const prompt of waiting) {
           if (prompt.current.own) discard(prompt.current.before)
-          prompt.current = { before: after, beforeAt: Date.now(), from: state.items.at(-1) ?? null, own: false }
+          prompt.current = { before: after, beforeAt: takenAt(), from: state.items.at(-1) ?? null, own: false }
         }
         for (const prompt of closing.toSorted((a, b) => a.sentAt - b.sentAt)) {
           open.delete(prompt.uuid)
@@ -1262,7 +1325,7 @@ export function createCapture(cwd: string): Capture {
         if (base) kept.add(base.point)
         last.current = {
           before: take(),
-          beforeAt: Date.now(),
+          beforeAt: takenAt(),
           from: state.items.at(-1) ?? null,
           own: true,
           base,
@@ -1281,10 +1344,19 @@ export function createCapture(cwd: string): Capture {
             { defer: true },
           ),
         )
+        // Gone while no turn ran, its background agents with it.
+        createEffect(
+          on(
+            () => state.status,
+            () => endCalls(state),
+            { defer: true },
+          ),
+        )
         // An earlier part of the conversation was read back.
         createEffect(on(() => state.items[0], noteOpen, { defer: true }))
         return () => {
           if (follower.waiting()) void take()
+          for (const one of [state, ...follower.helpers]) endCalls(one, true)
           const index = followers.indexOf(follower)
           if (index !== -1) followers.splice(index, 1)
           followed.delete(session)

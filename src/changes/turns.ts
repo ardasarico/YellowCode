@@ -318,7 +318,7 @@ function importedSides(segment: Segment, before: ReadonlyMap<string, Sides> | un
 function putBackPaths(all: readonly Turn[]): Set<string> {
   const found = new Set<string>()
   for (const segment of inOrder(all.flatMap((turn) => turn.segments)))
-    for (const { path } of [...segment.changes, ...segment.outside])
+    for (const { path } of [...shownChanges(segment), ...segment.outside])
       if (segment.kind === "back" && !segment.undo) found.add(path)
       else found.delete(path)
   return found

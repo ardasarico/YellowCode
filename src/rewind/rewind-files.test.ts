@@ -117,6 +117,7 @@ const captureOf = (snapshots: Snapshots, snapshot: Capture["snapshot"]): Capture
   stop: async () => {},
   snapshot,
   release: () => {},
+  own: () => () => {},
   keep: () => {},
   asked: async () => {},
   adopt: () => {},
