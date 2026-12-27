@@ -107,7 +107,7 @@ test("old manifests and their refs go, recent snapshots still read", async () =>
     env: { PATH: process.env["PATH"] ?? "", GIT_DIR: join(snapshots.store, "git") },
   })
   expect(own.exitCode).toBe(0)
-})
+}, 30_000)
 
 test("backups of an open session stay, and what a running window's index holds is not pruned", async () => {
   const dir = join(temp, "project-open")

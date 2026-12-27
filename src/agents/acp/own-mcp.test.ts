@@ -59,14 +59,20 @@ test("only the session's agent reaches the tools", async () => {
 
 test("the ask waits for the user with signs of life, and their answer is its result", async () => {
   const { own, call, asked, events } = serve()
-  const reply = call("yellowcode", "ask", INPUT).then((response) => response.text())
+  const { body } = await call("yellowcode", "ask", INPUT)
   const ask = await asked()
   expect(ask).toMatchObject({ kind: "question", call: "c1" })
-  await Bun.sleep(60)
   const answers = { fields: {}, values: { "Tea or coffee?": ["Tea"] }, notes: {}, note: "" }
-  expect(own.answer(ask?.id ?? "", { type: "answers", answers })).toBe(true)
-  const said = await reply
-  expect(said).toContain('"method":"notifications/progress","params":{"progressToken":3,"progress":2}')
+  let said = ""
+  let answered = false
+  for await (const part of body?.pipeThrough(new TextDecoderStream()) ?? []) {
+    said += part
+    // Answered once the second sign of life is there, however long that takes.
+    if (answered || !said.includes('"method":"notifications/progress","params":{"progressToken":3,"progress":2}'))
+      continue
+    answered = own.answer(ask?.id ?? "", { type: "answers", answers })
+  }
+  expect(answered).toBe(true)
   expect(said).toContain('\\"Tea or coffee?\\"=\\"Tea\\"')
   expect(events.at(-1)).toMatchObject({ type: "ask.close", outcome: { status: "answered" } })
   await own.close()

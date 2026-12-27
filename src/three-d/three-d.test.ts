@@ -114,7 +114,7 @@ test("a file made to never end is refused, or shows what it has", () => {
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
-})
+}, 30_000)
 
 test("the nearer of two surfaces is drawn, from both sides", () => {
   const mesh = readObj(

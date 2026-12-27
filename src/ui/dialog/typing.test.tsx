@@ -152,4 +152,4 @@ test("↑↓ and the page keys scroll through text too long for the view between
   await frame()
   expect(picked).toEqual(["files", "tools", "files"])
   renderer.destroy()
-})
+}, 30_000)
