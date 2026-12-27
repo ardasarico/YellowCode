@@ -9,6 +9,8 @@ export type InputProvider = {
   commands: Accessor<Command[]>
   // A command the agent has that YellowCode does not offer; typed, it does not go out.
   blocked(name: string): boolean
+  // What to do instead of a blocked command, where there is something.
+  instead?(name: string): string | null
   // True once the agent listed its commands, if a typed /name it did not list stays in the prompt; without it, such a
   // name goes to the agent as text.
   listedOnly?: () => boolean

@@ -1966,7 +1966,7 @@ export function App(props: AppProps) {
     }
     const [, commandName = "", commandArgs = ""] = /^\/(\S+)\s*([\s\S]*)$/.exec(command) ?? []
     if (props.provider.blocked(commandName)) {
-      waitNotice("Not available in YellowCode")
+      waitNotice(props.provider.instead?.(commandName) ?? "Not available in YellowCode")
       return false
     }
     if (commandName === "btw") return side.ask(commandArgs.trim())

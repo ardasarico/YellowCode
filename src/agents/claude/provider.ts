@@ -1,6 +1,6 @@
 import { createSignal } from "solid-js"
 import type { CommandRow, ModelRow } from "../../agent/lists.ts"
-import { agentCommands, withModCommands } from "../../input/commands.ts"
+import { agentCommands, type Command, withModCommands } from "../../input/commands.ts"
 import { suggestFiles } from "../../input/files.ts"
 import type { InputProvider } from "../../input/provider.ts"
 import { log } from "../../log/log.ts"
@@ -22,7 +22,12 @@ const SOURCE_NAMES = ["user", "project", "local", "flag", "policy"]
 const sourceNames = (sources: SettingsSource[]) =>
   SOURCE_NAMES.filter((name) => sources.some(({ source }) => source === `${name}Settings`))
 
-const blocked = (name: string) => BLOCKED_COMMANDS.includes(name)
+// claude refuses these two outside its own terminal UI. A command of the user's with the name is listed, and runs.
+const OWN_TERMINAL = new Set(["login", "logout"])
+const refused = (name: string, commands: Command[]) =>
+  OWN_TERMINAL.has(name) && !commands.some((command) => command.name === name)
+const instead = (name: string) =>
+  OWN_TERMINAL.has(name) ? `Run \`claude\` in a terminal and use /${name} there, then start YellowCode again` : null
 
 // The models YellowCode knows until claude lists its own; every Claude model has the same effort levels.
 const knownClaudeModels = (): ModelRow[] =>
@@ -66,7 +71,8 @@ export function liveProvider(files: (query: string) => Promise<string[]>): LiveP
   const [plan, setPlan] = createSignal<string | null>(null)
   return {
     commands: () => withModCommands(commands()),
-    blocked,
+    blocked: (name) => BLOCKED_COMMANDS.includes(name) || refused(name, commands()),
+    instead,
     setting: settingOf,
     knob: knobOf,
     models,
@@ -118,7 +124,8 @@ export function replayProvider(recording: Recording): InputProvider {
   const names = sourceNames(sources)
   return {
     commands: () => withModCommands(commands),
-    blocked,
+    blocked: (name) => BLOCKED_COMMANDS.includes(name) || refused(name, commands),
+    instead,
     setting: settingOf,
     knob: knobOf,
     models: () => models,
