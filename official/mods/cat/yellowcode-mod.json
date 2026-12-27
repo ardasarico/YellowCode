@@ -2,8 +2,9 @@
   "id": "cat",
   "name": "Cat",
   "version": "0.1.0",
-  "description": "YellowCode's cat in the sidebar, in the color of your model. It watches the agent work, lifts a paw when it needs you and naps when nothing happens.",
+  "description": "A cat in the sidebar, in the color of your model. It waves when the agent needs you.",
   "api": "^1.1",
   "agents": "any",
-  "entry": "index.tsx"
+  "entry": "index.tsx",
+  "screenshots": ["screenshots/cat-1.jpg", "screenshots/cat-2.jpg", "screenshots/cat-3.jpg"]
 }
