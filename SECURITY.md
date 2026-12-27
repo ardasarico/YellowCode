@@ -14,12 +14,12 @@ Only the latest release gets security fixes.
 
 ## What to report
 
-- A way to install or run mod code that the mod list has not reviewed without asking the user, or to get past the
-  list's hash check.
+- A way to install or run unreviewed mod code without asking the user, or to get past the mod list's hash check.
 - A project's hooks, plugins, MCP servers or agent files running before you trust its folder.
 - A tool running without the permission it needs.
 - Rewind, or any other part of YellowCode, writing or deleting files it should not.
-- YellowCode reading your credentials, or sending your prompts, files or sessions anywhere but to your agent.
+- YellowCode reading your logins, keeping your keys, or sending your prompts, files or sessions anywhere but to your
+  agent.
 - The install script or a release download doing anything other than installing YellowCode.
 
 ## What not to report here

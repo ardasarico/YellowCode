@@ -37,8 +37,8 @@ Claude Code, Codex, opencode, Pi, GitHub Copilot and Grok Build.
 - **Mods and themes.** Add your own commands, panes and tools in TypeScript, or change the colors with a JSON file.
 
 > [!TIP]
-> Use [Ghostty](https://ghostty.org) or [kitty](https://sw.kovidgoyal.net/kitty/) if you can. They draw images. Other
-> terminals and tmux work too, images are coarse blocks there.
+> Use [Ghostty](https://ghostty.org) or [kitty](https://sw.kovidgoyal.net/kitty/) if you can. They draw images
+> best. Where a terminal can't draw them, and in tmux, images are coarse blocks.
 
 ## Install
 
@@ -54,17 +54,18 @@ pnpm add -g yellowcode
 
 Then run `yellowcode` in your project.
 
-- **You need:** macOS or Linux, or Windows inside WSL. At least one [supported provider](docs/usage.md#providers), signed
-  in. The first run asks which one to use.
+- **You need:** macOS or Linux (not Alpine yet), or Windows inside WSL. At least one
+  [supported provider](docs/usage.md#providers), signed in. The first run asks which ones to use.
 - **Updates:** it keeps itself up to date. To try new versions early, run the install script with `bash -s beta` or
   install `yellowcode@beta`. More in [Usage](docs/usage.md#updating-and-uninstalling).
-- **Differences:** some things don't work on every provider. See [Usage](docs/usage.md), and
-  [GitHub Copilot and Grok Build](docs/usage.md#github-copilot-and-grok-build).
+- **Differences:** some things don't work on every provider, and Pi never asks before it edits a file or runs a command.
+  See [Usage](docs/usage.md), and [GitHub Copilot and Grok Build](docs/usage.md#github-copilot-and-grok-build).
 
 ## How it works
 
 YellowCode starts your agent in your project folder. It passes your input to it and renders the output. No model, no
-login, no server of its own. It never reads your credentials. See [How it works](docs/how-it-works.md).
+login, no server of its own. It never reads your logins and never keeps your keys. See
+[How it works](docs/how-it-works.md).
 
 ## FAQ
 
@@ -79,7 +80,16 @@ No. You're still using yours, YellowCode just runs it for you and gives it a new
 <summary>Is it free?</summary>
 
 Yes, and open source. There is no account or API key of ours: it starts the agent you already have installed, signed in
-as you.
+as you. You pay your provider as you do today.
+
+</details>
+
+<details>
+<summary>Can I use my Claude or ChatGPT subscription?</summary>
+
+Yes. YellowCode runs the `claude` or `codex` you installed and signed in to yourself. Your provider decides what a plan
+covers, and that can change. [Anthropic's rules](https://code.claude.com/docs/en/legal-and-compliance) are on their
+site.
 
 </details>
 
@@ -94,9 +104,9 @@ updates, mods and themes.
 <details>
 <summary>Do my settings, MCP servers and skills still work?</summary>
 
-Yes, once you trust the project's folder. Plugins are off until you turn on Providers' plugins in `/settings`, except on
-opencode and Grok Build, where they are always on. To share MCP servers between providers, add them with
-`yellowcode mcp add`.
+Yes. A project's own ones start once you trust its folder. Plugins are off until you turn on Providers' plugins in
+`/settings`, except on opencode and Grok Build, where they are always on. To share MCP servers between providers, add
+them with `yellowcode mcp add`.
 
 </details>
 

@@ -68,9 +68,9 @@ export default defineMod({
 })
 ```
 
-Start YellowCode and type `/hello world`. The `/` list shows `/hello [name]` with `hello · Say hello` beside it.
-Running it shows `Hello: Hello, world` on the line under the prompt: the mod's name, then the text. `/mods` lists the mod
-with what it adds.
+Start YellowCode and type `/hello world`. The `/` list shows `/hello` with `hello · Say hello` beside it, and Tab fills
+it in with `[name]` after it. Running it shows `Hello: Hello, world` on the line under the prompt: the mod's name, then
+the text. `/mods` lists the mod with what it adds.
 
 ## Setting up
 
@@ -80,6 +80,7 @@ and when you switch to another agent, not while it runs, so restart it after add
 While you work on a mod in another folder you can symlink it there:
 
 ```sh
+mkdir -p ~/.yellowcode/mods
 ln -s ~/my-mods/hello ~/.yellowcode/mods/hello
 ```
 
@@ -178,11 +179,11 @@ uses something a later 1.x added names that version, like `"^1.2"`. See [What st
 
 ### Agents
 
-YellowCode runs one agent at a time, and `agents` says which ones the mod is made for, by id: `"claude"`, `"codex"`,
-`"opencode"`, `"pi"`, `"copilot"` or `"grok"`.
-On an agent the list leaves out, the mod does not load at all, and `/mods` shows it as "not for this agent". A mod that
-uses only YellowCode's own API, such as commands, panes, fences or the sidebar, can say `"any"` to load with every
-agent, also with ones YellowCode gets later; YellowCode does not check that it stays out of the agent-bound parts. Those are the tools a mod gives the agent
+The API calls a provider an agent. YellowCode runs one at a time, and `agents` says which ones the mod is made for, by
+id: `"claude"`, `"codex"`, `"opencode"`, `"pi"`, `"copilot"` or `"grok"`. On an agent the list leaves out, the mod does
+not load at all, and `/mods` shows it as "not for this provider". A mod that uses only YellowCode's own API, such as
+commands, panes, fences or the sidebar, can say `"any"` to load with every agent, also with ones YellowCode gets later;
+YellowCode does not check that it stays out of the agent-bound parts. Those are the tools a mod gives the agent
 ([`mod.tools`](#tools-for-the-agent) and [`mcpServers`](#mcp-servers-in-the-manifest)), and anything that relies on one
 agent's own tool names, modes or replies. A manifest without `agents` does not load, and `/mods` says it needs an
 `agents` list.
@@ -205,9 +206,10 @@ export default defineMod({
 })
 ```
 
-`setup` gets the mod's API, `mod`, and runs once each time the mod loads: at startup, when it is turned on, and on a
-reload. It may be `async`. It may return a cleanup function, which runs when the mod is turned off, reloaded or fails.
-You can also register cleanups with `mod.onDispose(fn)`; they run newest first, before the returned one.
+`setup` gets the mod's API, `mod`, and runs once each time the mod loads: at startup, when it is turned on, on a reload,
+and when the user switches to another provider. It may be `async`. It may return a cleanup function, which runs each
+time the mod stops, also on a switch and on quit. Keep what must survive in `mod.storage`. You can also register
+cleanups with `mod.onDispose(fn)`; they run newest first, before the returned one.
 
 Everything a mod adds through `mod` (commands, keys, panes, sections and so on) is removed for you when it stops. Most
 `add` calls also return a function that removes that one thing early; `panes.add` returns the pane instead. Effects and
@@ -241,8 +243,8 @@ adds, its MCP server errors and its last error.
 
 A mod that fails is turned off at once: everything it added is removed and its cleanups run. The rest of YellowCode and
 the other mods keep going, and a part the mod drew goes back to the app's own. The line under the prompt names the mod
-and the reason, like `! Mod hello was turned off, see /mods: x is not a function`, and `/mods` shows the error with the
-mod's own stack frames. A failed mod loads again on the next start or a reload.
+and the reason, like `! Mod hello was turned off, see /mods: TypeError: x is not a function`, and `/mods` shows the
+error with the mod's own stack frames. A failed mod loads again on the next start or a reload.
 
 | What goes wrong                                                                                                 | What happens                                                                                        |
 | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
@@ -423,10 +425,10 @@ click in the pane also gives it the focus. `title` is optional and names the pan
 
 `view` gets the room inside the pane (`width`, `height`), whether it has the focus, and `onKey`, which returns a
 function that removes the handler. While the pane has the focus every key goes to the `onKey` handler, Esc and Ctrl+C
-included, except the mods' shortcuts and Ctrl+G or Ctrl+], which leave the pane for the chat. Text the user pastes goes to the
-`onPaste` handler instead of the prompt. While the pane has the focus, keys never answer a question the agent asks; the
-user leaves the pane first. The view is built again each time the pane is shown: keep state that must survive outside
-the view, as the scratch text is here.
+included, except the mods' shortcuts and Ctrl+G or Ctrl+], which leave the pane for the chat. Text the user pastes goes
+to the `onPaste` handler instead of the prompt, and is dropped without one. While the pane has the focus, keys never
+answer a question the agent asks; the user leaves the pane first. The view is built again each time the pane is shown:
+keep state that must survive outside the view, as the scratch text is here.
 
 ### Keys
 
@@ -550,8 +552,9 @@ mod.commands.add({
 - `theme`: the current theme's colors: `background` (null when the theme leaves the terminal's own), `text`, `muted`,
   `faint`, `accent`, `success`, `warning`, `error`, `frame`, `selection` (null when the theme has none), `diffAddText`
   and `diffDelText`, and the row tints `diffAdd` and `diffDel` (null when the theme has none). Read them inside a view
-  and the view follows a theme change. Only these are part of the API (`ModTheme`). A color is for an element's `fg`,
-  `bg` or `borderColor`; what else can be done with it is OpenTUI's.
+  and the view follows a theme change. Only these are part of the API (`ModTheme`). A color is for a `<text>`'s `fg` and
+  `bg` and a `<box>`'s `backgroundColor` and `borderColor`; what else can be done with it is OpenTUI's. Where a color
+  can be null, write `theme.selection ?? undefined`.
 - `Diff`: a unified diff, as `git diff` prints it, drawn like the diffs in the chat. Props: `diff`, and optionally
   `lang` (a fence info string like `"ts"`) for highlighting and `context` lines (3 by default).
 - `Code`: highlighted code with line numbers. Props: `code` and `lang`, a fence info string like `"ts"`.
@@ -656,8 +659,8 @@ It returns the parts to draw, or `null` to leave the row to the next mod and in 
 is drawn by the app: `title` replaces the tool's name, `text` the summary next to it, and `body` the lines under the
 row. `body` gets the `width` and whether the row is `expanded`.
 
-Mods are asked in load order, and the first one that returns parts draws the row. A mod that draws only its own tools
-can check ``tool.server === `mod-${mod.id}` ``, as the Terminal mod does.
+Mods are asked in load order, which is by id, a to z, and the first one that returns parts draws the row. A mod that
+draws only its own tools can check ``tool.server === `mod-${mod.id}` ``, as the Terminal mod does.
 
 ## Code fences
 
@@ -696,8 +699,8 @@ mod.fences.add({
 })
 ````
 
-The text follows the fence: it is added with it and goes when the fence is disposed. It works as
-[`mod.instructions`](#telling-the-agent) does.
+`Table` is a component of your own. The text follows the fence: it is added with it and goes when the fence is disposed.
+It works as [`mod.instructions`](#telling-the-agent) does.
 
 ## Overrides
 
@@ -739,6 +742,8 @@ the app's; anything else given to it is ignored, so `<Original {...props} />` is
 the cache included, on every agent; `costUsd` is 0 on an agent that tells no cost. `waiting` counts the background agents
 still running, and `mode` is as `mod.session.mode()` gives it.
 
+`to` is the subagent the message was written to, or null.
+
 When several mods wrap the same part, the one loaded first wraps the app's part and a later one wraps that; what the
 later one changes, the first one reads. If a wrap throws, its mod is turned off and the part below it is drawn.
 
@@ -758,8 +763,9 @@ It may also give a promise of one of the two, for a check that takes a moment. T
 meanwhile, and no other goes ahead of it. After 10 seconds without an answer the mod is turned off and the message goes
 out as it was.
 
-It runs on typed messages only, not on `/commands` or `!` shell commands, and a text it gives is sent as a message even
-when it starts with `/` or `!`. With several mods, each gets the text the one before returned, in load order.
+It runs on typed messages only, those to a subagent included, not on `/commands` or `!` shell commands, and a text it
+gives is sent as a message even when it starts with `/` or `!`. With several mods, each gets the text the one before
+returned, in load order.
 
 ## Telling the agent
 
@@ -887,7 +893,7 @@ mod.cwd // the project folder YellowCode was started in
 mod.notify("Pushed to origin") // on the notice line under the prompt, as "<mod name>: Pushed to origin"
 mod.notify("Push failed", { level: "error" }) // "info" (default), "warning" or "error"
 await mod.clipboard.write(text) // false when no clipboard took it
-await mod.open("https://example.com") // a URL in the browser, or a path in the user's editor
+await mod.open("https://example.com") // a URL in the browser, or a path in the user's editor; false when nothing opened it
 mod.prompt.insert("@notes.md ") // text at the prompt's cursor; sending stays with the user
 mod.session.model() // null before the session is known, like id(), mode() and agent()
 mod.session.mode() // { id: "acceptEdits", label: "acceptEdits", kind: "edits" }
@@ -1007,9 +1013,9 @@ To get listed:
    of the download; copy that into the entry and push again. Once it passes, it prints the link the review reads; put
    that in the pull request.
 
-You can run the check yourself first with `bun run mods:check`. It checks the entries that differ from this repo's
-`main` (`--all` checks every one). Besides the hash, it checks the manifest against the entry, refuses symlinks, checks
-the screenshots and runs the dependency install in a throwaway folder.
+You can run the check yourself first: `bun install`, then `bun run mods:check` on a branch. It checks the entries that
+differ from `origin/main` (`--all` checks every one). Besides the hash, it checks the manifest against the entry,
+refuses symlinks, checks the screenshots and runs the dependency install in a throwaway folder.
 
 ### Screenshots
 
@@ -1048,7 +1054,8 @@ This part is for the list's maintainers. A mod is taken off with an entry in `re
 - `shas`, optional, names commits for copies installed from GitHub with `github:`, which are matched only by commit.
 - `reason` is shown in `/mods` and by `yellowcode mod`.
 
-A running YellowCode turns a revoked mod off as soon as it fetches the list: at its daily check, or when `/mods` opens.
+A running YellowCode turns a revoked mod off as soon as it fetches the list: at the check when it starts, at most once a
+day, or when `/mods` opens.
 
 To drop a mod from `mods`, also add a `revoked` entry for it with `"versions": "all"`. A mod that is only removed from
 `mods` would keep loading where it is installed and never update again, so the check fails on it.

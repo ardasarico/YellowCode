@@ -3,11 +3,12 @@
 ## Requirements
 
 - macOS or Linux. On Windows, run it inside WSL. Linux with musl, such as Alpine, is not supported yet.
-- At least one [supported provider](#providers), installed and logged in. For Claude Code, that
-  means `claude` is on your `PATH`; for Codex, `codex`; for opencode, `opencode` 2 or newer; for Pi, `pi`; for GitHub
-  Copilot, `copilot` 1.0.129 or newer; for Grok Build, `grok` 2.0.25 or newer.
-- YellowCode is tested with Claude Code 2.1.293, Codex 0.165.0, opencode 2.2.0, Pi 1.4.0 and newer. An older one still
-  opens, with a line in the chat saying how to update it. opencode 1 does not open.
+- At least one [supported provider](#providers), installed and signed in. For Claude Code, that means `claude` is on
+  your `PATH`; for Codex, `codex`; for opencode, `opencode` 2.4.3 or newer; for Pi, `pi`; for GitHub Copilot, `copilot`
+  1.0.129 or newer; for Grok Build, `grok` 2.0.25 or newer.
+- YellowCode is tested with Claude Code 2.1.293, Codex 0.165.0, Pi 1.4.0 and newer. An older one of these still opens,
+  with a line in the chat saying how to update it. opencode, GitHub Copilot and Grok Build older than the versions
+  above do not open.
 - For images, a terminal that can draw them, such as [Ghostty](https://ghostty.org) or
   [kitty](https://sw.kovidgoyal.net/kitty/). Other terminals and tmux work with images drawn as coarse blocks.
   The first time it starts in one of these, YellowCode says what else differs. `--skip-terminal-check` skips that screen.
@@ -88,7 +89,7 @@ While a folder is not trusted:
 - Claude Code also leaves out the project's CLAUDE.md, rules, skills, commands and permission rules, and does not read
   what `.claude/settings.local.json` holds.
 - Codex also leaves out the project's `AGENTS.md`. The project's skills stay.
-- opencode also leaves out the project's skills, commands and agents. It needs opencode 2.4.3 or newer there.
+- opencode also leaves out the project's skills, commands and agents.
 - Pi leaves out the project's `.pi` files and skills, and still reads its `AGENTS.md`.
 - Copilot and Grok Build have rules of their own, [below](#github-copilot-and-grok-build).
 
@@ -104,14 +105,14 @@ A program found by name can be the project's too: in the project's folder, `npx 
   the same name, since those can't be started elsewhere. The ones with a URL stay on. Put a server in the shared list to
   have it in every folder. In Copilot's own config they are off too, and a shared one of the same name runs.
 - Grok starts the servers of its own config in the project's folder, and nothing turns them off for one session. So with
-  one there that starts a program, YellowCode starts Grok only after a yes, and after a No it stays off in that folder.
-  The servers Grok takes from Claude Code and Cursor are off.
+  one there that starts a program, YellowCode starts Grok only once you say yes, and if you say no it stays off in that
+  folder. The servers Grok takes from Claude Code and Cursor are off.
 - YellowCode, your provider and what they start do not look for programs in entries of your `PATH` that are relative or
   in the project.
 - Hooks and plugins you set up in your provider, and your mods, still run in the project's folder. One that starts a
   program with `npx` can start the project's.
 
-`/mcp` shows which servers are off and why. They are back after a yes.
+`/mcp` shows which servers are off and why. They are back once you say yes.
 
 ## Keys
 
@@ -401,9 +402,9 @@ after your next message, or when you use `/redo`. What came out of a rewound tur
 working for a rewound turn is stopped, and `/redo` does not start it again.
 
 To bring files back, `git` must be installed; your project does not have to be a repository. A file YellowCode has no
-copy of stays as it is: one git ignores, a large one git does not track (over 10 MB), or one a command changed outside
-the project. In your home folder, in `/`, and in a project with over 1 GB of files git does not track, files are not
-tracked at all. The timeline says so.
+copy of stays as it is: one git ignores, a large one git does not track (over 10 MB), or one outside the project that a
+command changed or that is over 2 MB. In your home folder, in `/`, and in a project with over 1 GB of files git does not
+track, files are not tracked at all. The timeline says so.
 
 The copies are deleted after 7 days; **Keep rewind backups** in `/settings` changes that.
 
@@ -417,8 +418,8 @@ The row that ends a turn says how many files the turn changed, as in `3 files +4
 - This turn: what the latest turn changed, also while it still runs. `[` and `]`, or Shift+← and Shift+→, go to the older
   turns that changed files and back.
 - This session: what is left of all its turns together.
-- Not committed: what differs from the last commit, new files included. It needs git; the other two do not, as they come
-  from the snapshots a rewind uses.
+- Not committed: what differs from the last commit, new files included. It needs a git repository. The other two work in
+  any folder, as they come from the snapshots a rewind uses.
 
 ↑ and ↓ pick a file, and → goes into its diff, where Esc or ← leads back. In a narrow terminal the diff takes the place of
 the files. A `!` marks a file that also holds changes the agent did not make. `o` opens the file in your editor.
@@ -461,7 +462,7 @@ they get the shared MCP servers and the project's memory.
 A few things work differently in **GitHub Copilot**:
 
 - It runs the hooks in a project's `.github/hooks` in every folder, trusted or not. So in a project that has some, your
-  first message waits for the question about the folder, and after a No Copilot takes no message there.
+  first message waits for the question about the folder, and if you say no, Copilot takes no message there.
 - It can't rewind a session or copy one. After a rewind, and in a copy, the chat continues in a new session. Copilot
   gets the earlier messages as text and reads files again. The old session stays in `/resume`.
 - "Always" for a command counts for every command of that name, for the session.
@@ -472,17 +473,18 @@ A few things work differently in **GitHub Copilot**:
 
 And in **Grok Build**:
 
-- An ask names the folder a command runs in when it is not the session's, as Grok's shell stays where the last command
-  left it. After a `cd`, and in a copy of a session, the ask can say that Grok does not tell the folder.
-- "Always" for a command counts for that exact line in that folder, for the session. It is not offered outside the project
-  or where the folder is not known. A lasting yes you gave in Grok itself holds for the line in every folder.
-- It follows the permissions in your Claude Code settings. The `allow` rules there let what they name through without an
-  ask, those of a project only once you trust its folder. The modes `auto`, `acceptEdits` and `bypassPermissions` do
+- A permission question names the folder a command runs in when it is not the session's, as Grok's shell stays where the
+  last command left it. After a `cd`, and in a copy of a session, it can say that Grok does not tell the folder.
+- "Always" for a command counts for that exact line in that folder, for the session. It is not offered outside the
+  project or where the folder is not known. If you said always in Grok itself, that holds for the line in every folder.
+- It follows the permissions in your Claude Code settings. The `allow` rules there let what they name through without
+  asking, those of a project only once you trust its folder. The modes `auto`, `acceptEdits` and `bypassPermissions` do
   not: Grok asks here all the same. With `dontAsk` it refuses what it would ask about.
 - What makes it ask is loaded only into sessions YellowCode starts. In one that was made or copied in Grok itself, your
   Claude Code modes `acceptEdits` and `bypassPermissions` hold, and the prompt and a line in the chat say so.
 - It starts the servers of a trusted project's `.mcp.json` itself, and those of every such file up to the git root.
-  While one has no yes, or has a server YellowCode can't ask you about, Grok leaves all of the project's files off.
+  While you have not said yes to one, or it has a server YellowCode can't ask you about, Grok leaves all of the
+  project's files off.
 - It can start a turn on its own, for example when a command it left in the background ends. The turn shows in the chat,
   and Esc stops it.
 
@@ -496,9 +498,9 @@ change nothing and run nothing there, whatever you allowed. Each one counts agai
   tidy-up the text of the project's memories.
   Your own MCP servers in Grok's config start for it, but their tools are refused.
 
-Copilot and Grok each keep a list of folders you trusted in them. Where that list has the folder and YellowCode has no
-yes, YellowCode does not start them, as they would run the project's hooks and servers at once. Grok does that also when
-a saved session is only read, so until then its sessions are listed, but not opened or searched.
+Copilot and Grok each keep a list of folders you trusted in them. Where that list has the folder and you have not said
+yes in YellowCode, YellowCode does not start them, as they would run the project's hooks and servers at once. Grok does
+that also when a saved session is only read, so until then its sessions are listed, but not opened or searched.
 
 ## Models
 
@@ -550,10 +552,10 @@ them off for Claude Code and asks only about the project's own.
 `yellowcode mcp` writes them for you:
 
 ```text
-yellowcode mcp add github -e GITHUB_TOKEN -- npx -y @modelcontextprotocol/server-github
+yellowcode mcp add brave-search -e BRAVE_API_KEY -- npx -y @brave/brave-search-mcp-server --transport stdio
 yellowcode mcp add docs --project --url https://example.com/mcp -H 'Authorization: Bearer ${DOCS_TOKEN}'
 yellowcode mcp list
-yellowcode mcp remove github [--project]
+yellowcode mcp remove brave-search [--project]
 ```
 
 `add` writes to the global file, or with `--project` to the project's `.mcp.json`. A command server takes `-e` for
@@ -561,24 +563,24 @@ each variable, a URL server `-H` for each header and `--transport http` (the def
 server with its program or URL and the names of its variables, never their values.
 
 Secrets stay out of the files: write them as `${VAR}` or `${VAR:-default}`, and YellowCode fills them in from its own
-environment when a session starts. `-e GITHUB_TOKEN` writes `${GITHUB_TOKEN}`. `add` refuses a literal value, such as
-`-e GITHUB_TOKEN=ghp_…`, and says how to write it. A server whose variable is not set is left out.
+environment when a session starts. `-e BRAVE_API_KEY` writes `${BRAVE_API_KEY}`. `add` refuses a literal value, such as
+`-e BRAVE_API_KEY=BSA…`, and says how to write it. A server whose variable is not set is left out.
 
 A project's `.mcp.json` comes with the code, so YellowCode asks before it uses its servers. The question about [the
-folder](#trusting-a-folder) lists them the first time, and one yes covers both. A file that is new or has changed
-since gets a question of its own in the chat when a session starts. For each server it shows the command line or URL
-as the file has it, the folder it runs in, the names of the variables it sets and of yours it reads, and which of
-yours a URL server sends to which host. A server that sets a variable that changes what a program loads, such as
-`PATH`, `NODE_OPTIONS` or `LD_PRELOAD`, gets a warning line. `v` shows the whole list. Yes uses them, and No leaves
-them out. Esc leaves the question for the next start. A yes to a changed file reaches Claude Code at once. Another
-provider gets them in a new session, which starts at once if you have not sent a message yet.
+folder](#trusting-a-folder) lists them the first time, and one yes covers both. A file that is new or has changed since
+gets a question of its own in the chat when a session starts. For each server it shows the command line or URL as the
+file has it, the folder it runs in, the names of the variables it sets and of yours it reads, and which of yours a URL
+server sends to which host. A server that sets a variable that changes what a program loads, such as `PATH`,
+`NODE_OPTIONS` or `LD_PRELOAD`, gets a warning line. `v` shows the whole list. Yes uses them, and No leaves them out.
+Esc leaves the question for the next start. If you say yes to a changed file, Claude Code gets its servers at once.
+Another provider gets them in a new session, which starts at once if you have not sent a message yet.
 
 A name has 1 to 32 letters, digits, `-` or `_`. `yellowcode`, `yellowcode-sessions`, `yellowcode-agents`,
 `yellowcode-memory` and names that start with `mod-` are YellowCode's own, in any letter case. A project server with
 another name, or an entry YellowCode can't read, is left out, for Claude Code too. Servers with different names are
 never merged or dropped. When a shared server has the name of one of your provider's own, the shared one wins and the
-provider's own is off for the session. When Claude Code's or Codex's own runs another program or URL, a notice says so,
-once for each name.
+provider's own is off for the session. When Claude Code's, Codex's or Copilot's own runs another program or URL, a
+notice says so, once for each name.
 
 Providers' own MCP servers in `/settings` decides what else runs. On, the default, each provider also runs the servers
 of its own config. Off, it runs only the shared servers, the mods' and YellowCode's own tools. It applies from the next
@@ -608,7 +610,7 @@ only with `plugins: true`.
 | `/mcp` says                        | Why, and what to do                                                              |
 | ---------------------------------- | -------------------------------------------------------------------------------- |
 | `needs $NAME`                      | The variable is not set in the shell you started YellowCode from.                |
-| `waiting for your yes`             | The project's `.mcp.json` is new or has changed. Answer its question.            |
+| `waiting for your answer`          | The project's `.mcp.json` is new or has changed. Answer its question.            |
 | `off · you said no`                | You said no to the project's `.mcp.json`. `/trust` asks again.                   |
 | `off · you have not trusted …`     | The [folder has no yes](#your-own-things-in-such-a-folder). `/trust` asks again. |
 | `off · it runs from this folder …` | The same, for a server whose program or `cwd` is in the project.                 |
@@ -641,10 +643,10 @@ A [subagent](subagents.md#subagents) on Claude Code follows the setting unless i
 
 ## Skills on every provider
 
-Each provider loads skills from its own folders, and YellowCode adds nothing to that. Codex, opencode and Pi read
-`.agents/skills` in your project and `~/.agents/skills`. Claude Code reads only `.claude/skills` and
-`~/.claude/skills`, which opencode reads too. To keep one copy of a skill for these four, put it in `.agents/skills`
-and link it for Claude Code:
+Each provider loads skills from its own folders, and YellowCode adds nothing to that. Codex, opencode, Pi, GitHub
+Copilot and Grok Build read `.agents/skills` in your project and `~/.agents/skills`. Claude Code reads only
+`.claude/skills` and `~/.claude/skills`. To keep one copy of a skill for all six, put it in `.agents/skills` and link it
+for Claude Code:
 
 ```sh
 mkdir -p .claude/skills
@@ -711,7 +713,7 @@ The window title shows a spinner while the agent works, whatever the setting, an
 a bell was sent, until you focus the terminal again. In a terminal that does not report focus, `(!)` stays until the
 agent works again.
 
-For a notification on your phone, add the [Notify mod](mods.md#examples) and type `/notify`.
+For a notification on your phone, run `yellowcode mod add notify`, start YellowCode again and type `/notify`.
 
 ## Files it writes
 
@@ -735,7 +737,7 @@ somewhere else.
 | `snapshots/`                               | Rewind snapshots: copies of files from your projects. They are deleted after 7 days in every project, except those of open sessions; Keep rewind backups in `/settings` changes the number. Past 5 GB in all, YellowCode asks at the next start whether to delete the oldest.                                                |
 | `memory/`                                  | Each project's [memory](#memory): one Markdown file for each entry, and `MEMORY.md`, their list.                                                                                                                                                                                                                             |
 | `pi-prompts/`                              | One small file per Pi session. Rewind snapshots are filed under a prompt id that Pi does not keep, so YellowCode saves it here.                                                                                                                                                                                              |
-| `pi-extensions/`                           | The extension that gives Pi the shared MCP servers. It holds no servers; they reach Pi in an environment variable.                                                                                                                                                                                                           |
+| `pi-extensions/`                           | The extension that gives Pi the shared MCP servers. While Pi starts, a file with those servers is here too, which only you can read.                                                                                                                                                                                         |
 | `grok-asks/`                               | The small plugin that makes Grok Build ask. It holds the paths of your Claude Code settings files.                                                                                                                                                                                                                           |
 | `copilot-instructions/`                    | What YellowCode tells GitHub Copilot about itself, one folder for each open session.                                                                                                                                                                                                                                         |
 | `acp-prompts/`                             | One small file per GitHub Copilot or Grok Build session, for the same reason as `pi-prompts/`.                                                                                                                                                                                                                               |

@@ -12,15 +12,15 @@ It works with every agent. Pi takes no tools from YellowCode, so there it cannot
 
 Change these in `/mods`:
 
-| Setting      | Default      | Meaning                                       |
-| ------------ | ------------ | --------------------------------------------- |
-| Position     | Bottom       | Under the chat or to its right.               |
-| Height       | 14 rows      | The pane's height at the bottom.              |
-| Width        | 80 columns   | The pane's width on the right.                |
-| Shell        | `$SHELL`     | A path, or `$SHELL` for your login shell.     |
-| Keep running | On           | Shells keep running while the pane is hidden. |
-| Toggle key   | `` Ctrl+` `` | Shows or hides the pane.                      |
-| Tab keys     | `Ctrl+1…9`   | Switch to a tab while the pane has the focus. |
+| Setting      | Default      | Meaning                                                                                  |
+| ------------ | ------------ | ---------------------------------------------------------------------------------------- |
+| Position     | Bottom       | Under the chat or to its right.                                                          |
+| Height       | 14 rows      | The pane's height at the bottom.                                                         |
+| Width        | 80 columns   | The pane's width on the right.                                                           |
+| Shell        | `$SHELL`     | A path, or `$SHELL` for your login shell.                                                |
+| Keep running | On           | Shells keep running while the pane is hidden. Switching to another provider closes them. |
+| Toggle key   | `` Ctrl+` `` | Shows or hides the pane.                                                                 |
+| Tab keys     | `Ctrl+1…9`   | Switch to a tab while the pane has the focus.                                            |
 
 ## Install
 

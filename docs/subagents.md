@@ -12,19 +12,19 @@ files](#agent-files), or names a model directly; then you are asked first which 
 To name the model, type `@` and part of its name: the models and agents a subagent can run as show above the files,
 favorites first. Picking one writes its shortest unique name, such as `@deepseek-v4-flash`, or the provider in front
 when two rows share it (`@opencode/openrouter/deepseek-v4-flash`). The message still goes to your agent, which decides
-what to run. A model you named this way in your latest message runs without the ask.
+what to run. A model you named this way in your latest message runs without asking you.
 
 Claude Code asks for a permission of its own before it starts one, except in its auto and bypass modes: which agent or
-model starts, and its task. That ask is left out where YellowCode asks you anyway, so you get one question. It stays for
-an agent file, for a model you named with `@`, and where a rule or a hook of yours asks.
+model starts, and its task. That question is left out where YellowCode asks you anyway, so you get one question. It
+stays for an agent file, for a model you named with `@`, and where a rule or a hook of yours asks.
 
 Every provider's session gets the tools to run subagents but Pi's, and Pi can run as a subagent of another session.
 
 - A subagent works in the same folder as your session. Its sessions are not saved and do not show in `/resume`. Copilot
   can't delete one, so its own list still shows it.
-- It never gets a wider permission mode than your session's. If its provider has no mode narrower than your session's,
-  as with Pi (which asks for nothing), you are asked once in your chat whether it may run. With your session in auto or
-  bypass and the agent's permissions on `inherit`, it runs without that ask. An opencode subagent under a session that
+- It never gets a wider permission mode than your session's. If its provider has no mode as narrow as your session's, as
+  with Pi (which asks for nothing), you are asked once in your chat whether it may run. With your session in auto or
+  bypass and the agent's permissions on `inherit`, it runs without asking. An opencode subagent under a session that
   asks runs in build mode and asks you before each edit and shell command.
 - Its mode is worked out again for every message it gets, and it never goes past the mode it was given at first.
 - When you or your agent narrows your session's mode, every open subagent that is now wider than it is switched at once,
@@ -37,8 +37,8 @@ Every provider's session gets the tools to run subagents but Pi's, and Pi can ru
 - Where its provider can't switch an open subagent that far, as with Pi, a message is not sent: close it and start a new
   one. An opencode subagent that has been asking you keeps asking before shell commands in plan mode. A Codex subagent
   in plan mode also reads only.
-- Its permission asks and questions show in your chat, marked with its name. They offer no "always" option or other
-  answer that would outlive the subagent; a yes for this session covers the subagent's own session.
+- Its permission questions and other questions show in your chat, marked with its name. They offer no "always" option or
+  other answer that would outlive the subagent; if you say yes for this session, that covers the subagent's own session.
 - When it finishes, its last message, the files it edited and how long it took come back to your agent as a message.
   It stays open, so your agent can send it more work, until your agent closes it or your session ends.
 - At most 6 run at once by default; more wait for a free slot. Subagents at once in `/settings` changes the number,
@@ -133,8 +133,9 @@ Every provider's session can list and send but Pi's, which gets none of these to
   not wait. A reply comes back later as a message of its own.
 - A session that handles a message sent to everyone can only reply to its sender.
 
-Listing the sessions never asks for permission. Sending a message follows your agent's permission rules, like any other
-tool.
+Listing the sessions never asks for permission. On Claude Code, sending a message follows your permission rules, like
+any other tool. On Codex, GitHub Copilot and Grok Build it goes out without asking. A message to every session on the
+machine always asks.
 
 Two settings under Other sessions in `/settings` apply to the open session only:
 

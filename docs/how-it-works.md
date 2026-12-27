@@ -33,9 +33,8 @@ besides.
 
 opencode keeps one local service that its own screens share. YellowCode connects to it the way opencode's TUI does: to
 the service that is already running, or else it starts `opencode serve --service`, which keeps running after YellowCode
-quits. While opencode is not one of your [providers](usage.md#providers), YellowCode starts nothing of it. YellowCode never
-stops the service, and does not start another one while a live one is registered. It needs opencode 2 or newer and is
-developed against opencode 2.2.x.
+quits. While opencode is not one of your [providers](usage.md#providers), YellowCode starts nothing of it. YellowCode
+never stops the service, and does not start another one while a live one is registered. It needs opencode 2.4.3 or newer.
 
 opencode can keep a project's files off only for a whole service. In a [folder you have not
 trusted](usage.md#trusting-a-folder) YellowCode therefore runs an opencode server of its own with project config off,
@@ -48,8 +47,8 @@ its stdin and stdout. Every request goes through the `pi` binary, with your own 
 against pi 1.4.x.
 
 > [!WARNING]
-> Pi runs every tool without asking first, file edits and shell commands included, and YellowCode does not add asks of
-> its own. The prompt shows `no approvals` while a Pi session runs, and the first Pi session says so once.
+> Pi runs every tool without asking first, file edits and shell commands included, and YellowCode does not ask either.
+> The prompt shows `no approvals` while a Pi session runs, and the first Pi session says so once.
 
 > [!WARNING]
 > Pi does not lock its session files. Do not open the same session in Pi's own screen and in YellowCode at the same
@@ -123,7 +122,7 @@ providers keep your plugins and how permissions work are in [Subagents and sessi
   - Grok Build gets the skills' names and paths as a rule of the session, and reads the files itself.
 - Its own question tool in place of the agent's, such as Claude Code's `AskUserQuestion`, so questions show in
   YellowCode's own dialog. Pi has no question tool, so it gets none.
-- Permission asks come to YellowCode, and you answer them there. Pi asks none.
+- Permission questions come to YellowCode, and you answer them there. Pi asks none.
 - Session titles. After each message you send, YellowCode asks the agent for a title in a separate request, with your
   last 12 messages, each cut to 300 characters. That is one small extra request each time. Set Session title to your
   agent's name in `/settings` to turn it off. Copilot and Grok Build title their sessions themselves, so there is no
@@ -159,14 +158,14 @@ providers keep your plugins and how permissions work are in [Subagents and sessi
     written to opencode's files. YellowCode keeps only the names of what it handed over or switched off, in
     `~/.yellowcode/sessions/opencode-mcp/`, so a later session can take back what one that crashed left. When the
     session closes, YellowCode takes back what no other session of it in the folder still needs.
-  - Pi gets them through a small extension of YellowCode's, loaded with `-e`, which reads them from an environment
-    variable of Pi's process. With Off, on Pi 1.4 and later, Pi starts with `--no-mcp`, and the extension stands in
-    for Pi's own MCP extension, with none of Pi's own servers.
+  - Pi gets them through a small extension of YellowCode's, loaded with `-e`, which reads them once from a file only you
+    can read. The file is deleted as soon as Pi has started. With Off, on Pi 1.4 and later, Pi starts with `--no-mcp`,
+    and the extension stands in for Pi's own MCP extension, with none of Pi's own servers.
   - Copilot and Grok Build get them with the session, over the Agent Client Protocol.
 - The project's [memory](usage.md#memory), unless Memory in `/settings` says otherwise: its rules and the list of
   memories, added to the agent's instructions, and three tools, `remember`, `forget` and `recall`.
-  - Every provider but Pi gets the tools the same way as the mods' tools. On Claude Code they run without a permission
-    ask.
+  - Every provider but Pi gets the tools the same way as the mods' tools. On Claude Code they run without asking for
+    permission.
   - Pi takes no tools from YellowCode, so it gets them from a small MCP server: YellowCode started again as
     `yellowcode memory-server`, which reads and writes only the project's memory folder.
   - Claude Code starts with `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`, so that process neither reads nor writes its auto
@@ -180,8 +179,9 @@ providers keep your plugins and how permissions work are in [Subagents and sessi
 
 ## What it never does
 
-- Read your credentials or API keys. The values in a shared MCP server's `${VAR}` come from YellowCode's own
-  environment and go only to the provider that runs the server.
+- Read your logins, or keep your keys. To find your MCP servers it looks into config that can hold keys, takes the
+  names, programs and URLs from there and drops the rest. The values in a shared MCP server's `${VAR}` come from
+  YellowCode's own environment and go only to the provider that runs the server.
 - Write your providers' settings itself. A provider setting you change in the Config tab of `/settings` is saved by the
   provider in its own config. With opencode, it does switch servers on and off inside opencode's running service for
   the folder, which your other opencode screens there see, until the service restarts or reloads the folder.

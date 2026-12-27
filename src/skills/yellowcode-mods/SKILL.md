@@ -21,4 +21,4 @@ Pitfalls:
 - Prefer the kit (`Diff`, `Code`, `Rule`), the built-in dialogs and plain `<box>` and `<text>`: OpenTUI is not covered by the API's promise, so a mod that leans on more of it can need an update later.
 - `setup` has 5 seconds.
 - Mods run with no sandbox; do not add network calls or file writes the user did not ask for.
-- Theme colours are not mods: point the user to themes in the `yellowcode-docs` skill.
+- Theme colors are not mods: point the user to themes in the `yellowcode-docs` skill.

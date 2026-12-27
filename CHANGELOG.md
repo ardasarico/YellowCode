@@ -6,10 +6,14 @@
 
 - A video in the chat shows its first frame, with its length and size under it. Enter or a click plays it in the large
   view.
+- Texts about usage limits, earlier sessions, rewind and errors are easier to read.
+- opencode has to be 2.4.3 or newer. An older one opened only in a folder you had trusted. Run `opencode upgrade`.
 
 ### Fixed
 
 - The large view of an image or a video is no longer empty in a terminal that does not tell its colors.
+- A mod's `beforeSend` and `message-sent` see messages to subagents too.
+- `/mods` shows the file and line of an error in a mod you linked into the mods folder.
 
 ## 0.9.1
 
@@ -24,7 +28,7 @@
 - The permission to start a subagent on Claude Code says which agent or model starts, and shows its task.
 - The prompt shows the provider's logo next to the model, or its name where the terminal draws no images. Pi, GitHub
   Copilot and Grok Build have their logo at the end of a turn too.
-- Every provider's model has its maker's brand color, where only Claude Code's had. OpenCode and Grok Build have none and
+- Every provider's model has its maker's brand color, where only Claude Code's had. opencode and Grok Build have none and
   take the text color.
 - Many texts in the app are easier to read: notes in `/settings`, descriptions of commands, `/help` and errors. When a
   limit runs out can now be set to Continue after reset, which was called Wait and go on.
