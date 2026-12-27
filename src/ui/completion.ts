@@ -545,16 +545,20 @@ export function useCompletion(options: CompletionOptions) {
     } else if (plain && (key.name === "tab" || key.name === "return")) {
       key.preventDefault()
       const entry = entries()[index()]
+      const typed = area?.plainText.slice(1).split(/\s/)[0] ?? ""
+      const named = entry?.kind === "command" ? findCommand(options.provider().commands(), typed) : null
       // A typed name the row only matches inside, like /plan on /prova:planning, may be a command the list does
-      // not show; Enter sends it as typed rather than running another command.
-      if (entry?.kind === "command" && key.name === "return" && entry.match.start > 0) {
+      // not show; Enter sends it as typed rather than running another command. So does a name typed in full while the
+      // list, which goes by what is before the cursor, starts with another one.
+      const open = completion()
+      const atStart = open?.kind === "command" && open.start === undefined
+      const other = atStart && named !== null && index() === 0 && entry?.kind === "command" && entry.name !== named.name
+      if (entry?.kind === "command" && key.name === "return" && (entry.match.start > 0 || other)) {
         close()
         submit()
       } else if (entry) {
         // Enter runs only a name typed in full; a part of one is completed first.
-        const typed = area?.plainText.slice(1).split(/\s/)[0] ?? ""
-        const whole = entry.kind !== "command" || findCommand(options.provider().commands(), typed) !== null
-        pick(entry, key.name === "return" && whole)
+        pick(entry, key.name === "return" && (entry.kind !== "command" || named !== null))
       }
     }
   })

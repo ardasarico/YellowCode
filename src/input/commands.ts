@@ -162,7 +162,10 @@ export function matchCommands(commands: Command[], query: string): CommandRow[] 
       }
     }
   }
-  return groups.flatMap((group) => group.toSorted(byName))
+  const rows = groups.flatMap((group) => group.toSorted(byName))
+  // A name or an alias typed in full comes before the longer ones that start with it.
+  const whole = rows.findIndex((row) => (row.alias ?? row.name).toLowerCase() === needle)
+  return whole > 0 ? [...rows.splice(whole, 1), ...rows] : rows
 }
 
 export type ArgumentValue = { value: string; note: string }

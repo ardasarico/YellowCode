@@ -102,7 +102,11 @@ test("Enter completes a part of a command name, and runs a name typed in full", 
   const store = createSession({ starting: false })
   const sent: string[] = []
   const [themed, setThemed] = createSignal(false)
-  const commands = withOwnCommands([{ name: "statusline", description: "", argumentHint: "", aliases: [] }])
+  const commands = withOwnCommands([
+    { name: "statusline", description: "", argumentHint: "", aliases: [] },
+    { name: "code-review", description: "", argumentHint: "", aliases: ["review"] },
+    { name: "review-pr", description: "", argumentHint: "", aliases: [] },
+  ])
   const setup = await testRender(
     () => (
       <Show when={themed()}>
@@ -140,6 +144,18 @@ test("Enter completes a part of a command name, and runs a name typed in full", 
     expect(sent).toEqual([])
     await enter()
     expect(sent.map((text) => text.trim())).toEqual(["/statusline"])
+    // An alias typed in full, where the list has a longer name too; then a letter put into the middle of a name.
+    await setup.mockInput.typeText("/review")
+    await enter()
+    await setup.mockInput.typeText("/eview")
+    setup.mockInput.pressKey("HOME")
+    setup.mockInput.pressArrow("right")
+    await setup.mockInput.typeText("r")
+    await enter()
+    expect(sent.slice(1)).toEqual(["/review", "/review"])
+    await setup.mockInput.typeText("/btw what is /review-")
+    await enter()
+    expect(sent).toHaveLength(3)
   } finally {
     setup.renderer.destroy()
   }
