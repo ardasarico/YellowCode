@@ -70,7 +70,7 @@ export function manualCommand(method: Method, channel: Channel): string {
     npm: `npm i -g yellowcode@${tag}`,
     bun: `bun add -g yellowcode@${tag}`,
     pnpm: `pnpm add -g yellowcode@${tag}`,
-    brew: `brew upgrade ${FORMULA}`,
+    brew: `brew update && brew upgrade ${FORMULA}`,
     npx: onceCommand("npx", tag),
     bunx: onceCommand("bunx", tag),
     pnpx: onceCommand("pnpx", tag),

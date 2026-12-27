@@ -292,7 +292,8 @@ export async function installPackage(method: Method, version: string): Promise<v
   // In the home folder, since a package manager reads config of the folder it runs in, and pnpm runs code from it.
   const child = Bun.spawn(command, {
     cwd: homedir(),
-    env: process.env,
+    // Homebrew reads its taps again only once a day by itself, and would not know of the release until then.
+    env: method === "brew" ? { ...process.env, HOMEBREW_AUTO_UPDATE_SECS: "1" } : process.env,
     stdin: "ignore",
     stdout: "pipe",
     stderr: "pipe",
@@ -305,6 +306,8 @@ export async function installPackage(method: Method, version: string): Promise<v
   ])
   clearTimeout(timer)
   if (code !== 0) throw new Error(`${command.join(" ")} exited with ${code}: ${reasonIn(stderr, stdout)}`)
+  // It counts an upgrade to what it already has as done.
+  if (method === "brew" && !alreadyInstalled(version)) throw new Error(`Homebrew does not have ${version} yet`)
 }
 
 // Installs the release with the tool YellowCode came from; the new version runs from the next start.
