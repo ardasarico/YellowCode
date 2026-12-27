@@ -27,6 +27,7 @@ import { questionOpen, startFirst } from "./live/first.ts"
 import { log } from "./log/log.ts"
 import { loadShared } from "./mcp/trust.ts"
 import { tildePath } from "./files.ts"
+import { movedOf } from "./session/moved.ts"
 import { createSession, loadHistory, type SessionStore } from "./session/session.ts"
 import { initSettings, savedModeOf, setKnobs, setSessionSettings, settings } from "./settings/settings.ts"
 import { setCopy } from "./session/copies.ts"
@@ -269,7 +270,10 @@ async function startAgain(waits: string): Promise<boolean> {
     ...taken,
     ready: (next) => {
       pass(next)
-      if (carried) sends.carry({ store: next.store, handoff: carried })
+      if (carried) {
+        next.store.moveIn(movedOf(old.store.state))
+        sends.carry({ store: next.store, handoff: carried })
+      }
       tellAgain(old.store, next.store)
     },
   })
@@ -681,6 +685,13 @@ const modelSource = createModelSource({
   added: addedProviders,
   ensure: listed.ensure,
   definitions: children.definitions,
+  async whole() {
+    const { resumed } = chat()
+    if (!resumed) return
+    // A read that is under way may bring one part only.
+    await loadEarlier(resumed, Infinity)
+    await loadEarlier(resumed, Infinity)
+  },
 })
 
 // With "Ask first" a message waits for the user, asked the way a permission is.

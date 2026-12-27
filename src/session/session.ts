@@ -7,8 +7,10 @@ import type { Lists, McpServerRow } from "../agent/lists.ts"
 import type { SubagentCall } from "../agent/tools.ts"
 import { log } from "../log/log.ts"
 import { readSessionMessage, readSubagentMessage } from "../peers/envelope.ts"
-import { shellsAhead, withoutHandoff } from "./handoff.ts"
+import { splitHandoff } from "./handoff.ts"
+import { type Moved, readMoved } from "./moved.ts"
 import { hiddenSpan, type Rewound } from "./rewind.ts"
+import { toolItem } from "./tool-item.ts"
 import { messageSummary } from "./tool-summary.ts"
 import type {
   Agent,
@@ -41,6 +43,8 @@ export type SessionStore = {
   event(event: AgentEvent): void
   // An earlier part of the conversation goes in a session of its own, which then goes before this one.
   prepend(events: AgentEvent[]): void
+  // The chat that moved here from another provider goes above all of it.
+  moveIn(moved: Moved): void
   // A message shown at Enter, before it goes out; it waits until its `user` event comes.
   showEarly(prompt: UserPrompt): void
   // A message shown early never went out.
@@ -143,36 +147,6 @@ function toolStatus(state: TaskState): ToolCall["status"] {
 const callStarts = new WeakMap<ToolCall, number>()
 // When a call of this run began, for a row that is drawn only later.
 export const callStart = (call: ToolCall): number | undefined => callStarts.get(unwrap(call))
-
-function toolItem(start: Pick<Event<"tool.start">, "id" | "name" | "kind" | "title" | "mcp">): ToolCall {
-  return {
-    kind: "tool",
-    id: start.id,
-    name: start.name,
-    toolKind: start.kind,
-    title: start.title,
-    server: start.mcp?.server ?? null,
-    inputText: "",
-    input: undefined,
-    summary: "",
-    detail: null,
-    background: false,
-    status: "running",
-    result: "",
-    children: [],
-    patch: null,
-    createdFile: false,
-    content: null,
-    images: [],
-    unchanged: false,
-    count: null,
-    files: [],
-    questions: null,
-    outcome: null,
-    agent: null,
-    taskId: null,
-  }
-}
 
 function agentRecord(call: SubagentCall): Agent {
   return {
@@ -1367,15 +1341,19 @@ export function createSession(options?: { idPrefix?: string; starting?: boolean;
       })
     untold.clear()
     const running = state.status === "running"
-    const text = withoutHandoff(user.text)
+    const { blocks, shells, text } = splitHandoff(user.text)
+    // Read back, the prompt that brought a moved chat along holds its text, and its images after the user's own.
+    const moved = blocks.length > 0 ? readMoved(blocks, user.images) : null
+    const images = moved?.own ?? user.images
+    if (moved && state.moved === undefined) moveIn(moved)
     if (user.history)
-      for (const { command, output } of [...shellsAhead(user.text), ...(user.shells ?? [])]) {
+      for (const { command, output } of [...shells, ...(user.shells ?? [])]) {
         const tool = toolItem({ id: newId("shell"), name: "Bash", kind: "shell", title: "Bash", mcp: null })
         const local = { told: true }
         add({ ...tool, status: "done", input: { command }, summary: command, result: output, local }, null)
       }
     // A prompt that only carries `!` output starts a turn without a row of its own.
-    if (text === "" && user.images.length === 0) {
+    if (text === "" && images.length === 0) {
       if (user.history) return
       if (shownEarly && prompt !== null) early.set(prompt, !running)
       if (!running) setState("interrupting", false)
@@ -1403,7 +1381,7 @@ export function createSession(options?: { idPrefix?: string; starting?: boolean;
         kind: "user",
         id,
         text: peer ? peer.text : text,
-        images: user.images,
+        images,
         to,
         ...(peer && { from: { id: peer.id, title: peer.title, agent: peer.agent, broadcast: peer.broadcast } }),
         queue: queued && running ? "queued" : null,
@@ -1421,6 +1399,12 @@ export function createSession(options?: { idPrefix?: string; starting?: boolean;
     // A message queued during a turn keeps that turn's interrupt; a fresh turn drops one that raced the result.
     if (state.status !== "running") setState("interrupting", false)
     setState("status", "running")
+  }
+
+  function moveIn({ ids, byId }: Moved): void {
+    if (ids.length === 0) return
+    setState("byId", byId)
+    setState("moved", ids)
   }
 
   function interrupt(event: Event<"interrupt">): void {
@@ -1502,6 +1486,7 @@ export function createSession(options?: { idPrefix?: string; starting?: boolean;
       produce((session) => {
         for (const id of Object.keys(session.byId)) if (!kept.has(id)) delete session.byId[id]
         session.items = items
+        delete session.moved
         session.carried = carried
         session.unfinished = []
         for (const [id, task] of Object.entries(session.tasks)) if (task.state !== "running") delete session.tasks[id]
@@ -1599,9 +1584,14 @@ export function createSession(options?: { idPrefix?: string; starting?: boolean;
       earlier.stopRunning()
       setState("byId", earlier.state.byId)
       setState("items", (ids) => [...earlier.state.items, ...ids])
+      if (state.moved === undefined && earlier.state.moved) setState("moved", earlier.state.moved)
       // The agent holds the conversation cut back to a prompt of this part.
       const { rewound } = earlier.state
       if (rewound && state.rewound === null) setState("rewound", { ...rewound })
+      noteChange()
+    },
+    moveIn(moved) {
+      batch(() => moveIn(moved))
       noteChange()
     },
     startShell(command, told) {

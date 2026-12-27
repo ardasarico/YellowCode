@@ -301,8 +301,9 @@ export function innerNodes(session: Session, tool: ToolCall, colorIndex: number)
     .filter((node) => node.kind === "agent" || node.kind === "workflow")
 }
 
-// Agents a /clear carried over come first.
+// Agents from before the chat moved here come first, then those a /clear carried over.
 const topCalls = (session: Session) => [
+  ...agentCalls(session, session.moved ?? []),
   ...agentCalls(session, session.carried),
   ...agentCalls(session, shownItems(session.items, session.rewound)),
 ]

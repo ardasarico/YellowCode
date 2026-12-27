@@ -56,8 +56,9 @@ export type Copy = Pick<Handoff, "textFor" | "images">
 // copy one will not do.
 export type AcpStart = StartOptions & { copy?(window: number): Copy }
 export type AcpAgent = Agent & {
-  // Takes the pending cut. `copy` gives the conversation up to there as text for a context window of that size.
-  goBack(copy: (window: number) => Copy): Promise<Outcome>
+  // Takes the pending cut. `copy` gives the conversation up to there as text for a context window of that size, with
+  // what moved here from another provider; null when there is none.
+  goBack(copy: (window: number) => Copy | null): Promise<Outcome>
 }
 
 // What one process has said and which session it is on; the session can change under it.
@@ -590,14 +591,10 @@ async function start(profile: Profile, options: AcpStart, deps: Deps): Promise<A
 
   // An agent that cannot go back goes on in a new session, which gets the conversation up to there as text.
   async function startOver(at: Link, made: Copy | null): Promise<void> {
-    // What came ahead of the first message was carried over from elsewhere, and the chat does not hold it.
-    const first = past[0]?.text ?? ""
-    const lead = first.slice(0, first.length - withoutHandoff(first).length)
     const { state, client, launch, options: before, session } = at
     const next = await enter(client, launch, state, null)
     past = []
-    copy = { textFor: (own) => lead + (made?.textFor(own) ?? ""), images: made?.images ?? [] }
-    if (lead === "" && made === null) copy = null
+    copy = made
     settled(next)
     const model = modelOf(before)
     if (model !== null) await pickModel(next, model).catch((error: unknown) => untaken("model", error))
@@ -610,15 +607,14 @@ async function start(profile: Profile, options: AcpStart, deps: Deps): Promise<A
   }
 
   // Null once the pending cut is taken; else why it was not.
-  async function takeCut(make: ((window: number) => Copy) | null): Promise<string | null> {
+  async function takeCut(make: ((window: number) => Copy | null) | null): Promise<string | null> {
     const before = pendingCut
     if (before === null || !link) return null
     try {
       if (profile.branches) await cutAt(link, before)
       else {
-        const whole = past.findIndex(({ id }) => id === before) === 0
-        if (!whole && make === null) return `${profile.shortName} did not go back`
-        await startOver(link, whole || make === null ? null : make(translator.context().window || COPY_WINDOW))
+        if (make === null) return `${profile.shortName} did not go back`
+        await startOver(link, make(translator.context().window || COPY_WINDOW))
       }
       pendingCut = null
       return null

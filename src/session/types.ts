@@ -78,6 +78,8 @@ export type ToolCall = {
   quiet?: boolean
   // A `!` command YellowCode ran itself; told once it went out with a message the agent reads.
   local?: { told: boolean }
+  // Read back from the text of a moved chat, which has only the call's line.
+  lineOnly?: true
 }
 export type Agent = {
   name: string
@@ -211,6 +213,8 @@ export type SystemEvent = {
   tokens?: { before: number; after: number | undefined }
   // For the welcome screen: see the notice event.
   brief?: string
+  // A line in the older part of a chat that moved: where it moved on, or how many messages were left out there.
+  moved?: { from: string; to: string; left?: never } | { left: number }
 }
 // Why the agent went away, for the row that ends the chat; `detail` is the tail of its stderr, if any.
 export type SessionEnd = { text: string; detail: string[] }
@@ -270,6 +274,9 @@ export type Session = {
   status: SessionStatus
   items: ItemId[]
   byId: Record<ItemId, Item>
+  // The chat from before it moved here from another provider, above `items`: it shows, is searched, exported and moves
+  // on, but is none of this session's turns. Its items are in `byId` too, with ids of their own (moved.ts).
+  moved?: ItemId[]
   tasks: Record<string, Task>
   // What Claude reported after the last init (mcp_status), live only; it wins over info's lists.
   mcpServers: McpServer[] | null

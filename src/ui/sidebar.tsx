@@ -9,6 +9,7 @@ import { FileLine } from "./changes/file-row.tsx"
 import type { FileRow } from "./changes/rows.ts"
 import type { SessionTitle } from "../session/titler.ts"
 import type { Session, Window } from "../session/types.ts"
+import { isMoved } from "../session/moved.ts"
 import { forWalk } from "../session/walk.ts"
 import { shownText } from "../session/agent-message.ts"
 import { type Todo, todoList } from "../session/todos.ts"
@@ -62,7 +63,7 @@ function firstUserLine(session: Session): string {
 }
 
 function serverActivity(session: Session, servers: McpServerRow[]): ServerActivity {
-  const items = Object.values(forWalk(session).byId)
+  const items = Object.values(forWalk(session).byId).filter(({ id }) => !isMoved(id))
   const tools = items.flatMap((item) => (item.kind === "tool" ? [item] : []))
   const waiting = new Set(
     items.flatMap((item) => (item.kind === "ask" && item.status === "pending" ? [item.toolUseId] : [])),

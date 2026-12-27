@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { shellsText } from "../live/shell-command.ts"
-import { buildHandoff, handoffBudget, leftBehind, shellsAhead, withoutHandoff } from "./handoff.ts"
+import { buildHandoff, handoffBudget, leftBehind, splitHandoff, withoutHandoff } from "./handoff.ts"
 import { createSession } from "./session.ts"
 import type { Item, Session } from "./types.ts"
 
@@ -44,7 +44,7 @@ test("over the budget it keeps the first user message and the newest, and fits",
   expect(handoff.moved + handoff.leftOut).toBe(80)
   expect(handoff.leftOut).toBeGreaterThan(0)
   expect(handoff.text).toContain(`[${handoff.leftOut} earlier messages left out]`)
-  const kept = handoff.text.match(/^(User|Assistant):$/gm) ?? []
+  const kept = handoff.text.match(/^(User|Assistant): \[[0-9a-f]{8}\]$/gm) ?? []
   expect(kept.length).toBe(handoff.moved)
 })
 
@@ -80,7 +80,7 @@ test("a prompt whose parts Codex's list joined without a line break is still the
     { command: "ls", output: "a\n\nb\n" },
     { command: "true", output: "" },
   ]
-  expect(shellsAhead(`${text}${shellsText(shells)}\n\nGo on`)).toEqual(shells)
+  expect(splitHandoff(`${text}${shellsText(shells)}\n\nGo on`)).toMatchObject({ shells, text: "Go on" })
 })
 
 test("a handoff saved before the token is still stripped", () => {
@@ -116,7 +116,7 @@ test("the user's newest images with their bytes move, numbered after the message
   )
   expect(handoff.images.map((one) => one.base64)).toEqual(["b", "c", "d", "e"])
   expect(handoff.unmoved).toBe(2)
-  const text = handoff.textFor(1)
+  const text = handoff.textFor(1).replace(/ \[[0-9a-f]{8}\]$/gm, "")
   expect(text).toContain("User:\nold [image]")
   expect(text).toContain("User:\ntwo [Image 3] [Image 2]")
   expect(text).toContain("User:\nlost [image]")

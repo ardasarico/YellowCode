@@ -5,7 +5,7 @@ import type { AgentKindId, ModeId, ModelRef, Outcome } from "../agent/ids.ts"
 import type { ModeRow } from "../agent/lists.ts"
 import { keepLastModel } from "../settings/settings.ts"
 import { keepUsed } from "../settings/project-last.ts"
-import { keptAcross, modeNow } from "./keep.ts"
+import { type Across, keptAcross, modeNow } from "./keep.ts"
 import type { Live } from "./live.ts"
 import type { Knob, NewSession, Switch } from "./switch.ts"
 import type { KnobActions } from "../ui/models.ts"
@@ -91,9 +91,17 @@ export function createKnobs(deps: {
     return modeNow(rows, state.permissionMode, askedModes.get(target))
   }
 
+  // The mode a session of another provider takes over from `old`; `from` is the one it runs. Null: its own will do.
+  async function across(old: Live, id: AgentKindId): Promise<(Across & { from: ModeRow }) | null> {
+    const rows = await deps.modesOf(id)
+    const from = modeOf(old)
+    const kept = keptAcross(from, rows)
+    return from && kept && { ...kept, from }
+  }
+
   // Puts on `next` what it keeps of the mode of `old`, the session on the screen: all of it for the same agent, else
-  // one that changes nothing.
-  async function keepMode(old: Live, next: Live): Promise<Outcome> {
+  // one that asks for as much. `agreed`: the user lets it run in a wider one.
+  async function keepMode(old: Live, next: Live, agreed = false): Promise<Outcome> {
     const { kind } = next.runner
     const set = (id: ModeId, under?: ModeId) =>
       pickOn(next, { mode: id }, (agent) => agent.setMode(id, undefined, under))
@@ -103,12 +111,10 @@ export function createKnobs(deps: {
       const under = old.agent.modeBeneath?.()
       return id === null ? { ok: true, note: null } : set(id, under)
     }
-    const rows = await deps.modesOf(kind.id)
-    const from = modeOf(old)
-    const kept = keptAcross(from, rows)
-    if (kept === null) return { ok: true, note: null }
-    if (kept.id !== null) return set(kept.id)
-    return { ok: false, problem: `YellowCode can't start ${kind.name} in ${from?.label.toLowerCase()} mode` }
+    const kept = await across(old, kind.id)
+    if (kept === null || (kept.mode === null && agreed)) return { ok: true, note: null }
+    if (kept.mode !== null && (agreed || !kept.wider)) return set(kept.mode.id)
+    return { ok: false, problem: `YellowCode can't start ${kind.name} in ${kept.from.label.toLowerCase()} mode` }
   }
 
   return {
@@ -116,6 +122,7 @@ export function createKnobs(deps: {
     keepModel,
     keepPicked,
     keepMode,
+    across,
     // True while the model is the one the command line named.
     named: () => named,
     started: (target: Live, model: ModelRef): void => void startedOn.set(target, model),

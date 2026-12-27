@@ -1,4 +1,5 @@
 import type { Ask, ItemId, Session, ToolCall } from "../../session/types.ts"
+import { movedPart } from "../../session/moved.ts"
 import { diffRows } from "../diff.ts"
 import { printable, searchSource } from "../../text.ts"
 import { type FoldSpan, foldSpans, messageEntries } from "../markdown/folds.ts"
@@ -57,7 +58,8 @@ function placesOf(row: Row, run: string[]): Place[] {
 
 // Every item with matches, the newest first; null between items, where the caller may stop for a while.
 export function* findIn(session: Session, rows: readonly Row[], pattern: RegExp): Generator<Found | null> {
-  const asks = asksByTool(session)
+  const older = movedPart(session)
+  const asks = new Map([...(older ? asksByTool(older) : []), ...asksByTool(session)])
   // The rows of an open run are in the list a second time, after it.
   const nested = new Set(rows.flatMap((row) => (row.kind === "run" ? row.rows.map((inner) => inner.id) : [])))
   for (const row of rows.toReversed()) {

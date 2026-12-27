@@ -27,6 +27,7 @@ test("a rewind that loses the user's files goes ahead only by a choice that says
     () => (
       <RewindDialog
         agent="Codex"
+        moved
         points={[point]}
         onRewind={(_, seen) => {
           rewound.push(seen)
@@ -49,6 +50,7 @@ test("a rewind that loses the user's files goes ahead only by a choice that says
   try {
     await setup.renderOnce()
     expect(setup.captureCharFrame()).toContain("⚠ Loses your changes in 1 file: notes.md")
+    expect(setup.captureCharFrame()).toContain("The chat before this moved here and can't be rewound")
     // A second r and a quick Enter do nothing, and Enter then lands on Cancel.
     const question = await press("r")
     expect(question).toContain("These hold changes Codex did not make:")

@@ -90,15 +90,17 @@ agent was given; it ends with the session.
 `/model` and the subagents need the models of providers that are not running. YellowCode keeps the list each provider
 gave last in `~/.yellowcode/models.json`: each model's id, name, effort levels, context window and image support, and
 the provider's name, version and when it listed them. Nothing else. The running session fills it. When a provider has
-no list there yet, or a new version, YellowCode starts that provider briefly in the background, the same way it starts
-a session, and asks for its models. That sends no request to a model. It happens when `/model`, `/agents`, a subagent or
-`--model` first needs the list.
+no list there yet, a new version, or a list without context windows, YellowCode starts that provider briefly in the
+background, the same way it starts a session, and asks for its models. That sends no request to a model. It happens when
+`/model`, Shift+←→, `/agents`, a subagent or `--model` first needs the list.
 
 A chat moves to another provider as plain text. A new session starts there and gets the text ahead of your next message,
-marked as earlier context and not a request. Your newest four images go with that message, if YellowCode still has them.
+marked as earlier context and not a request. The text has the whole chat, also what moved before, and each message once.
+Your newest four images go with that message, if YellowCode still has them. The new provider's session file keeps this
+text, and YellowCode reads the older part of the chat back from it when you resume the session.
 The text is cut to fit the new model's context window, which comes from the provider's model list (opencode, Pi and Grok
 Build), from Claude Code for each model as the list is made, from Codex's own `~/.codex/models_cache.json`, or from a
-turn on that model that YellowCode has seen. YellowCode can't move a chat to a model with none of these.
+turn on that model that YellowCode has seen. For a model with none of these, the text is cut to fit 128,000 tokens.
 
 ## Subagents
 

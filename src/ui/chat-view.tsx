@@ -21,6 +21,7 @@ import type { Totals } from "../changes/changed-file.ts"
 import type { Command } from "../input/commands.ts"
 import { keyHint } from "../keys/keymap.ts"
 import { settings } from "../settings/settings.ts"
+import { movedPart } from "../session/moved.ts"
 import { type TodoChange, todoChanges } from "../session/todos.ts"
 import { shellNodeId } from "../session/shells.ts"
 import type { Ask, Item, ItemId, Session } from "../session/types.ts"
@@ -306,16 +307,25 @@ export const holdsSelection = (row: Row, selected: string | null) =>
 
 const rowKeys = (rows: Row[]) => rows.map((row) => `${row.kind} ${row.id}`)
 
+const rowsOf = (chat: Session) => {
+  const asks = asksByTool(chat)
+  const rows = buildRows(chat, asks)
+  return settings.finishedTurns === "fold" ? foldRuns(chat, rows, asks) : splitGroups(chat, rows)
+}
+
 // A row keeps its object while it stays the same, and the list its own, so their views do not run again. The rows of a
 // run in `expanded` follow it.
 export function createRows(session: () => Session, expanded: Record<string, boolean>) {
+  // What moved here from another provider does not change any more.
+  const older = createMemo(() => movedPart(session()))
+  const olderRows = createMemo(() => {
+    const part = older()
+    return part ? rowsOf(part) : []
+  })
   const built = createMemo(
     (previous: Row[]) => {
-      const chat = forWalk(session())
       const old = new Map(previous.map((row) => [row.id, row]))
-      const asks = asksByTool(chat)
-      const rows = buildRows(chat, asks)
-      return (settings.finishedTurns === "fold" ? foldRuns(chat, rows, asks) : splitGroups(chat, rows)).map((row) => {
+      return [...olderRows(), ...rowsOf(forWalk(session()))].map((row) => {
         const kept = old.get(row.id)
         if (!kept || kept.kind !== row.kind) return row
         if (kept.kind === "end" && row.kind === "end") return sameList(kept.turnEnds, row.turnEnds) ? kept : row
@@ -469,10 +479,15 @@ export function ChatView(props: ChatViewProps) {
   const runIds = createMemo(() => rowIds().filter((id) => id.endsWith(RUN_SUFFIX)), [], { equals: sameList })
   createEffect(on(runIds, holdPlace, { defer: true }))
   const places = createMemo((before: ReadonlyMap<string, Place>) => placesOf(props.rows(), before), new Map())
+  const older = createMemo(() => movedPart(props.session))
+  const olderAsks = createMemo(() => {
+    const part = older()
+    return part ? itemsOf(part, "ask") : []
+  })
   // The asks' ids by the call they are about.
   const asks = forRows(
     createMemo(
-      () => new Map(itemsOf(props.session, "ask").map((ask) => [ask.toolUseId, ask.id])),
+      () => new Map([...olderAsks(), ...itemsOf(props.session, "ask")].map((ask) => [ask.toolUseId, ask.id])),
       new Map<string, ItemId>(),
       { equals: (a, b) => a.size === b.size && [...b].every(([tool, ask]) => a.get(tool) === ask) },
     ),
@@ -487,8 +502,14 @@ export function ChatView(props: ChatViewProps) {
       equals: (a, b) => a.size === b.size && [...b].every((id) => a.has(id)),
     }),
   )
+  const olderChanges = createMemo(() => {
+    const part = older()
+    return part ? [...todoChanges(part)] : []
+  })
   const changes = forRows(
-    createMemo(() => todoChanges(props.session), undefined, { equals: (a, b) => Bun.deepEquals(a, b) }),
+    createMemo(() => new Map([...olderChanges(), ...todoChanges(props.session)]), undefined, {
+      equals: (a, b) => Bun.deepEquals(a, b),
+    }),
   )
   const waitingAgents = createMemo(
     () =>

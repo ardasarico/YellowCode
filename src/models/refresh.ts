@@ -1,5 +1,5 @@
-// Fills a provider's catalog entry from a short-lived process of its own, when the entry is missing or was listed by
-// another version. Runs on first need (the picker, the subagent tool), never at startup.
+// Fills a provider's catalog entry from a short-lived process of its own, when the entry is missing, was listed by
+// another version, or lacks context windows. Runs on first need (the picker, the subagent tool), never at startup.
 import type { AgentKind } from "../agent/agent.ts"
 import type { AgentKindId } from "../agent/ids.ts"
 import { log } from "../log/log.ts"
@@ -15,25 +15,33 @@ const probes = new Map<AgentKindId, Promise<boolean>>()
 export function ensureCatalog(kind: Probed, cwd = process.cwd(), file = catalogFile()): Promise<boolean> {
   const running = probes.get(kind.id)
   if (running) return running
-  const probe = refresh(kind, cwd, file).finally(() => probes.delete(kind.id))
-  probes.set(kind.id, probe)
-  return probe
+  const check = refresh(kind, cwd, file).finally(() => probes.delete(kind.id))
+  probes.set(kind.id, check)
+  return check
 }
 
 async function refresh(kind: Probed, cwd: string, file: string): Promise<boolean> {
   if (!kind.listModels) return false
   const found = await kind.detect().catch(() => null)
   if (!found?.installed || found.blocked !== null) return false
-  // A list with no models is asked for again: the provider may not have been ready when it was saved.
   const saved = readCatalog(file).providers[kind.id]
-  if (saved?.version === found.version && saved.groups.some((group) => group.models.length > 0)) return true
+  const models = saved?.groups.flatMap((group) => group.models) ?? []
+  // A list with no models is asked for again: the provider may not have been ready when it was saved.
+  if (saved?.version !== found.version || models.length === 0) return probe(kind, found.version, cwd, file)
+  // One a session told may lack context windows. It will do meanwhile.
+  if (!saved.probed && models.some((model) => model.window === null)) void probe(kind, found.version, cwd, file)
+  return true
+}
+
+async function probe(kind: Probed, version: string, cwd: string, file: string): Promise<boolean> {
+  if (!kind.listModels) return false
   let timer: ReturnType<typeof setTimeout> | undefined
   const late = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error("timed out")), PROBE_MS)
   })
   try {
     const groups = await Promise.race([kind.listModels(cwd), late])
-    saveListed(kind.id, found.version, groups, file)
+    saveListed(kind.id, version, groups, file, true)
     log.info(`${kind.id}: models listed`, {
       groups: groups.length,
       models: groups.reduce((sum, group) => sum + group.models.length, 0),

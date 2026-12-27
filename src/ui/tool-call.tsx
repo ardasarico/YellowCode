@@ -62,6 +62,7 @@ export function toolLines(
   // Another call's question is up, and this one has not run yet.
   behind = false,
 ): string[] {
+  if (tool.lineOnly) return []
   const question = tool.toolKind === "question"
   if (ask?.status === "pending") return [question ? "waiting for your answer" : "waiting for your approval"]
   const partly = partlyApplied(tool)

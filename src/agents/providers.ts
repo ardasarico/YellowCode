@@ -219,7 +219,11 @@ function acp(profile: Profile, { cwd, store: shown, files, askFolder }: Provider
       start: async (options, store) => {
         const copied = (window: number) => buildHandoff(store.state, window, cwd, COPIED)
         const agent = await kind.start({ ...options, copy: copied, askFolder })
-        return { agent, hooks: {}, goBack: () => agent.goBack(copied) }
+        const before = (window: number) => {
+          const text = copied(window)
+          return text.moved + text.tools > 0 ? text : null
+        }
+        return { agent, hooks: {}, goBack: () => agent.goBack(before) }
       },
       refusal: () => {
         const gate = profile.gate(cwd)

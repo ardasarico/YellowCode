@@ -49,6 +49,7 @@ export type NewSession = {
   // Called just before the session takes the screen.
   ready?: (next: Live) => void
   // Puts on the new session what it takes over of the mode of the one it replaces, before anything waiting goes out.
+  // Another provider's session that does not take it never gets the screen.
   inherit?: (next: Live) => Promise<Outcome>
 }
 
@@ -268,11 +269,21 @@ export function createSwitch(deps: SwitchDeps) {
   }
 
   // Puts what the session keeps and what was picked meanwhile on the new one, before anything waiting goes out. Gives
-  // the knobs it refused.
-  async function carry(next: Live, gone: () => boolean, inherit: NewSession["inherit"]): Promise<Map<Knob, string>> {
+  // the knobs it refused; null when the session on the screen stays, which the user is told.
+  async function carry(
+    next: Live,
+    gone: () => boolean,
+    inherit: NewSession["inherit"],
+  ): Promise<Map<Knob, string> | null> {
     const refused = new Map<Knob, string>()
     const kept = inherit && (await attempt(inherit, next))
-    if (kept && !kept.ok) refused.set("mode", kept.problem)
+    if (kept && !kept.ok) {
+      if (!gone() && next.runner.kind.id !== deps.live().runner.kind.id) {
+        setControlProblem({ text: kept.problem })
+        return null
+      }
+      refused.set("mode", kept.problem)
+    }
     const done = new Set<Picked>()
     for (;;) {
       const todo = [...picks].find(([, one]) => !done.has(one))

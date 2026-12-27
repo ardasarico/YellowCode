@@ -1,33 +1,60 @@
 import { type Ask, onceOption, appAsk } from "../agent/ask.ts"
-import type { Handoff } from "../session/handoff.ts"
+import type { ModeRow } from "../agent/lists.ts"
+import { type Handoff, moving } from "../session/handoff.ts"
 
-const messages = (count: number) => `${count} ${count === 1 ? "message" : "messages"}`
-
-// "6 messages and 2 images", and whether images stay behind with none going along.
-function moving(handoff: Handoff): { what: string; stay: boolean } {
-  const count = handoff.images.length
-  const images = count === 0 ? "" : ` and ${count} ${count === 1 ? "image" : "images"}`
-  return { what: `${messages(handoff.moved)}${images}`, stay: count === 0 && handoff.unmoved > 0 }
+// What a session of the provider `name` would run without asking that the one on the screen, in the mode `from`, asks
+// about. `mode` is null when the provider did not say which it has.
+export function widerText(name: string, mode: ModeRow | null, from: ModeRow): string {
+  const runs =
+    mode === null
+      ? `YellowCode can't tell what ${name} asks about.`
+      : mode.kind === "bypass"
+        ? `${name} runs every tool without asking.`
+        : `${name} would run in ${mode.label}, which asks less.`
+  return `${runs} You are in ${from.label.toLowerCase()} mode.`
 }
 
-// The chat row in the new session.
-export function movedNote(handoff: Handoff, from: string): string {
-  const left = handoff.leftOut > 0 ? [`${handoff.leftOut} left out`] : []
-  const { what, stay } = moving(handoff)
-  const tools = `${stay ? "images did not move, " : ""}tools went as summaries`
-  return [`Moved ${what} from ${from}`, ...left, tools].join(" · ")
+export type Move = {
+  // Null: there is no chat to take along.
+  handoff: Pick<Handoff, "moved" | "leftOut" | "images" | "unmoved"> | null
+  from: string
+  to: string
+  model: string
+  // See widerText.
+  wider: string | null
+  // What stops with the session that is left.
+  stops: string[]
+  // A message goes out with it.
+  sends: boolean
 }
 
-// Asked before a message on a model of another provider moves the conversation. Esc cancels.
-export function moveAsk(id: string, handoff: Handoff, from: string, to: string, model: string): Ask {
+const listed = (names: string[]) =>
+  names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : (names[0] ?? "")
+
+function chatText({ handoff, from, to }: Move): string {
+  if (!handoff) return ""
   const left = handoff.leftOut > 0 ? ` (${handoff.leftOut} left out)` : ""
   const { what, stay } = moving(handoff)
+  return (
+    `This chat continues in a new ${to} session. It takes ${what} along as text${left}, and tools as summaries. ` +
+    `${stay ? "Images do not move. " : ""}The ${from} session stays in /resume.`
+  )
+}
+
+// Asked before a switch to a model of another provider that moves the conversation with a message, runs more without
+// asking, or stops something. Esc stays.
+export function moveAsk(id: string, move: Move): Ask {
+  const { from, to, model, wider, stops } = move
+  const stopped = stops.length > 0 ? `This stops ${listed(stops)}.` : ""
   return appAsk("switch", {
     id: `move-${id}`,
     title: `Switch to ${model} · ${to}`,
-    target:
-      `This chat continues in a new ${to} session. It takes ${what} along as text${left}, and tools as summaries. ` +
-      `${stay ? "Images do not move. " : ""}The ${from} session stays in /resume.`,
-    options: [onceOption("switch", "allow", "Switch and send"), onceOption("cancel", "deny", "Cancel")],
+    target: [wider, stopped, chatText(move)].filter(Boolean).join(" "),
+    options: wider
+      ? [onceOption("cancel", "deny", `Stay on ${from}`), onceOption("switch", "allow", "Switch anyway")]
+      : [
+          onceOption("switch", "allow", move.sends ? "Switch and send" : "Switch"),
+          onceOption("cancel", "deny", "Cancel"),
+        ],
   })
 }

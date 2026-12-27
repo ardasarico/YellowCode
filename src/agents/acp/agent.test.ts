@@ -514,6 +514,13 @@ test("a rewind on Copilot goes on in a new session, with the conversation as tex
   expect(run.texts().at(-1)).toBe("THE CONVERSATION\n\nthree")
   expect(events.flatMap((one) => (one.type === "user" ? [one.text] : [])).at(-1)).toBe("three")
   expect(notices(events).join()).toContain("this chat continues in a new one")
+  // The text has all that came before, so nothing of the message it went ahead of goes along again.
+  run.end(2)
+  await settle()
+  await agent.cut("three")
+  expect(await agent.goBack(copy)).toMatchObject({ ok: true })
+  await agent.send(promptOf("four"))
+  expect(run.texts().at(-1)).toBe("THE CONVERSATION\n\nfour")
   await agent.close()
 })
 

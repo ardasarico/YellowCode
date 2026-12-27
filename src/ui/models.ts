@@ -4,7 +4,6 @@ import { createEffect, createMemo, createSignal, on } from "solid-js"
 import type { AgentKindId, ModelRef, Outcome, EffortId } from "../agent/ids.ts"
 import type { ModelRow } from "../agent/lists.ts"
 import type { Definition } from "../subagents/definitions.ts"
-import type { Handoff } from "../session/handoff.ts"
 import type { Submission } from "./completion.ts"
 import {
   type PickerGroup,
@@ -36,13 +35,18 @@ export type ModelSource = {
   agents: () => Pick<Definition, "name" | "description">[]
   // How many agents are defined, those without a usable model included.
   defined: () => number
-  // The conversation as text for a new session on the model, or why it cannot go there.
-  carry: (provider: AgentKindId, model: ModelRef) => { ok: true; handoff: Handoff } | { ok: false; problem: string }
-  // Asks before a message moves the conversation; true when the user lets it.
-  confirm: (provider: AgentKindId, model: ModelRef, handoff: Handoff) => Promise<boolean>
-  // A new session of the provider on the model takes the screen, with `handoff` ahead of its next message; `first` goes
-  // to it once it runs, or back to the prompt.
-  start: (provider: AgentKindId, model: ModelRef, first: Submission | null, handoff: Handoff | null) => void
+  // True while the session can't be left, as a turn runs; the user is told.
+  busy: (provider: AgentKindId) => boolean
+  // Asks what a switch to the model has to ask; null when the session stays, which the user knows by then. `sends`: a
+  // message goes along. `talked`: the user sent this session something. `wider` goes to `start`.
+  agree: (
+    provider: AgentKindId,
+    model: ModelRef,
+    how: { sends: boolean; talked: boolean },
+  ) => Promise<{ wider: boolean } | null>
+  // A new session of the provider on the model takes the screen, with the conversation ahead of its next message;
+  // `first` goes to it once it runs, or back to the prompt. `wider`: it may run in a mode that asks less.
+  start: (provider: AgentKindId, model: ModelRef, first: Submission | null, how: { wider: boolean }) => void
 }
 
 const MENTION_MODELS = 6
@@ -189,7 +193,9 @@ export function useModels(
     return id === null ? null : { provider: props.agent.id, id }
   }
   // A model of the running provider switches in place; another provider's starts a new session on it, which the
-  // conversation moves to as text. A message sent on a pending choice asks first.
+  // conversation moves to as text. A message sent on a pending choice asks first, and stays in the prompt while the
+  // switch is not on.
+  const [choosing, setChoosing] = createSignal(false)
   const chooseModel = (model: PickerModel, first: Submission | null = null): boolean => {
     if (model.provider === props.agent.id) {
       setPending(null)
@@ -197,28 +203,17 @@ export function useModels(
       return true
     }
     const models = props.models
-    if (!models) return false
-    const start = (handoff: Handoff | null) => {
-      setPending(null)
-      models.start(model.provider, model.ref, first, handoff)
-    }
-    if (!deps.sent()) {
-      start(null)
-      return true
-    }
-    const carried = models.carry(model.provider, model.ref)
-    if (!carried.ok) {
-      setControlProblem({ text: carried.problem })
-      return false
-    }
-    if (!first) {
-      start(carried.handoff)
-      return true
-    }
-    void models.confirm(model.provider, model.ref, carried.handoff).then((yes) => {
-      if (yes) start(carried.handoff)
-      else deps.refill(first.draft)
-    })
+    if (!models || choosing() || models.busy(model.provider)) return false
+    setChoosing(true)
+    void models
+      .agree(model.provider, model.ref, { sends: first !== null, talked: deps.sent() })
+      .finally(() => setChoosing(false))
+      .then((agreed) => {
+        if (agreed) {
+          setPending(null)
+          models.start(model.provider, model.ref, first, agreed)
+        } else if (first) deps.refill(first.draft)
+      })
     return true
   }
   // Another provider's model waits as the pending choice until a message is sent.
@@ -231,7 +226,10 @@ export function useModels(
     if (next.provider === props.agent.id) {
       setPending(null)
       toModel(pickModel(next.id))
-    } else setPending(next)
+    } else {
+      setPending(next)
+      void props.models?.ensure(next.provider)
+    }
   }
   // The provider the next message goes to.
   const nextAgent = (): { id: AgentKindId; name: string; shortName?: string | undefined } => {
@@ -280,6 +278,8 @@ export function useModels(
     known: () => modelGroups(readCatalogs()),
     list: listCatalogs,
     choose: chooseModel,
+    // A switch to another provider is being prepared, or asked about.
+    choosing,
     step: stepModel,
     efforts,
     levels,

@@ -14,6 +14,10 @@ const WIDEST: Record<Permissions, ModeKind> = { "read-only": "readonly", edits: 
 // A parent mode of unknown width counts as the narrowest.
 const rank = (kind: ModeKind) => Math.max(ORDER.indexOf(kind), 0)
 
+const width = ({ kind }: ModeRow) => (ORDER.includes(kind) ? rank(kind) : ORDER.length)
+// The narrowest first; one of unknown width comes last.
+export const byWidth = (rows: readonly ModeRow[]): ModeRow[] => rows.toSorted((a, b) => width(a) - width(b))
+
 export const narrower = (mode: ModeKind, than: ModeKind) => rank(mode) < rank(than)
 
 // Codex has nothing between Plan and Default. Its Plan makes no change at all, while its Read Only asks before one, so

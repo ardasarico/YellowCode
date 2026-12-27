@@ -8,8 +8,9 @@ import type { Draft } from "../input/draft.ts"
 import { withOwnCommands } from "../input/commands.ts"
 import type { InputProvider } from "../input/provider.ts"
 import { createSharedMcp } from "../mcp/handover.ts"
-import { moveAsk } from "../models/move.ts"
-import { buildHandoff } from "../session/handoff.ts"
+import type { ModeRow } from "../agent/lists.ts"
+import { conversationMarkdown } from "../session/export.ts"
+import { splitHandoff } from "../session/handoff.ts"
 import { isFavorite, toggleFavorite, initSettings } from "../settings/settings.ts"
 import { memoryCaps, memoryKind } from "../agent/memory-kind.ts"
 import { follow } from "../session/follow.ts"
@@ -20,6 +21,9 @@ import { startTheme } from "../theme/theme.ts"
 import { agentColor } from "../ui/agent-color.ts"
 import { App } from "../ui/app.tsx"
 import type { Live, Runner } from "./live.ts"
+import { createAppAsks } from "./app-asks.ts"
+import { createKnobs } from "./knobs.ts"
+import { createModelSource } from "./model-source.ts"
 import { createSends } from "./send.ts"
 import { createSwitch } from "./switch.ts"
 import type { ModelSource } from "../ui/models.ts"
@@ -87,7 +91,7 @@ afterEach(() => destroy())
 beforeAll(() => initSettings({ ...DEFAULT_SETTINGS, notifications: "off" }))
 
 // The real App on fake agents, whose starts wait for the test.
-async function app() {
+async function app(modes: Record<string, ModeRow[]> = {}) {
   const agents: Fake[] = []
   const starts: Start[] = []
   const discarded: string[] = []
@@ -171,30 +175,52 @@ async function app() {
   })
   const draft: { current: Draft | undefined } = { current: undefined }
 
-  const answers: (() => void)[] = []
   const big = { provider: null, id: "big" }
+  const three = { ...runner("Three"), kind: { ...memoryKind("Three", "Three").kind } }
+  const runners = [one, two, three]
+  const asks = createAppAsks()
+  const knobs = createKnobs({
+    cwd: "/",
+    live: () => live,
+    switcher: () => switcher,
+    named: false,
+    modesOf: (id) => Promise.resolve(modes[id] ?? []),
+  })
   const models: ModelSource = {
-    added: () => [one, two].map(({ kind }) => ({ id: kind.id, name: kind.name })),
+    ...createModelSource({
+      cwd: "/",
+      live: () => live,
+      asks,
+      switcher,
+      sends,
+      knobs,
+      runnerById: (id) => runners.find(({ kind }) => kind.id === id),
+      nameOf: (id) => id,
+      added: () => runners.map(({ kind }) => ({ id: kind.id, name: kind.name })),
+      ensure: () => Promise.resolve(),
+      definitions: () => [],
+      whole: () => Promise.resolve(),
+    }),
     listed: (id) =>
       id === "Two"
         ? [{ ref: big, label: "Big", note: "", resolves: null, efforts: [], images: true, window: null }]
         : [],
-    ensure: () => Promise.resolve(),
-    agents: () => [],
-    defined: () => 0,
-    carry: () => ({ ok: true, handoff: buildHandoff(live.store.state, 100_000, "/") }),
-    confirm(_, __, handoff) {
-      const { store } = live
-      const ask = moveAsk("1", handoff, "One", "Two", "Big")
-      store.event({ type: "ask.open", ask, at: 0 })
-      return new Promise((resolve) => {
-        answers.push(() => {
-          store.event({ type: "ask.close", id: ask.id, outcome: { status: "allowed" }, at: 0 })
-          resolve(true)
-        })
-      })
-    },
-    start: (_, model, first) => void switcher.startNew(two, { waits: "switch", model, first }),
+  }
+  const pending = () =>
+    Object.values(live.store.state.byId).find((item) => item.kind === "ask" && item.status === "pending")
+  const answer = async (option: string) => {
+    const ask = pending()
+    if (ask?.kind !== "ask") throw new Error("nothing is asked")
+    asks.answer(ask.requestId, { type: "option", option, note: null })
+    await settle()
+  }
+  // As /model does.
+  const move = async (to: string, talked = true) => {
+    const agreed = await models.agree(to, big, { sends: false, talked })
+    if (agreed) models.start(to, big, null, agreed)
+    await settle()
+    await starts.at(-1)?.ok()
+    return agreed
   }
 
   const setup = await testRender(
@@ -269,7 +295,10 @@ async function app() {
     spans: () => setup.captureSpans().lines.flatMap((line) => line.spans),
     texts,
     pickOther,
-    answers,
+    answer,
+    move,
+    models,
+    live: () => live,
   }
 }
 
@@ -374,15 +403,15 @@ test("the message that switches the provider goes out before the ones typed sinc
 })
 
 test("a message that moves the conversation leaves the prompt as it goes out", async () => {
-  const { starts, enter, screen, texts, pickOther, answers } = await app()
+  const { agents, starts, enter, screen, texts, pickOther, answer } = await app()
   await enter("one")
   await pickOther()
   await enter("two")
   expect(await screen()).toContain("Switch and send")
-  answers[0]?.()
-  await settle()
+  await answer("switch")
   await starts[0]?.ok()
   expect(texts()).toEqual([["one"], ["two"]])
+  expect(agents[1]?.sent[0]?.context).toContain("one")
   expect(await screen()).toContain("❯ Message Two")
 })
 
@@ -533,4 +562,96 @@ test("a copy from an earlier prompt has only what came before it, and the origin
   await starts[3]?.ok()
   await settle()
   expect(copied).toEqual(["s1", "s2", "s4"])
+})
+
+test("over several switches the whole chat goes along once, and shows above the session it moved to", async () => {
+  const { agents, enter, move, screen, live } = await app()
+  await enter("the cat is Tekir")
+  await move("Two")
+  await enter("the dog is Boncuk")
+  await move("Three")
+  // Nothing is said here, so it leaves no mark.
+  await move("One", false)
+  await enter("who are they")
+  const context = agents[3]?.sent[0]?.context ?? ""
+  for (const part of ["the cat is Tekir", "the dog is Boncuk", "One → Two · 2 messages moved"])
+    expect(context.split(part)).toHaveLength(2)
+  expect(context).not.toContain("Three → One")
+  const shown = await screen()
+  for (const part of ["the cat is Tekir", "One → Two · 2 messages moved", "the dog is Boncuk", "who are they"])
+    expect(shown).toContain(part)
+  const { state } = live().store
+  expect(state.items.filter((id) => state.byId[id]?.kind === "user")).toHaveLength(1)
+  const file = conversationMarkdown(state, { title: "T", model: "", cwd: "/", date: new Date(), agent: "One" })
+  expect(file.indexOf("Tekir")).toBeLessThan(file.indexOf("## Two"))
+  expect(file.indexOf("## Two")).toBeLessThan(file.indexOf("who are they"))
+
+  // Read back from the provider's file.
+  const again = createSession()
+  const text = `${context}\n\nwho are they`
+  again.event({ type: "user", prompt: "p", text, images: [], to: null, history: true, cutPoint: true, at: 0 })
+  const read = (again.state.moved ?? []).flatMap((id) => {
+    const item = again.state.byId[id]
+    return item?.kind === "user" || item?.kind === "system" ? [item.text] : []
+  })
+  expect(read).toEqual([
+    "the cat is Tekir",
+    "One → Two · 2 messages moved",
+    "the dog is Boncuk",
+    "Two → One · 4 messages moved",
+  ])
+  expect(again.state.items).toHaveLength(1)
+  expect(splitHandoff(text).text).toBe("who are they")
+})
+
+const mode = (id: string, kind: ModeRow["kind"]): ModeRow => ({
+  id,
+  label: id,
+  description: "",
+  kind,
+  cycle: true,
+  available: true,
+  group: null,
+})
+
+test("a provider that would ask less gets the chat only on a yes, and staying keeps the message", async () => {
+  const { agents, starts, enter, screen, pickOther, answer, models, live } = await app({
+    Two: [mode("no-approvals", "bypass")],
+  })
+  live().store.event({ type: "lists", lists: { modes: [mode("plan", "plan")] }, at: 0 })
+  live().store.event({ type: "mode", mode: "plan", at: 0 })
+  const picked = models.agree("Two", { provider: null, id: "big" }, { sends: false, talked: false })
+  await settle()
+  const shown = await screen()
+  expect(shown).toContain("Two runs every tool without asking. You are in")
+  expect(shown.indexOf("Stay on One")).toBeLessThan(shown.indexOf("Switch anyway"))
+  await answer("cancel")
+  expect(await picked).toBeNull()
+  await pickOther()
+  await enter("change the files")
+  await answer("cancel")
+  expect(await screen()).toMatch(/❯ change the files/)
+  expect(starts).toHaveLength(0)
+  // Even when nobody asked, one that cannot keep the mode never takes the screen.
+  models.start("Two", { provider: null, id: "big" }, null, { wider: false })
+  await settle()
+  await starts[0]?.ok()
+  expect(live().runner.kind.name).toBe("One")
+  expect(agents[1]?.closed).toBe(true)
+  expect(await screen()).toContain("can't start Two in plan mode")
+})
+
+test("a switch says which `!` command it stops, and one during a turn is refused before any question", async () => {
+  const { agents, starts, sends, enter, screen, answer, models } = await app()
+  await enter("!sleep 30")
+  const big = { provider: null, id: "big" }
+  const agreed = models.agree("Two", big, { sends: false, talked: false })
+  await settle()
+  expect(await screen()).toContain("This stops the running ! command.")
+  await answer("cancel")
+  expect(await agreed).toBeNull()
+  await sends.stopShells()
+  agents[0]?.store.event({ type: "turn.step", prompts: [], at: 0 })
+  expect(models.busy("Two")).toBe(true)
+  expect(starts).toHaveLength(0)
 })

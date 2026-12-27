@@ -108,7 +108,7 @@ const FOLDED_KINDS = new Set<ToolKind>(["shell", "read", "search"])
 
 function foldable(session: Session, asks: Map<string, Ask>, tool: ToolCall): boolean {
   if (!FOLDED_KINDS.has(tool.toolKind) || (tool.status !== "done" && tool.status !== "error")) return false
-  if (tool.local || tool.images.length > 0) return false
+  if (tool.local || tool.lineOnly || tool.images.length > 0) return false
   if (isBackgroundShell(tool, session.tasks[tool.taskId ?? ""] ?? null)) return false
   const ask = asks.get(tool.id)
   return ask ? ask.status === "allowed" || ask.status === "answered" : !refused(tool)

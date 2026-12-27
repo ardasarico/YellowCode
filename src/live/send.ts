@@ -123,6 +123,8 @@ export function createSends(deps: SendDeps) {
     const { store: session } = target
     const command = message.to === null ? commandOf(message.text, session.lists().commands) : null
     const delivery = message.delivery === "queue" && target.agent.caps.queue ? "queue" : "steer"
+    // A /clear takes the moved chat with it.
+    if (carrying?.store === session && !session.state.moved) carrying = null
     const carried =
       carrying?.store === session && message.to === null && !message.text.startsWith("/") ? carrying : null
     if (carried) carrying = null
@@ -155,7 +157,8 @@ export function createSends(deps: SendDeps) {
     // What goes out ahead of the text would be lost with it.
     if (!startsTurn && kept.length === 0 && carried === null) withdrawable.set(uuid, { session, shells })
     const show = target.runner.show ?? showEarly
-    show(session, prompt)
+    // The images that moved show with the messages they came from.
+    show(session, { ...prompt, images: message.images })
     const capture = deps.capture()
     const ready = capture?.before(uuid, target.agent.session.id || null, session)
     const unsent = () => {

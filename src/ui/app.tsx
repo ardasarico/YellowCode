@@ -62,7 +62,8 @@ import { skillUses } from "../session/skills.ts"
 import { foregroundTasks, runningShellCount, shellNodeId, shellTasks } from "../session/shells.ts"
 import type { PushedLists } from "../session/session.ts"
 import { type OneShot, type SessionTitle } from "../session/titler.ts"
-import type { Ask, ChatImage, Session, SessionInfo, UserMessage } from "../session/types.ts"
+import type { Ask, ChatImage, ItemId, Session, SessionInfo, UserMessage } from "../session/types.ts"
+import { isMoved, movedPart } from "../session/moved.ts"
 import { forRows, forWalk, itemsOf } from "../session/walk.ts"
 import { setTheme, theme } from "../theme/theme.ts"
 import { AgentPanel, childWord, panelNodes, shownNodes } from "./agents/agent-panel.tsx"
@@ -169,6 +170,7 @@ import { sessionReport } from "./session-report.ts"
 import { useSideQuestion } from "./side-question.ts"
 
 const QUIT_WINDOW = 2000
+const NO_CONTEXT = { used: 0, window: null }
 // Past this the rewind dialog opens without what the snapshots know.
 const PREVIEW_MS = 1000
 const NOTE_MS = 4000
@@ -483,6 +485,7 @@ export function App(props: AppProps) {
   const welcome = createMemo(
     () =>
       props.session.conversation === 0 &&
+      props.session.moved === undefined &&
       props.session.items.every((id) => {
         const item = props.session.byId[id]
         if (item?.kind === "ask") return item.status !== "pending" && startQuestion(item.requestId)
@@ -854,9 +857,12 @@ export function App(props: AppProps) {
   // Without images it stays empty.
   const imageCounts = forRows(
     createMemo((before: Map<string, number>) => {
-      const images = new Map(itemsOf(props.session, "user").map((item) => [item.id, item.images.length]))
+      const older = movedPart(props.session)
+      const users = [...(older ? itemsOf(older, "user") : []), ...itemsOf(props.session, "user")]
+      const images = new Map(users.map((item) => [item.id, item.images.length]))
       if (before.size === 0 && ![...images.values()].some((count) => count > 0)) return before
-      const now = imagesBefore(forWalk(props.session).items, (id) => images.get(id) ?? 0)
+      const counts = (items: ItemId[]) => imagesBefore(items, (id) => images.get(id) ?? 0)
+      const now = new Map([...counts(older?.items ?? []), ...counts(forWalk(props.session).items)])
       if (before.size === 0) return now
       for (const [id, count] of now) if ((before.get(id) ?? count) !== count) return now
       for (const [id, count] of now) before.set(id, count)
@@ -939,7 +945,8 @@ export function App(props: AppProps) {
   // The image a `[Image N]` mention points at: image N of the latest user message before it that has one.
   const mentionedImages = (itemId: string, n: number) => {
     if (n < 1) return null
-    const before = props.session.items.slice(0, props.session.items.indexOf(itemId))
+    const items = isMoved(itemId) ? (props.session.moved ?? []) : props.session.items
+    const before = items.slice(0, items.indexOf(itemId))
     for (const id of before.toReversed()) {
       const item = props.session.byId[id]
       if (item?.kind === "user" && item.images.length >= n) return { images: item.images, index: n - 1 }
@@ -1391,7 +1398,10 @@ export function App(props: AppProps) {
     setRewindArmed(false)
     const rewind = props.rewind
     const prompts = shownItems().some((id) => props.session.byId[id]?.kind === "user")
-    if (rewind && !prompts) return waitNotice("Nothing to rewind")
+    if (rewind && !prompts)
+      return waitNotice(
+        props.session.moved ? "Nothing to rewind yet · what moved here can't be rewound" : "Nothing to rewind",
+      )
     if (!rewind || pending() || previewing || dialog() !== null) return
     // While the agent works the list still opens; only rewinding waits.
     if (busy() || rewind.working?.() || !canRewind()) {
@@ -1881,7 +1891,7 @@ export function App(props: AppProps) {
   }
 
   const submit = ({ text, images, draft, now = false, checked = false }: Submission): boolean => {
-    if (!checked && rushedSubmit()) return false
+    if (models.choosing() || (!checked && rushedSubmit())) return false
     if (atMods) {
       waitNotice("A mod is still checking your last message")
       return false
@@ -2556,7 +2566,8 @@ export function App(props: AppProps) {
               width={chatWidth()}
               notice={notice()}
               newLines={newLines()}
-              context={props.session.usage.context}
+              // The next message goes to another provider, which has none of it yet.
+              context={models.pending() ? NO_CONTEXT : props.session.usage.context}
               ask={askView() ?? sideView() ?? findView()}
               history={history}
               onListOpen={setListOpen}
@@ -2841,6 +2852,7 @@ export function App(props: AppProps) {
           return (
             <RewindDialog
               agent={called()}
+              moved={props.session.moved !== undefined}
               points={points}
               dryRun={open().extras?.dryRun}
               late={late}

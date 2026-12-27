@@ -14,6 +14,8 @@ const WIDTH = 72
 // Files listed by name before a rewind that loses them; the rest are counted.
 const MAX_LOST = 8
 
+const MOVED = "The chat before this moved here and can't be rewound"
+
 const flat = (text: string) => printable(text).replace(/\s+/g, " ").trim()
 
 export type RewindLook = {
@@ -33,6 +35,8 @@ export function RewindDialog(
   props: RewindLook & {
     // What the chat calls the agent in short texts.
     agent: string
+    // The chat above the oldest prompt moved here from another provider.
+    moved?: boolean
     // What the snapshots know, when it came too late for the dialog to open with it.
     late?: Promise<RewindLook | null>
     // Resolves once the rewind is done, or with what it would do when it loses work not in `seen`; then it stays open.
@@ -261,9 +265,12 @@ export function RewindDialog(
       : [
           {
             title: "",
-            rows: shown
-              .toReversed()
-              .map((point) => ({ id: point.userId, label: cut(flat(point.text) || "(image)", inner() - 2) })),
+            rows: [
+              ...shown
+                .toReversed()
+                .map((point) => ({ id: point.userId, label: cut(flat(point.text) || "(image)", inner() - 2) })),
+              ...(props.moved ? [muted("moved", cut(MOVED, inner()))] : []),
+            ],
           },
         ]
   }

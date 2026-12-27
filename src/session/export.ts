@@ -1,7 +1,8 @@
 import { existsSync } from "node:fs"
 import { resolve } from "node:path"
+import { movedPart } from "./moved.ts"
 import { patchCounts, shownItems } from "./rewind.ts"
-import type { Hunk, Session, ToolCall } from "./types.ts"
+import type { Hunk, ItemId, Session, ToolCall } from "./types.ts"
 
 function changeCounts(patch: Hunk[]): string {
   const { plus, minus } = patchCounts(patch)
@@ -50,7 +51,7 @@ function toolLine(tool: ToolCall, cwd: string, answered: boolean): string {
 
 // The shown conversation as Markdown: the user's messages, the agent's replies and one line per tool call. Thinking,
 // quiet lines and tool output stay out, except the output of the user's `!` commands and the last lines of a failed
-// call.
+// call. What moved here from another provider comes first, under that one's name.
 export function conversationMarkdown(
   session: Session,
   meta: { title: string; model: string; cwd: string; date: Date; agent: string },
@@ -58,41 +59,57 @@ export function conversationMarkdown(
   const { title, model, cwd, date, agent } = meta
   const day = date.toISOString().slice(0, 10)
   const parts = [`# ${title}`, `Exported from YellowCode on ${day}${model ? ` · ${model}` : ""}`]
-  let speaker: "you" | "claude" | null = null
+  let speaker: string | null = null
   let tools: string[] = []
   const flushTools = () => {
     if (tools.length > 0) parts.push(tools.join("\n"))
     tools = []
   }
-  const say = (who: "you" | "claude") => {
+  const say = (who: string) => {
     flushTools()
-    if (speaker !== who) parts.push(who === "you" ? "## You" : `## ${agent}`)
+    if (speaker !== who) parts.push(`## ${who}`)
     speaker = who
   }
-  // A call's last ask decides: one asked again leaves its earlier ask cancelled.
-  const answers = new Map(
-    session.items.flatMap((id) => {
-      const item = session.byId[id]
-      return item?.kind === "ask" ? [[item.toolUseId, item.status] as const] : []
-    }),
-  )
-  for (const id of shownItems(session.items, session.rewound)) {
-    const item = session.byId[id]
-    if (item?.kind === "user") {
-      say("you")
-      parts.push(item.to ? `To @${item.to.name}: ${item.text}` : item.text)
-    } else if (item?.kind === "text" && !item.quiet && item.markdown.trim()) {
-      say("claude")
-      parts.push(item.markdown.trim())
-    } else if (item?.kind === "tool" && item.local) {
-      say("you")
-      parts.push(shellPart(item))
-    } else if (item?.kind === "tool" && !item.quiet) {
-      if (speaker !== "claude") say("claude")
-      const answer = answers.get(item.id)
-      tools.push(toolLine(item, cwd, answer !== "denied" && answer !== "cancelled"))
+  const write = ({ items, byId, rewound }: Session, ids: ItemId[], replies: string) => {
+    // A call's last ask decides: one asked again leaves its earlier ask cancelled.
+    const answers = new Map(
+      items.flatMap((id) => {
+        const item = byId[id]
+        return item?.kind === "ask" ? [[item.toolUseId, item.status] as const] : []
+      }),
+    )
+    for (const id of shownItems(ids, rewound)) {
+      const item = byId[id]
+      if (item?.kind === "user") {
+        say("You")
+        parts.push(item.to ? `To @${item.to.name}: ${item.text}` : item.text)
+      } else if (item?.kind === "text" && !item.quiet && item.markdown.trim()) {
+        say(replies)
+        parts.push(item.markdown.trim())
+      } else if (item?.kind === "tool" && item.local) {
+        say("You")
+        parts.push(shellPart(item))
+      } else if (item?.kind === "tool" && !item.quiet) {
+        if (speaker !== replies) say(replies)
+        const answer = answers.get(item.id)
+        tools.push(toolLine(item, cwd, answer !== "denied" && answer !== "cancelled"))
+      } else if (item?.kind === "system" && item.moved) {
+        flushTools()
+        parts.push(`*${item.text}*`)
+        speaker = null
+      }
     }
   }
+  const older = movedPart(session)
+  let from = 0
+  older?.items.forEach((id, at) => {
+    const item = older.byId[id]
+    if (item?.kind !== "system" || !item.moved || item.moved.left !== undefined) return
+    write(older, older.items.slice(from, at + 1), item.moved.from || agent)
+    from = at + 1
+  })
+  if (older) write(older, older.items.slice(from), agent)
+  write(session, session.items, agent)
   flushTools()
   return `${parts.join("\n\n")}\n`
 }

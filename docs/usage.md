@@ -558,17 +558,23 @@ the chat moves there as text with your next message:
   and neither do those of a resumed session that YellowCode no longer has.
 - When the chat is too long for the new model, the oldest messages are left out. The first one stays.
 
-A session in a mode that changes nothing, plan or read only, stays in one on the new provider. Where YellowCode can't
-start it in such a mode, it says so and your message stays in the prompt. `/clear` keeps the model, effort and
-permission mode of the session it clears. With Claude Code and opencode, `/new` does the same but starts in the
-Permission mode chosen in `/settings`, where one is.
+The whole chat moves each time, however often you switch. The messages that moved stay on the screen above a line such as
+`Claude Code → Codex · 12 messages moved`, and Ctrl+F and `/export` cover them. They are not part of the new session's
+turns: `/rewind` can't go back above that line, and `/diff` starts there. When you resume the session later, the older
+part comes back as the text that moved: messages whole, tools as one line each.
+
+A session in plan, read only or manual mode stays in one that asks as much on the new provider. When the provider has
+none, as with Pi, YellowCode asks first, and your message stays in the prompt if you stay. It also asks when the switch
+stops something: a running `!` command, background shells or subagents.
+
+`/clear` keeps the model, effort and permission mode of the session it clears. With Claude Code and opencode, `/new`
+does the same but starts in the Permission mode chosen in `/settings`, where one is.
 
 The old session stays in `/resume`. When Shift+← or Shift+→ lands on another provider's model, the prompt shows it and
 nothing switches yet. If the chat already has messages, YellowCode asks before it sends yours, says what will move, and
 switches only on Switch and send.
 
-YellowCode can't move a chat to a model whose context window it does not know. It says so when you pick one, and the
-session stays where it is. You can still start a new chat on it. [How it
+For a model whose context window YellowCode does not know, it moves what fits in 128,000 tokens. [How it
 works](how-it-works.md#models-of-other-providers) says where the windows come from.
 
 ## Shared MCP servers

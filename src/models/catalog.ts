@@ -31,11 +31,17 @@ const group = z.object({
   models: z.array(row),
 })
 
-const listed = z.object({ version: z.string(), at: z.number(), groups: z.array(group) })
+const listed = z.object({
+  version: z.string(),
+  at: z.number(),
+  groups: z.array(group),
+  probed: z.boolean().optional(),
+})
 
 const catalog = z.object({ version: z.literal(1), providers: z.record(z.string(), listed) })
 
-export type Listed = { version: string; at: number; groups: ModelGroup[] }
+// `probed`: this version was asked for its list on its own, which tells more windows than a session's list does.
+export type Listed = { version: string; at: number; groups: ModelGroup[]; probed?: boolean | undefined }
 export type Catalog = { version: 1; providers: Record<AgentKindId, Listed> }
 
 export const catalogFile = () => homePath("models.json")
@@ -70,8 +76,16 @@ export function writeCatalog(value: Catalog, file = catalogFile()): void {
 const sameRef = (a: ModelRow, b: ModelRow) => a.ref.provider === b.ref.provider && a.ref.id === b.ref.id
 
 // A provider's new list replaces its old one; a window learned before stays on a row whose new list has none.
-export function saveListed(provider: AgentKindId, version: string, groups: ModelGroup[], file = catalogFile()): void {
+export function saveListed(
+  provider: AgentKindId,
+  version: string,
+  groups: ModelGroup[],
+  file = catalogFile(),
+  probe = false,
+): void {
   const now = structuredClone(readCatalog(file))
+  const before = now.providers[provider]
+  const probed = probe || (before?.version === version && before.probed === true)
   const known = now.providers[provider]?.groups.flatMap((one) => one.models) ?? []
   const kept = groups.map((one) => ({
     ...one,
@@ -79,7 +93,7 @@ export function saveListed(provider: AgentKindId, version: string, groups: Model
       model.window === null ? { ...model, window: known.find((old) => sameRef(old, model))?.window ?? null } : model,
     ),
   }))
-  now.providers[provider] = { version, at: Date.now(), groups: kept }
+  now.providers[provider] = { version, at: Date.now(), groups: kept, ...(probed && { probed }) }
   writeCatalog(now, file)
 }
 

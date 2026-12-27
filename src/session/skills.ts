@@ -1,4 +1,5 @@
 import type { SkillRow } from "../agent/lists.ts"
+import { isMoved } from "./moved.ts"
 import type { Session } from "./types.ts"
 
 export const SKILL_GROUPS: [SkillRow["group"], string][] = [
@@ -44,6 +45,7 @@ export function skillUses(session: Session, skills: SkillRow[]): Map<string, num
     if (id) uses.set(id, (uses.get(id) ?? 0) + 1)
   }
   for (const item of Object.values(session.byId)) {
+    if (isMoved(item.id)) continue
     if (item.kind === "tool" && item.toolKind === "skill") {
       const input = item.input
       const name = typeof input === "object" && input !== null && "skill" in input ? input.skill : undefined
