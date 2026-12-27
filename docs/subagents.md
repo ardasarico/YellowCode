@@ -59,8 +59,8 @@ Every provider's session gets the tools to run subagents but Pi's, and Pi can ru
 - At most 6 run at once by default; more wait for a free slot. Subagents at once in `/settings` changes the number,
   from 1 to 10.
 - Ctrl+T shows them in the agent panel, where you can follow one. There `m` sends it a message, `x` stops it (in its
-  own view) and `c` closes it. After an `x` your agent is told that you stopped it. A message still waiting for the
-  subagent is not sent; its view shows the text.
+  own view) and `c` closes it. The answer to your message goes to your agent too, with what you wrote. After an `x` your
+  agent is told that you stopped it. A message still waiting for the subagent is not sent; its view shows the text.
 - `/fork` ends your session's subagents. When some still work, you are asked first, and the copy says which were stopped.
 
 A subagent gets none of your session's own tools: no subagents of its own, no other sessions and no mod tools.

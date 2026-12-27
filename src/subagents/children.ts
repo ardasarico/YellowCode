@@ -54,6 +54,8 @@ export type ChildResult = {
   stopped?: string
   ended?: string[]
   by?: Stopper
+  // What the user wrote to the child themselves, which this answers.
+  wrote?: string[]
 }
 
 export type Stopper = "user" | "agent"
@@ -109,6 +111,8 @@ type Allowed = { mode: ModeRow; asks: boolean; parent: ModeKind }
 // A prompt that went out and whose turn has not ended.
 type Out = {
   id: string
+  // What of it the user wrote to the child.
+  wrote: string[]
   // The provider took it in, so the next turn that ends is its turn.
   taken: boolean
   // How a turn ended that came before the provider took it in, most likely one the child began itself.
@@ -137,6 +141,8 @@ type Run = {
   options: StartOptions
   // The prompt that waits for a free slot, or for the child to be ready for it.
   pending: string | null
+  // What of it the user wrote to the child themselves.
+  wrote: string[]
   // The instructions, for a provider that takes none at start.
   preface: string | null
   // Where the turn's items begin in the store.
@@ -576,9 +582,10 @@ export function createChildren(options: ChildrenOptions) {
       context: null,
       shells: [],
     }
-    Object.assign(run, { pending: null, preface: null, halted: false, itself: false })
+    const { wrote } = run
+    Object.assign(run, { pending: null, wrote: [], preface: null, halted: false, itself: false })
     run.mark = child.store.state.items.length
-    run.prompt = { id: prompt.id, taken: false, ended: null }
+    run.prompt = { id: prompt.id, wrote, taken: false, ended: null }
     if (run.launcher.show) run.launcher.show(child.store, prompt)
     else showEarly(child.store, prompt)
     const go = () => agent.send(prompt)
@@ -589,6 +596,7 @@ export function createChildren(options: ChildrenOptions) {
 
   // What the child did for the prompt that is out, once it took it in.
   const done = ({ child, run }: Entry) => ({
+    ...(run.prompt && run.prompt.wrote.length > 0 && { wrote: run.prompt.wrote }),
     text: run.prompt?.taken ? lastText(child.store, run.mark) : "",
     files: run.prompt?.taken ? changedFiles(child.store, run.mark) : [],
     durationMs: child.state === "running" ? (child.endedAt ?? 0) - (child.startedAt ?? 0) : 0,
@@ -621,10 +629,12 @@ export function createChildren(options: ChildrenOptions) {
   function hold(entry: Entry, problem: string): void {
     const { child, run } = entry
     tellStopped(entry)
+    const { wrote } = run
     run.pending = null
+    run.wrote = []
     child.endedAt = now()
     child.store.event({ type: "notice", level: "warning", text: notSent(problem), at: now() })
-    rest(entry, { text: "", files: [], durationMs: 0, error: notSent(problem) })
+    rest(entry, { text: "", files: [], durationMs: 0, error: notSent(problem), ...(wrote.length > 0 && { wrote }) })
   }
 
   // For a child whose background work alone was stopped, or a turn it began itself.
@@ -663,6 +673,7 @@ export function createChildren(options: ChildrenOptions) {
 
   function over({ run }: Entry): void {
     run.pending = null
+    run.wrote = []
     run.waiting?.end()
     run.waiting = null
     run.halt?.done.resolve(OK)
@@ -803,6 +814,7 @@ export function createChildren(options: ChildrenOptions) {
         relay: options.relay,
       },
       pending: request.prompt,
+      wrote: [],
       preface: !own && instructions ? instructions : null,
       mark: 0,
       permissions,
@@ -834,7 +846,7 @@ export function createChildren(options: ChildrenOptions) {
     return { ok: true, child }
   }
 
-  function send(id: string, text: string): Outcome {
+  function send(id: string, text: string, by: Stopper = "agent"): Outcome {
     const entry = entryOf(id)
     if (!entry) return { ok: false, problem: `no subagent ${id}` }
     const { child, run } = entry
@@ -847,6 +859,7 @@ export function createChildren(options: ChildrenOptions) {
     }
     // A running child takes it once its turn ends, a queued one with the prompt it waits with.
     run.pending = run.pending === null ? text : `${run.pending}\n\n${text}`
+    if (by === "user") run.wrote = [...run.wrote, text]
     run.stale = true
     pump()
     return OK
@@ -862,6 +875,7 @@ export function createChildren(options: ChildrenOptions) {
     // One without an agent has only its task, which its own row shows as stopped.
     const unsent = child.agent ? run.pending : null
     run.pending = null
+    run.wrote = []
     if (unsent !== null) {
       const text = `Stopped, so this message was not sent:\n${unsent}`
       child.store.event({ type: "notice", level: "warning", text, at: now() })
@@ -890,6 +904,7 @@ export function createChildren(options: ChildrenOptions) {
     if (!entry || gone(entry.child)) return false
     const { child, run } = entry
     run.pending = null
+    run.wrote = []
     if (!run.prompt && !run.open && tasksRunning(child.store).length === 0)
       return child.state === "queued" || child.state === "running" ? (await stop(id)).ok : false
     stopWork(entry, UNDONE)

@@ -206,6 +206,13 @@ function resultText(child: Child, result: ChildResult, down: TurnedDown): string
         : `${result.error === null ? "Finished" : `Ended with an error (${result.error})`} after ${took}. It stays open: ` +
           `send gives it more work, close ends it.`
   return [
+    ...(result.wrote
+      ? [
+          `The user themselves sent it this message, from YellowCode's agent panel:\n${result.wrote.join("\n\n")}`,
+          "",
+          "Its answer:",
+        ]
+      : []),
     result.text || "(no reply)",
     "",
     `Files edited: ${result.files.length > 0 ? result.files.join(", ") : "none"}`,
@@ -498,8 +505,8 @@ export function createSubagents(deps: SubagentDeps) {
   }
 
   // More work for an open child; its result then belongs to this turn.
-  function send(id: string, message: string) {
-    const sent = children.send(id, message)
+  function send(id: string, message: string, by?: "user") {
+    const sent = children.send(id, message, by)
     if (sent.ok) asked.set(id, deps.turn?.())
     return sent
   }
@@ -549,7 +556,7 @@ export function createSubagents(deps: SubagentDeps) {
     modeChanged: children.modeChanged,
     list: children.list,
     // The user's own, from the agent panel.
-    send,
+    send: (id: string, message: string) => send(id, message, "user"),
     stop: (id: string) => children.stop(id, "user"),
     close: children.close,
   }

@@ -572,6 +572,24 @@ test("a stop by the user says so to the agent, and what waited for the child is 
   expect(notices).toEqual(["Stopped, so this message was not sent:\nand this"])
 })
 
+test("an answer says what of its message the user wrote to the child, and only that one does", async () => {
+  const { children, started, request, results } = setup(1)
+  await children.spawn(request("a"))
+  await tick()
+  children.send("c1", "and tests", "user")
+  children.send("c1", "and docs")
+  started[0]?.end()
+  await tick()
+  started[0]?.end()
+  await tick()
+  children.send("c1", "more")
+  await tick()
+  started[0]?.end()
+  await tick()
+  expect(started[0]?.prompts).toEqual(["a", "and tests\n\nand docs", "more"])
+  expect(results.map((result) => result.wrote)).toEqual([undefined, ["and tests"], undefined])
+})
+
 const nothing = () => {}
 
 test("a mode the session only passes through stops nothing", async () => {
