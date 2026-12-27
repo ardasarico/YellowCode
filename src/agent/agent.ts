@@ -226,8 +226,9 @@ export type AgentKind = {
   oneShot?(prompt: string, cwd: string, options?: OneShotOptions): Promise<string | null>
   // At quit: ends the answers still on their way, for an agent that has to clear up after them.
   stopOneShots?(): Promise<void>
-  // The models list from a short-lived process that keeps no session, for the catalog.
-  listModels?(cwd: string): Promise<ModelGroup[]>
+  // The models list from a short-lived process that keeps no session, for the catalog. `early` gets it before the
+  // context windows are known, where those take long.
+  listModels?(cwd: string, early?: (groups: ModelGroup[]) => void): Promise<ModelGroup[]>
   // The account's limits now, from a short-lived process that keeps no session and asks no model.
   limits?(cwd: string): Promise<AccountLimits>
   // The agent's own file backups of a session (feature fileHistory), for the prompts `wanted` says yes to.

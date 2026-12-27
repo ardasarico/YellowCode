@@ -56,3 +56,26 @@ test("a list a session told without context windows is asked for again, once", a
   await Bun.sleep(10)
   expect(asked).toBe(2)
 })
+
+test("a list is used before its context windows are known, and they are not asked for twice", async () => {
+  const file = join(dir, "early.json")
+  const windows = Promise.withResolvers<ModelGroup[]>()
+  let asked = 0
+  const kind = {
+    id: "claude",
+    detect: () => Promise.resolve({ installed: true, version: "2", blocked: null, signedIn: null } as const),
+    listModels: (_: string, early?: (groups: ModelGroup[]) => void) => {
+      asked++
+      early?.(list(null))
+      return windows.promise
+    },
+  }
+  const windowNow = () => readCatalog(file).providers["claude"]?.groups[0]?.models[0]?.window
+  expect(await ensureCatalog(kind, dir, file)).toBe(true)
+  expect(windowNow()).toBeNull()
+  expect(await ensureCatalog(kind, dir, file)).toBe(true)
+  windows.resolve(list(200_000))
+  await Bun.sleep(10)
+  expect(windowNow()).toBe(200_000)
+  expect(asked).toBe(1)
+})

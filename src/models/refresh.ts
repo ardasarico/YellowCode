@@ -2,6 +2,7 @@
 // another version, or lacks context windows. Runs on first need (the picker, the subagent tool), never at startup.
 import type { AgentKind } from "../agent/agent.ts"
 import type { AgentKindId } from "../agent/ids.ts"
+import type { ModelGroup } from "../agent/lists.ts"
 import { log } from "../log/log.ts"
 import { catalogFile, readCatalog, saveListed } from "./catalog.ts"
 
@@ -31,22 +32,39 @@ async function refresh(kind: Probed, cwd: string, file: string): Promise<boolean
   // A list with no models is asked for again: the provider may not have been ready when it was saved.
   if (saved?.version !== found.version || models.length === 0) return probe(kind, found.version, cwd, file)
   // One a session told may lack context windows. It will do meanwhile.
-  const key = `${file}\0${kind.id}\0${found.version}`
-  if (!saved.probed && !asked.has(key) && models.some((model) => model.window === null)) {
-    asked.add(key)
+  if (!saved.probed && !asked.has(keyOf(kind, found.version, file)) && models.some((model) => model.window === null))
     void probe(kind, found.version, cwd, file)
-  }
   return true
 }
 
-async function probe(kind: Probed, version: string, cwd: string, file: string): Promise<boolean> {
+const keyOf = (kind: Probed, version: string, file: string) => `${file}\0${kind.id}\0${version}`
+
+// Done with the first list the provider gives; its context windows can follow.
+function probe(kind: Probed, version: string, cwd: string, file: string): Promise<boolean> {
+  asked.add(keyOf(kind, version, file))
+  return new Promise((resolve) => {
+    const early = (groups: ModelGroup[]) => {
+      saveListed(kind.id, version, groups, file)
+      resolve(true)
+    }
+    void listed(kind, version, cwd, file, early).then(resolve)
+  })
+}
+
+async function listed(
+  kind: Probed,
+  version: string,
+  cwd: string,
+  file: string,
+  early: (groups: ModelGroup[]) => void,
+): Promise<boolean> {
   if (!kind.listModels) return false
   let timer: ReturnType<typeof setTimeout> | undefined
   const late = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error("timed out")), PROBE_MS)
   })
   try {
-    const groups = await Promise.race([kind.listModels(cwd), late])
+    const groups = await Promise.race([kind.listModels(cwd, early), late])
     saveListed(kind.id, version, groups, file, true)
     log.info(`${kind.id}: models listed`, {
       groups: groups.length,

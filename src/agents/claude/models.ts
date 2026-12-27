@@ -11,12 +11,17 @@ const PROBE_MS = 30_000
 const initialized = z.looseObject({ models: z.array(z.unknown()) })
 const usage = z.looseObject({ maxTokens: z.number().int().positive() })
 
-export const listModels = (cwd: string): Promise<ModelGroup[]> =>
+const group = (models: ModelRow[]): ModelGroup[] => [{ provider: null, applies: "now", models }]
+
+// set_model takes claude about a second for each older model, and only one at a time gives the right windows.
+export const listModels = (cwd: string, early?: (groups: ModelGroup[]) => void): Promise<ModelGroup[]> =>
   probing(cwd, PROBE_MS, async (ask) => {
     const listed = initialized.safeParse(await ask("initialize"))
     if (!listed.success) throw new Error("claude listed no models")
+    const rows = modelsOf(listed.data.models)
+    if (rows.length > 0) early?.(group(rows))
     const models: ModelRow[] = []
-    for (const row of modelsOf(listed.data.models)) {
+    for (const row of rows) {
       const window = await ask("set_model", { model: row.ref.id })
         .then(() => ask("get_context_usage", { detail: "summary" }))
         .then(
@@ -25,5 +30,5 @@ export const listModels = (cwd: string): Promise<ModelGroup[]> =>
         )
       models.push({ ...row, window })
     }
-    return [{ provider: null, applies: "now", models }]
+    return group(models)
   })
