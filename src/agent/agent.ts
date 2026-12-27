@@ -139,11 +139,12 @@ export type Detection =
   // older than any tried, which opens all the same.
   | { installed: true; version: string; blocked: string | null; signedIn: boolean | null; warning?: string }
 
-// A start refused because nobody is signed in to the agent; `command` signs in.
+// A start refused because nobody is signed in to the agent; `command` signs in, and `there` says what to do in it.
 export class SignInNeeded extends Error {
   constructor(
     message: string,
     readonly command: string,
+    readonly there = "",
   ) {
     super(message)
   }

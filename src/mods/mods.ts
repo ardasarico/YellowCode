@@ -9,15 +9,28 @@ import { autoUpdate } from "./install/auto-update.ts"
 import { installAt } from "./install/install.ts"
 import { type ListedMod, type ModList, onListFetched, readCachedList, refreshList } from "./install/list.ts"
 import { modRunning, onModError, onModNotify } from "./registry.ts"
-import { createLoadGuard } from "./load-guard.ts"
+import { createLoadGuard, type LoadGuard } from "./load-guard.ts"
 import { modOfElement } from "./mod-view.tsx"
 import { linkRuntime } from "./runtime.ts"
+
+let saying: ((id: string | null) => void) | null = null
+const watched = (guard: LoadGuard): LoadGuard => ({
+  ...guard,
+  enter(id, version) {
+    saying?.(id)
+    guard.enter(id, version)
+  },
+  leave(id) {
+    guard.leave(id)
+    saying?.(null)
+  },
+})
 
 export const mods = createModHost({
   folder: homePath("mods"),
   disabled: () => settings.disabledMods,
   saveDisabled: setDisabledMods,
-  guard: createLoadGuard(homePath("mod-loading")),
+  guard: watched(createLoadGuard(homePath("mod-loading"))),
   revoked: (id, manifest, record) => revokedReason(readCachedList()?.list.revoked ?? [], id, manifest, record),
 })
 
@@ -126,13 +139,17 @@ export const modsAreOff = () => modsOff
 // The mods turned off by failures of the moment.
 const turnedOff = new Set<string>()
 
-export async function startMods(off: boolean, agent: ModAgent): Promise<void> {
+// `onLoading` hears which mod's code runs now, null once it came back: code that does not come back leaves nothing else
+// on the screen.
+export async function startMods(off: boolean, agent: ModAgent, onLoading: (id: string | null) => void): Promise<void> {
   modsOff = off
   if (off) {
     setModNotice({ text: "Mods are off (--no-mods)", problem: false })
     return
   }
+  saying = onLoading
   await loadFor(agent)
+  saying = null
   mods.onFailure(({ id, late }) => {
     if (!late) return
     // Mods that fail together are counted, so the notice does not name only the last one.

@@ -98,6 +98,19 @@ export function createProjectQuestions(deps: {
   }
 
   return {
+    // A claude that cleared itself goes on in the same process, so what a start asks and gives is done here: a changed
+    // file's servers are taken away until the user answers.
+    cleared(shared: SharedList): void {
+      const target = deps.live()
+      const next = deps.sharedFor(target.runner)
+      if (JSON.stringify(next.launches) !== JSON.stringify(target.mcp.handover.launches)) {
+        target.mcp.set(next)
+        void target.agent.setMcpServers(next.launches).then((done) => {
+          if (!done.ok) log.warn(`${target.runner.kind.id} did not take the shared MCP servers`, done.problem)
+        })
+      }
+      offerServers(target.store, shared)
+    },
     offer(store: SessionStore, shared: SharedList): void {
       offerServers(store, shared)
       offerImport(store)

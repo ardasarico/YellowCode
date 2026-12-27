@@ -160,7 +160,7 @@ export function createOpening(deps: {
       }
     }
     if (error instanceof SignInNeeded)
-      return fail(`${name} is not signed in. Run \`${error.command}\`, then start YellowCode again.`)
+      return fail(`${name} is not signed in. Run \`${error.command}\`${error.there}, then start YellowCode again.`)
     return fail([`Couldn't start ${name}: ${said.text}`, ...said.detail.map((line) => `  ${line}`)].join("\n"))
   }
 

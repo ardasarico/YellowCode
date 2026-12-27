@@ -19,7 +19,7 @@ export const CLAUDE_MODES: ModeRow[] = [
   { id: "default", label: "manual", description: "", kind: "default", cycle: false, available: true, group: null },
   {
     id: "acceptEdits",
-    label: "acceptEdits",
+    label: "accept edits",
     description: "",
     kind: "edits",
     cycle: true,
@@ -29,7 +29,7 @@ export const CLAUDE_MODES: ModeRow[] = [
   { id: "plan", label: "plan", description: "", kind: "plan", cycle: true, available: true, group: null },
   {
     id: "bypassPermissions",
-    label: "bypassPermissions",
+    label: "bypass permissions",
     description: "Every tool runs without asking.",
     kind: "bypass",
     cycle: false,
@@ -38,7 +38,7 @@ export const CLAUDE_MODES: ModeRow[] = [
   },
   {
     id: "dontAsk",
-    label: "dontAsk",
+    label: "don't ask",
     description: "Tools not pre-approved are denied without asking.",
     kind: "other",
     cycle: false,

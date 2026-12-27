@@ -12,6 +12,7 @@ const HINT = [
   ["↑↓", "move"],
   ["space", "select"],
   ["enter", "continue"],
+  ["esc", "quit"],
 ]
 const NONE = "Select at least one provider."
 
@@ -110,6 +111,8 @@ export function askProviders(rows: ProviderRow[], checked: AgentKindId[]): Promi
     }
     function onData(data: Buffer): void {
       let text = data.toString("utf8")
+      // Esc alone: the arrows start with it too.
+      if (text === "\x1b") return finish(null)
       while (text.length > 0) {
         const up = UP.find((key) => text.startsWith(key))
         const down = DOWN.find((key) => text.startsWith(key))

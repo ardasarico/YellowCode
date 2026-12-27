@@ -90,3 +90,20 @@ export function nameByPosition(key: {
   if (!key.ctrl && !key.meta && !key.super && /\p{Script=Latin}/u.test(typed)) return
   key.name = String.fromCodePoint(key.baseCode).toLowerCase()
 }
+
+// One character, or a name a terminal sends.
+const NAMED =
+  /^(.|f\d{1,2}|kp\w+|media\w+|return|escape|tab|space|backspace|delete|insert|home|end|pageup|pagedown|up|down|left|right|linefeed|clear|menu|pause|printscreen|scrolllock|numlock|capslock)$/u
+const ALONE = /^(f\d+|tab|pageup|pagedown|home|end|insert)$/
+const WITH_SHIFT = /^(f\d+|tab|return|up|down|left|right|pageup|pagedown|home|end)$/
+
+// Why a key cannot be an action's; null when it can. Keys that type, move the cursor or have a fixed job are left out.
+export function unusable(text: string): string | null {
+  const key = parseKey(text)
+  if (!key || !NAMED.test(key.name)) return "That is not a key"
+  if (key.name === "escape" || (key.ctrl && key.name === "c" && !key.shift && !key.meta && !key.super))
+    return `${showKey(text)} is taken`
+  if (key.ctrl || key.meta || key.super) return null
+  if ((key.shift ? WITH_SHIFT : ALONE).test(key.name)) return null
+  return `${showKey(text)} needs ctrl, alt or cmd`
+}

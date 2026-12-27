@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
-import { clashes, KEY_ACTIONS, unusable } from "./keymap.ts"
+import { clashes, KEY_ACTIONS } from "./keymap.ts"
+import { unusable } from "./keys.ts"
 
 test("the default keys are usable and no two actions share one", () => {
   for (const action of KEY_ACTIONS) {

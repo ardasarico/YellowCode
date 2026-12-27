@@ -237,7 +237,7 @@ export type AppProps = {
   onSubmit: (message: Message, giveBack: () => void) => boolean
   // A typed /clear on an agent with no /clear of its own starts a new session of it. False: it cannot start now.
   // `typed` comes back to the prompt when the new session does not start after all.
-  onClear?: (typed: Submission) => boolean
+  onClear?: (typed: Submission) => boolean | null
   // Goes on in a copy of the session: whole, or up to before the prompt `at`, whose draft goes in the new prompt.
   onFork?: (copy: { title: string; typed: Submission | null; at: { prompt: PromptId; draft: Draft } | null }) => boolean
   // Live only: what is sent while another session starts waits for that one.
@@ -1961,8 +1961,10 @@ export function App(props: AppProps) {
       return true
     }
     const named = command === `/${commandName}` ? findCommand(props.provider.commands(), commandName) : null
-    if ((command === "/clear" || named?.name === "clear") && props.onClear)
-      return props.onClear({ text, images, draft })
+    if ((command === "/clear" || named?.name === "clear") && props.onClear) {
+      const taken = props.onClear({ text, images, draft })
+      if (taken !== null) return taken
+    }
     if (command === "/fork" && props.onFork)
       return props.onFork({ title: title()?.title ?? "", typed: { text, images, draft }, at: null })
     // An agent that fills the rules list has the dialog, which reads them again as it opens.

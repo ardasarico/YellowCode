@@ -20,7 +20,9 @@ model, effort and permission mode you last used in that project. A project you o
 you used last anywhere.
 
 A mode that asks nothing, such as Claude Code's bypassPermissions, is never remembered. A Permission mode you choose in
-`/settings` is for every project and wins over the remembered one; Last used here goes back to it.
+`/settings` is for every project and wins over the remembered one; Last used here goes back to it. It also changes the
+open session where the agent can. Where it can't, such as Claude Code's bypassPermissions, a line says from when it
+holds.
 
 ```text
 yellowcode [options] ["message"]
@@ -169,7 +171,8 @@ without one, and Ctrl+R brings its defaults back. A row turns yellow when its ke
 and the command palette show the keys you set.
 
 A key needs Ctrl, Alt or Cmd. A function key, Tab, PageUp, PageDown, Home, End and Insert work alone, and Shift works
-with Enter or an arrow.
+with Enter or an arrow. A key in `settings.json` that breaks this, or is misspelt, and an action that does not exist are
+left out: the action keeps its own keys, and a line at start names what was left out.
 
 Some keys depend on the terminal. Ctrl+Enter, Shift+Enter and Cmd reach YellowCode only in a terminal with the kitty
 keyboard protocol, such as kitty, Ghostty or WezTerm, so each has a second key that every terminal sends. With that
@@ -542,7 +545,8 @@ the chat moves there as text with your next message:
 
 A session in a mode that changes nothing, plan or read only, stays in one on the new provider. Where YellowCode can't
 start it in such a mode, it says so and your message stays in the prompt. `/clear` keeps the model, effort and
-permission mode of the session it clears.
+permission mode of the session it clears. With Claude Code and opencode, `/new` does the same but starts in the
+Permission mode chosen in `/settings`, where one is.
 
 The old session stays in `/resume`. When Shift+← or Shift+→ lands on another provider's model, the prompt shows it and
 nothing switches yet. If the chat already has messages, YellowCode asks before it sends yours, says what will move, and
@@ -764,7 +768,8 @@ somewhere else.
 
 `YELLOWCODE_SNAPSHOT_DIR` moves the rewind backups elsewhere, and `YELLOWCODE_SESSIONS_DIR` the `sessions/` folder.
 
-A setting that is not in `settings.json` has its default. Another open window takes over a change when it starts a new
+A setting that is not in `settings.json` has its default. A read-only `settings.json` is left as it is, and a change
+lasts until you quit. Another open window takes over a change when it starts a new
 session or opens `/settings`, `/model` or `/providers`; the session it runs keeps its permission mode.
 
 A few things go to the system's temporary folder instead, in folders whose names start with `yellowcode-`: pictures you

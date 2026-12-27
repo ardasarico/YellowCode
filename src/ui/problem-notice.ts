@@ -1,7 +1,7 @@
 // The one problem the notice row shows: of the settings file, or what the agent refused.
 import { type Accessor, createSignal, createEffect, on } from "solid-js"
 import type { ItemId } from "../session/types.ts"
-import { SAVE_PROBLEM, failedSaves } from "../settings/settings-file.ts"
+import { READ_ONLY_PROBLEM, SAVE_PROBLEM, failedSaves, saveProblem } from "../settings/settings-file.ts"
 import { settings, pickedMode } from "../settings/settings.ts"
 import { controlProblem } from "../session/problem.ts"
 
@@ -36,12 +36,12 @@ export function useProblemNotice(first: string | null, lastUser: Accessor<ItemId
       { defer: true },
     ),
   )
-  createEffect(on(failedSaves, () => setSettingsProblem(SAVE_PROBLEM), { defer: true }))
+  createEffect(on(failedSaves, () => setSettingsProblem(saveProblem()), { defer: true }))
   // A problem with the settings file stays in view (it may offer the backup); what the agent refused meanwhile waits
   // until it has gone.
   const fileProblemShown = () => {
     const shown = settingsProblem()
-    return shown !== null && (shown === first || shown === SAVE_PROBLEM)
+    return shown !== null && (shown === first || shown === SAVE_PROBLEM || shown === READ_ONLY_PROBLEM)
   }
   createEffect(
     on(

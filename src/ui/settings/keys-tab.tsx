@@ -9,8 +9,8 @@ import {
   bindingsOf,
   keysOf,
   setKeys,
-  unusable,
 } from "../../keys/keymap.ts"
+import { unusable } from "../../keys/keys.ts"
 import { modKeys } from "../../mods/registry.ts"
 import { theme } from "../../theme/theme.ts"
 import { type DialogRow, type DialogSection, dialogLines, jumpStep, moveSelection } from "../dialog/list.ts"

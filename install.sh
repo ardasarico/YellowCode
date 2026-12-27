@@ -171,7 +171,13 @@ main() {
       version="${want#v}"
       case "$version" in *-*) channel=beta ;; *) channel=stable ;; esac
       url="$DOWNLOADS_URL/v$version/$file"
-      fetch "$DOWNLOADS_URL/v$version/SHA256SUMS" "$work/SHA256SUMS"
+      printf '%s\n' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' ||
+        fail "$want is not stable, beta or a version like 1.2.3"
+      found=0
+      status=$(curl -sSL --retry 2 -w '%{http_code}' "$DOWNLOADS_URL/v$version/SHA256SUMS" -o "$work/SHA256SUMS" 2>/dev/null) || found=$?
+      # 37: a local file that is not there.
+      if [ "$status" = 404 ] || [ "$found" = 37 ]; then fail "there is no release $version"; fi
+      if [ "$found" != 0 ] || [ "$status" -ge 400 ]; then fail "couldn't download $DOWNLOADS_URL/v$version/SHA256SUMS"; fi
       expected=$(awk -v name="$file" '$2 == name { print $1 }' "$work/SHA256SUMS")
       # As after "yellowcode update <version>", the updater must not go straight back: it waits for a release newer than
       # the channel's newest and than the version left behind (holdBelow in src/update/apply.ts).

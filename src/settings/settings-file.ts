@@ -18,6 +18,8 @@ import { createSignal } from "solid-js"
 import { z } from "zod"
 import type { AgentKindId, ModelRef, ModeId } from "../agent/ids.ts"
 import { homePath } from "../paths.ts"
+import { ACTIONS } from "../keys/actions.ts"
+import { unusable } from "../keys/keys.ts"
 import { log } from "../log/log.ts"
 import { parseJson } from "../json.ts"
 import { themes } from "../theme/theme.ts"
@@ -195,10 +197,14 @@ export type LoadedSettings = {
 }
 
 export const SAVE_PROBLEM = "Couldn't save settings.json. Your changes last until you quit."
+export const READ_ONLY_PROBLEM = "settings.json is read-only. Your changes last until you quit."
 export const UNREADABLE_PROBLEM = "Couldn't read settings.json. Your changes last until you quit."
 // Counts failed saves, so every failure can show the notice again after it was cleared.
 const [failedSaves, setFailedSaves] = createSignal(0)
 export { failedSaves }
+let readOnly = false
+// What the last failed save says.
+export const saveProblem = () => (readOnly ? READ_ONLY_PROBLEM : SAVE_PROBLEM)
 export const saveFailed = () => setFailedSaves((count) => count + 1)
 
 function asStored(value: unknown): Record<string, unknown> | null {
@@ -276,6 +282,28 @@ function readAgents(stored: Record<string, unknown>, invalid: string[]): StoredS
   return agents
 }
 
+// An action YellowCode does not have and a key it cannot take are left out, and the action keeps its default keys.
+function readKeys(stored: Record<string, unknown>, invalid: string[]): StoredSettings["keys"] | undefined {
+  if (!("keys" in stored)) return undefined
+  const saved = Shortcuts.safeParse(stored["keys"])
+  if (!saved.success) {
+    invalid.push("keys")
+    return undefined
+  }
+  const keys: StoredSettings["keys"] = {}
+  for (const [action, list] of Object.entries(saved.data)) {
+    if (!ACTIONS.some(({ id }) => id === action)) {
+      invalid.push(`keys.${action}`)
+      continue
+    }
+    const good = list.filter((key) => unusable(key) === null)
+    const bad = list.filter((key) => unusable(key) !== null)
+    if (bad.length > 0) invalid.push(`keys.${action} ${bad.map((key) => `"${key}"`).join(" ")}`)
+    if (good.length > 0 || list.length === 0) keys[action] = good
+  }
+  return keys
+}
+
 function readStored(stored: Record<string, unknown>) {
   const found: Partial<StoredSettings> = {}
   const invalid: string[] = []
@@ -306,7 +334,8 @@ function readStored(stored: Record<string, unknown>) {
   read("ownMcpServers", OnOff)
   read("providerPlugins", OnOff)
   read("memory", Memory)
-  read("keys", Shortcuts)
+  const keys = readKeys(stored, invalid)
+  if (keys) found.keys = keys
   return { settings: { ...DEFAULT_SETTINGS, ...found }, found, invalid }
 }
 
@@ -438,14 +467,19 @@ function rewrite(
     unlock = lock(target)
     for (let tries = 1; ; tries++) {
       const before = readText(target)
-      let raw = before === null ? null : objectIn(before)
-      if (before !== null && raw === null) {
+      const mode = statSync(target, { throwIfNoEntry: false })?.mode
+      // A rename would go around the lock the user put on the file.
+      readOnly = mode !== undefined && (mode & 0o200) === 0
+      if (readOnly) return { saved: false, backup }
+      // An empty file holds nothing to keep or back up, so it is as good as gone.
+      const empty = before === null || before.trim() === ""
+      let raw = empty ? null : objectIn(before)
+      if (!empty && raw === null) {
         backup = freeBackup(path)
         copyFileSync(target, backup)
         raw = objectInBroken(before)
       }
       writeFileSync(temp, `${JSON.stringify({ [VERSION]: FORMAT, ...change(raw) }, null, 2)}\n`, { mode: 0o600 })
-      const mode = statSync(target, { throwIfNoEntry: false })?.mode
       if (mode !== undefined) chmodSync(temp, mode)
       if (tries < REWRITES && readText(target) !== before) continue
       renameSync(temp, target)
@@ -468,6 +502,15 @@ function merged(
   settings: Partial<StoredSettings>,
   read: Partial<StoredSettings>,
 ): unknown {
+  if (key === "keys") {
+    // An entry this window did not change stays as written, with what was left out of it; so does one it could not use.
+    const written = asStored(raw["keys"]) ?? {}
+    const keys = { ...written }
+    for (const action of Object.keys(read.keys ?? {})) delete keys[action]
+    for (const [action, list] of Object.entries(settings.keys ?? {}))
+      keys[action] = JSON.stringify(list) === JSON.stringify(read.keys?.[action]) ? written[action] : list
+    return keys
+  }
   if (key === "models") return { ...asStored(raw["models"]), ...settings.models }
   if (key !== "agents") return settings[key]
   const agents = { ...asStored(raw["agents"]) }

@@ -62,7 +62,7 @@
   },
   "saved mode bypassPermissions without the allow flag": {
     "lines": [],
-    "problem": "bypassPermissions applies from the next start"
+    "problem": "Bypass permissions applies from /new or the next start"
   },
   "thinking hidden": {
     "lines": [

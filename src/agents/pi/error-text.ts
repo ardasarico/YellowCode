@@ -46,3 +46,12 @@ export function plainError(text: string): string {
   const start = /^\d+$/.test(lead) ? `Error ${lead}` : lead
   return masked([start === "" ? said : `${start}: ${said}`, rest].filter(Boolean).join("\n"))
 }
+
+// Pi's several lines about a missing key, which end in paths to its docs, as one line that fits above the prompt.
+export function signInProblem(text: string): string {
+  if (!/^No (API key found|model selected)/.test(text)) return text
+  const provider = /^No API key found for "?([\w.-]+)"?\./.exec(text)?.[1]
+  return provider && provider !== "unknown"
+    ? `Pi has no key for ${provider}. Run \`pi\`, then /login`
+    : "Pi is not signed in. Run `pi`, then /login"
+}

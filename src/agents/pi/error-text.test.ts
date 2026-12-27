@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { plainError } from "./error-text.ts"
+import { plainError, signInProblem } from "./error-text.ts"
 
 const KEY = `gk_${"a1B2".repeat(12)}`
 
@@ -19,4 +19,13 @@ test("a provider's error reads as its message, with no key in it", () => {
   )
   expect(plainError("Incorrect API key provided: sk-pr****wxyz.")).toBe("Incorrect API key provided: ….")
   expect(plainError("fetch failed")).toBe("fetch failed")
+})
+
+test("pi's lines about a missing key become one that fits above the prompt", () => {
+  const said = "No API key found for the selected model.\n\nUse /login to log into a provider. See:\n  /x/providers.md"
+  expect(signInProblem(said)).toBe("Pi is not signed in. Run `pi`, then /login")
+  expect(signInProblem('No API key found for "groq".\n\nUse /login')).toBe(
+    "Pi has no key for groq. Run `pi`, then /login",
+  )
+  expect(signInProblem("Request timed out")).toBe("Request timed out")
 })

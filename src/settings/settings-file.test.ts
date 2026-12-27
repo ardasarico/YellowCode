@@ -23,6 +23,8 @@ import {
   saveChange,
   type StoredSettings,
   UNREADABLE_PROBLEM,
+  saveProblem,
+  READ_ONLY_PROBLEM,
 } from "./settings-file.ts"
 
 function fileWith(content: string | null): string {
@@ -288,11 +290,43 @@ test("each repair backs up the broken file it found, over no earlier backup", ()
 test("a save over a file broken by hand while the app runs keeps what it says and backs it up", () => {
   const path = fileWith('{"theme":"dusk"}')
   loadSettings(path)
-  const typo = '{\n  // fewer at once\n  "theme": "dusk",\n  "maxSubagents": 3,\n  "keys": {"quit": ["ctrl+q"]},\n}'
+  const typo = '{\n  // fewer at once\n  "theme": "dusk",\n  "maxSubagents": 3,\n  "keys": {"sidebar": ["ctrl+q"]},\n}'
   writeFileSync(path, typo)
   expect(save(path, "sidebar", "hidden")).toBe(true)
-  expect(loadSettings(path).settings).toMatchObject({ sidebar: "hidden", maxSubagents: 3, keys: { quit: ["ctrl+q"] } })
+  expect(loadSettings(path).settings).toMatchObject({
+    sidebar: "hidden",
+    maxSubagents: 3,
+    keys: { sidebar: ["ctrl+q"] },
+  })
   expect(readFileSync(`${path}.bak`, "utf8")).toBe(typo)
+})
+
+test("a key that would stop typing, a misspelt one and an unknown action keep the default and are named", () => {
+  const keys = { palette: ["ctrl+p", "x"], search: ["ctlr+f"], paste: ["ctrl+pgae"], nonsense: ["ctrl+q"], mode: [] }
+  const path = fileWith(JSON.stringify({ keys }))
+  const loaded = loadSettings(path)
+  expect(loaded.settings.keys).toEqual({ palette: ["ctrl+p"], mode: [] })
+  expect(loaded.problem).toBe(
+    'settings.json: invalid keys.palette "x", keys.search "ctlr+f", keys.paste "ctrl+pgae", keys.nonsense, using the default',
+  )
+  // A save of another action leaves what was left out as written.
+  saveChange("keys", (saved) => ({ ...saved, sidebar: ["f3"] }), DEFAULT_SETTINGS, path)
+  expect(inFile(path)).toEqual({ version: 1, keys: { ...keys, sidebar: ["f3"] } })
+})
+
+test("a save over a settings file emptied while the app runs keeps the window's other settings", () => {
+  const path = fileWith("")
+  saveChange("thinking", () => "hidden", { ...DEFAULT_SETTINGS, sidebar: "shown", providers: ["claude"] }, path)
+  expect(inFile(path)).toEqual({ version: 1, sidebar: "shown", providers: ["claude"], thinking: "hidden" })
+  expect(existsSync(`${path}.bak`)).toBe(false)
+})
+
+test("a read-only settings file is not replaced, and the save says why", () => {
+  const path = fileWith('{"theme":"dusk"}')
+  chmodSync(path, 0o444)
+  expect(save(path, "sidebar", "hidden")).toBe(false)
+  expect(readFileSync(path, "utf8")).toBe('{"theme":"dusk"}')
+  expect(saveProblem()).toBe(READ_ONLY_PROBLEM)
 })
 
 test("a start opens the saved agent when it runs here, else the first installed one", async () => {

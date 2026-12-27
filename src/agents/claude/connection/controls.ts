@@ -203,7 +203,7 @@ export function createControls(options: {
     // flag at the next start. Stepping past it on the way to another mode says nothing.
     if (mode === "bypassPermissions" && !bypass) {
       wait("permission", () => {
-        problem({ text: "bypassPermissions applies from the next start" })
+        problem({ text: "Bypass permissions applies from /new or the next start" })
         settle("permission")
       })
       return

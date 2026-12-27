@@ -110,12 +110,12 @@ test("only the permission mode stepping stops on goes out, and bypassPermissions
   pick("dontAsk")
   await later()
   expect(modes()).toEqual(["dontAsk"])
-  expect(controlProblem()?.text).not.toBe("bypassPermissions applies from the next start")
+  expect(controlProblem()?.text).not.toBe("Bypass permissions applies from /new or the next start")
   pick("default")
   pick("bypassPermissions")
   await later()
   expect(modes()).toEqual(["dontAsk"])
-  expect(controlProblem()?.text).toBe("bypassPermissions applies from the next start")
+  expect(controlProblem()?.text).toBe("Bypass permissions applies from /new or the next start")
 })
 
 test("the controls of a claude that was replaced send nothing more, and its late replies change nothing", async () => {

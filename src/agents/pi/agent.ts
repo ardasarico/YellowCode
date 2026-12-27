@@ -2,7 +2,15 @@
 // and are paired with their responses by id; everything else pi writes is a session event or an extension's request.
 import { instructionsFor } from "../../agent/yellowcode-prompt.ts"
 import { join } from "node:path"
-import type { Agent, AgentKind, Detection, Prompt, RestartOptions, StartOptions } from "../../agent/agent.ts"
+import {
+  type Agent,
+  type AgentKind,
+  type Detection,
+  type Prompt,
+  type RestartOptions,
+  SignInNeeded,
+  type StartOptions,
+} from "../../agent/agent.ts"
 import type { AgentEvent, SessionInfo } from "../../agent/events.ts"
 import type { EffortId, ModelRef, ModeId, Outcome, PromptId } from "../../agent/ids.ts"
 import { type CommandRow, type ListName, type ModeRow, commandRow } from "../../agent/lists.ts"
@@ -14,6 +22,7 @@ import { folderTrusted } from "../../trust/folder.ts"
 import { Crashed, crashOf, startFailure, stdioTransport, type Exit, type Transport } from "../shared/stdio.ts"
 import { searchFiles } from "../shared/find-text.ts"
 import { createAsks } from "./asks.ts"
+import { signInProblem } from "./error-text.ts"
 import { PI, PI_CAPS, PI_NAME } from "./caps.ts"
 import { piRunsIn } from "./held.ts"
 import { removedOnExit } from "../../temp-files.ts"
@@ -249,6 +258,11 @@ async function start(options: StartOptions, deps: Deps): Promise<PiAgent> {
   const version = await usable(deps)
   const mcp = mcpLaunch(options, version, deps)
   let { pi, state } = await open(deps, options.cwd, [...openArgs(options), ...mcp.args], mcp.env).finally(mcp.done)
+  // Pi names this model when it has none it can use: nobody is signed in and there is no API key.
+  if (state.model?.provider === "unknown") {
+    await pi.close()
+    throw new SignInNeeded("Run `pi` and sign in with /login", "pi", " and sign in with /login")
+  }
   let session = state.sessionId
   const out = createQueue<AgentEvent>()
   const translator = createTranslator(options.cwd)
@@ -673,7 +687,7 @@ async function start(options: StartOptions, deps: Deps): Promise<PiAgent> {
         return await go(prompt, "start")
       }
     } catch (error) {
-      return { ok: false, problem: errorText(error) }
+      return { ok: false, problem: signInProblem(errorText(error)) }
     }
   }
 

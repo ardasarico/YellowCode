@@ -22,7 +22,7 @@ const TURN_END: AgentEvent = {
 }
 
 // A session with two answered prompts, rewound to before the second: what sends go through, with a fake agent.
-function rewound({ takesShells = false, clears = false } = {}) {
+function rewound({ takesShells = false, clears = false, cleared = (_typed: string) => {} } = {}) {
   const store = createSession()
   const sent: Prompt[] = []
   const agent: Pick<Agent, "session" | "send"> & { caps: { queue: boolean } } = {
@@ -46,6 +46,7 @@ function rewound({ takesShells = false, clears = false } = {}) {
     releaseRewind: () => (released += 1),
     noticeRewind: () => {},
     restartOptions: () => ({ mode: null, defaultMode: null, thinking: false }),
+    cleared,
   })
   for (const text of ["one", "two"]) {
     store.event({ type: "user", prompt: text, text, images: [], to: null, history: true, cutPoint: true, at: 0 })
@@ -130,4 +131,13 @@ test("claude's /clear takes the turns, and what came out of them, with it", asyn
   type("/clear")
   await settle()
   expect(texts()).toEqual(["/clear", "another session's message"])
+})
+
+test("a /clear that a claude carries out itself is told, so the start's questions are asked again", async () => {
+  const told: string[] = []
+  const { type } = rewound({ clears: true, cleared: (text) => told.push(text) })
+  type("/clear")
+  type("hello")
+  await settle()
+  expect(told).toEqual(["/clear"])
 })

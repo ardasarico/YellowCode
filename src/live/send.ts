@@ -28,6 +28,8 @@ export type SendDeps = {
   releaseRewind(): void
   noticeRewind(text: string): void
   restartOptions(): RestartOptions
+  // A /clear or /new went to an agent that starts over by itself.
+  cleared?(typed: string): void
 }
 
 // A message, and whether it may wait for the running turn to end rather than go into it.
@@ -260,7 +262,9 @@ export function createSends(deps: SendDeps) {
     void queueRewind(async () => {
       await sendAfterRewinds(target, message, giveBack)
       // Claude's /clear, under any of its names, takes the turns with it.
-      await sendPosted(target.runner.clears && /^\/(clear|reset|new)(\s|$)/.test(message.text))
+      const cleared = target.runner.clears && /^\/(clear|reset|new)(\s|$)/.test(message.text)
+      if (cleared && live() === target) deps.cleared?.(message.text)
+      await sendPosted(cleared)
     }).catch((error: unknown) => {
       log.error("cannot send after the rewind", error)
       giveBack()

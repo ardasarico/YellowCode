@@ -1,3 +1,4 @@
+import { SignInNeeded } from "../../agent/agent.ts"
 import { expect, test } from "bun:test"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -312,4 +313,34 @@ test("/compact takes its instructions, and what is sent meanwhile goes out after
   expect(told).toEqual(["user", "compaction", "compaction", "compacted", "turn.end"])
   await agent.close()
   done()
+})
+
+test("a pi with no model it can use does not start, and says how to sign in", async () => {
+  const messages = createQueue<unknown>()
+  let closed = false
+  const transport: Transport = {
+    messages,
+    send(message) {
+      const { id, type } = z.object({ id: z.string(), type: z.string() }).parse(message)
+      const data = { sessionId: "s1", model: { provider: "unknown", id: "unknown" } }
+      messages.push({ type: "response", id, command: type, success: true, data })
+    },
+    exited: new Promise(() => undefined),
+    close: () => {
+      closed = true
+      return Promise.resolve(messages.end())
+    },
+  }
+  const dir = mkdtempSync(join(tmpdir(), "yc-pi-agent-"))
+  const kind = piKind({
+    detect: () => Promise.resolve({ installed: true, version: "1.4.0", blocked: null, signedIn: null }),
+    spawn: () => transport,
+    prompts: promptMap(join(dir, "prompts")),
+    extensions: join(dir, "extensions"),
+    env: { PI_CODING_AGENT_DIR: dir },
+  })
+  const failed = await kind.start({ ...OPTIONS, plain: true }).catch((error: unknown) => error)
+  expect(failed).toBeInstanceOf(SignInNeeded)
+  expect(closed).toBe(true)
+  rmSync(dir, { recursive: true, force: true })
 })

@@ -28,7 +28,7 @@ import { log } from "./log/log.ts"
 import { loadShared } from "./mcp/trust.ts"
 import { tildePath } from "./files.ts"
 import { createSession, loadHistory, type SessionStore } from "./session/session.ts"
-import { initSettings, setKnobs, setSessionSettings, settings } from "./settings/settings.ts"
+import { initSettings, savedModeOf, setKnobs, setSessionSettings, settings } from "./settings/settings.ts"
 import { setCopy } from "./session/copies.ts"
 import { controlProblem, setControlProblem } from "./session/problem.ts"
 import { loadSettings } from "./settings/settings-file.ts"
@@ -212,7 +212,9 @@ const opens = picked?.runner.kind ?? claude
 let startNotice: { text: string } | null = null
 // Nothing here runs while a mod's code does not come back, so Ctrl+C reaches the process as a signal until they are loaded.
 process.stdin.setRawMode(false)
-await startMods(values["no-mods"], { id: opens.id, name: opens.name, caps: opens.caps })
+await startMods(values["no-mods"], { id: opens.id, name: opens.name, caps: opens.caps }, (id) =>
+  process.stdout.write(id === null ? "\r\x1b[2K" : `\r\x1b[2KLoading mod ${id}… Ctrl+C quits`),
+)
 process.stdin.setRawMode(true)
 
 // The App that comes with another session starts with what the prompt of the last one held.
@@ -360,6 +362,9 @@ const sends = createSends({
   switcher,
   capture: () => capture,
   releaseRewind: () => fileRewind.release(),
+  cleared: () => {
+    if (mode.kind === "live") questions.cleared(loadShared(cwd))
+  },
   noticeRewind,
   restartOptions,
 })
@@ -625,12 +630,24 @@ const forkLive: NonNullable<AppProps["onFork"]> = ({ title, typed, at }) => {
   return true
 }
 
-// A /clear on an agent with none of its own: a new session of the same agent, the one left stays in /resume.
-function clearLive(typed: Submission): boolean {
+// A /clear on an agent with none of its own: a new session of the same agent, the one left stays in /resume. /clear
+// keeps the session's mode; /new starts in the one saved in /settings, for which a claude that clears itself needs a
+// new process too. Null leaves the command to the agent.
+function clearLive(typed: Submission): boolean | null {
+  const saved = /^\/new(\s|$)/.test(typed.text) ? savedModeOf(live.runner.kind.id) : null
+  if (live.runner.clears && (saved === null || saved === live.store.state.permissionMode)) return null
   const waits = "start a new session"
   if (switcher.working(waits)) return false
+  const { picked: taken, inherit, ...onwards } = knobs.onwards(live)
+  const { mode: _kept, ...others } = taken ?? {}
   switcher
-    .startNew(live.runner, { waits, cleared: true, typed, ...knobs.onwards(live) })
+    .startNew(live.runner, {
+      waits,
+      cleared: true,
+      typed,
+      ...onwards,
+      ...(saved === null ? { picked: taken, inherit } : { picked: others }),
+    })
     .catch((error: unknown) => log.error("cannot start a new session", error))
   return true
 }
@@ -797,7 +814,7 @@ function Main() {
               }}
               switching={mode.kind === "live" ? switcher : undefined}
               draft={mode.kind === "live" ? draft : undefined}
-              onClear={mode.kind === "live" && !live.runner.clears ? clearLive : undefined}
+              onClear={mode.kind === "live" ? clearLive : undefined}
               onFork={mode.kind === "live" && live.agent.caps.fork ? forkLive : undefined}
               onRestart={
                 mode.kind === "live" &&
