@@ -32,8 +32,8 @@ const MAX_FILES = 1000
 const SHOWN_SIDE = 4096
 
 type Size = { width: number; height: number }
-// null when the file is not there; `size` is null when the bytes do not decode, or not yet.
-export type ImageFile = { bytes: Uint8Array; size: Size | null } | null
+// null when the file is not there; `size` is null when the bytes do not decode (`broken`), or not yet.
+export type ImageFile = { bytes: Uint8Array; size: Size | null; broken: boolean } | null
 
 // `size` is undefined until the bytes are first decoded.
 type Entry = { bytes: Uint8Array; size?: Size | null; shrinking: Accessor<boolean>; setShrinking: Setter<boolean> }
@@ -135,7 +135,12 @@ export function loadImage(image: ChatImage): ImageFile {
     settle(image, entry, decoded)
     decoded?.dispose()
   }
-  return { bytes: entry.bytes, size: entry.shrinking() ? null : (entry.size ?? null) }
+  const shrinking = entry.shrinking()
+  return {
+    bytes: entry.bytes,
+    size: shrinking ? null : (entry.size ?? null),
+    broken: !shrinking && entry.size === null,
+  }
 }
 
 // The chat shows a video's first frame, and it plays from its file in the large view.
@@ -234,6 +239,8 @@ export function ImageLabel(props: {
   prefix: string
   selected: boolean
   onOpen?: () => void
+  // Why it does not show, where the caller knows.
+  unplayable?: boolean
 }) {
   const [tries, setTries] = createSignal(0)
   const file = createMemo(
@@ -253,10 +260,11 @@ export function ImageLabel(props: {
   })
   const problem = () =>
     (props.image.path && !props.image.data ? localImageProblem(props.image.path) : null) ?? "unreadable"
-  const mark = () => (isVideo(props.image) ? "▶" : isMesh(props.image) ? "◆" : "▣")
+  const mark = () => (isVideo(props.image) && !props.unplayable ? "▶" : isMesh(props.image) ? "◆" : "▣")
   const size = () => {
     const shown = file()
-    if (shown && "video" in shown) return ` · ${shown.video}`
+    if (shown && "video" in shown) return ` · ${shown.video}${props.unplayable ? " · can't be played here" : ""}`
+    if (shown?.broken) return " · unreadable"
     const known = shown?.size
     return known ? ` · ${known.width}×${known.height}` : ""
   }

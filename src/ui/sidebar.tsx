@@ -359,7 +359,7 @@ function Usage(props: {
                     {`${100 - Math.round(used() * 100)}% left`}
                   </text>
                 </box>
-                <ThirdBar fraction={used()} width={props.width} color={levelColor(used())} />
+                <ThirdBar fraction={1 - used()} width={props.width} color={levelColor(used())} />
                 <text fg={theme.muted} wrapMode="none">
                   {cut(
                     `↻  ${formatUntil(row().window.resetsAt - props.now)} · ${resetTime(row().window.resetsAt, props.now)}`,

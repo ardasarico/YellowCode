@@ -81,6 +81,7 @@ import {
   topNodes,
 } from "./agents/tree.ts"
 import { AskSurface, pendingAsk } from "./ask/ask-surface.tsx"
+import { KEPT_PLAN } from "./ask/plan-band.tsx"
 import { held, heldKey, holdKeys, rushedSubmit, takeTyped, textOf } from "./ask/typing.ts"
 import { attentionState, useAttention, userAway } from "./attention.ts"
 import { ChatView, createRows, holdsSelection, pageScroll, type ScrollState } from "./chat-view.tsx"
@@ -163,6 +164,7 @@ import { type KnobActions, type ModelSource, useModels, knobTaken, modelWalk } f
 import { startQuestion } from "../live/first.ts"
 import { titlerOf, useShownTitle } from "./session-title.ts"
 import { useProblemNotice } from "./problem-notice.ts"
+import { unloadedModOf } from "../mods/registry.ts"
 import { sessionReport } from "./session-report.ts"
 import { useSideQuestion } from "./side-question.ts"
 
@@ -1804,7 +1806,13 @@ export function App(props: AppProps) {
   // A plan the agent reported without asking: "Yes, start" switches to the mode to go on in, then asks for the plan in
   // the chat. A failed switch sends nothing.
   const goOnFromPlan = async (next: ModeId | null, reply: AskReply) => {
-    if (reply.type !== "option" || reply.option !== "yes") return
+    if (reply.type !== "option") return
+    if (reply.option !== "yes") {
+      // There is no ask to take a note, so an edited plan goes as a message.
+      const kept = reply.plan === undefined ? null : `${KEPT_PLAN}\n\n${reply.plan}`
+      if (kept !== null) submit({ text: kept, images: [], draft: { text: kept, chips: [] } })
+      return
+    }
     if (next !== null && props.knobs) {
       planBack.cancel()
       const switched = await props.knobs.setMode(next)
@@ -2057,6 +2065,11 @@ export function App(props: AppProps) {
       const planned = command.startsWith("/plan ") ? command.slice("/plan ".length).trim() : null
       // A name with a slash in it is a path, which goes out as text.
       const notListed = /^[^/]+$/.test(commandName) && findCommand(props.provider.commands(), commandName) === null
+      const offMod = notListed ? unloadedModOf(commandName) : undefined
+      if (offMod !== undefined) {
+        waitNotice(`/${commandName} is from the ${offMod} mod, which is off · /mods`)
+        return false
+      }
       if (props.provider.listedOnly?.() && planned === null && notListed) {
         waitNotice(`${props.agent.name} has no /${commandName} command`)
         return false
@@ -2253,14 +2266,17 @@ export function App(props: AppProps) {
 
   const welcomeNotice = () => {
     if (quitArmed()) return quitHint()
-    const problem = promptNotice() ?? settingsProblem()
+    const answered = promptNotice()
+    if (answered) return problemNotice(answered)
+    // What answers the last command goes before what stays on the row.
+    const note = rewindNote()
+    if (note) return { text: note, fg: theme.muted }
+    const problem = settingsProblem()
     if (problem) return problemNotice(problem)
-    const left = rewindNote() === null ? startNote() : null
+    const left = startNote()
     if (left) return { text: left, fg: theme.muted }
     const mod = modNotice()
     if (mod) return modSpan(mod)
-    const note = rewindNote()
-    if (note) return { text: note, fg: theme.muted }
     if (ended()) {
       const restart = props.onRestart ? " · Enter: restart" : ""
       return { text: `✗ ${props.agent.name} exited · Ctrl+C: quit${restart}`, fg: theme.error }

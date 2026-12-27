@@ -1,4 +1,5 @@
 import { changed, type KeyAction, keyHint } from "../keys/keymap.ts"
+import { terminalFocused } from "./attention.ts"
 import { NativeImage, RGBA } from "@opentui/core"
 import { Index, Match, Show, Switch } from "solid-js"
 import { yellow } from "../theme/brand.ts"
@@ -21,7 +22,7 @@ export type Workspace = { cwd: string; branch: string | null; version: string }
 
 const CAT_COLS = 9
 const CAT_ROWS = 4
-const CAT_SCALE = 10
+const CAT_SCALE = 8
 const LOGO_GAP = 2
 const BLOCK_ROWS = 6
 const BLOCK_WIDTH = 74
@@ -144,7 +145,7 @@ function catImage(blink: boolean, sway: boolean): NativeImage {
 
 // The cat is an image so the original pixel art can be drawn smaller than one pixel per half cell.
 function Cat(props: { width: number; height: number }) {
-  const tick = useTicker(animated, TICK_MS)
+  const tick = useTicker(() => animated() && terminalFocused(), TICK_MS)
   const source = () => {
     const t = tick() * TICK_MS
     return catImage(t % 3600 < 140 || (t % 11000 >= 300 && t % 11000 < 440), t % 2400 < 500)

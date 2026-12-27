@@ -1,3 +1,4 @@
+import { basename } from "node:path"
 import { decodePasteBytes, type PasteEvent, stripAnsiSequences, type TextareaRenderable } from "@opentui/core"
 import { useKeyboard } from "@opentui/solid"
 import { type Accessor, createEffect, createSignal, onCleanup, untrack } from "solid-js"
@@ -189,6 +190,13 @@ export function useChips(options: ChipsOptions) {
     else options.area()?.insertText(text)
   }
 
+  // A path that stays text does not stick to the label before it.
+  const pasteApart = (text: string) => {
+    const area = options.area()
+    const after = area && marks().some(({ end }) => end === area.cursorOffset)
+    pasteText(after ? ` ${text}` : text)
+  }
+
   const liveArea = () => (gone ? undefined : options.area())
 
   // The cursor where an async paste started, put back when it lands if the text did not change meanwhile.
@@ -203,14 +211,22 @@ export function useChips(options: ChipsOptions) {
 
   const attachPath = async (path: string, text: string) => {
     const back = anchor()
-    const image = await options.loadImage(path).catch((error: unknown) => noticeFor(error, ", kept the path"))
+    let told = false
+    const image = await options.loadImage(path).catch((error: unknown) => {
+      told = true
+      return noticeFor(error, ", kept the path")
+    })
     back()
     if (!image) {
-      pasteText(text)
+      if (!told) tellPrompt(`Couldn't read ${basename(path)} as a picture, kept the path`)
+      pasteApart(text)
       return
     }
     const id = insertImage(image)
-    if (id !== null) pathUndo = { id, text }
+    if (id === null) return
+    pathUndo = { id, text: text.trimEnd() }
+    // The space a terminal writes after a dropped file.
+    if (text.endsWith(" ")) options.area()?.insertText(" ")
   }
 
   // False when the video does not go to the model; its path then stays as text.

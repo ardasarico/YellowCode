@@ -9,6 +9,7 @@ import type { ChatImage } from "../../session/types.ts"
 import { theme } from "../../theme/theme.ts"
 import { measures, triangles } from "../../three-d/load.ts"
 import { cutPath } from "../format.ts"
+import { localImageProblem } from "../markdown/images.ts"
 import { createDecoded, isMesh, isVideo, loadImage, sizeText, videoSize } from "../image-label.tsx"
 import { Frame, useViewPanel } from "./frame.tsx"
 import { openPath } from "./open-file.ts"
@@ -91,6 +92,13 @@ export function ImageView(props: {
     return shown ? loadImage(shown) : null
   }
   const pixels = createDecoded(still, () => true)
+  const problem = () => {
+    const shown = still()
+    const loaded = file()
+    if (!shown || (loaded && !loaded.broken)) return null
+    const local = !loaded && shown.path && !shown.data ? localImageProblem(shown.path) : null
+    return local ?? "unreadable"
+  }
   const several = () => props.images.length > 1
   const details = () => {
     const path = video()
@@ -107,7 +115,7 @@ export function ImageView(props: {
       return ` ${[...shape, bytes === null ? "not found" : sizeText(bytes)].join(" · ")}`
     }
     const loaded = file()
-    if (!loaded) return " not found"
+    if (!loaded) return ` ${problem() ?? "not found"}`
     const size = loaded.size ? `${loaded.size.width}×${loaded.size.height} · ` : ""
     return ` ${size}${sizeText(loaded.bytes.length)}`
   }
@@ -189,6 +197,12 @@ export function ImageView(props: {
         fallback={
           <box flexGrow={1} flexDirection="column" paddingX={PAD_X}>
             <Show when={pixels()}>{(decoded) => <image source={decoded()} fit="fit" flexGrow={1} />}</Show>
+            <Show when={problem()}>
+              <box flexGrow={1} justifyContent="center" alignItems="center">
+                <text fg={theme.text}>This picture can't be shown here</text>
+                <text fg={theme.panelMuted}>Press o to open it in your viewer.</text>
+              </box>
+            </Show>
           </box>
         }
       >

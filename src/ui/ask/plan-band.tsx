@@ -18,6 +18,7 @@ const CHOICES = ["Yes, start", "Keep planning"]
 const HINTS = "↑↓ choose · enter confirm · esc keep planning"
 const SHORT_HINTS = "↑↓ · enter · esc"
 const NOTE_HINTS = "enter send · esc back"
+export const KEPT_PLAN = "I edited the plan. Keep planning from this version:"
 
 // "pgup/pgdn", or whichever of the two still has a key.
 const pageKeys = () => [keyHint("page-up"), keyHint("page-down")].filter((key) => key !== null).join("/")
@@ -47,8 +48,13 @@ export function PlanBand(props: AskViewProps) {
   const takesNote = () => props.ask.options.find((option) => option.effect === "deny")?.note === true
   const send = (effect: "allow" | "deny", note: string | null) => {
     const option = optionId(effect)
-    const text = effect === "allow" ? changed() : null
-    if (option) props.onAnswer({ type: "option", option, note, ...(text === null ? {} : { plan: text }) })
+    const text = changed()
+    // Only a yes takes a plan with it, so with a no the edited one goes as part of the note.
+    const said =
+      effect === "deny" && text !== null && takesNote()
+        ? [note, `${KEPT_PLAN}\n\n${text}`].filter(Boolean).join("\n\n")
+        : note
+    if (option) props.onAnswer({ type: "option", option, note: said, ...(text === null ? {} : { plan: text }) })
   }
   const respond = (index: number) => {
     if (index === 0) props.onPlanApproved?.()

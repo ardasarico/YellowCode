@@ -1,5 +1,7 @@
+import { basename } from "node:path"
 import { Index, Show } from "solid-js"
 import { z } from "zod"
+import { listPeers } from "../peers/registry.ts"
 import { PEER_SERVER, readResultLine } from "../peers/tools.ts"
 import type { ToolCall } from "../session/types.ts"
 import { theme } from "../theme/theme.ts"
@@ -11,6 +13,11 @@ const RESULT_INDENT = "  ⎿  "
 
 export const isPeerSend = (tool: ToolCall) =>
   tool.server === PEER_SERVER && (tool.title === "send" || tool.title === "broadcast")
+
+export function peerOf(id: string): { title: string; agent: string; cwd: string } | undefined {
+  const peer = listPeers().find((record) => record.session === id)
+  return peer && { title: peer.title || basename(peer.cwd), agent: peer.agent, cwd: peer.cwd }
+}
 
 const INPUT = z.looseObject({
   to: z.string().optional(),
@@ -32,7 +39,10 @@ export function PeerSendRow(props: { item: ToolCall; selected: boolean; expanded
   const head = () => {
     if (broadcast()) return input()?.everywhere ? "→ every session" : "→ this project"
     const target = first()
-    return target ? `→ ${target.title} · ${target.agent}` : `→ ${input()?.to ?? ""}`
+    if (target) return `→ ${target.title} · ${target.agent}`
+    const to = input()?.to ?? ""
+    const peer = peerOf(to)
+    return peer ? `→ ${printable(peer.title)} · ${peer.agent}` : `→ ${to}`
   }
   const statusColor = () => (props.item.status === "error" ? theme.error : theme.muted)
 

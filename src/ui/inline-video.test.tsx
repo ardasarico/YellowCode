@@ -41,7 +41,9 @@ test("a video shows its first frame while on screen, opens on a click, and is a 
   }
   const frame = () => setup.captureCharFrame()
   try {
-    await until(() => /▶ clip\.mp4 · 0:0\d · 3 KB/.test(frame()) && frame().includes("▶ broken.mp4 · 1 KB"))
+    await until(
+      () => /▶ clip\.mp4 · 0:0\d · 3 KB/.test(frame()) && frame().includes("▣ broken.mp4 · 1 KB · can't be played"),
+    )
     await until(() => /[▀▄█▌▐]/.test(frame().split("\n")[3] ?? ""))
     expect(openVideos(setup.renderer.root)).toBe(1)
     await setup.mockMouse.click(3, 3)

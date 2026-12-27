@@ -1,6 +1,7 @@
 import { infoStringToFiletype, type InputRenderable, TextAttributes } from "@opentui/core"
 import { useKeyboard } from "@opentui/solid"
-import { extname } from "node:path"
+import { basename, extname } from "node:path"
+import { z } from "zod"
 import { createMemo, createSignal, Index, Show, untrack } from "solid-js"
 import type { AskOption } from "../../agent/ask.ts"
 import { severe } from "../../session/ask.ts"
@@ -8,6 +9,9 @@ import type { Ask } from "../../session/types.ts"
 import { type WorkflowPlan, workflowPlan } from "../../session/workflow-script.ts"
 import { theme } from "../../theme/theme.ts"
 import { folderOf } from "../../trust/ask.ts"
+import { tildePath } from "../../files.ts"
+import { PEER_SERVER } from "../../peers/tools.ts"
+import { peerOf } from "../peer-send-row.tsx"
 import { type DiffRow, diffRows, rowText } from "../diff.ts"
 import { DiffView } from "../diff-view.tsx"
 import { cutPath, plural } from "../format.ts"
@@ -77,7 +81,8 @@ function targetRows(text: string, width: number): string[] {
   const rows: string[] = []
   for (const line of drawn(text).split("\n")) {
     let row = ""
-    for (const word of line.split(/(?<= )/)) {
+    // A path breaks after a "/" rather than inside a name.
+    for (const word of line.split(/(?<=[ /])/)) {
       if (row.trim() !== "" && Bun.stringWidth((row + word).trimEnd()) > width) {
         rows.push(row.trimEnd())
         row = ""
@@ -96,6 +101,11 @@ function targetRows(text: string, width: number): string[] {
 }
 
 type ListRow = { text: string; warn: boolean; group?: number; name: boolean }
+
+const PEER_INPUT = z.looseObject({ to: z.string() })
+
+const diffName = (files: NonNullable<Ask["diff"]>) =>
+  files.length === 1 && files[0] ? `${basename(files[0].path)}.diff` : "changes.diff"
 
 // Wrapped rows keep their line's indent, colour and group.
 function lineRows(lines: NonNullable<Ask["lines"]>, width: number): ListRow[] {
@@ -337,10 +347,17 @@ export function PermissionBand(props: AskViewProps & { note: boolean }) {
     return fits ? `  ${label}` : `\n${cut(label, inner())}`
   }
   const serverRows = () => (server().startsWith("\n") ? 1 : 0)
+  // A message to another session is asked about by the session's title, not only its id.
+  const receiver = () => {
+    const to = props.ask.server === PEER_SERVER ? PEER_INPUT.safeParse(props.ask.input).data?.to : undefined
+    const peer = to === undefined ? undefined : peerOf(to)
+    return peer ? plain(drawn(`to ${peer.title} · ${peer.agent} · in ${tildePath(peer.cwd)}`)) : ""
+  }
   // Where the command runs, when that is not the session's folder; it wraps and is never cut.
-  const folder = createMemo(() =>
-    props.ask.folder ? targetRows(`in ${plain(drawn(props.ask.folder))}`, Math.max(1, inner() - 4)) : [],
-  )
+  const folder = createMemo(() => {
+    const text = props.ask.folder ? `in ${plain(drawn(props.ask.folder))}` : receiver()
+    return text ? targetRows(text, Math.max(1, inner() - 4)) : []
+  })
   // The description starts beside the title, or the server's name, when there is room.
   const lead = () => Bun.stringWidth(`${title()}${from()}${server()}`.split("\n").at(-1) ?? "") + 2
   const inline = () => inner() - lead() >= INLINE_ROOM
@@ -403,7 +420,7 @@ export function PermissionBand(props: AskViewProps & { note: boolean }) {
         ? [{ path: "ask.txt", title: ask.displayName, text: ask.lines.map((line) => line.text).join("\n") }]
         : []),
       ...(main.cutTarget ? [wholeTarget(ask)] : []),
-      ...(main.cutDiff && ask.diff ? [{ path: "changes.diff", text: patchText(ask.diff) }] : []),
+      ...(main.cutDiff && ask.diff ? [{ path: diffName(ask.diff), text: patchText(ask.diff) }] : []),
       ...(rest ? [{ path: "about.txt", title: ask.displayName, text: rest }] : []),
     ]
   })

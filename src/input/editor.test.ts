@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import type { Draft } from "./draft.ts"
-import { editedDraft, editorArgs, userEditor } from "./editor.ts"
+import { editedDraft, editorArgs, runEditor, setEditorHost, userEditor } from "./editor.ts"
 
 const command = (value: string, line?: number) => {
   const editor = userEditor({ VISUAL: value, EDITOR: "nano" })
@@ -29,4 +29,15 @@ test("chips come back with their content where their labels are, and go with the
     ["image", "[Image 1]"],
   ])
   expect(editedDraft(draft, "only [Image 1]\n").chips.map(({ chip }) => chip.kind)).toEqual(["image"])
+})
+
+test("pictures are compressed after a terminal editor, which costs the file transport", async () => {
+  const host: Parameters<typeof setEditorHost>[0] = {
+    suspend: async () => {},
+    resume: async () => {},
+    kittyImageTransport: "file",
+  }
+  setEditorHost(host)
+  await runEditor({ command: "true", name: "true", wait: null }, "/dev/null")
+  expect(host.kittyImageTransport).toBe("zlib")
 })

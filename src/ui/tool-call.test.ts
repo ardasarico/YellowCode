@@ -131,3 +131,14 @@ test("a call behind another's question says it waits, and a half-done write what
   }
   expect(toolLines(half, null, null, 0)).toEqual(["partly applied · wrote backup.sh"])
 })
+
+test("a stopped ! command says it was stopped, after the end of what it printed", () => {
+  const stopped: ToolCall = {
+    ...tool,
+    toolKind: "shell",
+    status: "stopped",
+    result: "1\n2\n3\n4\n5\n",
+    local: { told: false },
+  }
+  expect(toolLines(stopped, null, null, 0)).toEqual(["3", "4", "5", "stopped"])
+})

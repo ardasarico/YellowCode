@@ -72,7 +72,14 @@ export function InlineVideo(props: {
       when={plays()?.key}
       keyed
       fallback={
-        <ImageLabel id={props.id} image={props.image} prefix="" selected={props.selected} onOpen={props.onOpen} />
+        <ImageLabel
+          id={props.id}
+          image={props.image}
+          prefix=""
+          selected={props.selected}
+          onOpen={props.onOpen}
+          unplayable={shape() === null}
+        />
       }
     >
       {(key) => (

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { decodeImage } from "./image-label.tsx"
+import { decodeImage, loadImage } from "./image-label.tsx"
 
 function chunk(type: string, data: Uint8Array): Buffer {
   const body = Buffer.concat([Buffer.from(type, "latin1"), data])
@@ -19,4 +19,9 @@ test("a picture with a valid header but broken pixels does not decode", () => {
   const garbage = Buffer.from("not deflate data at all", "latin1")
   const png = Buffer.concat([signature, chunk("IHDR", header), chunk("IDAT", garbage), chunk("IEND", new Uint8Array())])
   expect(decodeImage(png)).toBeNull()
+})
+
+test("a file that is no picture says so, not only its name", () => {
+  const image = { name: "broken.png", mediaType: "image/png", data: btoa("not a picture"), path: null }
+  expect(loadImage(image)).toMatchObject({ size: null, broken: true })
 })

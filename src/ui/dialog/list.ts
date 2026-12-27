@@ -156,7 +156,13 @@ export function scrollWindow(lines: DialogLine[], rows: number, from: number, to
   while (offset < last && to >= shown(count, rows, offset).end) offset++
   // An "↑ more" line in place of the first line alone shows nothing more than starting at the top.
   if (offset === 1 && rows >= MORE_MIN_ROWS) offset = 0
-  const { start, end } = shown(count, rows, offset)
+  const view = shown(count, rows, offset)
+  const { start } = view
+  let { end } = view
+  // A heading whose rows are all below the view says nothing there.
+  let heading = end
+  while (heading > start + 1 && heading < count && ["title", "gap"].includes(lines[heading - 1]?.kind ?? "")) heading--
+  if (lines.slice(heading, end).some((line) => line.kind === "title")) end = heading
   return {
     start,
     end,

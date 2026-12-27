@@ -57,6 +57,8 @@ function ringBell(renderer: CliRenderer): void {
 // tracking is on, before the app is drawn.
 const [terminalFocused, setTerminalFocused] = createSignal(true)
 
+export { terminalFocused }
+
 export function watchFocus(renderer: CliRenderer): void {
   // OpenTUI keeps the last reported focus in a private field (null until one came) and offers no getter for it.
   if (Reflect.get(renderer, "_terminalFocusState") === false) setTerminalFocused(false)

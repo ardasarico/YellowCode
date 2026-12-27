@@ -359,7 +359,8 @@ export function createSends(deps: SendDeps) {
       // The session was left; the one that runs now has commands of its own.
       if (target.store !== session) return
       const shells = untoldShells?.session === session ? untoldShells.shells : []
-      const pending = { session, shells: [...shells, { command, output }] }
+      const read = byUser ? `${output}${output && !output.endsWith("\n") ? "\n" : ""}[stopped by the user]` : output
+      const pending = { session, shells: [...shells, { command, output: read }] }
       untoldShells = pending
       // An idle Claude Code reads the output at once and answers it; every other agent gets it with the next message.
       if (!target.runner.takesShells || session.state.status !== "idle") return

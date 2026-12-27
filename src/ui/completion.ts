@@ -549,7 +549,12 @@ export function useCompletion(options: CompletionOptions) {
       if (entry?.kind === "command" && key.name === "return" && entry.match.start > 0) {
         close()
         submit()
-      } else if (entry) pick(entry, key.name === "return")
+      } else if (entry) {
+        // Enter runs only a name typed in full; a part of one is completed first.
+        const typed = area?.plainText.slice(1).split(/\s/)[0] ?? ""
+        const whole = entry.kind !== "command" || findCommand(options.provider().commands(), typed) !== null
+        pick(entry, key.name === "return" && whole)
+      }
     }
   })
 

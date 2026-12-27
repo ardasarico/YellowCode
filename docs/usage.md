@@ -196,11 +196,13 @@ It does not open while the agent waits for your answer or another dialog is open
 
 ## In the prompt
 
-- `/` lists commands: YellowCode's own, your agent's, and those your mods add.
+- `/` lists commands: YellowCode's own, your agent's, and those your mods add. Enter runs a command whose name you
+  typed in full, and only completes one you typed part of.
 - `@` picks a file to mention.
 - `!` on an empty prompt enters shell mode, and Esc leaves it. A line that starts with `!` runs as a shell command in
   your project. Its output goes to the agent with your next message, and Claude Code also reads it at once when it is
-  idle. A command that still runs stops when another session starts.
+  idle. A command that still runs stops when another session starts. One you stop says `stopped`, and the agent reads that
+  with its output.
 - Ctrl+V pastes an image, a file or text. A long paste folds into one line: Ctrl+X unfolds it and Ctrl+Z folds it back.
   On Linux this needs `wl-clipboard` on Wayland or `xclip` on X11; your terminal's own paste works without them, for
   text. Over SSH it is the only way, as YellowCode can't read your computer's clipboard.
@@ -250,7 +252,8 @@ A permission, a question or a plan shows at the bottom of the chat. ↑ and ↓ 
 
 What is asked about depends on the permission mode, which Shift+Tab changes. Pi asks for no permissions.
 
-Ctrl+G opens a plan in your editor, as it does the prompt, and what you save there is the plan that starts. Grok Build
+Ctrl+G opens a plan in your editor, as it does the prompt, and what you save there is the plan that starts. With Keep
+planning, your version goes to the agent to plan from. Grok Build
 takes no changed plan; tell it what to change with Keep planning.
 
 On Codex, plan mode reads only: a change asks first or fails, also a test or a build that writes files. Starting the plan

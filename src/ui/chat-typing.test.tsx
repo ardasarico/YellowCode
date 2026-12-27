@@ -97,3 +97,50 @@ test("typing or a paste at the chat goes whole to the prompt; x removes a select
   expect(sent).toEqual(["x şu ч 你好", "pasted and typed"])
   setup.renderer.destroy()
 })
+
+test("Enter completes a part of a command name, and runs a name typed in full", async () => {
+  const store = createSession({ starting: false })
+  const sent: string[] = []
+  const [themed, setThemed] = createSignal(false)
+  const commands = withOwnCommands([{ name: "statusline", description: "", argumentHint: "", aliases: [] }])
+  const setup = await testRender(
+    () => (
+      <Show when={themed()}>
+        <App
+          session={store.state}
+          lists={store.lists}
+          agent={memoryKind().kind}
+          caps={memoryCaps}
+          model={() => null}
+          workspace={{ cwd: "~/work", branch: null, version: "0.0.0" }}
+          replay={null}
+          settingsProblem={null}
+          provider={{ ...provider, commands: () => commands }}
+          sessions={{ list: () => Promise.resolve({ entries: [], names: null }), open: () => {} }}
+          onSubmit={({ text }) => sent.push(text) > 0}
+          onAnswer={() => {}}
+          onQuit={() => {}}
+        />
+      </Show>
+    ),
+    { width: 100, height: 30 },
+  )
+  startTheme(setup.renderer.nativeScene, "terminal")
+  setThemed(true)
+  const enter = async () => {
+    await settle()
+    setup.mockInput.pressEnter()
+    await settle()
+  }
+  try {
+    await settle()
+    await setup.renderOnce()
+    await setup.mockInput.typeText("/status")
+    await enter()
+    expect(sent).toEqual([])
+    await enter()
+    expect(sent.map((text) => text.trim())).toEqual(["/statusline"])
+  } finally {
+    setup.renderer.destroy()
+  }
+})

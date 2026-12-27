@@ -110,8 +110,18 @@ export function addCommand(command: Owned<ModCommand>): Dispose {
   const of = `/${command.name}`
   must(command, "description", "string", of)
   may(command, "argumentHint", "string", of)
-  return pushCommand(command)
+  const name = command.name.toLowerCase()
+  unloaded.delete(name)
+  const dispose = pushCommand(command)
+  return () => {
+    unloaded.set(name, command.mod)
+    dispose()
+  }
 }
+
+// The commands of mods that no longer run.
+const unloaded = new Map<string, string>()
+export const unloadedModOf = (name: string) => unloaded.get(name.toLowerCase())
 
 const pushTool = adder<Owned<ModTool>>(setTools)
 export function addTool(tool: Owned<ModTool>): Dispose {

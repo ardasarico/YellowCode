@@ -77,6 +77,7 @@ export function toolLines(
   if (tool.status === "running") return [`running… ${Math.floor(elapsedMs / 1000)}s`]
   // A `!` command's short output is the point of running it, so it shows whole.
   const output = tool.local && tool.result.trim() ? tool.result.trimEnd().split("\n") : []
+  if (tool.local && tool.status === "stopped") return [...output.slice(-TAIL_LINES), "stopped"]
   if (output.length > 0 && output.length <= TAIL_LINES + 1) return output
   const settled = ask ? null : settledRefusal(tool)
   if (settled) return [settled]

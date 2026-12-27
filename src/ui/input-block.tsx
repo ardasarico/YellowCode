@@ -19,6 +19,11 @@ import { InputEdge, UltracodeWord } from "./ultracode.tsx"
 // The textarea's own keys stay where no action takes them.
 export const promptKeyBindings = (): KeyBinding[] => [
   { name: "return", action: "submit" },
+  // Home and End stay on the line, as in other editors; the textarea's own go to the ends of the text.
+  { name: "home", action: "line-home" },
+  { name: "home", shift: true, action: "select-line-home" },
+  { name: "end", action: "line-end" },
+  { name: "end", shift: true, action: "select-line-end" },
   ...(["newline", "undo", "redo"] as const).flatMap((action) =>
     bindingsOf(action).map((binding) => Object.assign({ action }, binding)),
   ),

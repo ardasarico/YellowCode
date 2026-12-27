@@ -17,6 +17,17 @@ import { createRoot, createEffect } from "solid-js"
 import { settings } from "../settings/settings.ts"
 import { controlProblem, setControlProblem } from "../session/problem.ts"
 
+// Longer than OpenTUI gives the terminal to take an image as a file.
+const PROBE_WAIT_MS = 5000
+
+// Where the terminal takes no file, as over SSH, a picture goes through the terminal compressed rather than raw.
+function compressUnlessFiles(renderer: CliRenderer): void {
+  if (renderer.isDestroyed) return
+  const { fileState } = renderer.kittyImageTransportStatus
+  if (fileState === "unsupported" || fileState === "timeout" || fileState === "io-error")
+    renderer.kittyImageTransport = "zlib"
+}
+
 const NOTICE = "Something went wrong · /report copies details for a bug report"
 const reported = new Set<string>()
 
@@ -78,6 +89,7 @@ export async function openScreen({ skipCheck, onFocus }: { skipCheck: boolean; o
   takesResume(renderer)
   watchFocus(renderer)
   watchImages(renderer)
+  setTimeout(() => compressUnlessFiles(renderer), PROBE_WAIT_MS).unref()
   setEditorHost(renderer)
   const checked = skipCheck ? null : terminalProblem(renderer)
   renderer.addPostProcessFn(invertQueued)

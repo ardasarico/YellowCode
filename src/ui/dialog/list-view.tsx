@@ -24,14 +24,19 @@ export const fill = () => theme.background ?? theme.tile ?? theme.canvas
 export const onAccent = () => theme.background ?? RGBA.fromIndex(0)
 const width = (text: string) => Bun.stringWidth(text)
 
+// What a value may take: a long one leaves the label its own width, up to half the row.
+const valueRoom = (label: string, room: number) =>
+  label ? Math.max(0, room - Math.min(width(label), Math.floor(room / 2)) - 1) : room
+
 function spread(left: string, right: string, room: number) {
-  const value = cut(right, room)
+  const value = cut(right, valueRoom(left, room))
   const label = cut(left, Math.max(0, room - width(value) - 1))
   return { label, gap: " ".repeat(Math.max(0, room - width(label) - width(value))), value }
 }
 
 function rowParts(row: DialogRow, value: string, room: number, tagColumn: number) {
-  const cutValue = () => (row.typing ? cutStart(value, Math.max(0, room - width(row.label) - 1)) : cut(value, room))
+  const cutValue = () =>
+    row.typing ? cutStart(value, Math.max(0, room - width(row.label) - 1)) : cut(value, valueRoom(row.label, room))
   const right = value ? cutValue() : ""
   const left = Math.max(0, room - width(right) - (right ? 1 : 0))
   let label = row.typing && !value ? cutStart(row.label, left) : cut(row.label, left)
@@ -48,7 +53,7 @@ function rowParts(row: DialogRow, value: string, room: number, tagColumn: number
 }
 
 function detailParts(row: DialogRow, value: string, room: number, column: number) {
-  const right = value ? cut(value, room) : ""
+  const right = value ? cut(value, valueRoom(row.label, room)) : ""
   const left = Math.max(0, room - width(right) - (right ? 1 : 0))
   const head = Math.min(column - 1, left)
   const label = cut(row.label, head)

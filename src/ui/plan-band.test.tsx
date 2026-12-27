@@ -151,6 +151,38 @@ const asks = (store: SessionStore) =>
     return item?.kind === "ask" ? [item] : []
   })
 
+const option = (id: string, effect: "allow" | "deny") => ({
+  id,
+  effect,
+  lasts: "once" as const,
+  label: null,
+  subject: null,
+  note: false,
+  endsTurn: false,
+  mode: null,
+})
+
+const planAsk: AgentAsk = {
+  id: "ask-1",
+  kind: "plan",
+  call: "tool-1",
+  tool: { name: "ExitPlanMode", kind: "plan", mcp: null },
+  title: "ExitPlanMode",
+  input: {},
+  target: "",
+  preview: null,
+  writes: [],
+  detail: "",
+  reason: "",
+  options: [option("yes", "allow"), option("no", "deny")],
+  questions: null,
+  plan: { text: "1. Add the flag", path: null },
+  defaultNo: false,
+  safety: false,
+  by: null,
+  own: null,
+}
+
 test("a plan the agent reported shows the band, and Yes, start switches to build and sends the start message", async () => {
   const store = planning()
   const { setup, screen, picked, sent } = await render(store, { ...memoryCaps, planSignal: "file" }, OPENCODE_MODES)
@@ -204,6 +236,40 @@ test("a plan changed in the editor is the one that starts", async () => {
   }
 })
 
+test("Keep planning after an edit sends the edited plan to the agent", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "yellowcode-plan-test-"))
+  const visual = process.env["VISUAL"]
+  writeFileSync(join(folder, "zed"), '#!/bin/sh\nfor file; do :; done\necho "2. Test it" >> "$file"\n', { mode: 0o755 })
+  process.env["VISUAL"] = join(folder, "zed")
+  const store = planning()
+  const caps = { ...memoryCaps, planSignal: "ask" as const }
+  const { setup, screen, answered } = await render(store, caps, CLAUDE_MODES)
+  const ask: AgentAsk = { ...planAsk, options: [option("yes", "allow"), { ...option("no", "deny"), note: true }] }
+  try {
+    setEditorHost(setup.renderer)
+    store.event({ type: "ask.open", ask, at: 3 })
+    await screen()
+    setup.mockInput.pressKey("g", { ctrl: true })
+    let band = ""
+    for (let tries = 0; tries < 40 && !band.includes("changed by you"); tries++) {
+      // oxlint-disable-next-line no-await-in-loop -- waits for the editor to close
+      band = await screen()
+    }
+    wait()
+    setup.mockInput.pressKey("ESCAPE")
+    await Bun.sleep(100)
+    await screen()
+    expect(answered.map(([, reply]) => reply)).toMatchObject([
+      { option: "no", note: "I edited the plan. Keep planning from this version:\n\n1. Add the flag\n2. Test it" },
+    ])
+  } finally {
+    if (visual === undefined) delete process.env["VISUAL"]
+    else process.env["VISUAL"] = visual
+    setup.renderer.destroy()
+    rmSync(folder, { recursive: true, force: true })
+  }
+})
+
 test("Keep planning on a reported plan closes the band and sends nothing, since there is no ask for a note", async () => {
   const store = planning()
   const { setup, screen, picked, sent } = await render(store, { ...memoryCaps, planSignal: "file" }, OPENCODE_MODES)
@@ -224,41 +290,11 @@ test("Keep planning on a reported plan closes the band and sends nothing, since 
   }
 })
 
-const option = (id: string, effect: "allow" | "deny") => ({
-  id,
-  effect,
-  lasts: "once" as const,
-  label: null,
-  subject: null,
-  note: false,
-  endsTurn: false,
-  mode: null,
-})
-
 test("Claude's plan ask goes to the agent as before, and its plan mode keeps the plain hint", async () => {
   const store = planning()
   const caps = { ...memoryCaps, planSignal: "ask" as const }
   const { setup, screen, picked, sent, answered } = await render(store, caps, CLAUDE_MODES)
-  const ask: AgentAsk = {
-    id: "ask-1",
-    kind: "plan",
-    call: "tool-1",
-    tool: { name: "ExitPlanMode", kind: "plan", mcp: null },
-    title: "ExitPlanMode",
-    input: {},
-    target: "",
-    preview: null,
-    writes: [],
-    detail: "",
-    reason: "",
-    options: [option("yes", "allow"), option("no", "deny")],
-    questions: null,
-    plan: { text: "1. Add the flag", path: null },
-    defaultNo: false,
-    safety: false,
-    by: null,
-    own: null,
-  }
+  const ask = planAsk
   try {
     const hint = await screen()
     expect(hint).toContain("shift+tab mode")

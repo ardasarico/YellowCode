@@ -59,8 +59,9 @@ export function editorArgs({ command, name, wait }: UserEditor, file: string, li
   return ["sh", "-c", `${full} "$@"`, full, ...place]
 }
 
-let host: CliRenderer | undefined
-export const setEditorHost = (renderer: CliRenderer) => (host = renderer)
+type Host = Pick<CliRenderer, "suspend" | "resume" | "kittyImageTransport">
+let host: Host | undefined
+export const setEditorHost = (renderer: Host) => (host = renderer)
 
 // A terminal editor has the screen; nothing of YellowCode's may be written to it.
 const [editorOpen, setEditorOpen] = createSignal(false)
@@ -92,6 +93,8 @@ export async function runEditor(editor: UserEditor, file: string, line?: number)
     child = undefined
     if (takesScreen) {
       await host.resume()
+      // OpenTUI drops the file transport for good on suspend, and would send every picture raw from here on.
+      host.kittyImageTransport = "zlib"
       setEditorOpen(false)
     }
   }
