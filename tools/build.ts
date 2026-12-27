@@ -81,7 +81,7 @@ export type BuildOptions = {
 function defines({ version, channel, source = REPO }: BuildOptions): Record<string, string> {
   return {
     BUILD_VERSION: JSON.stringify(version),
-    BUILD_COMMIT: JSON.stringify(run(["git", "rev-parse", "--short", "HEAD"], source)),
+    BUILD_COMMIT: JSON.stringify(run(["git", "rev-parse", "--short=7", "HEAD"], source)),
     BUILD_CHANNEL: JSON.stringify(channel),
     SKILL_FILES: JSON.stringify(skillFiles(source)),
   }

@@ -29,8 +29,9 @@ export function skillFiles(repo: string): Record<string, string> {
     "skills/yellowcode-mods/mod-api.md": read("docs/mod-api.md"),
   }
   for (const name of DOCS) files[`skills/yellowcode-docs/${name}`] = read(`docs/${name}`)
+  // Sorted, as macOS and Linux list a folder in another order, and a stable release must get its beta's bundle again.
   for (const [mod, from] of Object.entries(EXAMPLES))
-    for (const path of folder(join(repo, from)))
+    for (const path of folder(join(repo, from)).toSorted())
       if (SOURCE.test(path) && !/\.test\.tsx?$/.test(path))
         files[`skills/yellowcode-mods/examples/${mod}/${relative(join(repo, from), path)}`] = readFileSync(path, "utf8")
   return files
