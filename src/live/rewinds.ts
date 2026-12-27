@@ -39,6 +39,13 @@ function cutConversation(target: Live, rewound: Rewound): void {
   })
 }
 
+// The subagents the undone turns asked for stop, as the agent forgets them.
+async function stopSubagents(target: Live, { userId }: Rewound): Promise<string | null> {
+  const { items } = target.store.state
+  const halted = await target.subagents.rewound(new Set(items.slice(items.indexOf(userId))))
+  return halted.length > 0 ? `Stopped ${halted.join(", ")}, which /redo does not start again` : null
+}
+
 export function createRewinds(deps: {
   files: Pick<FileRewind, "refused" | "rewind" | "redo" | "adopt">
   sends: Pick<Sends, "queueRewind" | "redone">
@@ -71,10 +78,8 @@ export function createRewinds(deps: {
       ),
     )
     const failed = stops.filter((name): name is string => name !== null)
-    // The subagents the undone turns asked for stop too, before the files go back.
-    const undone = new Set(session.state.items.slice(session.state.items.indexOf(rewound.userId)))
-    const halted = await target.subagents.rewound(undone)
-    const agentsStopped = halted.length > 0 ? `Stopped ${halted.join(", ")}, which /redo does not start again` : null
+    // Before the files go back.
+    const agentsStopped = await stopSubagents(target, rewound)
     const stoppedCount = stops.length - failed.length
     const notStopped = failed.length > 0 ? `Couldn't stop: ${failed.join(", ")}` : null
     const tasksStopped =
@@ -150,10 +155,12 @@ export function createRewinds(deps: {
     rewind(target: Live, rewound: Rewound, seen: string[]): Promise<boolean | RewindRecheck> {
       log.info("rewind", { prompts: rewound.prompts, keptFiles: rewound.keptFiles })
       if (!rewound.keptFiles) return sends.queueRewind(() => rewindTo(target, rewound, seen)).catch(() => false)
-      return sends.queueRewind(() => {
+      return sends.queueRewind(async () => {
+        const last = target.store.state.items.at(-1)
         cutConversation(target, rewound)
-        target.store.rewind(rewound)
-        return Promise.resolve(true)
+        noticeRewind(await stopSubagents(target, rewound))
+        target.store.rewind({ ...rewound, last })
+        return true
       })
     },
     redo(target: Live): void {
