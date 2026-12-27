@@ -9,7 +9,7 @@ import { theme } from "../../theme/theme.ts"
 import { Dialog, panelWidth } from "../dialog/dialog.tsx"
 import { PAD_X } from "../dialog/list-view.tsx"
 import type { DialogItem } from "../dialog/list.ts"
-import { formatClock, formatSpan, formatTokens, formatUntil, modelName, pad } from "../format.ts"
+import { formatClock, formatSpan, formatTokens, formatUntil, modelName, pad, plural } from "../format.ts"
 import { levelColor } from "../meters.tsx"
 import type { Span } from "../notice.ts"
 import { resetTime } from "../sidebar.tsx"
@@ -50,7 +50,7 @@ const value = (text: string): Span => ({ text, fg: theme.text })
 const gap = () => line()
 
 function windowName({ minutes, model }: AccountWindow): string {
-  const plain = minutes % DAY === 0 ? `${minutes / DAY} days` : `${Math.round(minutes / 60)} hours`
+  const plain = minutes % DAY === 0 ? plural(minutes / DAY, "day") : plural(Math.round(minutes / 60), "hour")
   const length = NAMES.get(minutes) ?? plain
   return model === null ? length : `${model.charAt(0).toUpperCase()}${model.slice(1)} ${length.toLowerCase()}`
 }

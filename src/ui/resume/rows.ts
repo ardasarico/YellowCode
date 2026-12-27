@@ -1,5 +1,6 @@
 import type { AgentKindId } from "../../agent/ids.ts"
 import type { SessionEntry, SessionHit, SessionRef } from "../../agent/sessions.ts"
+import { foldCase } from "../../text.ts"
 import { theme } from "../../theme/theme.ts"
 import type { DialogItem, DialogRow, DialogSection } from "../dialog/list.ts"
 import { cutStart, formatAgo, NO_PROMPT, pad } from "../format.ts"
@@ -36,10 +37,10 @@ export const copyIds = ({ copies }: SessionList): ReadonlySet<string> => new Set
 const titled = (section: DialogSection) => section.rows.length > 0
 
 const inTitle = (entry: SessionEntry, query: string) =>
-  `${entry.title}\n${entry.firstPrompt}`.toLowerCase().includes(query.toLowerCase())
+  foldCase(`${entry.title}\n${entry.firstPrompt}`).includes(foldCase(query))
 
 const holds = ({ line }: SessionHit, query: string) =>
-  `${line.before}${line.match}${line.after}`.toLowerCase().includes(query.toLowerCase())
+  foldCase(`${line.before}${line.match}${line.after}`).includes(foldCase(query))
 
 // The hits that hold for a longer query too, until its own search has looked.
 export const stillFound = (hits: SessionHit[], query: string) => hits.filter((hit) => holds(hit, query))

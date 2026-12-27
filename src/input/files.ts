@@ -2,6 +2,7 @@ import { readdir } from "node:fs/promises"
 import { homedir } from "node:os"
 import { join, sep } from "node:path"
 import { gitRead } from "../git.ts"
+import { foldCase } from "../text.ts"
 
 const LIMIT = 15
 const WALK_LIMIT = 5000
@@ -59,7 +60,7 @@ function lastSegment(entry: string): string {
 
 export function fileEntries(files: string[]): FileEntry[] {
   return withFolders(files).map((path) => {
-    const lower = path.toLowerCase()
+    const lower = foldCase(path)
     return { path, lower, lowerSegment: lastSegment(lower) }
   })
 }
@@ -85,7 +86,7 @@ export function searchEntries(entries: FileEntry[], query: string): string[] {
   if (query === "" || (query.endsWith("/") && entries.some(({ path }) => path === query))) {
     return entries.flatMap(({ path }) => (isChild(path, query) ? [path] : [])).slice(0, LIMIT)
   }
-  const needle = query.toLowerCase()
+  const needle = foldCase(query)
   const ranked: { entry: string; inSegment: boolean; gaps: number }[] = []
   for (const { path, lower, lowerSegment } of entries) {
     const inSegment = gaps(lowerSegment, needle)

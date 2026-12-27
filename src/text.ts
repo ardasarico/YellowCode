@@ -1,3 +1,10 @@
+// İ, I, ı and i are one letter to a search, so Turkish words are found in any case. The length stays.
+export const foldCase = (text: string) => text.replace(/[İIı]/g, "i").toLowerCase()
+
+// A query as the source of a case-blind regular expression with the `u` flag, the four i's alike.
+export const searchSource = (query: string) =>
+  query.replace(/[iİIı]|[\\^$.*+?()[\]{}|/]/g, (char) => (/[iİIı]/.test(char) ? "[iİı]" : `\\${char}`))
+
 // Escape sequences and other control characters would show as stray text.
 export function plain(text: string): string {
   return Bun.stripANSI(text).replace(/\p{Cc}/gu, " ")

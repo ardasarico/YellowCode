@@ -38,7 +38,7 @@ import { refTarget } from "./markdown/refs.ts"
 import { MoreAbovePill } from "./new-lines-pill.tsx"
 import { RewoundBand } from "./rewind/rewound-band.tsx"
 import { ShellEndRow } from "./shell-end-row.tsx"
-import { asksByTool, buildRows, foldRuns, REWOUND_ROW, type Row, RUN_SUFFIX } from "./structure.ts"
+import { asksByTool, buildRows, foldRuns, REWOUND_ROW, type Row, RUN_SUFFIX, splitGroups } from "./structure.ts"
 import { Divider, SystemRow } from "./system-row.tsx"
 import { ThinkingRow } from "./thinking.tsx"
 import { TodoRow } from "./todos/todo-row.tsx"
@@ -107,6 +107,8 @@ type RowProps = ChatProps & {
   nested: boolean
   waiting: number
   shells: string[]
+  // The row's call waits behind another call's question.
+  behind: boolean
   viewport: () => ScrollBoxRenderable["viewport"] | undefined
   // The height a row far off screen keeps while it draws nothing.
   frozen: number | undefined
@@ -199,6 +201,7 @@ function RowView(props: RowProps) {
                 expanded={props.expanded[tool().id] === true}
                 selection={props.selected}
                 brief={props.row.kind === "brief"}
+                behind={props.behind}
                 onToggle={props.onToggle}
                 onOpenShell={openShell}
                 onOpenImage={props.onOpenImage}
@@ -312,7 +315,7 @@ export function createRows(session: () => Session, expanded: Record<string, bool
       const old = new Map(previous.map((row) => [row.id, row]))
       const asks = asksByTool(chat)
       const rows = buildRows(chat, asks)
-      return (settings.finishedTurns === "fold" ? foldRuns(chat, rows, asks) : rows).map((row) => {
+      return (settings.finishedTurns === "fold" ? foldRuns(chat, rows, asks) : splitGroups(chat, rows)).map((row) => {
         const kept = old.get(row.id)
         if (!kept || kept.kind !== row.kind) return row
         if (kept.kind === "end" && row.kind === "end") return sameList(kept.turnEnds, row.turnEnds) ? kept : row
@@ -395,6 +398,25 @@ function firstOf<T>(items: readonly T[], test: (item: T) => boolean): number {
   return low
 }
 
+// The running calls after the one the chat is asking about: the agent runs them once that is answered. One with output
+// already runs next to it.
+function behindAsk(session: Session): Set<ItemId> {
+  const ask = pendingAsk(session)
+  const from = ask && !ask.agent ? session.items.indexOf(ask.toolUseId) : -1
+  if (from < 0) return new Set()
+  return new Set(
+    session.items.slice(from + 1).filter((id) => {
+      const item = session.byId[id]
+      return item?.kind === "tool" && item.status === "running" && !item.result
+    }),
+  )
+}
+
+// How long rows may still move to their new places after a change that is no new content.
+const SETTLE_MS = 300
+// The frames a fold opened at the bottom may take to be laid out.
+const REVEAL_FRAMES = 3
+
 // How long the search waits for a match it opened something for; then its row has to do.
 const MATCH_MS = 400
 
@@ -460,6 +482,11 @@ export function ChatView(props: ChatViewProps) {
     const item = id === undefined ? undefined : props.session.byId[id]
     return item?.kind === "ask" ? item : null
   }
+  const behind = forRows(
+    createMemo(() => behindAsk(props.session), undefined, {
+      equals: (a, b) => a.size === b.size && [...b].every((id) => a.has(id)),
+    }),
+  )
   const changes = forRows(
     createMemo(() => todoChanges(props.session), undefined, { equals: (a, b) => Bun.deepEquals(a, b) }),
   )
@@ -549,15 +576,74 @@ export function ChatView(props: ChatViewProps) {
   }
   onMount(() => props.lastInViewRef?.(lastInView))
 
+  // Lines that wrap anew are no new lines: what was counted before the width changed stays counted until they settle.
+  let width: number | undefined
+  let newLines = 0
+  let settleUntil = 0
+  function countNewLines(box: ScrollBoxRenderable): number {
+    const atBottom = box.scrollTop >= box.scrollHeight - box.viewport.height
+    if (width !== undefined && width !== box.viewport.width) settleUntil = Date.now() + SETTLE_MS
+    width = box.viewport.width
+    if (atBottom) leftAtHeight = null
+    else if (Date.now() < settleUntil) leftAtHeight = box.scrollHeight - newLines
+    else leftAtHeight ??= box.scrollHeight
+    newLines = box.scrollHeight - (leftAtHeight ?? box.scrollHeight)
+    return newLines
+  }
+
+  // A fold opened at the bottom keeps its header in view, where following the bottom would push it off the top.
+  let reveal: { id: string; frames: number } | null = null
+  const openIds = createMemo(() => Object.keys(props.expanded).filter((id) => props.expanded[id] === true))
+  createComputed(
+    on(
+      openIds,
+      (now, before) => {
+        // What a fold adds or takes away is no new content.
+        settleUntil = Date.now() + SETTLE_MS
+        const [id, more] = now.filter((one) => !before?.includes(one))
+        const box = scroll
+        if (!id || more || !box || props.find || box.scrollTop < box.scrollHeight - box.viewport.height) return
+        reveal = { id, frames: 0 }
+      },
+      { defer: true },
+    ),
+  )
+  function showHeader(box: ScrollBoxRenderable): void {
+    if (!reveal) return
+    const header = box.content.findDescendantById(reveal.id)
+    if (header && header.y < box.viewport.y) {
+      box.scrollBy({ x: 0, y: header.y - box.viewport.y })
+      // What opened below is not new.
+      settleUntil = Date.now() + SETTLE_MS
+      newLines = 0
+      reveal = null
+    } else if (++reveal.frames >= REVEAL_FRAMES) reveal = null
+    else box.requestRender()
+  }
+
   // The match the search is at. A thought's text is beside the box with its id, so its row is looked in then.
   const matchAt = () => {
     const at = props.find?.at
     const row = at && boxes.get(at.row)
     if (!at || !row) return undefined
+    const pattern = props.find?.pattern ?? /$^/g
     const own = row.findDescendantById(at.id)
-    const inside = own ? drawnMatches(own, props.find?.pattern ?? /$^/g) : []
-    const matches = inside.length > 0 ? inside : drawnMatches(row, props.find?.pattern ?? /$^/g)
-    return matches[at.nth] ?? matches.at(-1)
+    const blockOf = (id: string) => own?.findDescendantById(`${id}/block`)
+    // In a fold, the match counts from the fold's own; what its header line adds comes first.
+    const fold = at.inside && blockOf(at.inside.id)
+    if (at.inside && fold) {
+      const held = drawnMatches(fold, pattern)
+      const nth = at.nth - at.inside.from + Math.max(0, held.length - at.inside.count)
+      if (held.length > 0) return held[nth] ?? held.at(-1)
+    }
+    // A closed fold ahead of the match draws fewer of its matches than its text holds.
+    const nth = at.before.reduce((left, span) => {
+      const block = blockOf(span.id)
+      return block ? left - span.count + drawnMatches(block, pattern).length : left
+    }, at.nth)
+    const inside = own ? drawnMatches(own, pattern) : []
+    const matches = inside.length > 0 ? inside : drawnMatches(row, pattern)
+    return matches[Math.max(0, nth)] ?? matches.at(-1)
   }
   // When the match has to be on the screen; what opened for it is laid out a frame or more later.
   let showMatchBy: number | null = null
@@ -684,9 +770,9 @@ export function ChatView(props: ChatViewProps) {
             reachedTop = true
             props.onReachTop()
           }
+          showHeader(this)
           const atBottom = this.scrollTop >= this.scrollHeight - this.viewport.height
-          leftAtHeight = atBottom ? null : (leftAtHeight ?? this.scrollHeight)
-          props.onScrollState({ atBottom, newLines: this.scrollHeight - (leftAtHeight ?? this.scrollHeight) })
+          props.onScrollState({ atBottom, newLines: countNewLines(this) })
           showMatch(this)
           freezeFar(this)
           lookAbove(this)
@@ -739,6 +825,7 @@ export function ChatView(props: ChatViewProps) {
                 nested={place().nested}
                 waiting={id === latestEnd() ? waitingAgents() : 0}
                 shells={id === latestEnd() ? waitingShells() : []}
+                behind={behind().has(id)}
                 viewport={() => scroll?.viewport}
                 frozen={height()}
                 onBox={(box) => boxes.set(id, box)}

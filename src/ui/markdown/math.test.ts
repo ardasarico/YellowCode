@@ -8,3 +8,7 @@ test("prices are not maths", () => {
 test("a formula turns into unicode", () => {
   expect(toUnicode(String.raw`E = \frac{1}{n} \sum_{i=1}^{n} (y_i - \hat{y}_i)^2`)).toBe("E = (1/n) ∑ᵢ₌₁ⁿ (yᵢ - ŷᵢ)²")
 })
+
+test("wrappers that only set the type are dropped", () => {
+  expect(toUnicode("\\frac{\\text{total price}}{\\mathrm{n}}")).toBe("total price/n")
+})

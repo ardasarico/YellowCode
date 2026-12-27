@@ -111,8 +111,11 @@ function foldable(session: Session, asks: Map<string, Ask>, tool: ToolCall): boo
   if (tool.local || tool.images.length > 0) return false
   if (isBackgroundShell(tool, session.tasks[tool.taskId ?? ""] ?? null)) return false
   const ask = asks.get(tool.id)
-  return !ask || ask.status === "allowed" || ask.status === "answered"
+  return ask ? ask.status === "allowed" || ask.status === "answered" : !refused(tool)
 }
+
+// Without an ask to tell, as in a replayed chat, the call's outcome says it did not run.
+const refused = (tool: ToolCall) => tool.outcome?.status === "denied" || tool.outcome?.status === "cancelled"
 
 export function asksByTool(session: Session): Map<string, Ask> {
   return new Map(itemsOf(session, "ask").map((ask) => [ask.toolUseId, ask]))
@@ -178,15 +181,29 @@ function fold(session: Session, asks: Map<string, Ask>, rows: Row[]): Row[] {
   return out.filter((row, index) => !finishedThought(row) || out[index + 1]?.kind === "markdown")
 }
 
+// The groups of finished turns as their calls again, one row each.
+export function splitGroups(session: Session, rows: Row[]): Row[] {
+  const ended = endedItems(session)
+  return rows.flatMap((row): Row[] =>
+    row.kind === "group" && ended.has(row.members[0] ?? "")
+      ? row.members.flatMap((id): Row[] => (session.byId[id]?.kind === "tool" ? [{ kind: "brief", id }] : []))
+      : [row],
+  )
+}
+
+// While a turn runs, only what came before its first item has ended.
+function endedItems(session: Session): Set<ItemId> {
+  const first = session.turnFrom === undefined ? session.items.length : session.items.indexOf(session.turnFrom)
+  return new Set(session.turn === null ? session.items : session.items.slice(0, Math.max(first, 0)))
+}
+
 export const RUN_SUFFIX = "/run"
 const SHORTEST_RUN = 3
 
 // Once a turn has ended, three or more of its tool rows in a row become one. A call the user was asked about and
 // did not allow, a question, a plan, a `!` command and a background shell keep their own rows.
-// While a turn runs, only what came before its first item has ended.
 export function foldRuns(session: Session, rows: Row[], asks = asksByTool(session)): Row[] {
-  const first = session.turnFrom === undefined ? session.items.length : session.items.indexOf(session.turnFrom)
-  const ended = new Set(session.turn === null ? session.items : session.items.slice(0, Math.max(first, 0)))
+  const ended = endedItems(session)
   const joins = (row: Row) => {
     if (row.kind === "group") return ended.has(row.members[0] ?? "")
     const tool = row.kind === "tool" || row.kind === "brief" ? session.byId[row.id] : undefined
@@ -194,7 +211,7 @@ export function foldRuns(session: Session, rows: Row[], asks = asksByTool(sessio
     if (tool.toolKind === "question" || tool.toolKind === "plan" || tool.local) return false
     if (isBackgroundShell(tool, session.tasks[tool.taskId ?? ""] ?? null)) return false
     const ask = asks.get(tool.id)
-    return !ask || ask.status === "allowed"
+    return ask ? ask.status === "allowed" : !refused(tool)
   }
   const out: Row[] = []
   let run: Row[] = []

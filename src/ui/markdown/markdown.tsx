@@ -127,6 +127,12 @@ function useFold(entry: () => Entry): Fold {
   }
 }
 
+// The id of a fold's whole block, beside the id of its own line.
+const blockId = (fold: Fold) => {
+  const id = fold.id()
+  return id === undefined ? undefined : `${id}/block`
+}
+
 function FoldLine(props: {
   fold: Fold
   hidden?: number
@@ -312,7 +318,7 @@ function DetailsView(props: { entry: Details; width: number; fg: RGBA; depth: nu
     return cut(props.entry.summary, Math.max(1, props.width - 2 - hint))
   }
   return (
-    <box flexDirection="column">
+    <box id={blockId(fold)} flexDirection="column">
       <FoldLine fold={fold} hidden={props.entry.lines} gap="  ">
         <span style={{ fg: theme.accent }}>{fold.open() ? "▾ " : "▸ "}</span>
         <span style={{ bold: true }}>{summary()}</span>
@@ -427,7 +433,7 @@ function MermaidBlock(props: { token: Tokens.Code; streaming: boolean; width: nu
         </box>
       </Match>
       <Match when={drawsMermaid(text())}>
-        <box flexDirection="column">
+        <box id={blockId(fold)} flexDirection="column">
           <box paddingLeft={2}>
             <FoldLine fold={fold} verbs={wide() === undefined ? ["source", "diagram"] : undefined} gap="  ">
               <Show when={title()} fallback={<span style={{ fg: theme.muted }}>{kind()}</span>}>
@@ -493,7 +499,7 @@ function LongCode(props: { token: Tokens.Code; streaming: boolean; bare: boolean
   const fold = useFold(() => props.token)
   const lines = () => props.token.text.split("\n")
   return (
-    <box flexDirection="column" gap={1}>
+    <box id={blockId(fold)} flexDirection="column" gap={1}>
       <CodeBlock
         lang={props.token.lang ?? ""}
         code={fold.open() ? props.token.text : lines().slice(0, FOLDED_CODE).join("\n")}
@@ -542,7 +548,7 @@ function TreeBlock(props: { token: Tokens.Code; streaming: boolean }) {
       <Case when={rows()}>
         {(value) => (
           <Show when={value().length > LONG_TREE} fallback={<TreeView rows={value()} />}>
-            <box flexDirection="column" gap={1}>
+            <box id={blockId(fold)} flexDirection="column" gap={1}>
               <TreeView rows={fold.open() ? value() : value().slice(0, FOLDED_TREE)} />
               <MoreLine fold={fold} hidden={value().length - FOLDED_TREE} />
             </box>
@@ -638,7 +644,7 @@ function DiffBlock(props: { token: Tokens.Code }) {
   const count = (kind: "add" | "del") => rows().filter((row) => row.kind === kind).length
   const header = () => <span style={{ fg: theme.muted }}>{`diff · +${count("add")} −${count("del")}`}</span>
   return (
-    <box flexDirection="column" paddingLeft={2}>
+    <box id={blockId(fold)} flexDirection="column" paddingLeft={2}>
       <Show when={rows().length > HEAD_LIMIT} fallback={<text wrapMode="none">{header()}</text>}>
         <FoldLine fold={fold} gap="  ">
           {header()}

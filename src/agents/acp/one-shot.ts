@@ -197,6 +197,7 @@ export function createOneShots(profile: Profile, deps: Deps): OneShots {
       const answered = answer(profile, deps, { prompt, cwd, options, limitMs }, stopped)
         .catch((error: unknown) => {
           log.warn(`${profile.binary}: side request failed`, codeOf(error))
+          options.failed?.(errorText(error))
           return null
         })
         .finally(() => {

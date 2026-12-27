@@ -1,7 +1,7 @@
 import { type Accessor, createEffect, createMemo, createSignal, on, onCleanup, untrack } from "solid-js"
 import type { ItemId, Session } from "../../session/types.ts"
 import type { Row } from "../structure.ts"
-import { findIn, type Found, opensFor, patternOf } from "./matches.ts"
+import { findIn, type Found, type Opening, opensFor, patternOf } from "./matches.ts"
 
 // The search reads a long chat in slices of this length, so the keys go on working meanwhile.
 const SLICE_MS = 8
@@ -12,7 +12,11 @@ const CHANGED_MS = 400
 const MOST_PARTS = 16
 
 // What the chat marks. `at` is the match the search is at, the nth of its item; a new `seq` brings it into view.
-export type FindMarks = { pattern: RegExp; at: { id: ItemId; row: string; nth: number } | null; seq: number }
+export type FindMarks = {
+  pattern: RegExp
+  at: ({ id: ItemId; row: string; nth: number } & Pick<Opening, "before" | "inside">) | null
+  seq: number
+}
 
 // `more`: part of a saved conversation is not read yet, so not counted.
 export type FindState = { at: number; total: number; done: boolean; more: boolean }
@@ -35,6 +39,7 @@ export function useFind(chat: {
   const [found, setFound] = createSignal<Found[]>([])
   const [done, setDone] = createSignal(true)
   const [at, setAt] = createSignal<{ found: Found; nth: number } | null>(null)
+  let drawn: Pick<Opening, "before" | "inside"> = { before: [], inside: null }
   const [seq, setSeq] = createSignal(0)
   const pattern = createMemo(() => (chat.open() && query() ? patternOf(query()) : null))
   // What the search opened to show the match it is at; it folds again once the search moves on.
@@ -44,6 +49,11 @@ export function useFind(chat: {
   let readFrom: string | null = null
   let parts = 1
 
+  function foldBack(): void {
+    for (const id of opened) chat.setExpanded(id, false)
+    opened = []
+  }
+
   let timer: ReturnType<typeof setTimeout> | undefined
   const stop = () => clearTimeout(timer)
   onCleanup(stop)
@@ -51,7 +61,8 @@ export function useFind(chat: {
   function go(next: Found, nth: number): void {
     const now = pattern()
     if (!now) return
-    const opens = opensFor(chat.session(), next, now)
+    const { opens, ...place } = opensFor(chat.session(), next, now, nth)
+    drawn = place
     for (const id of opened) if (!opens.includes(id)) chat.setExpanded(id, false)
     opened = opens.filter((id) => opened.includes(id) || chat.expanded[id] !== true)
     for (const id of opens) if (chat.expanded[id] !== true) chat.setExpanded(id, true)
@@ -119,7 +130,10 @@ export function useFind(chat: {
       setDone(true)
       const last = list.at(-1)
       if (waiting && last) return go(last, last.count - 1)
-      if (list.length === 0) return readOn()
+      if (list.length === 0) {
+        foldBack()
+        return readOn()
+      }
       // The match may have moved to another row, as when its turn's tools folded.
       const current = at()
       const same = current && list.find((one) => one.id === current.found.id)
@@ -139,7 +153,7 @@ export function useFind(chat: {
       if (now) {
         setDone(false)
         timer = setTimeout(() => scan(true), TYPING_MS)
-      }
+      } else foldBack()
     }),
   )
   createEffect(
@@ -165,10 +179,7 @@ export function useFind(chat: {
       chat.open,
       (open) => {
         if (open) startRow = chat.lastInView()
-        else {
-          setQuery("")
-          opened = []
-        }
+        else setQuery("")
       },
       { defer: true },
     ),
@@ -210,7 +221,7 @@ export function useFind(chat: {
     if (!now) return null
     return {
       pattern: now,
-      at: current && { id: current.found.id, row: current.found.row, nth: current.nth },
+      at: current && { id: current.found.id, row: current.found.row, nth: current.nth, ...drawn },
       seq: seq(),
     }
   })

@@ -413,7 +413,10 @@ export function endOf(
     unchanged: false,
     exitCode,
     count: facts.kind === "read" && status === "done" ? { n: lineCount(result), noun: "line" } : null,
-    outcome,
+    // Copilot marks a call the user rejected, also in a session read back.
+    outcome:
+      outcome ??
+      (stringAt(call.output, "code") === "rejected" ? { status: "denied", said: "", why: "declined", note: "" } : null),
     background: false,
     task: null,
     files,

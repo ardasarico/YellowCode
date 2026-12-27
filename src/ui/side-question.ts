@@ -34,11 +34,13 @@ export function useSideQuestion(
   const askNext = (question: string, earlier: SideTurn[]) => {
     const asked: SideTurn = { question, answer: undefined }
     setSide([...earlier, asked])
-    void askSide(question, earlier).then((said) => {
+    let why = ""
+    const failed = (reason: string) => (why = reason)
+    void askSide(question, earlier, failed).then((said) => {
       // Nothing but blanks would leave the question with an empty space under it.
       if (said !== null && !said.trim()) log.warn("a side question got an empty answer")
       const answer = said?.trim() ? said : null
-      setSide((shown) => shown?.map((turn) => (turn === asked ? { question, answer } : turn)) ?? null)
+      setSide((shown) => shown?.map((turn) => (turn === asked ? { question, answer, why } : turn)) ?? null)
     })
   }
   const sideQuestion = (question: string): boolean => {
@@ -70,7 +72,7 @@ export function useSideQuestion(
     const id = props.session.info?.id
     return id ? { agent: props.agent.id, id } : (props.sessionRef?.() ?? null)
   }
-  const askSide = (question: string, earlier: SideTurn[]): Promise<string | null> => {
+  const askSide = (question: string, earlier: SideTurn[], failed: (reason: string) => void): Promise<string | null> => {
     const from = sideRef()
     const model = settings.model ?? props.model()
     if (!props.oneShot || !from) return Promise.resolve(null)
@@ -78,6 +80,7 @@ export function useSideQuestion(
       from,
       model: model ? modelRef(model) : null,
       timeoutMs: SIDE_MS,
+      failed,
     })
   }
 

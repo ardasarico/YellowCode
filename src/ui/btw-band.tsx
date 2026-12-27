@@ -4,12 +4,13 @@ import { createSignal, Index, Match, Switch } from "solid-js"
 import { tildePath } from "../files.ts"
 import { pressed } from "../keys/keymap.ts"
 import { logDir } from "../paths.ts"
+import { cut } from "../text.ts"
 import { theme } from "../theme/theme.ts"
 import { Markdown } from "./markdown/markdown.tsx"
 import { InputEdge } from "./ultracode.tsx"
 
 // A side question. The answer is undefined while it is asked, null when none came.
-export type SideTurn = { question: string; answer: string | null | undefined }
+export type SideTurn = { question: string; answer: string | null | undefined; why?: string }
 
 // Past this many rows the answers scroll.
 const MAX_ROWS = 14
@@ -18,6 +19,8 @@ const ASKING = "Asking a copy of this session…"
 const NO_ANSWER = `No answer came. The reason is in ${tildePath(logDir())}.`
 
 const flat = (text: string) => text.replace(/\s+/g, " ")
+const WHY_CHARS = 300
+const noAnswer = (why: string) => (why ? `No answer came: ${cut(flat(why), WHY_CHARS)}` : NO_ANSWER)
 
 // The side questions (/btw) with their answers and a field for the next one, in the prompt's place; none of it goes
 // into the conversation.
@@ -35,7 +38,8 @@ export function BtwBand(props: {
   const last = () => props.turns.at(-1)?.answer
   const asking = () => last() === undefined
   const inner = () => Math.max(1, props.width - INDENT - 1)
-  const answerOf = (turn: SideTurn) => (turn.answer === undefined ? ASKING : (turn.answer ?? NO_ANSWER))
+  const answerOf = (turn: SideTurn) =>
+    turn.answer === undefined ? ASKING : (turn.answer ?? noAnswer(turn.why?.trim() ?? ""))
   // As laid out, so a short answer leaves the chat its room; a question that waits takes four rows.
   const [contentRows, setContentRows] = createSignal(4)
   const scrolls = () => contentRows() > MAX_ROWS

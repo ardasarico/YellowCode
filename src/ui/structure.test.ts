@@ -6,7 +6,7 @@ import { interruptRequest, userMessage } from "../agents/claude/wire/outgoing.ts
 import { parse } from "../agents/claude/wire/parse.ts"
 import { createSession } from "../session/session.ts"
 import { parseRecording } from "../agents/claude/connection/recording.ts"
-import { buildRows, foldRuns, groupLabel, runLabel } from "./structure.ts"
+import { buildRows, foldRuns, groupLabel, runLabel, splitGroups } from "./structure.ts"
 
 function rowsOf(name: string) {
   const path = join(import.meta.dir, "..", "..", "fixtures", "sessions", `${name}.jsonl`)
@@ -184,4 +184,31 @@ test("three or more tool rows in a row fold into one once their turn has ended",
   feed(session, "out", parse(userMessage("and this", [], "u3")), 0)
   receive({ type: "command_lifecycle", command_uuid: "u3", state: "started" })
   expect(kinds().slice(7)).toEqual(["user", "tool", "tool", "tool", "user"])
+})
+
+test("a refused call is not counted as run, and Show tools splits a finished turn's groups", () => {
+  const session = createSession()
+  const receive = (message: object) => feed(session, "in", parse(JSON.stringify(message)), 0)
+  feed(session, "out", parse(userMessage("run them")), 0)
+  const commands = ["a", "b", "c"]
+  receive({
+    type: "assistant",
+    message: { id: "m", content: commands.map((id) => ({ type: "tool_use", id, name: "Bash", input: {} })) },
+  })
+  receive({
+    type: "user",
+    message: {
+      role: "user",
+      content: commands.map((id) => ({ type: "tool_result", tool_use_id: id, content: "ok", is_error: id === "c" })),
+    },
+  })
+  receive({ type: "assistant", message: { id: "n", content: [{ type: "text", text: "done" }] } })
+  receive(result)
+  const refused = session.state.byId.c
+  if (refused?.kind !== "tool") throw new Error("no third call")
+  const outcome = { status: "denied" as const, said: "", why: "declined" as const, note: "" }
+  const state = { ...session.state, byId: { ...session.state.byId, c: { ...refused, outcome } } }
+  const rows = buildRows(state)
+  expect(rows.flatMap((row) => (row.kind === "group" ? [row.members] : []))).toEqual([["a", "b"]])
+  expect(splitGroups(state, rows).map((row) => row.kind)).toEqual(["user", "brief", "brief", "tool", "markdown", "end"])
 })

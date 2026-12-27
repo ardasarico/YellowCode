@@ -118,3 +118,16 @@ test("a question's denial reads the same live and read back from a transcript", 
     "Bad input",
   ])
 })
+
+test("a call behind another's question says it waits, and a half-done write what it wrote", () => {
+  const running: ToolCall = { ...tool, toolKind: "shell", status: "running", result: "", outcome: null }
+  expect(toolLines(running, null, null, 9000, true)).toEqual(["waiting for your answer above"])
+  const half: ToolCall = {
+    ...tool,
+    toolKind: "write",
+    status: "error",
+    result: "Patch partially applied before failure.",
+    files: [{ path: "/p/backup.sh", change: "create", movedTo: null, patch: null, after: null }],
+  }
+  expect(toolLines(half, null, null, 0)).toEqual(["partly applied · wrote backup.sh"])
+})

@@ -137,6 +137,74 @@ test("rows that come or fold away above the lines the user reads leave them wher
   setup.renderer.destroy()
 })
 
+test("closing the search folds what it opened", async () => {
+  const { store, setup } = await mount()
+  const markdown = "```mermaid\nflowchart TD\n  A[coffee] --> B[tea]\n```"
+  const part: AgentEvent = {
+    type: "text.start",
+    part: "p",
+    parent: null,
+    text: markdown,
+    local: false,
+    quiet: false,
+    at,
+  }
+  for (const event of [...user("a"), part, { type: "text.end" as const, part: "p", text: null, at }, end])
+    store.event(event)
+  const frame = async () => {
+    for (let pass = 0; pass < 3; pass++) {
+      await Bun.sleep(100)
+      await setup.renderOnce()
+    }
+    return setup.captureCharFrame()
+  }
+  expect(await frame()).not.toContain("flowchart TD")
+  setup.mockInput.pressKey("f", { ctrl: true })
+  await frame()
+  await setup.mockInput.typeText("coffee")
+  expect(await frame()).toContain("flowchart TD")
+  setup.mockInput.pressEscape()
+  expect(await frame()).not.toContain("flowchart TD")
+  setup.renderer.destroy()
+})
+
+test("a fold opened at the bottom keeps its header in view, and a narrower chat has no new lines", async () => {
+  const { store, setup } = await mount()
+  const body = Array.from({ length: 60 }, (_, index) => `inside ${index}`).join("\n\n")
+  const markdown = `<details><summary>the header</summary>\n\n${body}\n\n</details>`
+  const part: AgentEvent = {
+    type: "text.start",
+    part: "p",
+    parent: null,
+    text: markdown,
+    local: false,
+    quiet: false,
+    at,
+  }
+  const words = Array.from({ length: 20 }, () => "a long line that wraps once the window is narrow").join(" ")
+  const long: AgentEvent = { ...part, part: "w", text: words }
+  const ends: AgentEvent[] = ["w", "p"].map((id) => ({ type: "text.end", part: id, text: null, at }))
+  for (const event of [...user("a"), ...text("above", 20), long, ends[0]!, part, ends[1]!, end]) store.event(event)
+  const frame = async () => {
+    for (let pass = 0; pass < 3; pass++) {
+      await setup.renderOnce()
+      await Bun.sleep(30)
+    }
+    return setup.captureCharFrame()
+  }
+  const lines = (await frame()).split("\n")
+  const row = lines.findIndex((line) => line.includes("the header"))
+  await setup.mockMouse.click(lines[row]!.indexOf("the header"), row)
+  const opened = await frame()
+  expect(opened).toContain("the header")
+  expect(opened).toContain("inside 0")
+  expect(opened).not.toContain("new lines")
+  await Bun.sleep(350)
+  setup.resize(40, 24)
+  expect(await frame()).not.toContain("new lines")
+  setup.renderer.destroy()
+})
+
 // Every computation and signal that hangs together with `from`.
 function graphOf(from: Node | null): Set<Node> {
   const seen = new Set<Node>()

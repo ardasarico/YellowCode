@@ -37,6 +37,10 @@ export async function oneShot(prompt: string, cwd: string, options: OneShotOptio
   if (run?.code !== 0) {
     log.warn("one-shot failed", { code: run?.code ?? null, late: run === null, stderrChars: run?.stderr.length ?? 0 })
     log.debug("one-shot stderr", run?.stderr ?? "")
+    // An API error comes as the result, with a failing exit code.
+    const said = run ? parseJson(run.stdout) : null
+    const error = said?.ok ? Result.safeParse(said.value) : null
+    options.failed?.(run ? (error?.data?.result ?? "") : "No answer in time")
     return null
   }
   const output = run.stdout

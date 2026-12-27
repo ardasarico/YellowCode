@@ -1,23 +1,23 @@
 import type { Ask, ItemId, Session, ToolCall } from "../../session/types.ts"
 import { diffRows } from "../diff.ts"
-import { printable } from "../../text.ts"
-import { foldsHolding, messageEntries } from "../markdown/folds.ts"
+import { printable, searchSource } from "../../text.ts"
+import { type FoldSpan, foldSpans, messageEntries } from "../markdown/folds.ts"
 import { isPeerSend } from "../peer-send-row.tsx"
 import { asksByTool, type Row } from "../structure.ts"
 import { hasThinkingText } from "../thinking.tsx"
-import { answerLines, mcpArguments, relative } from "../tool-call.tsx"
+import { answerLines, mcpArguments, relative, shownTitle } from "../tool-call.tsx"
 
 // A chat item with matches. `row` is the chat row it is in once `opens` are open.
 export type Found = { id: ItemId; row: string; opens: string[]; count: number }
 
-export const patternOf = (query: string): RegExp => new RegExp(query.replace(/[\\^$.*+?()[\]{}|/-]/g, "\\$&"), "giu")
+export const patternOf = (query: string): RegExp => new RegExp(searchSource(query), "giu")
 
 const countIn = (text: string, pattern: RegExp) => text.match(pattern)?.length ?? 0
 
 // The marks a reply is written with and the chat does not show. A search for one of them looks at the text as it is.
 const MARKS = /\*\*|~~|`|\[([^\]\n]+)\]\([^)\n]*\)/g
 const shownMarkdown = (markdown: string, pattern: RegExp) =>
-  /[*~`[\]()]/.test(pattern.source) ? markdown : markdown.replace(MARKS, "$1")
+  /[*~`[\]()]/.test(pattern.source.replaceAll("[iİı]", "")) ? markdown : markdown.replace(MARKS, "$1")
 
 // What the call's row shows once it is open.
 function toolTexts(tool: ToolCall, session: Session, asks: Map<string, Ask>): string[] {
@@ -26,7 +26,7 @@ function toolTexts(tool: ToolCall, session: Session, asks: Map<string, Ask>): st
     tool.summary || (tool.server ? mcpArguments(tool.input) : ""),
     session.info?.cwd || process.cwd(),
   )
-  const head = `${tool.title} ${target}`
+  const head = `${shownTitle(tool)} ${target}`
   if (tool.toolKind === "agent" || tool.toolKind === "workflow" || tool.toolKind === "todo") return [head]
   if (tool.toolKind === "question") return [head, ...answerLines(tool, asks.get(tool.id) ?? null)]
   if (tool.status === "done" && tool.createdFile) return [head, tool.content ?? ""]
@@ -69,9 +69,27 @@ export function* findIn(session: Session, rows: readonly Row[], pattern: RegExp)
   }
 }
 
-// What has to be open for the matches of the item to show, the folds inside a reply included.
-export function opensFor(session: Session, found: Found, pattern: RegExp): string[] {
+export type Opening = {
+  opens: string[]
+  // The folds of a reply ahead of the match, and the innermost one that holds it: they say where it is drawn.
+  before: FoldSpan[]
+  inside: FoldSpan | null
+}
+
+// What has to be open for the nth match of the item to show, the folds inside a reply included.
+export function opensFor(session: Session, found: Found, pattern: RegExp, nth: number): Opening {
   const item = session.byId[found.id]
-  if (item?.kind !== "text") return found.opens
-  return [...found.opens, ...foldsHolding(messageEntries(item.markdown), item.id, (text) => countIn(text, pattern) > 0)]
+  if (item?.kind !== "text") return { opens: found.opens, before: [], inside: null }
+  const spans = foldSpans(messageEntries(item.markdown), item.id, (text) =>
+    countIn(shownMarkdown(text, pattern), pattern),
+  )
+  const holding = spans.filter((span) => span.from <= nth && nth < span.from + span.count)
+  const before: FoldSpan[] = []
+  let end = 0
+  for (const span of spans) {
+    if (span.from < end || span.from + span.count > nth) continue
+    before.push(span)
+    end = span.from + span.count
+  }
+  return { opens: [...found.opens, ...holding.map((span) => span.id)], before, inside: holding.at(-1) ?? null }
 }

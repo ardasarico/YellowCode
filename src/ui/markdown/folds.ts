@@ -113,17 +113,27 @@ export function foldNumbers(entries: readonly Entry[]): Map<Entry, number> {
   return numbers
 }
 
-// The folds of a message whose own text passes `test`.
-export function foldsHolding(entries: readonly Entry[], itemId: string, test: (text: string) => boolean): string[] {
-  const ids: string[] = []
-  walkFolds(
-    entries,
-    () => true,
-    (entry, index) => {
-      if (test(entry.raw)) ids.push(foldId(itemId, index))
-    },
-  )
-  return ids
+// A fold and which of a message's matches are in it: `count` of them from the `from`th on.
+export type FoldSpan = { id: string; from: number; count: number }
+
+// Every fold of a message in reading order, numbered as walkFolds does.
+export function foldSpans(entries: readonly Entry[], itemId: string, count: (text: string) => number): FoldSpan[] {
+  const spans: FoldSpan[] = []
+  let index = 0
+  const walk = (list: readonly Entry[], from: number) => {
+    let at = from
+    for (const entry of list) {
+      const own = count(entry.raw)
+      if (foldable(entry)) spans.push({ id: foldId(itemId, index++), from: at, count: own })
+      const inner = children(entry)
+      // What a block holds besides its children, as a summary or a title, comes first.
+      const theirs = inner.reduce((sum, child) => sum + count(child.raw), 0)
+      walk(inner, at + Math.max(0, own - theirs))
+      at += own
+    }
+  }
+  walk(entries, 0)
+  return spans
 }
 
 const lexed = new Map<string, Entry[]>()

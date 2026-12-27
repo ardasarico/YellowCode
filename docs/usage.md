@@ -155,7 +155,8 @@ While a dialog is open every key is the dialog's: your own shortcuts, the app's 
 While the agent asks something, the keys are the question's, and the mods' shortcuts and Ctrl+O wait for the answer.
 
 Ctrl+F searches the whole chat: messages, replies, thoughts and tool output. What is folded opens while the search is at
-a match inside it. A long chat from `/resume` is loaded as far back as the search needs.
+a match inside it and folds again after. İ, I, ı and i count as the same letter, here, in `/resume` and in `@` files.
+A long chat from `/resume` is loaded as far back as the search needs.
 
 The sidebar sits beside the chat in a terminal at least 90 columns wide; in a narrower one Ctrl+S lays it over the chat
 instead. Drag its edge with the mouse to resize it. Sidebar in `/settings` set to hidden starts sessions without it.

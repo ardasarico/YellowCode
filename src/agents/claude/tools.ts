@@ -155,12 +155,15 @@ type Call = { name: string; kind: ToolKind; parent: ToolId | null; input: unknow
 
 const OWN_TOOLS = OWN_SESSIONS.slice(0, OWN_SESSIONS.lastIndexOf("__") + 2)
 
-// Loading YellowCode's own session tools is a step of sending a message, not a call of its own.
+const PLAN_STEPS = new Set(["ExitPlanMode", "EnterPlanMode"])
+
+// Loading YellowCode's own session tools is a step of sending a message, and loading the plan tools a step of planning,
+// neither a call of its own.
 function loadsOwnTools(input: unknown): boolean {
   const query = text(field(input, "query"))
   if (!query?.startsWith("select:")) return false
   const names = query.slice("select:".length).split(",")
-  return names.every((name) => name.trim().startsWith(OWN_TOOLS))
+  return names.every((name) => name.trim().startsWith(OWN_TOOLS) || PLAN_STEPS.has(name.trim()))
 }
 
 // Tool calls from stream events, assistant lines and tool results. Calls are kept by id for the whole conversation,

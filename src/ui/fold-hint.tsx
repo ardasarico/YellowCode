@@ -1,6 +1,7 @@
 import type { RGBA } from "@opentui/core"
 import { Index } from "solid-js"
 import { theme } from "../theme/theme.ts"
+import { plural } from "./format.ts"
 
 export type FoldState = { open: boolean; selected: boolean; hidden?: number; verbs?: [string, string]; gap?: string }
 
@@ -8,7 +9,8 @@ type Part = { text: string; fg: () => RGBA | undefined }
 
 function foldHintParts(state: FoldState): Part[] {
   const verb = (state.verbs ?? ["expand", "collapse"])[state.open ? 1 : 0]
-  const count: Part[] = !state.open && state.hidden ? [{ text: `+${state.hidden} lines`, fg: () => theme.muted }] : []
+  const count: Part[] =
+    !state.open && state.hidden ? [{ text: `+${plural(state.hidden, "line")}`, fg: () => theme.muted }] : []
   const key: Part[] = state.selected
     ? [
         { text: "enter", fg: () => theme.text },

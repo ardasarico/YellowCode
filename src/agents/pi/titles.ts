@@ -50,6 +50,7 @@ export async function answerOnce(prompt: string, cwd: string, options: OneShotOp
   })
   if (copies) await rm(copies, { recursive: true, force: true })
   if (done?.code === 0) return done.stdout.trim() || null
+  options.failed?.(done ? (done.stderr.trim().split("\n")[0] ?? "") : "No answer in time")
   if (done) log.warn("pi: one-shot failed", { code: done.code, stderrChars: done.stderr.length })
   else log.warn("pi: one-shot failed", "no answer in time")
   return null

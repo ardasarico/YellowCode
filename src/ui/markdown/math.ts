@@ -79,16 +79,25 @@ function script(text: string, map: Record<string, string>): string | null {
   return chars.every((char) => map[char]) ? chars.map((char) => map[char]).join("") : null
 }
 
+const WRAPPERS = /\\(?:text|textrm|textbf|textit|mathrm|mathbf|mathit|mathsf|mathtt|operatorname)\{([^{}]*)\}/g
+
 // A best-effort TeX to Unicode conversion; whatever it does not know stays as written.
 export function toUnicode(tex: string): string {
-  const whole = /^\\frac\{[^{}]*\}\{[^{}]*\}$/.test(tex.trim())
-  let text = tex
-    .trim()
-    .replace(/\\([a-zA-Z]+)/g, (raw, name: string) => (Object.hasOwn(SYMBOLS, name) ? (SYMBOLS[name] ?? raw) : raw))
+  // Wrappers that only set the type go first, as their braces would hide what is around them.
+  let source = tex.trim()
+  let previous = ""
+  while (previous !== source) {
+    previous = source
+    source = source.replace(WRAPPERS, "$1")
+  }
+  const whole = /^\\frac\{[^{}]*\}\{[^{}]*\}$/.test(source)
+  let text = source.replace(/\\([a-zA-Z]+)/g, (raw, name: string) =>
+    Object.hasOwn(SYMBOLS, name) ? (SYMBOLS[name] ?? raw) : raw,
+  )
   text = text.replace(/([\^_])(?:\{([^{}]*)\}|([^\s{}\\]))/g, (raw, mark: string, group?: string, char?: string) => {
     return script(group ?? char ?? "", mark === "^" ? SUPERSCRIPT : SUBSCRIPT) ?? raw
   })
-  let previous = ""
+  previous = ""
   while (previous !== text) {
     previous = text
     text = text

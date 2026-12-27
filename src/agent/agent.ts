@@ -76,6 +76,8 @@ export type OneShotOptions = {
   timeoutMs?: number
   from?: SessionRef
   copy?(): { textFor(images: number): string; images: PromptImage[] }
+  // Told why no answer came, in the agent's own words.
+  failed?(reason: string): void
 }
 
 export type StartOptions = {

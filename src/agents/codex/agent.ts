@@ -1183,6 +1183,7 @@ export function codexKind(deps: Partial<Deps> = {}): Omit<AgentKind, "start"> & 
         }
       } catch (error) {
         log.warn("codex: one-shot failed", errorText(error))
+        options.failed?.(errorText(error))
         return null
       }
     },

@@ -1,5 +1,5 @@
 import { infoStringToFiletype, RGBA } from "@opentui/core"
-import { extname } from "node:path"
+import { basename, extname } from "node:path"
 import { createComponent, createMemo, createSignal, Index, Show } from "solid-js"
 import type { AskOutcome } from "../agent/ask.ts"
 import type { ModToolCall } from "../mods/api.ts"
@@ -24,6 +24,10 @@ const CLEAR = RGBA.fromValues(0, 0, 0, 0)
 const RESULT_INDENT = "  ⎿  "
 const LINE_INDENT = " ".repeat(RESULT_INDENT.length)
 const TAIL_LINES = 3
+
+// Claude's own name for handing over a plan reads as a tool nobody called.
+const isPlanStep = (tool: ToolCall) => tool.title === "ExitPlanMode"
+export const shownTitle = (tool: ToolCall) => (isPlanStep(tool) ? "Plan" : tool.title)
 
 export function resultSummary(tool: ToolCall): string {
   if (tool.status === "stopped") return "stopped"
@@ -54,11 +58,16 @@ export function toolLines(
   ask: Ask | null,
   shell: Pick<Task, "state" | "background"> | null,
   elapsedMs: number,
+  // Another call's question is up, and this one has not run yet.
+  behind = false,
 ): string[] {
   const question = tool.toolKind === "question"
   if (ask?.status === "pending") return [question ? "waiting for your answer" : "waiting for your approval"]
+  const partly = partlyApplied(tool)
+  if (partly) return [partly]
   if (ask?.status === "denied") return [deniedLine({ why: ask.why ?? "declined", note: ask.note })]
   if (ask?.status === "cancelled") return ["cancelled"]
+  if (behind) return ["waiting for your answer above"]
   if (isBackgroundShell(tool, shell)) {
     if (!shell) return ["in background"]
     return [shell.state === "running" ? `running in background · ${formatDuration(elapsedMs)}` : "ran in background"]
@@ -69,7 +78,7 @@ export function toolLines(
   // A `!` command's short output is the point of running it, so it shows whole.
   const output = tool.local && tool.result.trim() ? tool.result.trimEnd().split("\n") : []
   if (output.length > 0 && output.length <= TAIL_LINES + 1) return output
-  const settled = ask ? null : settledQuestion(tool)
+  const settled = ask ? null : settledRefusal(tool)
   if (settled) return [settled]
   const answers = question ? answerLines(tool, ask) : []
   return answers.length > 0 ? answers : [resultSummary(tool)]
@@ -89,11 +98,18 @@ export function deniedLine(denied: Pick<Denied, "why" | "note">): string {
   return note ? `denied · ${note}` : "denied"
 }
 
-// A question read back from a transcript has no ask, only the call's outcome, which reads as a live one would.
-function settledQuestion(tool: ToolCall): string | null {
-  if (tool.toolKind !== "question" || tool.status !== "error") return null
+// A call read back from a transcript has no ask, only its outcome, which reads as a live one would.
+function settledRefusal(tool: ToolCall): string | null {
+  if (tool.status !== "error") return null
   if (tool.outcome?.status === "cancelled") return "cancelled"
   return tool.outcome?.status === "denied" ? deniedLine(tool.outcome) : null
+}
+
+// A write the agent could not finish, or was not allowed to, may have changed files before that. It says which.
+function partlyApplied(tool: ToolCall): string | null {
+  const files = tool.files ?? []
+  if (tool.status !== "error" || files.length === 0 || !tool.result.startsWith("Patch partially applied")) return null
+  return `partly applied · wrote ${files.map((file) => basename(file.movedTo ?? file.path)).join(", ")}`
 }
 
 // A pasted picture travels to the agent as `[Image N: path]`; the chat shows only its label.
@@ -146,12 +162,14 @@ export function ToolCallRow(props: {
   onOpenImage?: (id: string) => void
   // A finished call folded to its header line, with its result at the end.
   brief?: boolean
+  behind?: boolean
   onToggle?: (id: string) => void
 }) {
   const [width, setWidth] = createSignal(0)
   const waiting = () => props.ask?.status === "pending"
   const denied = () => props.ask?.status === "denied"
-  const running = () => props.item.status === "running" && !waiting()
+  const behind = () => props.behind === true && props.item.status === "running" && !props.ask
+  const running = () => props.item.status === "running" && !waiting() && !behind()
   const seconds = useElapsedSeconds(running)
   const background = () => isBackgroundShell(props.item, props.task ?? null)
   const shell = () => (background() ? (props.task ?? null) : null)
@@ -162,13 +180,13 @@ export function ToolCallRow(props: {
   }))
   const color = () => {
     if (props.ask && (backToChat(props.ask) || props.ask.status === "cancelled")) return theme.muted
-    const settled = props.ask ? null : settledQuestion(props.item)
+    const settled = props.ask ? null : settledRefusal(props.item)
     if (settled === "back to chat" || settled === "cancelled") return theme.muted
     if (background() && !waiting() && !denied()) return shell() ? shellColor(shell()!.state) : theme.muted
     if (props.ask && waiting()) return severe(props.ask) ? theme.error : theme.warning
     if (denied() || props.item.status === "error") return theme.error
     if (props.item.status === "stopped") return theme.warning
-    return props.item.status === "running" ? theme.accent : theme.muted
+    return props.item.status === "running" && !behind() ? theme.accent : theme.muted
   }
   const info: ModToolCall = {
     get name() {
@@ -202,7 +220,7 @@ export function ToolCallRow(props: {
     const title = modRow()?.parts.title
     if (title !== undefined) return { server: "", tool: title }
     const server = props.item.server
-    return { server: server === null ? "" : `${server}/`, tool: props.item.title }
+    return { server: server === null ? "" : `${server}/`, tool: shownTitle(props.item) }
   }
   const targetText = () =>
     modRow()?.parts.text ??
@@ -230,7 +248,9 @@ export function ToolCallRow(props: {
   // An image result has no text, so its labels stand in for the summary line.
   const imageOnly = () => props.item.images.length > 0 && props.item.status === "done" && !props.item.result.trim()
   const lines = () =>
-    imageOnly() ? [] : toolLines(props.item, props.ask ?? null, shell(), background() ? shellMs() : seconds() * 1000)
+    imageOnly()
+      ? []
+      : toolLines(props.item, props.ask ?? null, shell(), background() ? shellMs() : seconds() * 1000, behind())
   // A long command output shows its last lines, which usually hold the outcome.
   const tail = () => {
     const tool = props.item
@@ -306,7 +326,11 @@ export function ToolCallRow(props: {
             <span style={{ fg: theme.muted }}>{` ${label().server}`}</span>
             <span style={{ fg: theme.text, bold: true }}>{label().tool}</span>
             <span style={{ fg: theme.text }}>
-              {modRow()?.parts.text !== undefined ? `  ${target()}` : writing() ? "" : `(${target()})`}
+              {modRow()?.parts.text !== undefined
+                ? `  ${target()}`
+                : writing() || (isPlanStep(props.item) && !target())
+                  ? ""
+                  : `(${target()})`}
             </span>
             <span style={{ fg: theme.muted }}>{description() ? `  ${description()}` : ""}</span>
             <Show when={props.brief}>

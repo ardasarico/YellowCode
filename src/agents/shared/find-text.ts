@@ -3,8 +3,7 @@
 /* oxlint-disable no-await-in-loop -- files and their pieces are read one after the other */
 import type { Found } from "../../agent/agent.ts"
 import type { SessionHit, SessionRef } from "../../agent/sessions.ts"
-
-const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")
+import { searchSource } from "../../text.ts"
 
 // Escape sequences and characters that would show as stray text or turn the line around.
 const clean = (text: string) =>
@@ -17,7 +16,7 @@ const AROUND = 200
 
 // The first line of a text that holds the query, in any case; null when none does.
 export function finder(query: string): (text: string) => SessionHit["line"] | null {
-  const wanted = new RegExp(escape(query), "iu")
+  const wanted = new RegExp(searchSource(query), "iu")
   return (text) => {
     const found = wanted.exec(text)
     if (!found) return null
@@ -81,7 +80,7 @@ export async function searchFiles(
 ): Promise<void> {
   const find = finder(query)
   // As the query stands in a JSON string.
-  const raw = new RegExp(escape(JSON.stringify(query).slice(1, -1)), "giu")
+  const raw = new RegExp(searchSource(JSON.stringify(query).slice(1, -1)), "giu")
   for (const { ref, path } of files) {
     if (path !== null) {
       try {
