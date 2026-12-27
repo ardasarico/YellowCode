@@ -186,6 +186,12 @@ function checkout(commit: string): string {
 
 const releaseFolder = (version: string) => join(DIST, "release", `v${version}`)
 
+// No owner names or macOS attributes in the archive: it is public, and Linux tar warns about the attributes.
+const TAR_PLAIN =
+  process.platform === "darwin"
+    ? ["--no-xattrs", "--no-mac-metadata", "--uid", "0", "--gid", "0", "--uname", "", "--gname", ""]
+    : ["--owner=0", "--group=0", "--numeric-owner"]
+
 async function pack(version: string, channel: string, source: string): Promise<Release["assets"]> {
   const folder = releaseFolder(version)
   rmSync(folder, { recursive: true, force: true })
@@ -198,30 +204,7 @@ async function pack(version: string, channel: string, source: string): Promise<R
     cpSync(join(REPO, "LICENSE"), join(inner, "LICENSE"))
     writeFileSync(join(inner, LICENSES), thirdPartyLicenses(join(DIST, ".stage", platform)))
     const name = tarball(platform)
-    // No owner names or macOS attributes in the archive: it is public, and Linux tar warns about the attributes.
-    run(
-      [
-        "tar",
-        "--no-xattrs",
-        "--no-mac-metadata",
-        "--uid",
-        "0",
-        "--gid",
-        "0",
-        "--uname",
-        "",
-        "--gname",
-        "",
-        "-czf",
-        join(folder, name),
-        "-C",
-        inner,
-        "yellowcode",
-        "LICENSE",
-        LICENSES,
-      ],
-      REPO,
-    )
+    run(["tar", ...TAR_PLAIN, "-czf", join(folder, name), "-C", inner, "yellowcode", "LICENSE", LICENSES], REPO)
     rmSync(inner, { recursive: true })
     const sha256 = createHash("sha256")
       .update(readFileSync(join(folder, name)))

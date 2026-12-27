@@ -36,9 +36,10 @@ jobs:
       ref: ${{ inputs.from || 'main' }}
 
   # Builds and packs once. The next job starts these binaries, and the release publishes these same files.
+  # On Linux, as this and the release need no Mac and GitHub often has no free one.
   build:
     needs: check
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.build.outputs.version }}
     steps:
@@ -114,7 +115,7 @@ jobs:
 
   release:
     needs: [build, start]
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     # Where an approval can be asked for before publishing, once the environment has required reviewers.
     environment: release
     permissions:
