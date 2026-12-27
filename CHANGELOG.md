@@ -1,5 +1,59 @@
 # Changelog
 
+## 0.9.3
+
+### Added
+
+- Web addresses in your own messages open on a click, and so do those a reply writes as code.
+- Two mods on the mod list. Arcade is a small game for while the agent works, and Cat is a cat in the sidebar that waves
+  when the agent needs you.
+- A click opens a dialog's tabs, and one on `esc` in its corner works as the key does.
+- The agent panel (Ctrl+T) opens while a question waits for you too, and shows what the subagent that asks has done.
+  Subagents have a heading of their own there.
+- What changed shows files that changed while a subagent's command ran after your turn had ended, marked with `?`. A
+  rewind leaves those as they are and says so.
+
+### Changed
+
+- `/diff` goes through the turns from before a switch to another provider too.
+- On Claude Code and Codex a `/command` sent first after a switch takes the chat along.
+- `/resume` asks before it opens a session of a provider that runs more without asking than your mode, as a switch does.
+- Ctrl+C says what quitting stops: a running `!` command, background shells or subagents.
+- The answer to a message you sent to a subagent goes to your agent with what you wrote.
+- The prompt shows the key that folds a paste back after you unfold it.
+
+### Fixed
+
+- A link or a file path after a line break in the same paragraph opens where you click it. The place to click was off by
+  a column for each line above it.
+- With Continue after reset, a message the limit refused is sent again once it resets. The notice of a limit goes away
+  then too.
+- A message you send during a switch to another provider is no longer lost when the switch is called off, and goes to no
+  other session. A start that failed stays quiet once you switched again.
+- A subagent keeps a message you send while it works, and one that did not go out shows in its view. A yes to all edits
+  can no longer take a Claude Code subagent past your session's mode.
+- A rewind of only the chat stops the subagents that the undone turns started.
+- A rewind and What changed tell your edits from a command's more exactly.
+- Enter answers the next question right after an answer.
+- Enter in the `/` list runs the command you typed in full, also where a longer one starts with the same name.
+- Claude Code's models are there sooner on a first start, without a wait for their context windows.
+- `/model`, `--model` and agent files find a model by the name YellowCode shows, such as Haiku 5.5.
+- A broken picture, a huge SVG or a 3D file made to never end no longer stops the app. 3D models show up to 3 million
+  triangles.
+- Notifications come in a tmux that does not report focus (`focus-events` off), also while you are at the window.
+- Search follows a reply while it is written.
+- A bare `/rename` gives a readable name. A named copy of a Claude Code session says that it is saved only once you send
+  a message in it.
+- `/login` and `/logout` on Claude Code say what to do instead.
+- `/btw` on opencode says why no answer came.
+- `yellowcode mcp remove` says which file holds a server that is not where it looked.
+- Keys in `settings.json` that could not be read can be set back to their defaults in `/settings`.
+- An update through Homebrew looks for the new version first, and says when Homebrew does not have it yet.
+- The theme preview shows its colors undimmed, and a theme you added in another window is known. `NO_COLOR` leaves out
+  the providers' logos.
+- A plan shows once while you are asked about it. The old provider's usage no longer shows while you switch.
+- `@` no longer lists Claude Code's own skill folders among your files.
+
 ## 0.9.2
 
 ### Added
