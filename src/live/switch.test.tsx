@@ -80,6 +80,7 @@ const subagents: Subagents = {
   closeAll: () => Promise.resolve(),
   rewound: () => Promise.resolve([]),
   modeChanged: () => {},
+  limitChanged: () => {},
   list: () => [],
   send: () => ({ ok: false, problem: "not used" }),
   stop: () => Promise.reject(new Error("not used")),

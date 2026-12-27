@@ -60,6 +60,13 @@ export function followScreen(deps: {
       { defer: true },
     ),
   )
+  createEffect(
+    on(
+      () => settings.maxSubagents,
+      () => live().subagents.limitChanged(),
+      { defer: true },
+    ),
+  )
   // What a session starts in says nothing about the project; a change during it does.
   createEffect(
     on(

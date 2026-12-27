@@ -4,6 +4,7 @@ import type { AgentEvent } from "../agent/events.ts"
 import type { ModeRow } from "../agent/lists.ts"
 import { memoryCaps, memoryKind } from "../agent/memory-kind.ts"
 import type { SessionStore } from "../session/session.ts"
+import { confirmAsk } from "./asks.ts"
 import { type ChildResult, createChildren, type Launcher, type SpawnRequest, UNDONE } from "./children.ts"
 
 const at = 1000
@@ -626,4 +627,133 @@ test("a mode the session only passes through stops nothing", async () => {
   await tick()
   expect(results).toMatchObject([{ stopped: "the session moved to manual mode" }])
   expect(fake.started[0]?.modes).toEqual(["default"])
+})
+
+// A session whose narrower mode counts for the work that runs once the test calls `held`.
+function holding(mode: ModeRow["kind"]) {
+  const fake = fakeLauncher()
+  const parent: { mode: ModeRow["kind"] } = { mode }
+  const results: ChildResult[] = []
+  const events: AgentEvent[] = []
+  const stores: SessionStore[] = []
+  let held = nothing
+  const children = createChildren({
+    limit: () => 1,
+    parentMode: () => parent.mode,
+    confirm: () => Promise.resolve(false),
+    onResult: (_, result) => results.push(result),
+    take: (_, event) => event.type.startsWith("ask.") && events.push(event) > 0,
+    held: (then) => {
+      held = then
+      return () => (held = nothing)
+    },
+  })
+  const launcher: Launcher = {
+    ...fake.launcher,
+    start: (options, store) => {
+      stores.push(store)
+      return fake.launcher.start(options, store)
+    },
+  }
+  const request = { ...setup(1).request("a"), definition: null, launcher, modes: [row("plan"), row("auto")] }
+  const to = async (next: ModeRow["kind"]) => {
+    parent.mode = next
+    children.modeChanged()
+    await tick()
+  }
+  return { ...fake, children, results, events, stores, request, to, hold: () => held() }
+}
+const watching = { id: "sh", kind: "shell" as const, taskType: "", description: "watch", parent: null }
+
+test("a turn a child begins while its switch is on its way does not run on in the mode before", async () => {
+  const { children, started, stores, results, request, to, hold } = holding("auto")
+  await children.spawn(request)
+  await tick()
+  started[0]?.end()
+  await tick()
+  const [store] = stores
+  store!.event({ type: "tasks.background", tasks: [watching], at })
+  const switched = Promise.withResolvers<{ ok: true; note: null }>()
+  children.get("c1")!.agent!.setMode = () => switched.promise
+  await to("plan")
+  // The shell ends within the moment, so the child is switched, and answers its end in the old mode.
+  store!.event({ type: "tasks.background", tasks: [], at })
+  await tick()
+  store!.event({ type: "turn.open", prompts: [], endedTasks: [], at })
+  await tick()
+  store!.event({ type: "mode", mode: "plan", at })
+  switched.resolve(ok)
+  await tick()
+  hold()
+  await tick()
+  expect(results.slice(1)).toMatchObject([{ stopped: "the session moved to plan mode" }])
+})
+
+test("a stop by the user stays the reason when the session's mode changes before the child has stopped", async () => {
+  const { children, started, results, request, to } = holding("auto")
+  await children.spawn(request)
+  await tick()
+  const agent = children.get("c1")!.agent!
+  const gate = Promise.withResolvers<void>()
+  agent.interrupt = () => gate.promise.then(() => started[0]?.end()).then(() => ok)
+  const stopping = children.stop("c1", "user")
+  await to("plan")
+  gate.resolve()
+  expect((await stopping).ok).toBe(true)
+  expect(results).toMatchObject([{ stopped: "the user stopped it", by: "user" }])
+})
+
+test("a child that waits with a message when its work is rewound gets no empty one, and the agent hears of it", async () => {
+  const { children, started, stores, results, request } = holding("auto")
+  await children.spawn(request)
+  await tick()
+  started[0]?.end()
+  await tick()
+  await children.spawn(request)
+  await tick()
+  await children.spawn(request)
+  stores[0]!.event({ type: "tasks.background", tasks: [watching], at })
+  children.get("c1")!.agent!.tasks.stop = () => {
+    stores[0]!.event({ type: "tasks.background", tasks: [], at })
+    return Promise.resolve(ok)
+  }
+  children.send("c1", "more")
+  expect(await Promise.all([children.undo("c1"), children.undo("c3")])).toEqual([true, true])
+  started[1]?.end()
+  await tick()
+  await tick()
+  expect(states(children)).toEqual(["idle", "idle", "stopped"])
+  expect(started.map(({ prompts }) => prompts)).toEqual([["a"], ["a"]])
+  expect(results.filter(({ stopped }) => stopped === UNDONE)).toHaveLength(2)
+})
+
+test("a message of the user's that its child can't take any more is shown in its view and told to the agent", async () => {
+  const { children, started, request, results } = setup(1)
+  await children.spawn(request("a"))
+  await children.spawn(request("b"))
+  await tick()
+  started[0]?.end()
+  await tick()
+  children.send("c1", "and tests", "user")
+  started[0]?.die()
+  await tick()
+  expect(results[1]).toMatchObject({ error: "gone, so the message was not sent", wrote: ["and tests"] })
+  const notices = Object.values(children.get("c1")?.store.state.byId ?? {}).flatMap((item) =>
+    item.kind === "system" ? [item.text] : [],
+  )
+  expect(notices.at(-1)).toBe("gone, so this message was not sent:\nand tests")
+})
+
+test("what a child asks while it closes does not open, as nobody can answer it", async () => {
+  const { children, events, stores, request } = holding("auto")
+  await children.spawn(request)
+  await tick()
+  const gone = Promise.withResolvers<void>()
+  children.get("c1")!.agent!.close = () => gone.promise
+  const closing = children.close("c1")
+  const ask = confirmAsk("x", "Run it?", "a")
+  stores[0]!.event({ type: "ask.open", ask, at })
+  gone.resolve()
+  await closing
+  expect(events).toEqual([])
 })

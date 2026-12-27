@@ -5,6 +5,7 @@ import type { AskId } from "../agent/ids.ts"
 import type { ModelRow } from "../agent/lists.ts"
 import type { ToolKind } from "../agent/tools.ts"
 import { log } from "../log/log.ts"
+import { isRecord } from "../json.ts"
 import { cut, oneLine } from "../text.ts"
 
 export type AskingChild = {
@@ -82,16 +83,18 @@ const refuses = (ask: Ask, reply: AskReply) =>
 
 // A grant that would outlive the child, such as one written to the project's settings.
 const OUTLIVES = new Set(["project", "everywhere", "kept"])
+// Claude Code's yes to every edit of the session, which moves the child to accept edits.
+const movesMode = ({ grant }: AskOption) => isRecord(grant) && grant["type"] === "setMode"
 
 // A form with nothing to fill in shows as a plain ask, under its title.
 const bandForm = (questions: NonNullable<Ask["questions"]>) =>
   "form" in questions && questions.form.fields.every((field) => field.control.type === "link")
 
 // The child's ask as the parent shows it. The options are the child provider's own, so the answer is the user's,
-// except those that would keep a grant after the child is gone.
-const parentCopy = (child: AskingChild, ask: Ask, cwd: string): Ask => ({
+// except those that would keep a grant after the child is gone, or take it past a session that asks, which stops it.
+const parentCopy = (child: AskingChild, ask: Ask, cwd: string, free: boolean): Ask => ({
   ...ask,
-  options: ask.options.filter((option) => !OUTLIVES.has(option.lasts)),
+  options: ask.options.filter((option) => !OUTLIVES.has(option.lasts) && (free || !movesMode(option))),
   id: childAskId(child.id, ask.id),
   title: `${child.name} · ${child.provider} ${doing(ask, cwd)}`,
   // The plan and question views show no title.
@@ -153,7 +156,7 @@ export function childAsks(parent: Sink, free: () => boolean = () => false, cwd =
           reply(child, event.ask, { type: "option", option: allow.id, note: null })
           return true
         }
-        const copy = parentCopy(child, event.ask, cwd)
+        const copy = parentCopy(child, event.ask, cwd, free())
         routes.set(copy.id, { child, ask: event.ask })
         parent.event({ type: "ask.open", ask: copy, at: event.at })
         return true

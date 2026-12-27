@@ -77,6 +77,7 @@ import {
   childNodes,
   childTakes,
   isAgentCall,
+  isChildNode,
   isWorkflowCall,
   messageable,
   taskIdOf,
@@ -1931,6 +1932,11 @@ export function App(props: AppProps) {
     }
     if (to && !text.trim()) return false
     const child = to ? children().find((entry) => entry.id === to.id) : undefined
+    // The agent can close it while the user writes; its message is not for the agent.
+    if (to && !child && isChildNode(to.id)) {
+      waitNotice(`${to.name} is closed`)
+      return false
+    }
     if (to && child) {
       const changed = checked ? text : beforeSend(text)
       if (changed instanceof Promise) {

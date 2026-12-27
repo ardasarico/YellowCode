@@ -7,6 +7,7 @@ import { addSender } from "../mods/registry.ts"
 import { memoryCaps, memoryKind } from "../agent/memory-kind.ts"
 import { createSession } from "../session/session.ts"
 import { startTheme } from "../theme/theme.ts"
+import type { ChildView } from "./agents/tree.ts"
 import { App } from "./app.tsx"
 
 const provider: InputProvider = {
@@ -84,11 +85,26 @@ test("a message a mod takes its time over goes out once, ahead of the next, and 
   setup.renderer.destroy()
 })
 
-test("a mod sees a message to a subagent too, and can change it or stop it", async () => {
+test("a mod sees a message to a subagent too, which never goes to the agent once the subagent is closed", async () => {
   const store = createSession()
   store.event({ type: "notice", level: "info", text: "started", at: 0 })
   const sent: string[] = []
   const [themed, setThemed] = createSignal(false)
+  const [children, setChildren] = createSignal<ChildView[]>([
+    {
+      id: "c1",
+      name: "reader",
+      provider: "Claude Code",
+      providerId: "claude",
+      model: "haiku",
+      task: "",
+      state: "idle",
+      startedAt: 0,
+      endedAt: 1,
+      problem: null,
+      store: createSession(),
+    },
+  ])
   const setup = await testRender(
     () => (
       <Show when={themed()}>
@@ -104,21 +120,7 @@ test("a mod sees a message to a subagent too, and can change it or stop it", asy
           provider={provider}
           sessions={{ list: () => Promise.resolve({ entries: [], names: null }), open: () => {} }}
           children={{
-            list: () => [
-              {
-                id: "c1",
-                name: "reader",
-                provider: "Claude Code",
-                providerId: "claude",
-                model: "haiku",
-                task: "",
-                state: "idle",
-                startedAt: 0,
-                endedAt: 1,
-                problem: null,
-                store: createSession(),
-              },
-            ],
+            list: children,
             send: (_, text) => {
               sent.push(text)
               return { ok: true, note: null }
@@ -139,13 +141,14 @@ test("a mod sees a message to a subagent too, and can change it or stop it", asy
   startTheme(setup.renderer.nativeScene, "terminal")
   setThemed(true)
   await settle()
-  const write = async (text: string) => {
+  const write = async (text: string, before = () => {}) => {
     setup.mockInput.pressKey("t", { ctrl: true })
     await settle()
     setup.mockInput.pressKey("m")
     await settle()
     await setup.mockInput.typeText(text)
     await settle()
+    before()
     setup.mockInput.pressEnter()
     await settle()
     await setup.renderOnce()
@@ -160,5 +163,11 @@ test("a mod sees a message to a subagent too, and can change it or stop it", asy
   expect(await write("held back")).toContain("A mod stopped this message")
   expect(sent).toHaveLength(2)
   remove()
+  setup.mockInput.pressKey("u", { ctrl: true })
+  // The agent closes it while the user writes.
+  const closed = await write("one more thing", () => setChildren([]))
+  expect(closed).toContain("reader is closed")
+  expect(closed).toContain("one more thing")
+  expect(sent).toHaveLength(2)
   setup.renderer.destroy()
 })

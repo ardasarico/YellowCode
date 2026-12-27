@@ -5,6 +5,8 @@ import type { AgentKindId, Outcome } from "../agent/ids.ts"
 import type { ModeKind, ModeRow, ModelRow } from "../agent/lists.ts"
 import type { Provider } from "../agents/providers.ts"
 import { mentionNames } from "../input/token.ts"
+import { handover } from "../mcp/handover.ts"
+import { loadShared } from "../mcp/trust.ts"
 import { catalogOf, listedRows } from "../models/listed.ts"
 import { readSubagentMessage } from "../peers/envelope.ts"
 import type { Capture } from "../rewind/live-rewind.ts"
@@ -16,6 +18,8 @@ import { modelText, nameOf } from "../subagents/children.ts"
 import { type Definition, loadDefinitions } from "../subagents/definitions.ts"
 import { rowNamed } from "../models/named.ts"
 import { createSubagents, type Subagents } from "../subagents/tool.ts"
+import { folderTrusted } from "../trust/folder.ts"
+import { guardPath } from "../trust/outside.ts"
 import type { ChildActions, ChildView } from "../ui/agents/tree.ts"
 import type { Live, Runner } from "./live.ts"
 import type { Sends } from "./send.ts"
@@ -94,11 +98,14 @@ export function createLiveChildren(deps: {
       models: deps.models,
       listed: (id) => listedRows(id) !== null,
       definitions,
-      mcp: () => ({
-        mcpServers: owner().mcp.handover.launches,
-        ownMcp: owner().mcp.handover.own,
-        ownMemory: settings.memory === "provider",
-      }),
+      mcp: () => {
+        // The session goes on with the servers it started with, but a no given since holds for what starts now.
+        guardPath(cwd)
+        const { launches, own } = folderTrusted(cwd)
+          ? owner().mcp.handover
+          : handover(loadShared(cwd), settings.ownMcpServers !== "off")
+        return { mcpServers: launches, ownMcp: own, ownMemory: settings.memory === "provider" }
+      },
       // Of the user's newest message alone: a name from an earlier one is no yes for this run.
       mentioned: () => {
         const newest = store.state.items

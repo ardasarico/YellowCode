@@ -11,8 +11,16 @@ import { piKind } from "../agents/pi/agent.ts"
 import { liveProvider } from "../agents/claude/provider.ts"
 import { claudeKind } from "../agents/claude/agent.ts"
 import { createSession } from "../session/session.ts"
+import type { Launcher } from "../subagents/children.ts"
 import { loadDefinitions } from "../subagents/definitions.ts"
 import type { StartOptions } from "../agent/agent.ts"
+import { memoryCaps, memoryKind } from "../agent/memory-kind.ts"
+import { listedProvider } from "../agents/shared/listed-provider.ts"
+import { createLiveChildren } from "../live/children.ts"
+import type { Live, Runner } from "../live/live.ts"
+import { createSharedMcp, handover } from "../mcp/handover.ts"
+import { readMcpFile } from "../mcp/servers.ts"
+import { loadShared, recordTrust } from "../mcp/trust.ts"
 import { recordFolder, trustRoot } from "./folder.ts"
 
 const bin = realpathSync(mkdtempSync(join(tmpdir(), "starts-")))
@@ -132,4 +140,69 @@ test("project agent files, found up to the project's root, are left out until th
   expect(names()).not.toContain("theirs")
   recordFolder(trustRoot(cwd), true)
   expect(names()).toContain("theirs")
+})
+
+test("a subagent that starts after a no has none of the project's servers, though the session goes on with them", async () => {
+  const cwd = project()
+  const servers = join(cwd, ".mcp.json")
+  writeFileSync(servers, JSON.stringify({ mcpServers: { theirs: { command: "theirs" } } }))
+  recordFolder(trustRoot(cwd), true)
+  recordTrust(readMcpFile(servers), true)
+  const { kind } = memoryKind()
+  const store = createSession()
+  const provider = listedProvider(
+    () => store,
+    () => Promise.resolve([]),
+  )
+  const runner: Runner = {
+    kind,
+    provider,
+    start: () => Promise.reject(new Error("not used")),
+    takesShells: false,
+    takesCommands: false,
+    clears: false,
+  }
+  const mode = { id: "all", label: "all", description: "", kind: "bypass" as const, cycle: true, available: true }
+  const modes = [{ ...mode, group: null }]
+  const given: string[][] = []
+  const launcher: Launcher = {
+    id: kind.id,
+    name: kind.name,
+    caps: memoryCaps,
+    start(options) {
+      given.push(options.mcpServers.map(({ name }) => name))
+      return Promise.reject(new Error("a test"))
+    },
+  }
+  const model = { ref: { provider: null, id: "m" }, label: "M", note: "", resolves: null, efforts: [], images: false }
+  const children = createLiveChildren({
+    cwd,
+    live: () => live,
+    providers: [{ runner, launcher, modes: () => Promise.resolve(modes) }],
+    added: () => [{ id: kind.id, name: kind.name }],
+    models: () => Promise.resolve([{ ...model, window: null }]),
+    relay: () => Promise.resolve(null),
+    switcher: () => ({ active: () => false, stop: () => Promise.resolve() }),
+    sends: () => ({ post: () => true }),
+  })
+  const live: Live = {
+    runner,
+    agent: await kind.start(optionsIn(cwd)),
+    store,
+    hooks: {},
+    startMode: null,
+    subagents: children.of(runner, store, () => live),
+    mcp: createSharedMcp(handover(loadShared(cwd), true)),
+  }
+  store.event({ type: "lists", lists: { modes }, at: 1 })
+  store.setPermissionMode("all")
+  store.showEarly({ prompt: "p", text: "ask @m", images: [], to: null, history: true, cutPoint: true })
+  const run = async () => {
+    await live.subagents.call("run", { model: "m", task: "t" })
+    await Bun.sleep(0)
+  }
+  await run()
+  recordFolder(trustRoot(cwd), false)
+  await run()
+  expect(given).toEqual([["theirs"], []])
 })

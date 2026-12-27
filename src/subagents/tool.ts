@@ -206,13 +206,6 @@ function resultText(child: Child, result: ChildResult, down: TurnedDown): string
         : `${result.error === null ? "Finished" : `Ended with an error (${result.error})`} after ${took}. It stays open: ` +
           `send gives it more work, close ends it.`
   return [
-    ...(result.wrote
-      ? [
-          `The user themselves sent it this message, from YellowCode's agent panel:\n${result.wrote.join("\n\n")}`,
-          "",
-          "Its answer:",
-        ]
-      : []),
     result.text || "(no reply)",
     "",
     `Files edited: ${result.files.length > 0 ? result.files.join(", ") : "none"}`,
@@ -220,6 +213,16 @@ function resultText(child: Child, result: ChildResult, down: TurnedDown): string
     ...listed("YellowCode refused this, as it is read-only:", down.readOnly),
     ...listed("Its background work was stopped:", result.ended ?? []),
     how,
+    ...(result.goesOn
+      ? ["It goes on with a message the user themselves wrote to it. That answer arrives later; close it only then."]
+      : []),
+    // Last, as the chat folds a long message and shows its start.
+    ...(result.wrote
+      ? [
+          "",
+          `This is about a message the user themselves sent it, from YellowCode's agent panel:\n${result.wrote.join("\n\n")}`,
+        ]
+      : []),
   ].join("\n")
 }
 
@@ -498,6 +501,12 @@ export function createSubagents(deps: SubagentDeps) {
       return stopped.ok ? done(`Stopped ${id}.`) : error(stopped.problem)
     }
     if (name === "close") {
+      const child = children.get(id)
+      const unanswered = children.unanswered(id)
+      if (child && unanswered.length > 0) {
+        const text = `${nameOf(child)} was closed before it answered your message:\n${unanswered.join("\n\n")}`
+        deps.parent.event({ type: "notice", level: "warning", text, at: Date.now() })
+      }
       await children.close(id)
       return done(`Closed ${id}.`)
     }
@@ -554,6 +563,7 @@ export function createSubagents(deps: SubagentDeps) {
     closeAll,
     rewound,
     modeChanged: children.modeChanged,
+    limitChanged: children.limitChanged,
     list: children.list,
     // The user's own, from the agent panel.
     send: (id: string, message: string) => send(id, message, "user"),

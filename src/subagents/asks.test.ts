@@ -60,6 +60,20 @@ test("a child's ask opens, is answered and closes in the parent", () => {
   expect(asks.take(child, { type: "todos", items: [], at: 3 })).toBe(false)
 })
 
+test("a yes that moves the child past a session that asks is not offered, as the child would be stopped for it", () => {
+  const { child } = setup()
+  const grant = { type: "setMode", mode: "acceptEdits", destination: "session" }
+  const edits = { ...onceOption("always-0", "allow", ""), lasts: "session" as const, subject: "edits", grant }
+  const ask: Ask = { ...edit("a1"), options: [onceOption("yes", "allow", "Yes"), edits] }
+  const offered = (free: boolean) => {
+    const events: AgentEvent[] = []
+    childAsks({ event: (event) => events.push(event) }, () => free).take(child, { type: "ask.open", ask, at: 1 })
+    return events.flatMap((event) => (event.type === "ask.open" ? event.ask.options.map(({ id }) => id) : []))
+  }
+  expect(offered(false)).toEqual(["yes"])
+  expect(offered(true)).toEqual(["yes", "always-0"])
+})
+
 test("a child's plan says whose it is, as its view shows no title", () => {
   const { events, child, asks } = setup()
   asks.take(child, { type: "ask.open", ask: { ...edit("a1"), kind: "plan" }, at: 1 })

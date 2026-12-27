@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test"
 import type { AgentEvent } from "../agent/events.ts"
-import { memoryCaps } from "../agent/memory-kind.ts"
+import { memoryCaps, memoryKind } from "../agent/memory-kind.ts"
 import type { ModeKind, ModelRow } from "../agent/lists.ts"
+import { readSubagentMessage } from "../peers/envelope.ts"
 import type { Definition } from "./definitions.ts"
 import { createSubagents, type SubagentDeps } from "./tool.ts"
 
@@ -205,4 +206,77 @@ test("an agent that can't run says what is wrong with its file", async () => {
   expect(await run("away")).toBe("away runs on Codex, which the user has not added; /providers adds it.")
   expect(await run("broken")).toContain("can't be used: no frontmatter")
   expect((await subagents.call("agents", {})).text).toContain("- broken: no frontmatter")
+})
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+// One subagent whose turns end when the test says so.
+async function oneSubagent() {
+  const told: string[] = []
+  const memory = memoryKind()
+  const at = 1
+  const { events, subagents } = setup(["pi/anthropic/claude-sonnet-4"], {
+    parentMode: () => "bypass",
+    modes: () => Promise.resolve([mode("bypass")]),
+    tell: (text) => told.push(readSubagentMessage(text)?.text ?? ""),
+    launcher: (id) => ({
+      id,
+      name: "Pi",
+      caps: memoryCaps,
+      start: async (options) => ({
+        ...(await memory.kind.start(options)),
+        send(prompt) {
+          memory.push({ type: "turn.open", prompts: [prompt.id], endedTasks: [], at })
+          return Promise.resolve({ ok: true, note: null })
+        },
+      }),
+    }),
+  })
+  await subagents.call("run", { model: "pi/anthropic/claude-sonnet-4", task: "review" })
+  await settle()
+  const answer = async (text: string) => {
+    await settle()
+    memory.push(
+      { type: "text.start", part: text, parent: null, text, local: false, quiet: false, at },
+      { type: "text.end", part: text, text: null, at },
+      {
+        type: "turn.end",
+        error: null,
+        interrupted: false,
+        local: false,
+        durationMs: 1,
+        inputTokens: 0,
+        outputTokens: 0,
+        tokens: 0,
+        sessionCostUsd: null,
+        prompts: [],
+        at,
+      },
+    )
+    await settle()
+    await settle()
+  }
+  return { events, subagents, told, answer }
+}
+
+test("an answer to the user's own message comes ahead of that message, which can be long", async () => {
+  const { subagents, told, answer } = await oneSubagent()
+  await answer("All good.")
+  const log = "line of a log\n".repeat(20).trim()
+  expect(subagents.send("c1", log).ok).toBe(true)
+  await answer("It is fine.")
+  expect(told[0]).not.toContain("the user themselves")
+  expect(told[1]).toStartWith("It is fine.\n")
+  expect(told[1]).toEndWith(`from YellowCode's agent panel:\n${log}`)
+})
+
+test("the agent hears that a subagent goes on with the user's own message, and the user when it is closed before", async () => {
+  const { events, subagents, told, answer } = await oneSubagent()
+  subagents.send("c1", "and the tests")
+  await answer("All good.")
+  expect(told[0]).toContain("It goes on with a message the user themselves wrote to it")
+  await subagents.call("close", { id: "c1" })
+  expect(events).toMatchObject([
+    { type: "notice", text: "anthropic/claude-sonnet-4 was closed before it answered your message:\nand the tests" },
+  ])
 })

@@ -56,6 +56,8 @@ export type ChildResult = {
   by?: Stopper
   // What the user wrote to the child themselves, which this answers.
   wrote?: string[]
+  // It goes on with a message the user wrote to it meanwhile.
+  goesOn?: boolean
 }
 
 export type Stopper = "user" | "agent"
@@ -311,6 +313,15 @@ const reasonFor = ({ actual }: Run, parent: ModeKind) =>
   actual.own ? `it went past the session's ${MOVED_TO[parent]}` : `the session moved to ${MOVED_TO[parent]}`
 
 const notSent = (problem: string) => `${problem}, so the message was not sent`
+
+// A message that did not go out stays in the child's view, as nothing else has its text.
+const showUnsent = ({ child, run }: Entry, why: string, at: number) =>
+  child.store.event({
+    type: "notice",
+    level: "warning",
+    text: `${why}, so this message was not sent:\n${run.pending}`,
+    at,
+  })
 const OK: Outcome = { ok: true, note: null }
 
 const late = ({ waiting }: Run, what: Wait, beats: number) => waiting?.what === what && waiting.beats >= beats
@@ -419,7 +430,9 @@ export function createChildren(options: ChildrenOptions) {
     const waits = child.state === "running" && prompt === null
     const working = busy || tasks.length > 0
     // A message that waits needs the new mode now, and a child that went past the mode by itself is stopped at once.
-    if (wide && working && passing && !waits && !run.halt && !run.halted && !run.actual.own) return null
+    // So is a turn it began while its switch was on its way, which would run on in the mode before.
+    if (wide && working && passing && !waits && !run.halt && !run.halted && !run.actual.own && !run.switching)
+      return null
     if ((wide || run.halted) && working && !run.halt?.all) stopWork(entry, reasonFor(run, parent))
     if (run.halt) return halting(entry, agent, run.halt, tasks)
     if (run.switching) {
@@ -490,9 +503,8 @@ export function createChildren(options: ChildrenOptions) {
     run.itself = run.open && run.prompt === null
     if (run.halted) return
     run.halted = true
-    run.untold = reason
-    run.stopper = null
-    run.ended = []
+    // The user's own stop, still on its way, stays what the agent is told.
+    if (run.stopper !== "user") Object.assign(run, { untold: reason, stopper: null, ended: [] })
     options.halted?.(child)
     child.store.event({ type: "notice", level: "warning", text: `Stopped: ${reason}`, at: now() })
   }
@@ -607,7 +619,7 @@ export function createChildren(options: ChildrenOptions) {
     const { child, run } = entry
     child.state = run.pending === null ? "idle" : "queued"
     changed(child)
-    options.onResult(child, result)
+    options.onResult(child, run.wrote.length > 0 ? { ...result, goesOn: true } : result)
     pump()
     wake(entry)
   }
@@ -630,10 +642,10 @@ export function createChildren(options: ChildrenOptions) {
     const { child, run } = entry
     tellStopped(entry)
     const { wrote } = run
+    showUnsent(entry, problem, now())
     run.pending = null
     run.wrote = []
     child.endedAt = now()
-    child.store.event({ type: "notice", level: "warning", text: notSent(problem), at: now() })
     rest(entry, { text: "", files: [], durationMs: 0, error: notSent(problem), ...(wrote.length > 0 && { wrote }) })
   }
 
@@ -653,7 +665,10 @@ export function createChildren(options: ChildrenOptions) {
     // An idle child that goes away took nothing with it.
     const tell = child.state !== "idle" || run.untold !== null
     child.endedAt = now()
-    const result = { ...done(entry), error: lost ? notSent(problem) : problem }
+    // The text of a turn that is out answers another message.
+    const wrote = lost && run.prompt === null && run.wrote.length > 0 ? { wrote: run.wrote } : {}
+    const result = { ...done(entry), ...wrote, error: lost ? notSent(problem) : problem }
+    if (lost) showUnsent(entry, problem, now())
     child.state = "failed"
     child.problem = problem
     over(entry)
@@ -780,6 +795,8 @@ export function createChildren(options: ChildrenOptions) {
       store: {
         ...store,
         event(event) {
+          // One that is closing can still ask, and nobody could answer that.
+          if (gone(child) && event.type === "ask.open") return
           if (!options.take?.(child, event, launcher)) store.event(event)
           seen(entry, event)
         },
@@ -872,14 +889,12 @@ export function createChildren(options: ChildrenOptions) {
     const { child, run } = entry
     if (child.state !== "queued" && child.state !== "running")
       return { ok: false, problem: `${nameOf(child)} is ${child.state}` }
-    // One without an agent has only its task, which its own row shows as stopped.
-    const unsent = child.agent ? run.pending : null
+    // One without an agent has its task, which its own row shows as stopped, and what the user wrote to it since.
+    if (!child.agent) run.pending = run.wrote.join("\n\n") || null
+    const unsent = run.pending
+    if (unsent !== null) showUnsent(entry, "Stopped", now())
     run.pending = null
     run.wrote = []
-    if (unsent !== null) {
-      const text = `Stopped, so this message was not sent:\n${unsent}`
-      child.store.event({ type: "notice", level: "warning", text, at: now() })
-    }
     const stopped = `${STOPPED[by]}${unsent === null ? "" : ", and the message waiting for it was not sent"}`
     if (run.prompt) {
       if (run.untold === null) Object.assign(run, { untold: stopped, ended: [], stopper: by })
@@ -905,12 +920,24 @@ export function createChildren(options: ChildrenOptions) {
     const { child, run } = entry
     run.pending = null
     run.wrote = []
-    if (!run.prompt && !run.open && tasksRunning(child.store).length === 0)
-      return child.state === "queued" || child.state === "running" ? (await stop(id)).ok : false
+    // One that waits, for a slot or to be ready, has nothing left to go on with.
+    const waited = !run.prompt && (child.state === "queued" || child.state === "running")
+    if (waited) await stop(id)
+    if (!run.prompt && !run.open && tasksRunning(child.store).length === 0) {
+      if (waited) options.onResult(child, { text: "", files: [], durationMs: 0, error: null, stopped: UNDONE })
+      return waited
+    }
     stopWork(entry, UNDONE)
     wake(entry)
     await run.halt?.done.promise
     return true
+  }
+
+  // What the user wrote to the child and has no answer to yet.
+  function unanswered(id: string): string[] {
+    const entry = entryOf(id)
+    if (!entry || gone(entry.child)) return []
+    return [...(entry.run.prompt?.wrote ?? []), ...entry.run.wrote]
   }
 
   async function close(id: string): Promise<void> {
@@ -932,6 +959,7 @@ export function createChildren(options: ChildrenOptions) {
     send,
     stop,
     undo,
+    unanswered,
     close,
     // The parent's mode changed.
     modeChanged: () => {
@@ -947,6 +975,8 @@ export function createChildren(options: ChildrenOptions) {
         wake(entry)
       }
     },
+    // The limit was raised, so one that waits for a slot may have it.
+    limitChanged: pump,
     // For a parent session that is replaced, cleared or quit; a spawn still waiting for the user's yes is refused.
     closeAll: () => {
       closed = true

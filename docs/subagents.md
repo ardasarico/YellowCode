@@ -53,6 +53,7 @@ Every provider's session gets the tools to run subagents but Pi's, and Pi can ru
   in plan mode also reads only.
 - Its permission questions and other questions show in your chat, marked with its name. They offer no "always" option or
   other answer that would outlive the subagent; if you say yes for this session, that covers the subagent's own session.
+  A Claude Code subagent's yes to all edits is left out while your session asks, as it would take it past your mode.
 - When it finishes, its last message, the files it edited and how long it took come back to your agent as a message,
   with what it was refused, by you or as read-only. It stays open, so your agent can send it more work, until your agent
   closes it or your session ends.
@@ -60,7 +61,8 @@ Every provider's session gets the tools to run subagents but Pi's, and Pi can ru
   from 1 to 10.
 - Ctrl+T shows them in the agent panel, where you can follow one. There `m` sends it a message, `x` stops it (in its
   own view) and `c` closes it. The answer to your message goes to your agent too, with what you wrote. After an `x` your
-  agent is told that you stopped it. A message still waiting for the subagent is not sent; its view shows the text.
+  agent is told that you stopped it. A message still waiting for a subagent that stops or fails is not sent; its view
+  shows the text. When your agent closes one before it answered you, your chat says so.
 - `/fork` ends your session's subagents. When some still work, you are asked first, and the copy says which were stopped.
 
 A subagent gets none of your session's own tools: no subagents of its own, no other sessions and no mod tools.
