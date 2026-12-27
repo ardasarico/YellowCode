@@ -351,7 +351,8 @@ function Usage(props: {
         <Show when={spent()}>{(text) => <text fg={theme.muted}>{text()}</text>}</Show>
         <Index each={windows()}>
           {(row, index) => {
-            const used = () => Math.min(1, Math.max(0, row().window.utilization))
+            const over = () => row().window.resetsAt > 0 && row().window.resetsAt <= props.now
+            const used = () => (over() ? 0 : Math.min(1, Math.max(0, row().window.utilization)))
             return (
               <box flexDirection="column" marginTop={index === 0 ? 0 : 1}>
                 <box flexDirection="row" justifyContent="space-between">
@@ -363,12 +364,14 @@ function Usage(props: {
                   </text>
                 </box>
                 <ThirdBar fraction={1 - used()} width={props.width} color={levelColor(used())} />
-                <text fg={theme.muted} wrapMode="none">
-                  {cut(
-                    `↻  ${formatUntil(row().window.resetsAt - props.now)} · ${resetTime(row().window.resetsAt, props.now)}`,
-                    props.width,
-                  )}
-                </text>
+                <Show when={!over()}>
+                  <text fg={theme.muted} wrapMode="none">
+                    {cut(
+                      `↻  ${formatUntil(row().window.resetsAt - props.now)} · ${resetTime(row().window.resetsAt, props.now)}`,
+                      props.width,
+                    )}
+                  </text>
+                </Show>
               </box>
             )
           }}

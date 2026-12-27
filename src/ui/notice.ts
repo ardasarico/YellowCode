@@ -113,7 +113,8 @@ function waitText(state: NoticeState, until: number): Span {
 
 function warningText(usage: Usage, now: number): Span | null {
   const warning = usage.warning
-  if (!warning) return null
+  // Past its reset the limit has started over.
+  if (!warning || (warning.resetsAt > 0 && warning.resetsAt <= now)) return null
   const name = limitName(warning.type)
   const resets = warning.resetsAt > 0 ? ` · resets in ${formatUntil(warning.resetsAt - now)}` : ""
   if (warning.status === "rejected") return { text: `${name} limit reached${resets}`, fg: theme.error }
