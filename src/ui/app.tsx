@@ -68,6 +68,7 @@ import type { Ask, ChatImage, ItemId, Session, SessionInfo, UserMessage } from "
 import { isMoved, movedPart } from "../session/moved.ts"
 import { forRows, forWalk, itemsOf } from "../session/walk.ts"
 import { setTheme, theme } from "../theme/theme.ts"
+import { isAskOf } from "../subagents/asks.ts"
 import { AgentPanel, childWord, panelNodes, shownNodes } from "./agents/agent-panel.tsx"
 import { AgentView } from "./agents/agent-view.tsx"
 import {
@@ -86,7 +87,7 @@ import {
 } from "./agents/tree.ts"
 import { AskSurface, pendingAsk } from "./ask/ask-surface.tsx"
 import { KEPT_PLAN } from "./ask/plan-band.tsx"
-import { held, heldKey, holdKeys, rushedSubmit, takeTyped, textOf } from "./ask/typing.ts"
+import { held, heldKey, holdKeys, rushedSubmit, setBehindAgents, takeTyped, textOf } from "./ask/typing.ts"
 import { attentionState, useAttention, userAway } from "./attention.ts"
 import { ChatView, createRows, holdsSelection, pageScroll, type ScrollState } from "./chat-view.tsx"
 import { AgentOfChat } from "./turn-end.tsx"
@@ -598,6 +599,7 @@ export function App(props: AppProps) {
     // pane has the focus it goes to the pane.
     function placePaste(event: PasteEvent): void {
       if (dialog()) return
+      if (agentView() !== null && pending()) return event.preventDefault()
       const pane = focusedPane()
       if (pane === null) {
         if (focus() === "chat" && !pending() && agentView() === null) setFocus("input")
@@ -706,9 +708,14 @@ export function App(props: AppProps) {
       { defer: true },
     ),
   )
-  createEffect(() => {
-    if (pending()) setAgentView(null)
-  })
+  // A new ask shows at once; the user can go back to the agents from it.
+  createEffect(
+    on(
+      () => pending()?.requestId,
+      (id) => id !== undefined && setAgentView(null),
+    ),
+  )
+  createEffect(() => setBehindAgents(agentView() !== null))
   const [heldWithdrawn, setHeldWithdrawn] = createSignal(false)
   createEffect(
     on(pending, (now, before) => {
@@ -1116,18 +1123,16 @@ export function App(props: AppProps) {
     return item?.kind === "tool" && (isAgentCall(item) || isWorkflowCall(item))
   }
 
-  const openAgentView = (id: string) => {
-    if (!pending()) setAgentView(id)
-  }
-
   const toggleAgentView = () => {
     if (agentView() !== null) {
       setAgentView(null)
       return
     }
     const top = [...topNodes(props.session), ...children()]
-    const target = top.findLast((node) => node.state === "running") ?? top.at(-1)
-    if (target) openAgentView(target.id)
+    const asked = pending()?.requestId
+    const asking = top.find((node) => asked !== undefined && isAskOf(asked, childIdOf(node) ?? ""))
+    const target = asking ?? top.findLast((node) => node.state === "running") ?? top.at(-1)
+    if (target) setAgentView(target.id)
     else openShells()
   }
 
@@ -1139,7 +1144,7 @@ export function App(props: AppProps) {
     const first = shellTasks(props.session)[0]
     if (!first) return
     setFocus("input")
-    openAgentView(shellNodeId(first.id))
+    setAgentView(shellNodeId(first.id))
   }
 
   const children = createMemo(() => childNodes(props.children?.list() ?? [], topNodes(props.session).length))
@@ -1172,6 +1177,7 @@ export function App(props: AppProps) {
   const takesMessages = () => props.caps.features.includes("agentMessages")
   // Starts a message to an agent, or says why it cannot be. Both the panel and the agent view come here.
   const startMessage = (id: string): string | null => {
+    if (pending()) return "Answer the question first"
     const child = children().find((entry) => entry.id === id)
     if (child) {
       if (!childTakes(child)) return `${child.name} is ${childWord(child)}; it can't take messages`
@@ -1201,7 +1207,7 @@ export function App(props: AppProps) {
   }
   const openFromPanel = (id: string) => {
     setFocus("input")
-    openAgentView(id)
+    setAgentView(id)
   }
   const panelKey = (name: string | undefined) => {
     const ids = panelIds()
@@ -1611,7 +1617,7 @@ export function App(props: AppProps) {
       key.preventDefault()
       key.stopPropagation()
       // The welcome screen has no agent view.
-      if (!pending() && !welcome()) toggleAgentView()
+      if (!welcome()) toggleAgentView()
       return
     }
     if (pressed("palette", key) && !pending() && agentView() === null) {
@@ -1620,7 +1626,11 @@ export function App(props: AppProps) {
       openPalette()
       return
     }
-    if (agentView() !== null) return
+    if (agentView() !== null) {
+      // A field of the ask behind it keeps the focus.
+      if (pending()) key.preventDefault()
+      return
+    }
     if (pressed("search", key) && !pending() && !welcome()) {
       key.preventDefault()
       key.stopPropagation()
@@ -2514,6 +2524,7 @@ export function App(props: AppProps) {
               selected={id()}
               onSelect={setAgentView}
               onClose={() => setAgentView(null)}
+              asked={pending() !== null}
               tasks={props.tasks}
               children={children()}
               childActions={props.children}
@@ -2560,7 +2571,7 @@ export function App(props: AppProps) {
                 expanded={expanded}
                 onOverflow={(id, value) => setOverflowing(id, value)}
                 onToggle={(id) => setExpanded(id, (open) => !open)}
-                onOpenAgent={openAgentView}
+                onOpenAgent={setAgentView}
                 onOpenImage={openImage}
                 onOpenRef={openRef}
                 docked={(id) => docked().has(id)}

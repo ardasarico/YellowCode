@@ -6,13 +6,12 @@ import { keyHint, pressed } from "../../keys/keymap.ts"
 import { theme } from "../../theme/theme.ts"
 import { log } from "../../log/log.ts"
 import { cut } from "../../text.ts"
-import { covered } from "../images.ts"
 import { Markdown } from "../markdown/markdown.tsx"
 import { barChars } from "../user-message.tsx"
 import { AskScroll } from "./ask-scroll.tsx"
 import type { AskViewProps } from "./ask-surface.tsx"
-import { fitHints } from "./fit.ts"
-import { createAskKeys, isEnter } from "./typing.ts"
+import { agentHint, fitHints } from "./fit.ts"
+import { askCovered, createAskKeys, isEnter } from "./typing.ts"
 
 const CHOICES = ["Yes, start", "Keep planning"]
 const HINTS = "↑↓ choose · enter confirm · esc keep planning"
@@ -92,14 +91,14 @@ export function PlanBand(props: AskViewProps) {
     const pages = overflows() ? pageKeys() : ""
     const key = editor() ? keyHint("editor") : null
     return fitHints(
-      [pages && `${pages} scroll`, key && `${key} edit`, HINTS].filter(Boolean).join(" · "),
+      [pages && `${pages} scroll`, key && `${key} edit`, ...agentHint(props.ask), HINTS].filter(Boolean).join(" · "),
       [pages, key && `${key} edit`, SHORT_HINTS].filter(Boolean).join(" · "),
       props.width - 4,
     )
   }
   const keys = createAskKeys({ writing: noting })
   useKeyboard((key) => {
-    if (props.answered || covered()) return
+    if (props.answered || askCovered()) return
     if (keys.typing(key)) return key.preventDefault()
     const page = pressed("page-up", key) ? -1 : pressed("page-down", key) ? 1 : null
     if (page !== null) {

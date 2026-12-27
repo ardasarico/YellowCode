@@ -5,11 +5,10 @@ import { createStore } from "solid-js/store"
 import type { Answers, Matrix } from "../../agent/ask.ts"
 import { theme } from "../../theme/theme.ts"
 import { cut } from "../../text.ts"
-import { covered } from "../images.ts"
 import { AskScroll } from "./ask-scroll.tsx"
 import type { AskViewProps } from "./ask-surface.tsx"
 import { cutStep, fitKeyHints, LABEL_EXTRA, matrixColumns, stackSteps, STEP_EXTRA, wrapRows } from "./fit.ts"
-import { createAskKeys, isEnter } from "./typing.ts"
+import { askCovered, createAskKeys, isEnter } from "./typing.ts"
 import { answerPaste } from "./pasted-image.ts"
 import { hinted } from "../../keys/keymap.ts"
 
@@ -151,7 +150,7 @@ export function MatrixAsk(props: AskViewProps & { matrix: Matrix }) {
 
   const keys = createAskKeys({ writing: noting })
   useKeyboard((key) => {
-    if (props.answered || covered()) return
+    if (props.answered || askCovered()) return
     if (keys.typing(key)) return key.preventDefault()
     if (isEnter(key) && !keys.mayAnswer(key)) return key.preventDefault()
     if (paste.take(key, noting() ? noteField : undefined)) return

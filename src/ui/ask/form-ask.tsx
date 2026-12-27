@@ -16,12 +16,11 @@ import {
 } from "../../agent/form.ts"
 import { theme } from "../../theme/theme.ts"
 import { cut } from "../../text.ts"
-import { covered } from "../images.ts"
 import { AskScroll } from "./ask-scroll.tsx"
 import type { AskViewProps } from "./ask-surface.tsx"
 import { fitKeyHints } from "./fit.ts"
 import { PageBar, Rule } from "./question-ask.tsx"
-import { createAskKeys, isEnter } from "./typing.ts"
+import { askCovered, createAskKeys, isEnter } from "./typing.ts"
 
 // `page` runs past the last field to the review; `row` is the cursor on it: a field's choices, then its input. On the
 // review it runs over the values, then Submit and Decline.
@@ -134,7 +133,7 @@ export function FormAsk(props: AskViewProps & { title: string; fields: FormField
 
   const keys = createAskKeys({ writing: onInput })
   useKeyboard((key) => {
-    if (props.answered || covered()) return
+    if (props.answered || askCovered()) return
     if (keys.typing(key)) return key.preventDefault()
     if (isEnter(key) && !keys.mayAnswer(key)) return key.preventDefault()
     const step = key.name === "up" || key.name === "left" ? -1 : 1

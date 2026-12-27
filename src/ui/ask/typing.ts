@@ -47,6 +47,11 @@ export function noteKey(key: KeyEvent): void {
   }
 }
 
+// The agent view can cover the chat with its ask, as a dialog can.
+const [behindAgents, setBehindAgents] = createSignal(false)
+export { setBehindAgents }
+export const askCovered = () => covered() || behindAgents()
+
 const [held, setHeld] = createSignal(false)
 let holdEnds = 0
 let asking: () => boolean = () => false
@@ -140,7 +145,7 @@ type LoneAnswer = { run: () => void; undo: () => void }
 
 // The keys of one ask. An answer is a plain press, once the ask has been in view for ANSWER_DELAY. That holds right
 // after another answer too, or the second Enter of a double press would answer an ask nobody has read. An ask that a
-// dialog covered comes into view as the dialog closes. Text that is no key of the ask, or a paste, means the user
+// dialog or the agent view covered comes into view as that closes. Text that is no key of the ask, or a paste, means the user
 // writes a message and may not look: no key acts then until the typing has paused for TYPING_GAP. Typing at the prompt
 // just before the ask counts too. The Enter that ends the text belongs to it; the ones after it do not start the pause
 // over. Arrows, page keys, Esc and keys with Ctrl or Meta always act.
@@ -156,7 +161,7 @@ export function createAskKeys(options: { writing: () => boolean }) {
   let mover: string | null = null
   createEffect(
     on(
-      covered,
+      askCovered,
       (hidden) => {
         if (!hidden) shownAt = clock.now()
       },
@@ -184,13 +189,13 @@ export function createAskKeys(options: { writing: () => boolean }) {
   const wait = (text: string | null, answer: LoneAnswer) => {
     const timer = setTimeout(() => {
       lone = null
-      if (!covered()) answer.run()
+      if (!askCovered()) answer.run()
     }, LONE_KEY)
     lone = { text, timer, answer }
   }
   onCleanup(() => clearTimeout(lone?.timer))
   usePaste((event) => {
-    if (event.defaultPrevented || covered() || options.writing()) return
+    if (event.defaultPrevented || askCovered() || options.writing()) return
     keep(drop() + normalizePaste(stripAnsiSequences(decodePasteBytes(event.bytes))))
   })
   return {

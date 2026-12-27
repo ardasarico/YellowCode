@@ -5,13 +5,12 @@ import { createStore } from "solid-js/store"
 import type { Answers, QuestionPage } from "../../agent/ask.ts"
 import { theme } from "../../theme/theme.ts"
 import { cut } from "../../text.ts"
-import { covered } from "../images.ts"
 import { AskPicture, askImage, PICTURE_MIN_WIDTH, shownPicture } from "./ask-picture.tsx"
 import { AskScroll } from "./ask-scroll.tsx"
 import { GalleryPage } from "./gallery-page.tsx"
 import { LETTERS } from "./question.ts"
-import { fitKeyHints, pageWindow, wrapRows } from "./fit.ts"
-import { createAskKeys, isEnter, textOf } from "./typing.ts"
+import { agentHint, fitKeyHints, pageWindow, wrapRows } from "./fit.ts"
+import { askCovered, createAskKeys, isEnter, textOf } from "./typing.ts"
 import { answerPaste } from "./pasted-image.ts"
 import type { AskViewProps } from "./ask-surface.tsx"
 import { hinted } from "../../keys/keymap.ts"
@@ -33,11 +32,21 @@ const SHORT_TEXT_HINTS = "↑ · enter · esc"
 
 // Only the keys that act here: ←→ needs pages, or moves between designs in a gallery that is the only page;
 // space marks only in a multi-select; z needs a picture.
-function questionHints(paged: boolean, width: number, multi: boolean, pictures: boolean, gallery: boolean): string {
+function questionHints(
+  paged: boolean,
+  width: number,
+  multi: boolean,
+  pictures: boolean,
+  gallery: boolean,
+  agents: string[],
+): string {
   const keys = HINTS.filter(([key]) => (paged || gallery || key !== "←→") && (multi || key !== "space"))
     .map(([key, action]): [string, string] => (key === "←→" && !paged ? [key, "design"] : [key, action]))
     .flatMap((hint): [string, string][] => (pictures && hint[0] === "n" ? [["z", "enlarge"], hint] : [hint]))
-  const full = keys.map((hint) => hint.join(" ")).join(" · ")
+  const full = keys
+    .map((hint) => hint.join(" "))
+    .toSpliced(-1, 0, ...agents)
+    .join(" · ")
   const short = keys.map(([key]) => key).join(" · ")
   return fitKeyHints(full, short, width)
 }
@@ -272,7 +281,7 @@ export function QuestionAsk(props: AskViewProps & { pages: QuestionPage[] }) {
   // there. Typing on the Submit review moves to its note row and the key lands in that input.
   const keys = createAskKeys({ writing: () => noting() || onOwnRow() || onExtraRow() })
   useKeyboard((key) => {
-    if (props.answered || covered()) return
+    if (props.answered || askCovered()) return
     if (keys.typing(key)) return key.preventDefault()
     if (isEnter(key) && !keys.mayAnswer(key)) return key.preventDefault()
     if (paste.take(key, noting() ? fields.note : onOwnRow() ? fields.own : onExtraRow() ? fields.extra : undefined))
@@ -520,7 +529,14 @@ export function QuestionAsk(props: AskViewProps & { pages: QuestionPage[] }) {
               : onExtraRow()
                 ? fitKeyHints(extraHints(), SHORT_TEXT_HINTS, props.width)
                 : question()
-                  ? questionHints(paged(), props.width, question()?.multi ?? false, canEnlarge(), gallery())
+                  ? questionHints(
+                      paged(),
+                      props.width,
+                      question()?.multi ?? false,
+                      canEnlarge(),
+                      gallery(),
+                      agentHint(props.ask),
+                    )
                   : fitKeyHints(SUBMIT_HINTS, SHORT_SUBMIT_HINTS, props.width)}
         </text>
       </box>

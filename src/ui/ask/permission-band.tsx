@@ -16,11 +16,10 @@ import { type DiffRow, diffRows, rowText } from "../diff.ts"
 import { DiffView } from "../diff-view.tsx"
 import { cutPath, plural } from "../format.ts"
 import { cut, drawn, plain } from "../../text.ts"
-import { covered } from "../images.ts"
 import { barChars } from "../user-message.tsx"
 import { AskScroll } from "./ask-scroll.tsx"
-import { fitKeyHints, wrapRows } from "./fit.ts"
-import { createAskKeys, isEnter } from "./typing.ts"
+import { agentHint, fitKeyHints, wrapRows } from "./fit.ts"
+import { askCovered, createAskKeys, isEnter } from "./typing.ts"
 import type { AskViewProps } from "./ask-surface.tsx"
 
 const NOTE_HINTS = "enter send · esc back"
@@ -429,6 +428,7 @@ export function PermissionBand(props: AskViewProps & { note: boolean }) {
       "↑↓ choose",
       "enter confirm",
       ...(wholes().length > 0 ? [plan() ? "v script" : "v see all"] : []),
+      ...agentHint(props.ask),
       ...(noted() && !plan() ? [`n tell ${props.agent} instead`] : []),
       cancels() ? "esc cancel" : props.ask.escCloses ? "esc later" : "esc no",
     ]
@@ -456,7 +456,7 @@ export function PermissionBand(props: AskViewProps & { note: boolean }) {
 
   const keys = createAskKeys({ writing: noting })
   useKeyboard((key) => {
-    if (props.answered || covered()) return
+    if (props.answered || askCovered()) return
     if (keys.typing(key)) return key.preventDefault()
     if (isEnter(key) && !keys.mayAnswer(key)) return key.preventDefault()
     if (noting()) {

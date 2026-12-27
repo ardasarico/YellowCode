@@ -1,4 +1,11 @@
+import { hinted } from "../../keys/keymap.ts"
+import type { Ask } from "../../session/types.ts"
+import { isChildAsk } from "../../subagents/asks.ts"
 import { cut } from "../../text.ts"
+
+// Of a question an agent of the session asks, whose work the agent view shows.
+export const agentHint = ({ agent, requestId }: Pick<Ask, "agent" | "requestId">): string[] =>
+  agent !== undefined || isChildAsk(requestId) ? hinted("agents", "agents") : []
 
 export function fitHints(full: string, short: string, width: number): string {
   return Bun.stringWidth(full) <= width ? full : short

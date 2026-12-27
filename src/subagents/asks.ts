@@ -23,6 +23,8 @@ export type TurnedDown = { user: string[]; readOnly: string[] }
 type Sink = { event(event: AgentEvent): void }
 
 const childAskId = (childId: string, askId: AskId): AskId => `child-${childId}-${askId}`
+export const isChildAsk = (askId: AskId): boolean => askId.startsWith("child-")
+export const isAskOf = (askId: AskId, childId: string): boolean => askId.startsWith(childAskId(childId, ""))
 
 const FILE_KINDS: ReadonlySet<ToolKind> = new Set(["edit", "write", "delete", "move"])
 const READ_KINDS: ReadonlySet<ToolKind> = new Set(["read", "search", "fetch", "websearch"])

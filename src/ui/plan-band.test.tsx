@@ -400,3 +400,33 @@ test("the second press of a double Enter that answers an ask does not send the d
     setup.renderer.destroy()
   }
 })
+
+test("no key in the agent view answers the ask behind it, and Esc there only goes back to the ask", async () => {
+  const store = createSession({ starting: false })
+  const { setup, screen, sent, answered } = await render(store, memoryCaps, CLAUDE_MODES)
+  try {
+    const shell = { id: "sh", kind: "shell", taskType: "", description: "watch the build", parent: null } as const
+    store.event({ type: "tasks.background", tasks: [shell], at: 0 })
+    store.event({ type: "ask.open", ask: folderAsk("1", "/work", [], null), at: 1 })
+    expect(await screen()).toContain("Do you trust this folder?")
+    wait()
+    setup.mockInput.pressKey("t", { ctrl: true })
+    const agents = await screen()
+    expect(agents).not.toContain("Do you trust this folder?")
+    expect(agents).toContain("esc question")
+    for (const key of ["1", "RETURN", "ESCAPE"] as const) {
+      wait()
+      setup.mockInput.pressKey(key)
+      // oxlint-disable-next-line no-await-in-loop -- one key after another
+      await screen()
+    }
+    expect(await screen()).toContain("Do you trust this folder?")
+    expect([answered.length, sent.length]).toEqual([0, 0])
+    wait()
+    setup.mockInput.pressEnter()
+    await screen()
+    expect(answered).toHaveLength(1)
+  } finally {
+    setup.renderer.destroy()
+  }
+})

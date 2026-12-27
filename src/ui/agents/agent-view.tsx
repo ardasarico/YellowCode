@@ -31,8 +31,9 @@ const NOTICE_MS = 4000
 const FOOTER = [
   { key: "↑↓", word: "select" },
   { key: "pgup/pgdn", word: "scroll" },
-  { key: "esc", word: "chat" },
 ]
+const CHAT_KEY = { key: "esc", word: "chat" }
+const QUESTION_KEY = { key: "esc", word: "question" }
 const STOP_KEY = { key: "x", word: "stop" }
 const CONFIRM_KEY = { key: "x", word: "confirm" }
 const MESSAGE_KEY = { key: "m", word: "message" }
@@ -134,6 +135,7 @@ function Tree(props: {
 function Footer(props: {
   notice: string | null
   width: number
+  asked: boolean
   message: boolean
   stop: boolean
   close: boolean
@@ -157,11 +159,11 @@ function Footer(props: {
           <text wrapMode="none">
             <Index
               each={[
-                ...FOOTER.slice(0, -1),
+                ...FOOTER,
                 ...(props.stop ? [props.armed ? CONFIRM_KEY : STOP_KEY] : []),
                 ...(props.message ? [MESSAGE_KEY] : []),
                 ...(props.close ? [CLOSE_KEY] : []),
-                ...FOOTER.slice(-1),
+                props.asked ? QUESTION_KEY : CHAT_KEY,
               ]}
             >
               {(entry, index) => (
@@ -236,6 +238,8 @@ export function AgentView(props: {
   selected: string
   onSelect: (id: string) => void
   onClose: () => void
+  // A question waits in the chat behind it.
+  asked?: boolean
   // Without it nothing can be stopped.
   tasks?: Pick<Agent["tasks"], "stop">
   // False when the agent cannot stop a task at all; x is not offered then.
@@ -391,6 +395,7 @@ export function AgentView(props: {
         </Show>
         <Footer
           notice={notice()}
+          asked={props.asked === true}
           armed={armed() === null ? null : `x again stops all ${armedCount()} agents · esc keeps them`}
           width={pageWidth()}
           stop={(() => {
@@ -401,6 +406,7 @@ export function AgentView(props: {
             )
           })()}
           message={(() => {
+            if (props.asked) return false
             const current = node()
             if (current?.kind === "child") return props.messageChild !== undefined && childTakes(current)
             return props.onMessage !== undefined && current !== undefined && messageable(props.session, current)
