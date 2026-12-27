@@ -566,7 +566,8 @@ the chat moves there as text with your next message:
 - File changes as the file name, other tools as one line each.
 - The images you pasted or attached, the newest four, attached to your next message. Images from tools do not move,
   and neither do those of a resumed session that YellowCode no longer has.
-- When the chat is too long for the new model, the oldest messages are left out. The first one stays.
+- When the chat is too long for the new model, the oldest messages are left out. The first one stays, cut short where it
+  would leave less than half of the room to the newest.
 
 The whole chat moves each time, however often you switch, and keeps its title. The messages that moved stay on the screen above a line such as
 `Claude Code → Codex · 12 messages moved`, and Ctrl+F and `/export` cover them. They are not part of the new session's

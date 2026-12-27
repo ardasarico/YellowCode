@@ -625,10 +625,11 @@ const forkLive: NonNullable<AppProps["onFork"]> = ({ title, typed, at }) => {
   const before = at?.prompt ?? (rewound?.kind === "user" ? rewound.uuid : undefined) ?? null
   const first = state.items.map((id) => state.byId[id]).find((item) => item?.kind === "user")?.text
   const named = `“${cut(oneLine(title || first), 20)}”`
-  // A copy from before the prompt the moved chat went out with does not have it.
+  // A copy from before the prompt the moved chat went out with does not have it, nor one made while it still waits for
+  // that prompt.
   const firstPrompt = state.items.map((id) => state.byId[id]).find((item) => item?.kind === "user")
-  const older =
-    state.moved && before !== null && firstPrompt?.kind === "user" && firstPrompt.uuid === before ? state : null
+  const without = before !== null && firstPrompt?.kind === "user" && firstPrompt.uuid === before
+  const older = state.moved && (without || sends.carriedBy(from.store) !== null) ? state : null
   const entry = { ref: liveRef(), title, firstPrompt: "", cwd, branch: null, model: null, modified: Date.now() }
   const copy = () =>
     switcher.copy(entry, before, {
@@ -727,7 +728,8 @@ peers?.takeWith((call, signal, claim) => live.agent.take?.(call, signal, claim) 
 // A message from another session goes out as a prompt of the session running now.
 peers?.sendWith((message) => {
   const text = sessionMessage({ ...message.from, broadcast: message.broadcast, text: message.text })
-  return sends.post({ text, images: message.images, to: null }, () => {})
+  // It is for this session, not for one that takes its place while the message waits.
+  return sends.post({ text, images: message.images, to: null }, () => {}, undefined, live)
 })
 
 // The session is the App's own; a title for a session left meanwhile is dropped.

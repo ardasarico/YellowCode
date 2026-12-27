@@ -96,9 +96,9 @@ export function isCommandOutput(entry: Said): boolean {
 
 const listPrompt = (prompt: string) => {
   const { text: own, shells } = splitShellContext(prompt)
-  // A prompt that only carries `!` output is named by its command.
-  if (own === "" && shells[0]) return `! ${shells[0].command}`
   const text = withoutHandoff(own)
+  // A prompt that only carries `!` output is named by its command.
+  if (text === "" && shells[0]) return `! ${shells[0].command}`
   return (
     agentMessageLabel(text) ?? readSessionMessage(text)?.text ?? readSubagentMessage(text)?.text ?? commandPrompt(text)
   )

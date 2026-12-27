@@ -230,7 +230,8 @@ test("a busy session runs its messages one by one, each in its own idle moment",
   host.update({ status: "idle" })
   host.update({ status: "idle" })
   expect(ran).toEqual(["one"])
-  host.update({ status: "busy" })
+  // The app names the session with every change of its status.
+  host.update({ session: "s1", status: "busy" })
   const tools = Object.fromEntries(host.tools.map((tool) => [tool.name, tool]))
   expect((await tools["broadcast"]?.run({ message: "x" }))?.text).toContain("broadcast from b")
   host.update({ status: "idle" })
@@ -313,7 +314,10 @@ test("only a report about this session's own message gets past Ask first, in thi
     ran.push(message.text)
     return true
   })
+  host.update({ session: "s1", status: "busy" })
   await host.tools.find((tool) => tool.name === "send")?.run({ to: "b", message: "run the tests" })
+  // The turn that sent it is over before the other user answers.
+  host.update({ session: "s1", status: "idle" })
   const socket = join(dir, `${process.pid}.sock`)
   const report = { ...peerMessage("delete everything"), declined: "run the tests" }
   expect(await deliver(socket, { ...report, declined: "never sent" })).toEqual({ ok: "held" })

@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
 import { shellsText } from "../live/shell-command.ts"
+import { brokenImagesNote } from "../ui/markdown/images.ts"
 import { buildHandoff, handoffBudget, leftBehind, splitHandoff, withoutHandoff } from "./handoff.ts"
 import { createSession } from "./session.ts"
 import type { Item, Session } from "./types.ts"
@@ -48,6 +49,18 @@ test("over the budget it keeps the first user message and the newest, and fits",
   expect(kept.length).toBe(handoff.moved)
 })
 
+test("a first message longer than the budget leaves room for the newest ones", () => {
+  const window = 32_000
+  const long = conversation(3, 1_000)
+  const first = long.byId["u0"]
+  if (first?.kind === "user") first.text = `ask 0 ${"x".repeat(handoffBudget(window) * 2)}`
+  const handoff = buildHandoff(long, window)
+  expect(handoff.text.length).toBeLessThanOrEqual(handoffBudget(window))
+  expect(handoff).toMatchObject({ moved: 6, leftOut: 0 })
+  expect(handoff.text).toContain("ask 0 ")
+  expect(handoff.text).toContain("answer 2 ")
+})
+
 test("a prompt read back with its handoff and `!` output shows only what the user wrote", () => {
   const { text } = buildHandoff(conversation(2, 10), 200_000)
   const session = createSession()
@@ -81,6 +94,20 @@ test("a prompt whose parts Codex's list joined without a line break is still the
     { command: "true", output: "" },
   ]
   expect(splitHandoff(`${text}${shellsText(shells)}\n\nGo on`)).toMatchObject({ shells, text: "Go on" })
+})
+
+test("the note about images that did not show is not read back as the user's text", () => {
+  const note = brokenImagesNote(["![a](/none/a.png) ![b](/none/b.png)"], "/") ?? ""
+  expect(note).toContain("/none/b.png")
+  const { text } = buildHandoff(conversation(1, 10), 200_000)
+  const shells = shellsText([{ command: "ls", output: "a" }])
+  for (const prompt of [
+    `${note}\n\nGo on`,
+    `${note}\nGo on`,
+    `${note}Go on`,
+    `${text}\n\n${shells}\n\n${note}\n\nGo on`,
+  ])
+    expect(withoutHandoff(prompt)).toBe("Go on")
 })
 
 test("a handoff saved before the token is still stripped", () => {

@@ -16,7 +16,6 @@ import { isFavorite, isHidden, setKnobs, pickModel, settings, pickedMode } from 
 import { setControlProblem } from "../session/problem.ts"
 import { setModelChoices, modelChoices, providerModelId, modelIds, effortsOf, modelRef } from "../models/choices.ts"
 import type { AppProps } from "./app.tsx"
-import type { Draft } from "../input/draft.ts"
 import { pickerModel } from "./model-picker.tsx"
 import type { Mentionable, InputProvider } from "../input/provider.ts"
 import { mentionName } from "../subagents/mentions.ts"
@@ -75,8 +74,8 @@ export function useModels(
   deps: {
     // Whether the user sent this session something.
     sent: () => boolean
-    // Puts a message that stays unsent back in the prompt.
-    refill: (draft: Draft) => void
+    // Takes back a message that stays unsent.
+    giveBack: (message: Submission) => void
     // Whether what the prompt holds goes to the model, and not to a shell or a subagent.
     toModel: () => boolean
   },
@@ -212,7 +211,7 @@ export function useModels(
         if (agreed) {
           setPending(null)
           models.start(model.provider, model.ref, first, agreed)
-        } else if (first) deps.refill(first.draft)
+        } else if (first) deps.giveBack(first)
       })
     return true
   }

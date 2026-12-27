@@ -253,9 +253,11 @@ export type AppProps = {
     // Takes it when it has to wait; false: it goes out as usual.
     hold(submission: Submission): boolean
     // One that waited is ready for `run`, which sends it, or puts it back in the prompt when `send` is false, and says
-    // whether it went out.
+    // whether it could.
     handed: () => unknown
     takeHanded(run: (submission: Submission, send: boolean) => boolean): void
+    // Hands one that stays unsent back; one the prompt has no room for stays in the chat.
+    giveBack(submission: Submission): void
   }
   // What the prompt holds unsent, for the App of the next session.
   draft?: { current: Draft | undefined }
@@ -1001,8 +1003,8 @@ export function App(props: AppProps) {
     return open?.name === "model" ? { text: open.query } : null
   }
   const models = useModels(props, {
-    sent: () => !userItems().every((item) => item?.kind === "user" && item.held),
-    refill: (draft) => refill(draft),
+    sent: () => userItems().some((item) => !item.held && item.queue !== "not sent"),
+    giveBack: (message) => props.switching?.giveBack(message),
     toModel: () => !shellMode() && !messageTo(),
   })
   // As the picker opens, a provider the catalog has no list of, or one listed by another version, is listed again.
@@ -1869,6 +1871,7 @@ export function App(props: AppProps) {
   let atMods: Draft | null = null
   onCleanup(() => {
     if (atMods) heldDraft.current = atMods
+    atMods = null
   })
   const waitForMods = (next: Promise<string | null>, submission: Submission, to: ReturnType<typeof messageTo>) => {
     const kept = to ? { ...submission.draft, to } : submission.draft
@@ -1889,7 +1892,8 @@ export function App(props: AppProps) {
         setMessageTo(writingTo)
         if (gone) return
       }
-      // ↑ brings it back when something else was typed meanwhile.
+      // It stays in the chat when something else was typed meanwhile, where one to a subagent has no place.
+      if (!to && same && props.switching) return props.switching.giveBack(submission)
       sent.push({ conversation, draft: kept })
       refill(kept)
     })
@@ -2131,8 +2135,9 @@ export function App(props: AppProps) {
   }
   const takeWaited = (submission: Submission, send: boolean): boolean => {
     if (send && submit(submission)) return true
+    const room = !send && !promptFilled()
     refill(submission.draft)
-    return false
+    return room
   }
   createEffect(() => {
     if (props.switching?.handed()) untrack(() => props.switching?.takeHanded(takeWaited))
@@ -2477,6 +2482,7 @@ export function App(props: AppProps) {
                     if (recentShown()) setRecent(0)
                   },
                   onDraft: (next) => (heldDraft.current = next),
+                  onFilled: setPromptFilled,
                   draft: heldDraft.current,
                   history,
                 }}

@@ -246,6 +246,10 @@ const shellsIn = (body: string) =>
     output: output === "(no output)" ? "" : output,
   }))
 
+// What brokenImagesNote wrote ahead of the user's text.
+const BROKEN_IMAGES =
+  /^\[YellowCode: these images[^\n]*\]\n(?:- [^\n]*\((?:not found|not a file|over [\d.]+ MB)\)\n?)+\n?/
+
 // A prompt read back: the conversations that went ahead of it, the `!` commands that went along, and what the user wrote.
 export function splitHandoff(prompt: string): {
   blocks: Pick<Block, "token" | "body">[]
@@ -261,7 +265,7 @@ export function splitHandoff(prompt: string): {
     text = block.rest
   }
   const ran = blockOf(text, SHELLS_HEADER, SHELLS_FOOTER)
-  return { blocks, shells: ran ? shellsIn(ran.body) : [], text: ran?.rest ?? text }
+  return { blocks, shells: ran ? shellsIn(ran.body) : [], text: (ran?.rest ?? text).replace(BROKEN_IMAGES, "") }
 }
 
 export const withoutHandoff = (prompt: string): string => splitHandoff(prompt).text
@@ -328,17 +332,10 @@ export function buildHandoff(
     marked(FOOTER, token).length +
     marked(leftOutLine(total), token).length +
     SEPARATOR.length * 2
-  let first: Entry | null = null
-  if (firstIndex !== -1) {
-    const whole = all[firstIndex]!
-    const room = budget - used - SEPARATOR.length
-    // A cut first message keeps its images as `[image]`.
-    first =
-      whole.text.length <= room
-        ? whole
-        : { ...whole, text: `${whole.text.slice(0, Math.max(0, room - 1))}…`, user: undefined }
-    used += first.text.length + SEPARATOR.length
-  }
+  const whole = all[firstIndex]
+  // The newest messages get at least half of the room, and a long first one what they leave.
+  const half = whole ? Math.min(whole.text.length, Math.floor((budget - used) / 2)) : 0
+  if (whole) used += half + SEPARATOR.length
   const newest: Entry[] = []
   for (let index = all.length - 1; index > firstIndex; index--) {
     const entry = all[index]!
@@ -346,6 +343,12 @@ export function buildHandoff(
     newest.unshift(entry)
     used += entry.text.length + SEPARATOR.length
   }
+  const room = Math.max(0, half + budget - used)
+  // A cut first message keeps its images as `[image]`.
+  const first =
+    whole && whole.text.length > room
+      ? { ...whole, text: `${whole.text.slice(0, Math.max(0, room - 1))}…`, user: undefined }
+      : whole
   const kept = first ? [first, ...newest] : newest
   const moved = kept.filter((entry) => entry.message).length
   return result(kept, total - moved, first ? 1 : 0)

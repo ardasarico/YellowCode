@@ -26,6 +26,7 @@ import { createKnobs } from "./knobs.ts"
 import { createModelSource } from "./model-source.ts"
 import { createSends } from "./send.ts"
 import { createSwitch } from "./switch.ts"
+import { addSender } from "../mods/registry.ts"
 import type { ModelSource } from "../ui/models.ts"
 
 const provider: InputProvider = {
@@ -422,6 +423,61 @@ test("a message on another provider's model stays in the prompt while the agent 
   await enter("keep me")
   expect(await screen()).toContain("keep me")
   expect(texts()).toEqual([[]])
+})
+
+test("a message whose switch is called off stays in the chat when the prompt holds another by then", async () => {
+  const { enter, type, screen, texts, pickOther, models } = await app()
+  await enter("one")
+  await pickOther()
+  const { promise, resolve } = Promise.withResolvers<null>()
+  models.agree = () => promise
+  await enter("two")
+  await type("typed meanwhile")
+  resolve(null)
+  await settle()
+  const shown = await screen()
+  expect(shown).toMatch(/two +not sent/)
+  expect(shown).toContain("❯ typed meanwhile")
+  expect(texts()).toEqual([["one"]])
+})
+
+test("a message a mod still checks goes to no other session, and one it stops is not lost", async () => {
+  const { starts, switcher, two, enter, type, screen, texts } = await app()
+  const answers: ((text: string | null) => void)[] = []
+  const remove = addSender({ mod: "slow", change: () => new Promise((resolve) => answers.push(resolve)) })
+  try {
+    await enter("stopped")
+    await type("typed meanwhile")
+    answers[0]?.(null)
+    await settle()
+    const shown = await screen()
+    expect(shown).toMatch(/stopped +not sent/)
+    expect(shown).toContain("❯ typed meanwhile")
+
+    await enter("")
+    void switcher.startNew(two, { waits: "switch" })
+    await settle()
+    await starts[0]?.ok()
+    answers[1]?.("typed meanwhile")
+    await settle()
+    expect(texts()).toEqual([[], []])
+    expect(await screen()).toContain("typed meanwhile")
+  } finally {
+    remove()
+  }
+})
+
+test("a message the provider refused is no chat to move", async () => {
+  const { agents, starts, enter, screen, texts, pickOther, live } = await app()
+  live().agent.send = () => Promise.resolve({ ok: false, problem: "not signed in" })
+  await enter("hello")
+  expect(await screen()).toMatch(/hello +not sent/)
+  await pickOther()
+  await enter("")
+  await starts[0]?.ok()
+  expect(texts()).toEqual([[], ["hello"]])
+  expect(agents[1]?.sent[0]?.context).toBeNull()
+  expect(await screen()).not.toContain("moved")
 })
 
 test("when the new session does not start, nothing typed is lost and the old session goes on", async () => {

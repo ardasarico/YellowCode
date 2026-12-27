@@ -38,6 +38,7 @@ import {
   READ_ONLY,
   sameAccess,
   startFields,
+  withAccess,
   type Access,
 } from "./modes.ts"
 import { readModels } from "./models.ts"
@@ -421,7 +422,11 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
   // What changed since it was last told.
   function changes(): AgentEvent[] {
     const events: AgentEvent[] = []
-    if (mode() !== told.mode) events.push({ type: "mode", mode: mode(), at: lastAt })
+    if (mode() !== told.mode) {
+      const rows = modes && withAccess(modes, now.access)
+      if (rows !== modes && rows) events.push({ type: "lists", lists: { modes: rows }, at: lastAt })
+      events.push({ type: "mode", mode: mode(), at: lastAt })
+    }
     if (now.model !== told.model || now.provider !== told.provider)
       events.push({ type: "model", model: { provider: now.provider, id: now.model }, at: lastAt })
     if (effort() !== told.effort && effort() !== null) events.push({ type: "effort", effort: effort(), at: lastAt })
@@ -650,7 +655,8 @@ async function start(options: StartOptions, deps: Deps): Promise<CodexAgent> {
   async function tellModes(): Promise<void> {
     const rows = await readModes()
     if (ended || closed) return
-    tell({ type: "lists", lists: { modes: rows }, at: lastAt }, { type: "mode", mode: mode(), at: lastAt })
+    const known = withAccess(rows, now.access)
+    tell({ type: "lists", lists: { modes: known }, at: lastAt }, { type: "mode", mode: mode(), at: lastAt })
   }
 
   async function tellModels(): Promise<void> {

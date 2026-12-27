@@ -9,7 +9,7 @@ import { createSession } from "../../session/session.ts"
 import { nextMode } from "../../agent/modes.ts"
 import { todoList } from "../../session/todos.ts"
 import { readFixture } from "./fixture.ts"
-import { accessOf, modeRows } from "./modes.ts"
+import { accessOf, modeRows, withAccess } from "./modes.ts"
 import { createTranslator } from "./translate.ts"
 
 const ROOT = join(import.meta.dir, "..", "..", "..")
@@ -124,6 +124,18 @@ test("profiles of the user's own follow the presets and are picked, not walked",
   expect(accessOf("on-request", { type: "readOnly" }, ":read-only")).toBe("read-only")
   expect(accessOf("on-request", { type: "workspaceWrite" }, "work")).toBe("profile:work")
   expect(accessOf("untrusted", { type: "readOnly" }, null)).toBe("Read Only, asks first")
+})
+
+// A switch to a provider that runs everything asks first from a read-only mode, and only the list says which one is.
+test("a read-only access of the user's own Codex settings is listed as read only", () => {
+  const rows = modeRows(true, [])
+  const under = (approval: string, type: string) =>
+    withAccess(rows, { approval, sandbox: { type }, profile: null }).slice(rows.length)
+  expect(under("never", "readOnly")).toMatchObject([
+    { id: "Read Only, never asks", kind: "readonly", available: false },
+  ])
+  expect(under("on-request", "readOnly")).toEqual([])
+  expect(under("never", "workspaceWrite")).toEqual([])
 })
 
 test("a stored plan reads back as text, with no band", () => {

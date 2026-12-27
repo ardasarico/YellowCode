@@ -71,7 +71,10 @@ export const movedAgain = ({ byId, moved }: Session, window: number, cwd: string
 export function leaving(session: Session, name: string): { moved: Moved; from: string } {
   const { items, byId, rewound, moved: before = [] } = forWalk(session)
   const own = shownItems(items, rewound).flatMap((id) => byId[id] ?? [])
-  const said = own.some((item) => (item.kind === "user" && !item.held) || (item.kind === "tool" && item.local))
+  // A message the provider never took is no chat.
+  const said = own.some(
+    (item) => (item.kind === "user" && !item.held && item.queue !== "not sent") || (item.kind === "tool" && item.local),
+  )
   const kept = movedOf(session)
   const last = byId[before.at(-1) ?? ""]
   if (!said) {

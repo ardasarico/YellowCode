@@ -1,5 +1,6 @@
 // The asks YellowCode opens in the chat itself, such as the one about the project's MCP servers: each goes into a store,
 // and the user's answer goes back to whoever asked.
+import { createEffect, createRoot } from "solid-js"
 import type { Ask, AskOutcome, AskReply } from "../agent/ask.ts"
 import type { AskId } from "../agent/ids.ts"
 import type { SessionStore } from "../session/session.ts"
@@ -25,9 +26,19 @@ export function createAppAsks() {
 
   return {
     open,
-    // True when the user let it.
+    // True when the user let it. An agent that goes away takes the question off the screen, which is a no.
     confirm: (store: SessionStore, ask: Ask): Promise<boolean> =>
-      new Promise((resolve) => open(store, ask, (reply) => resolve(allows(ask, reply)))),
+      new Promise((resolve) => {
+        open(store, ask, (reply) => resolve(allows(ask, reply)))
+        createRoot((dispose) => {
+          createEffect(() => {
+            const item = store.state.byId[`ask-${ask.id}`]
+            if (item?.kind === "ask" && item.status === "pending") return
+            dispose()
+            if (asks.delete(ask.id)) resolve(false)
+          })
+        })
+      }),
     // For one whose session left the screen: nobody can answer it any more.
     forget: (id: AskId): void => void asks.delete(id),
     // False for an ask that is not one of these.

@@ -51,6 +51,7 @@ export type InputBlockProps = {
   fill?: { draft: Draft; seq: number; ifEmpty?: boolean; insert?: boolean; front?: boolean }
   // Gets what the input still holds when it goes away.
   onDraft?: (draft: Draft) => void
+  onFilled?: (filled: boolean) => void
   // What the input starts from, such as what the prompt bar held when a /clear brought the welcome screen back.
   draft?: Draft
   // Earlier messages, for ↑ and ↓ on an empty input.
@@ -110,6 +111,7 @@ export function InputBlock(props: InputBlockProps) {
     },
     onSubmit: (submission) => props.onSubmit(submission),
     onDraft: (draft) => props.onDraft?.(draft),
+    onFilled: (filled) => props.onFilled?.(filled),
     readClipboard,
     loadImage,
     onLeaveDown: () => props.onLeaveDown?.(),

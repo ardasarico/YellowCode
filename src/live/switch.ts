@@ -216,7 +216,8 @@ export function createSwitch(deps: SwitchDeps) {
       sent = run(entry.submission, entry.send)
     } finally {
       passing = false
-      if (entry.send && !sent) {
+      // One the prompt had no room for stays in the chat.
+      if (!sent && (entry.send || entry.shown === null)) {
         store.hold(entry.id, entry.submission.text, chatImages(entry.submission.images))
         store.unhold(entry.id, "not sent")
       }
@@ -501,7 +502,7 @@ export function createSwitch(deps: SwitchDeps) {
       return true
     },
     // The next one that waited; `run` sends it, or puts it in the prompt when `send` is false, and says whether it
-    // went out.
+    // could.
     handed,
     takeHanded,
     giveBack,

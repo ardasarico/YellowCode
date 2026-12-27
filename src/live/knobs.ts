@@ -84,11 +84,11 @@ export function createKnobs(deps: {
     setThinking: (shown) => live().agent.setThinking(shown),
   }
 
-  // The mode a session runs; the one on the screen only.
+  // The mode a session runs, or was started in until it says so; the one on the screen only.
   function modeOf(target: Live): ModeRow | null {
     const { state } = target.store
     const rows = state.modes ?? target.runner.provider.modes()
-    return modeNow(rows, state.permissionMode, askedModes.get(target))
+    return modeNow(rows, state.permissionMode ?? target.startMode, askedModes.get(target))
   }
 
   // The mode a session of another provider takes over from `old`; `from` is the one it runs. Null: its own will do.

@@ -129,6 +129,23 @@ export function accessOf(approval: unknown, sandbox: unknown, profile: string | 
 
 export type Access = { approval: unknown; sandbox: unknown; profile: string | null }
 
+// The list with a row for a read-only access that is no preset, as the user's own config can set up. It is read only
+// all the same to a session of another provider that takes its place.
+export function withAccess(rows: ModeRow[], { approval, sandbox, profile }: Access): ModeRow[] {
+  const id = accessOf(approval, sandbox, profile)
+  if (rows.some((row) => row.id === id) || presetFor(sandbox)?.kind !== "readonly") return rows
+  const own: ModeRow = {
+    id,
+    label: id,
+    description: "What your own Codex settings set up",
+    kind: "readonly",
+    cycle: false,
+    available: false,
+    group: null,
+  }
+  return [...rows, own]
+}
+
 export const accessOfSettings = (settings: ThreadSettings): Access => ({
   approval: settings.approvalPolicy,
   sandbox: settings.sandboxPolicy,

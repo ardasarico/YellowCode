@@ -32,3 +32,14 @@ test("only the option that allows closes an ask of the app as allowed, and each 
   expect(answered(LEFT).closed).toEqual(["denied"])
   expect(answered(LEFT, true).closed).toEqual(["cancelled"])
 })
+
+test("a question the agent takes along when it goes away is answered with no", async () => {
+  const store = createSession()
+  const asks = createAppAsks()
+  const options = [onceOption("yes", "allow", "Yes"), onceOption("no", "deny", "No")]
+  const ask = (id: string) => asks.confirm(store, appAsk("test", { id, title: "", target: "", options }))
+  const [first, second] = [ask("a"), ask("b")]
+  asks.answer("a", option("yes"))
+  store.event({ type: "ended", problem: { text: "gone", detail: [] }, at: 0 })
+  expect(await Promise.all([first, second])).toEqual([true, false])
+})

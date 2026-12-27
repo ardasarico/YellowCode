@@ -146,13 +146,13 @@ export async function startPeers(cwd: string, start: PeerSelf, dir = defaultPeer
     tools: peerClientTools(context),
     update(change) {
       const patch = change.title === undefined ? change : { ...change, title: unlikeOthers(change.title) }
-      const was = self.status
+      const { status: was, session: before } = self
       self = { ...self, ...patch }
       registry.update(patch)
       if (self.status === "busy") starting = false
       if (was === "busy" && self.status === "idle") broadcastFrom = null
       // What waited for a session that has ended is not the new one's to run.
-      if (patch.session !== undefined) {
+      if (self.session !== before) {
         starting = false
         broadcastFrom = null
         queue = queue.filter((message) => message.to === self.session)

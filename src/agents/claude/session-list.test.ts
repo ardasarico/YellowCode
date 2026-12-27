@@ -3,7 +3,9 @@ import { cpSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { parseJson } from "../../json.ts"
+import { buildHandoff } from "../../session/handoff.ts"
 import { listSessions, readHeadTail, sessionEntry } from "./session-list.ts"
+import { shellContext } from "./wire/outgoing.ts"
 
 const CWD = "/Users/user/project"
 
@@ -49,6 +51,14 @@ test("a large file is read as whole lines from its head and tail", async () => {
   const lines = await readHeadTail(path, size)
   for (const text of [...lines.head, ...lines.tail]) expect(parseJson(text).ok).toBe(true)
   expect(sessionEntry(path, lines, 0)).toMatchObject({ title: "Big session", firstPrompt: "First prompt" })
+})
+
+test("a session that took over a chat and began with a `!` command is listed by the command", () => {
+  const chat = { kind: "text" as const, id: "a", markdown: "hi", streaming: false }
+  const { text } = buildHandoff({ items: ["a"], byId: { a: chat }, rewound: null }, 200_000)
+  const content = `${text}\n\n${shellContext("ls src", "index.ts")}`
+  const head = [line({ type: "user", cwd: CWD, isSidechain: false, message: { role: "user", content } })]
+  expect(sessionEntry("a.jsonl", { head, tail: [] }, 0)).toMatchObject({ title: "! ls src", firstPrompt: "! ls src" })
 })
 
 test("cwd comes from the tail when the first line is longer than the head", async () => {
