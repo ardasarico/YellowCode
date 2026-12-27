@@ -6,7 +6,15 @@ import { keyText } from "../../keys/keys.ts"
 import { apiMatches, revokedListing } from "../../mods/install/checks.ts"
 import type { ListedMod } from "../../mods/install/list.ts"
 import { forAgent, incompatibleText } from "../../mods/manifest.ts"
-import { installedNow, installListed, modList, modsAreOff, refreshModList, updatedTo } from "../../mods/mods.ts"
+import {
+  framesOf,
+  installedNow,
+  installListed,
+  modList,
+  modsAreOff,
+  refreshModList,
+  updatedTo,
+} from "../../mods/mods.ts"
 import { counts, modKeys, modPanes, modServerErrors } from "../../mods/registry.ts"
 import type { SettingsHandle } from "../../mods/settings.ts"
 import { apiVersion } from "../../mods/version.ts"
@@ -75,7 +83,7 @@ function listedRow(mod: ListedMod, installing: boolean, agent: AgentOption): Dia
     : installing
       ? "installing…"
       : fits && !forAgent(mod, agent.id)
-        ? "not for this agent"
+        ? "not for this provider"
         : mod.version
   const unfit = !installed && !fits ? look("incompatible") : undefined
   return {
@@ -134,13 +142,7 @@ function errorLines(entry: ModEntry, width: number): DialogItem[] {
     return entry.problem && entry.status === "failed"
       ? fact("problem", "Problem", entry.problem, width, theme.error)
       : []
-  // Only the mod's own frames, with paths relative to its folder and without the reload query.
-  const stack = (error.stack ?? "")
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line.startsWith("at ") && line.includes(entry.folder))
-    .map((line) => line.replaceAll(`${entry.folder}/`, "").replace(/\?v=\d+/g, ""))
-    .slice(0, STACK_LINES)
+  const stack = framesOf(error, entry.folder).slice(0, STACK_LINES)
   return [
     blank("gap-error"),
     title("error", "Last error"),

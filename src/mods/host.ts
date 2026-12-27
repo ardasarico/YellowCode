@@ -43,7 +43,7 @@ import { errorText } from "../errors.ts"
 // MCP servers the agent does not take.
 export type ModStatus = "on" | "off" | "failed" | "incompatible" | "revoked" | "elsewhere"
 
-const NOT_FOR_AGENT = "not for this agent"
+const NOT_FOR_AGENT = "not for this provider"
 
 // Each mod's tools are served as the MCP server mod-<id>; its manifest's servers are mod-<id>--<name>.
 export const MOD_SERVER_PREFIX = "mod-"

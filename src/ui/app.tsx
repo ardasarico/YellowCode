@@ -1888,11 +1888,21 @@ export function App(props: AppProps) {
     if (to && !text.trim()) return false
     const child = to ? children().find((entry) => entry.id === to.id) : undefined
     if (to && child) {
-      const given = props.children?.send(childIdOf(child) ?? "", text.trim())
+      const changed = checked ? text : beforeSend(text)
+      if (changed instanceof Promise) {
+        waitForMods(changed, { text, images, draft, now }, to)
+        return true
+      }
+      if (changed === null) {
+        waitNotice("A mod stopped this message")
+        return false
+      }
+      const given = props.children?.send(childIdOf(child) ?? "", changed.trim())
       if (!given?.ok) {
         waitNotice(given ? `Can't message ${child.name}: ${given.problem}` : SAVED_NOTICE)
         return false
       }
+      emitModEvent("message-sent", { text: changed })
       setMessageTo(null)
       showToast(`Sent to ${child.name}`)
       return true

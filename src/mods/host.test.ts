@@ -81,7 +81,7 @@ export default defineMod({ setup() { calls.push("should not run") } })`
   expect(host.entries.find((entry) => entry.id === "unlisted-agents")?.problem).toBe(
     'yellowcode-mod.json: needs an "agents" list, like "agents": ["claude"], or "any"',
   )
-  expect(host.entries.find((entry) => entry.id === "other-agent")?.problem).toBe("not for this agent")
+  expect(host.entries.find((entry) => entry.id === "other-agent")?.problem).toBe("not for this provider")
   expect(host.entries.find((entry) => entry.id === "too-new")?.problem).toBe(
     "needs a newer YellowCode · update YellowCode",
   )

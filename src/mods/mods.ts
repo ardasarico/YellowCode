@@ -36,6 +36,17 @@ function inFolder(error: unknown, folder: string): boolean {
   return stack.includes(`${folder}/`) || stack.includes(`${real(folder)}/`)
 }
 
+// The mod's own frames in an error's stack, with paths relative to its folder and without the reload query. A mod linked
+// into the mods folder has its real path there.
+export function framesOf(error: { stack?: string | null }, folder: string): string[] {
+  const folders = [...new Set([folder, real(folder)])].map((path) => `${path}/`)
+  return (error.stack ?? "")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith("at ") && folders.some((path) => line.includes(path)))
+    .map((line) => folders.reduce((rest, path) => rest.replaceAll(path, ""), line).replace(/\?v=\d+/g, ""))
+}
+
 // The mod whose files appear in the error's stack. An error without a stack, such as a thrown text, tells no more than
 // whose timer it came from.
 function modOfError(error: unknown): string | null {
