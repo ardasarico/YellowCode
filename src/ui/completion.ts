@@ -31,7 +31,7 @@ import {
   slashQuery,
 } from "../input/token.ts"
 import { syntaxStyle } from "../theme/theme.ts"
-import { measureIn, tellPrompt, useChips } from "./chips.ts"
+import { type FoldKey, measureIn, tellPrompt, useChips } from "./chips.ts"
 import { cut } from "../text.ts"
 import { type Suggestion, suggestionRows } from "./suggestion-list.tsx"
 
@@ -97,7 +97,7 @@ export function useCompletion(options: CompletionOptions) {
   let placed: string | null = null
   const [browsing, setBrowsing] = createSignal<{ state: number; total: number } | null>(null)
   const [hiddenAbove, setHiddenAbove] = createSignal(0)
-  const [unfoldable, setUnfoldable] = createSignal(false)
+  const [foldKey, setFoldKey] = createSignal<FoldKey>(null)
   // The textarea scrolls to its cursor while it is drawn, and an edit by code moves the cursor halfway through,
   // so both are read after the next frame.
   const renderer = useRenderer()
@@ -110,7 +110,7 @@ export function useCompletion(options: CompletionOptions) {
       sampling = false
       const live = area && !area.isDestroyed ? area : undefined
       setHiddenAbove(live?.scrollY ?? 0)
-      setUnfoldable(live !== undefined && chips.foldedAtCursor() !== undefined)
+      setFoldKey(live ? chips.foldKey() : null)
     }
     renderer.addPostProcessFn(sample)
     renderer.requestRender()
@@ -588,7 +588,7 @@ export function useCompletion(options: CompletionOptions) {
     },
     hiddenAbove,
     sampleCursor,
-    unfoldable,
+    foldKey,
     refresh,
     leftToken,
     submit,

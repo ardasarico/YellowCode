@@ -24,19 +24,13 @@ import { modeOf } from "../agent/modes.ts"
 import type { Usage } from "../session/types.ts"
 import { effortColor } from "../theme/brand.ts"
 import { syntaxStyle, theme } from "../theme/theme.ts"
+import type { FoldKey } from "./chips.ts"
 import { useCompletion } from "./completion.ts"
 import { ContextRing } from "./figures.tsx"
 import { formatTokens } from "./format.ts"
 import { cut } from "../text.ts"
 import { ImageStrip } from "./image-strip.tsx"
-import {
-  type InputBlockProps,
-  mentionWidth,
-  modeWord,
-  promptKeyBindings,
-  unfoldHint,
-  UnfoldHint,
-} from "./input-block.tsx"
+import { type InputBlockProps, mentionWidth, modeWord, promptKeyBindings, FoldHint, foldHint } from "./input-block.tsx"
 import { levelColor } from "./meters.tsx"
 import { type NewLines, NewLinesPill } from "./new-lines-pill.tsx"
 import type { Notice, Span } from "./notice.ts"
@@ -143,7 +137,7 @@ function PromptInput(
     onListOpen?: (open: boolean) => void
     onFilled?: (filled: boolean) => void
     onLeaveDown?: () => void
-    onUnfoldable: (unfoldable: boolean) => void
+    onFoldKey: (key: FoldKey) => void
     hint?: string
     hintColor?: RGBA
     onHint?: () => void
@@ -184,8 +178,8 @@ function PromptInput(
     completion.restore(props.draft)
     queueMicrotask(() => setArmed(true))
   })
-  createEffect(() => props.onUnfoldable(completion.unfoldable()))
-  onCleanup(() => props.onUnfoldable(false))
+  createEffect(() => props.onFoldKey(completion.foldKey()))
+  onCleanup(() => props.onFoldKey(null))
 
   // History wins over the hidden lines.
   const edgeLabel = () => {
@@ -295,7 +289,7 @@ export type StatusLineProps = {
   agents: boolean
   shells?: Shells
   asking: boolean
-  unfoldable: boolean
+  foldKey: FoldKey
   mode?: ModMode | null
   modes: ModeRow[]
 }
@@ -330,11 +324,12 @@ function InfoLineBase(props: StatusLineProps) {
     const text = props.agents ? (shellsHint ? BOTH_HINT : AGENTS_HINT) : shellsHint ? SHELLS_HINT : null
     return text && leftWidth() + Bun.stringWidth(text) + HINT_ROOM <= props.width ? text : null
   }
-  const unfold = () => {
-    if (props.asking || !props.unfoldable || unfoldHint() === "") return false
+  const folds = () => {
+    const fold = foldHint(props.foldKey)
+    if (props.asking || fold === "") return false
     const shown = hint()
     const hintWidth = shown ? Bun.stringWidth(shown) + 2 : 0
-    return leftWidth() + hintWidth + unfoldHint().length + HINT_ROOM <= props.width
+    return leftWidth() + hintWidth + fold.length + HINT_ROOM <= props.width
   }
   return (
     <box flexDirection="row" justifyContent="space-between">
@@ -382,8 +377,8 @@ function InfoLineBase(props: StatusLineProps) {
         </Show>
       </box>
       <box flexDirection="row" gap={2}>
-        <Show when={unfold()}>
-          <UnfoldHint />
+        <Show when={folds()}>
+          <FoldHint action={props.foldKey} />
         </Show>
         <Show when={hint()}>
           {(text) => (
@@ -419,7 +414,7 @@ function PromptBarBase(props: PromptBarProps) {
   const gap = () => (props.spaced ? 1 : 0)
   const dimensions = useTerminalDimensions()
   let draft: Draft = untrack(() => props.draft) ?? { text: "", chips: [] }
-  const [unfoldable, setUnfoldable] = createSignal(false)
+  const [foldKey, setFoldKey] = createSignal<FoldKey>(null)
 
   const askMaxHeight = () => askRows(dimensions().height, props.spaced ?? false, hasNotice())
 
@@ -469,7 +464,7 @@ function PromptBarBase(props: PromptBarProps) {
             onBang={props.onBang}
             onRecall={props.onRecall}
             fill={props.fill}
-            onUnfoldable={setUnfoldable}
+            onFoldKey={setFoldKey}
             hint={props.notice.right.map((span) => span.text).join("")}
             hintColor={props.notice.right[0]?.fg}
             onHint={props.notice.onRight}
@@ -493,7 +488,7 @@ function PromptBarBase(props: PromptBarProps) {
         mode={modeOf(props.provider.modes(), props.permissionMode ?? null)}
         modes={props.provider.modes()}
         asking={props.ask !== undefined}
-        unfoldable={unfoldable()}
+        foldKey={foldKey()}
       />
     </box>
   )

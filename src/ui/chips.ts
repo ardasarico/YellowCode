@@ -77,6 +77,8 @@ type Mark = { id: number; start: number; end: number; chip: Chip }
 
 // The `[Pasted text N …]`, `[Image N]` and `[Video N]` labels of a textarea. Each label is a virtual extmark carrying
 // its chip; the extmarks controller keeps the marks in place through edits and undo, and the cursor jumps over them.
+export type FoldKey = "unfold" | "undo" | null
+
 export function useChips(options: ChipsOptions) {
   const [chips, setChips] = createSignal<PlacedChip[]>([])
   let pathUndo: { id: number; text: string } | null = null
@@ -116,6 +118,10 @@ export function useChips(options: ChipsOptions) {
     if (cursor === undefined) return undefined
     return marks().find(({ start, end, chip }) => chip.kind === "text" && start <= cursor && cursor <= end)
   }
+
+  // The key that folds or unfolds a pasted text now.
+  const foldKey = (): FoldKey =>
+    foldedAtCursor() ? "unfold" : unfolded !== null && options.area()?.plainText === unfolded ? "undo" : null
 
   const sync = () => {
     const area = options.area()
@@ -322,5 +328,5 @@ export function useChips(options: ChipsOptions) {
     }
   })
 
-  return { chips, sync, draft, load, clear, paste, replace, foldedAtCursor }
+  return { chips, sync, draft, load, clear, paste, replace, foldKey }
 }

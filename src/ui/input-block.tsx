@@ -9,6 +9,7 @@ import type { ModeRow } from "../agent/lists.ts"
 import { settings } from "../settings/settings.ts"
 import { effortColor } from "../theme/brand.ts"
 import { syntaxStyle, theme } from "../theme/theme.ts"
+import type { FoldKey } from "./chips.ts"
 import { type Submission, useCompletion } from "./completion.ts"
 import { ImageStrip } from "./image-strip.tsx"
 import { ModelLabel, modelLabelParts, type ModelOwner } from "./provider-mark.tsx"
@@ -76,13 +77,15 @@ export const TILE_PADDING = 3
 // The columns "@name " takes before the textarea; a CJK name is wider than its length.
 export const mentionWidth = (to: InputBlockProps["messageTo"]) => (to ? Bun.stringWidth(`@${to.name} `) : 0)
 
-export const unfoldHint = () => hinted("unfold", "unfold")[0] ?? ""
+const foldWord = (key: FoldKey) => (key === "undo" ? "fold" : "unfold")
 
-export function UnfoldHint() {
+export const foldHint = (key: FoldKey) => (key && hinted(key, foldWord(key))[0]) ?? ""
+
+export function FoldHint(props: { action: FoldKey }) {
   return (
     <text wrapMode="none">
-      <span style={{ fg: theme.text }}>{keyHint("unfold")}</span>
-      <span style={{ fg: theme.muted }}>{" unfold"}</span>
+      <span style={{ fg: theme.text }}>{props.action && keyHint(props.action)}</span>
+      <span style={{ fg: theme.muted }}>{` ${foldWord(props.action)}`}</span>
     </text>
   )
 }
@@ -132,10 +135,10 @@ export function InputBlock(props: InputBlockProps) {
     const modeWidth = word ? Bun.stringWidth(word.text) + 2 : 0
     return modelLabelParts(props.model, props.owner, props.width - 2 * TILE_PADDING - rightWidth() - modeWidth)
   }
-  const unfold = () =>
-    completion.unfoldable() &&
-    unfoldHint() !== "" &&
-    modelLabel().width + 2 + unfoldHint().length + rightWidth() <= props.width - 2 * TILE_PADDING
+  const folds = () => {
+    const hint = foldHint(completion.foldKey())
+    return hint !== "" && modelLabel().width + 2 + hint.length + rightWidth() <= props.width - 2 * TILE_PADDING
+  }
 
   return (
     <box ref={(element) => (block = element)} flexDirection="column" flexShrink={0} width={props.width}>
@@ -203,8 +206,8 @@ export function InputBlock(props: InputBlockProps) {
               <ModelLabel parts={modelLabel()} owner={props.owner} background={theme.tile ?? theme.background} />
             </box>
             <box flexDirection="row">
-              <Show when={unfold()}>
-                <UnfoldHint />
+              <Show when={folds()}>
+                <FoldHint action={completion.foldKey()} />
                 <text>{settings.effort ? "  " : ""}</text>
               </Show>
               <Show when={settings.effort}>
