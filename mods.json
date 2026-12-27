@@ -22,6 +22,28 @@
       "treeHash": "sha256-PQb9/2whcR1g4yfSGeo9PGOqQ0LADUuzoBcbXgE5xcQ=",
       "api": "^1",
       "agents": "any"
+    },
+    {
+      "id": "arcade",
+      "name": "Arcade",
+      "description": "A cat, a desert and one key to jump, for while the agent works. The game stops when the agent needs you.",
+      "repo": "ardasarico/yellowcode-arcade",
+      "version": "0.1.0",
+      "sha": "ad43f39b018ae0b44323ec07f64514d9490011aa",
+      "treeHash": "sha256-BF7eFjGIR492UeL4i6AIpFDzUrrxofwjOk5XFJxRjfc=",
+      "api": "^1",
+      "agents": "any"
+    },
+    {
+      "id": "cat",
+      "name": "Cat",
+      "description": "A cat in the sidebar, in the color of your model. It waves when the agent needs you.",
+      "repo": "ardasarico/yellowcode-cat",
+      "version": "0.1.0",
+      "sha": "7f19feee5497abad9c8494a824bf8593861dd0eb",
+      "treeHash": "sha256-ezedGgAaArs79KOU1P7yXaH3bkSTi0mUlFamjjG2t/8=",
+      "api": "^1.1",
+      "agents": "any"
     }
   ],
   "revoked": []
