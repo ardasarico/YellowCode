@@ -20,25 +20,23 @@ const empty = join(root, "empty")
 await mkdir(empty)
 
 test.each([
-  ["opencode v2.2.0", "2.2.0", null],
-  ["v2.2.0", "2.2.0", null],
-  ["2.2.0", "2.2.0", null],
+  ["opencode v2.4.3", "2.4.3", null],
+  ["v2.4.3", "2.4.3", null],
+  ["2.10.0", "2.10.0", null],
   ["3.0.0-beta.1", "3.0.0-beta.1", null],
-  ["1.4.3", "1.4.3", "needs opencode 2, run `opencode upgrade`"],
+  ["2.4.2", "2.4.2", "needs opencode 2.4.3 or newer, run `opencode upgrade`"],
+  ["1.4.3", "1.4.3", "needs opencode 2.4.3 or newer, run `opencode upgrade`"],
 ])("%s on PATH", async (output, version, blocked) => {
   expect(await detect(await fake(output), empty)).toEqual({ installed: true, version, blocked, signedIn: null })
 })
 
-test("a version that cannot be read still opens, and one older than any tried is warned about", async () => {
+test("a version that cannot be read still opens", async () => {
   expect(await detect(await fake("command not found"), empty)).toEqual({
     installed: true,
     version: "unknown",
     blocked: null,
     signedIn: null,
   })
-  const old = await detect(await fake("2.1.0"), empty)
-  expect(old).toMatchObject({ blocked: null })
-  expect(old.installed && old.warning).toContain("Update it with `opencode upgrade`")
 })
 
 test("a failing binary is not installed", async () => {

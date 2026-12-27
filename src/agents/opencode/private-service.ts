@@ -8,27 +8,13 @@ import { parseJson } from "../../json.ts"
 import { log } from "../../log/log.ts"
 import { folderTrusted } from "../../trust/folder.ts"
 import { UNKNOWN_VERSION } from "../shared/version.ts"
+import { OLDEST } from "./detect.ts"
 import { findService, runningService } from "./service.ts"
 import { type Endpoint, httpTransport } from "./transport.ts"
 import { answerOf, dataOf } from "./wire/envelope.ts"
 
-// The oldest opencode seen to keep project config off with the variable below; an older one may load it all the same.
-const OLDEST = [2, 4, 3]
 const READY_MS = 15_000
 const Ready = z.object({ url: z.string() })
-
-function keepsProjectOff(version: string): boolean {
-  const parts = version.split(".").map((part) => Number.parseInt(part, 10))
-  for (const [index, least] of OLDEST.entries()) {
-    const part = parts[index] ?? 0
-    if (part !== least) return part > least
-  }
-  return true
-}
-
-const tooOld = (version: string) =>
-  `${version === UNKNOWN_VERSION ? "YellowCode can't read opencode's version" : `opencode ${version} is installed`}; ` +
-  `${OLDEST.join(".")} or newer is needed in a folder you have not trusted. Run \`opencode upgrade\`.`
 
 // The stream is left open: closing it could end a server that writes later.
 async function firstLine(stream: ReadableStream<Uint8Array>): Promise<string> {
@@ -59,7 +45,12 @@ const real: Services = {
 // The service that may see `cwd`.
 export async function serviceFor(binary: string, cwd: string, version: string, services = real): Promise<Endpoint> {
   if (services.trusted(cwd)) return services.shared(binary)
-  if (!keepsProjectOff(version)) throw new Error(tooOld(version))
+  // An older one never gets here, but one whose version can't be read may be older and load the project's config.
+  if (version === UNKNOWN_VERSION)
+    throw new Error(
+      `YellowCode can't read opencode's version; ${OLDEST} or newer is needed in a folder you have not trusted. ` +
+        "Run `opencode upgrade`.",
+    )
   return services.own(binary)
 }
 

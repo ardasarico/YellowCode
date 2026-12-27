@@ -118,10 +118,9 @@ test("opencode's shared service never hears of a folder without a yes", async ()
   }
   const services = (trusted: boolean) => ({ trusted: () => trusted, shared: find("shared"), own: find("own") })
   await serviceFor("opencode", "/p", "2.4.3", services(false))
-  await serviceFor("opencode", "/p", "2.5.0", services(false))
-  expect(await serviceFor("opencode", "/p", "2.4.2", services(false)).catch(String)).toContain("2.4.3 or newer")
-  await serviceFor("opencode", "/p", "2.0.0", services(true))
-  expect(asked).toEqual(["own", "own", "shared"])
+  expect(await serviceFor("opencode", "/p", "unknown", services(false)).catch(String)).toContain("2.4.3 or newer")
+  await serviceFor("opencode", "/p", "unknown", services(true))
+  expect(asked).toEqual(["own", "shared"])
 })
 
 test("project agent files, found up to the project's root, are left out until the folder has a yes", () => {
