@@ -6,5 +6,5 @@
   "api": "^1",
   "agents": "any",
   "entry": "index.tsx",
-  "screenshots": ["screenshots/terminal-1.png", "screenshots/terminal-2.png"]
+  "screenshots": ["screenshots/terminal-1.jpg", "screenshots/terminal-2.jpg"]
 }

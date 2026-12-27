@@ -6,5 +6,5 @@
   "api": "^1",
   "agents": "any",
   "entry": "index.tsx",
-  "screenshots": ["screenshots/notify-1.png"]
+  "screenshots": ["screenshots/notify-1.jpg"]
 }
