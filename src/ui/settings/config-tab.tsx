@@ -19,6 +19,7 @@ import { type FooterAction, ListView, PAD_X } from "../dialog/list-view.tsx"
 import { openFile } from "../dialog/open-file.ts"
 import { SearchField } from "../dialog/search-field.tsx"
 import { clearsSearch, editText, typedChar } from "../dialog/typing.ts"
+import { seeThrough } from "../images.ts"
 import {
   currentOption,
   LONG,
@@ -220,6 +221,9 @@ export function ConfigTab(props: {
       if (list()?.key === "theme" && id) preview(id)
     }),
   )
+  createEffect(() => {
+    if (list()?.key === "theme") onCleanup(seeThrough())
+  })
   onCleanup(() => {
     if (list()?.key === "theme") preview(settings.theme)
   })

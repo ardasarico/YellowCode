@@ -4,6 +4,7 @@ import { addTheme, fetchThemeList, type ListedTheme } from "../../theme/list.ts"
 import { reloadThemes, theme, themeEntries } from "../../theme/theme.ts"
 import { Dialog } from "../dialog/dialog.tsx"
 import type { DialogSection } from "../dialog/list.ts"
+import { seeThrough } from "../images.ts"
 import { optionSections, preview, THEME } from "./options.ts"
 
 const ADD = "add-"
@@ -30,6 +31,7 @@ export function ThemeDialog(props: { onClose: () => void }) {
     }))
     return [...optionSections(THEME), ...(rows.length > 0 ? [{ title: "Available", rows }] : [])]
   }
+  onCleanup(seeThrough())
   let closed = false
   let adding = false
   onCleanup(() => {

@@ -1,7 +1,7 @@
 import { type NativeImage, RGBA } from "@opentui/core"
 import { createMemo, createSignal, For, onCleanup, Show } from "solid-js"
 import { theme } from "../../theme/theme.ts"
-import { area, filled, intersect, type Rect, SCRIM, shownRect, tracked, underScrim } from "../images.ts"
+import { area, filled, intersect, type Rect, scrim, shownRect, tracked, underScrim } from "../images.ts"
 
 // The parts of `rect` the panel leaves free, without overlap: a terminal image is drawn above cells, so it must not
 // reach the panel. Above and below take the whole width, left and right the rows beside the panel.
@@ -26,7 +26,7 @@ function besidePanel(rect: Rect, panel: Rect): Rect[] {
 
 function blend(color: RGBA): RGBA {
   const [r, g, b] = color.toInts()
-  const [sr, sg, sb, sa] = SCRIM.toInts()
+  const [sr, sg, sb, sa] = scrim().toInts()
   const amount = sa / 255
   const mix = (from: number, to: number) => Math.round(from * (1 - amount) + to * amount)
   return RGBA.fromInts(mix(r, sr), mix(g, sg), mix(b, sb))

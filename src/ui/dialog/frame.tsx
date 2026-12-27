@@ -2,7 +2,7 @@ import { type MouseEvent, type OptimizedBuffer, parseKeypress, TextAttributes } 
 import { useRenderer, useTerminalDimensions } from "@opentui/solid"
 import { createEffect, createSignal, type JSX, onCleanup, onMount, Show } from "solid-js"
 import { theme } from "../../theme/theme.ts"
-import { cover, SCRIM } from "../images.ts"
+import { cover, scrim, seenThrough } from "../images.ts"
 import { DimmedImages } from "./dimmed-images.tsx"
 import { fill, PAD_X } from "./list-view.tsx"
 
@@ -89,7 +89,7 @@ export function Frame(props: { panel: Rect; children: JSX.Element }) {
     renderer.keyInput.processParsedKey(key)
   }
   createEffect(() => {
-    if (theme.dim) return
+    if (theme.dim || seenThrough() > 0) return
     renderer.addPostProcessFn(faint)
     onCleanup(() => renderer.removePostProcessFn(faint))
   })
@@ -103,7 +103,7 @@ export function Frame(props: { panel: Rect; children: JSX.Element }) {
         width="100%"
         height="100%"
         zIndex={10}
-        backgroundColor={theme.dim ? SCRIM : undefined}
+        backgroundColor={theme.dim ? scrim() : undefined}
       />
       <Show when={theme.dim}>
         <DimmedImages panels={upToOwn().map((panel) => panel())} />
@@ -123,7 +123,7 @@ export function Frame(props: { panel: Rect; children: JSX.Element }) {
       >
         {props.children}
       </box>
-      <Show when={!theme.dim}>
+      <Show when={!theme.dim || seenThrough() > 0}>
         <Border panel={props.panel} />
       </Show>
     </>

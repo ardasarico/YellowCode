@@ -109,14 +109,24 @@ export function createShown(
 }
 
 // The color a dialog lays over the app.
-export const SCRIM = RGBA.fromValues(6 / 255, 7 / 255, 12 / 255, 0.75)
+const SCRIM = RGBA.fromValues(6 / 255, 7 / 255, 12 / 255, 0.75)
+// So faint that nobody sees it. There has to be one, as it wipes the images under the dialog.
+const CLEAR = RGBA.fromValues(6 / 255, 7 / 255, 12 / 255, 1 / 255)
+const [seenThrough, setSeenThrough] = createSignal(0)
+export { seenThrough }
+export const scrim = () => (seenThrough() > 0 ? CLEAR : SCRIM)
+// Shows the app behind the dialogs in its real colors, for a list that previews themes there.
+export function seeThrough(): () => void {
+  setSeenThrough((count) => count + 1)
+  return () => setSeenThrough((count) => count - 1)
+}
 
 // The image as it looks under the scrim, a new one for the caller to dispose. Transparent pixels stay transparent.
 export function underScrim(image: NativeImage): NativeImage {
   const { width, height } = image
   const pixels = new Uint8Array(width * height * 4)
   image.copyTo(pixels)
-  const [r, g, b, a] = SCRIM.toInts()
+  const [r, g, b, a] = scrim().toInts()
   const amount = a / 255
   for (let index = 0; index < pixels.length; index += 4) {
     if (pixels[index + 3] === 0) continue
