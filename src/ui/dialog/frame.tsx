@@ -1,10 +1,10 @@
-import { type OptimizedBuffer, TextAttributes } from "@opentui/core"
+import { type MouseEvent, type OptimizedBuffer, parseKeypress, TextAttributes } from "@opentui/core"
 import { useRenderer, useTerminalDimensions } from "@opentui/solid"
 import { createEffect, createSignal, type JSX, onCleanup, onMount, Show } from "solid-js"
 import { theme } from "../../theme/theme.ts"
 import { cover, SCRIM } from "../images.ts"
 import { DimmedImages } from "./dimmed-images.tsx"
-import { fill } from "./list-view.tsx"
+import { fill, PAD_X } from "./list-view.tsx"
 
 type Rect = { x: number; y: number; width: number; height: number }
 
@@ -78,6 +78,16 @@ export function Frame(props: { panel: Rect; children: JSX.Element }) {
       }
     }
   }
+  // Every panel has "esc" at the right end of its first row. A click there is the key, which each one takes its own way.
+  const pressEsc = (event: MouseEvent) => {
+    const { x, y, width } = props.panel
+    const right = x + width - PAD_X
+    if (event.y !== y + 1 || event.x < right - "esc".length || event.x >= right) return
+    const key = parseKeypress("\x1B")
+    if (!key) return
+    event.preventDefault()
+    renderer.keyInput.processParsedKey(key)
+  }
   createEffect(() => {
     if (theme.dim) return
     renderer.addPostProcessFn(faint)
@@ -109,6 +119,7 @@ export function Frame(props: { panel: Rect; children: JSX.Element }) {
         paddingBottom={1}
         flexDirection="column"
         backgroundColor={fill()}
+        onMouseDown={pressEsc}
       >
         {props.children}
       </box>

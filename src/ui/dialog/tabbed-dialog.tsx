@@ -1,4 +1,4 @@
-import { type KeyEvent, TextAttributes } from "@opentui/core"
+import { type KeyEvent, TextAttributes, type TextRenderable } from "@opentui/core"
 import { useKeyboard, useTerminalDimensions } from "@opentui/solid"
 import { createSignal, For, type JSX, onCleanup, Show, untrack } from "solid-js"
 import { theme } from "../../theme/theme.ts"
@@ -171,13 +171,39 @@ export function TabbedDialog<Id extends string>(props: {
     return { tabs: props.tabs.slice(first, last + 1), before: first > 0, after: last < props.tabs.length - 1 }
   }
 
+  let strip: TextRenderable | undefined
+  // The tab at a column of the strip; "‹" and "›" are the next ones that way.
+  const tabAt = (column: number): Id | undefined => {
+    const { tabs, before, after } = shownTabs()
+    const placeOf = (tab?: Tab<Id>) => props.tabs.findIndex((one) => one.id === tab?.id)
+    let end = before ? 1 : 0
+    if (column < end) return props.tabs[placeOf(tabs[0]) - 1]?.id
+    for (const tab of tabs) {
+      end += Bun.stringWidth(tab.label) + 2
+      if (column < end) return tab.id
+    }
+    return after && column === end ? props.tabs[placeOf(tabs.at(-1)) + 1]?.id : undefined
+  }
+
   // A span's style only ever adds: an unset bg or bold keeps the old one, so each change draws a new span.
   const Strip = () => (
     <box height={1} paddingLeft={PAD_X} paddingRight={PAD_X} flexDirection="row">
       <text fg={theme.text} attributes={TextAttributes.BOLD} wrapMode="none" flexShrink={0}>
         {props.title}
       </text>
-      <text marginLeft={2} wrapMode="none" flexShrink={1} visible={props.tabs.length > 1}>
+      <text
+        marginLeft={2}
+        wrapMode="none"
+        flexShrink={1}
+        visible={props.tabs.length > 1}
+        ref={(element: TextRenderable) => (strip = element)}
+        onMouseDown={(event) => {
+          const tab = strip && tabAt(event.x - strip.screenX)
+          if (!tab || asking()) return
+          event.preventDefault()
+          api.open(tab)
+        }}
+      >
         <span style={{ fg: theme.panelMuted }}>{shownTabs().before ? "‹" : ""}</span>
         <For each={shownTabs().tabs}>
           {(tab) => () => {
