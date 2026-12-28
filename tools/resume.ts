@@ -116,6 +116,66 @@ export function gotNoMachine(text: string): boolean {
   )
 }
 
+const State = z.object({
+  attempt: z.number(),
+  status: z.string(),
+  conclusion: z.string(),
+  jobs: z.array(z.object({ name: z.string(), status: z.string(), conclusion: z.string() })),
+})
+
+// How far a run is, from `gh run view <id> --json attempt,status,conclusion,jobs`; null when it does not say.
+export function runState(
+  text: string,
+): { attempt: number; done: boolean; passed: boolean; jobs: { name: string; state: string }[] } | null {
+  const json = parseJson(text)
+  const view = json.ok ? State.safeParse(json.value) : null
+  if (!view?.success) return null
+  const { attempt, status, conclusion, jobs } = view.data
+  return {
+    attempt,
+    done: status === "completed",
+    passed: conclusion === "success",
+    jobs: jobs.map((job) => ({ name: job.name, state: job.conclusion || job.status })),
+  }
+}
+
+const Artifacts = z.object({ artifacts: z.array(z.object({ id: z.number(), name: z.string() })) })
+
+// The newest artifact with the macOS binaries among a run's; null while there is none.
+export function macArtifact(text: string): number | null {
+  const json = parseJson(text)
+  const list = json.ok ? Artifacts.safeParse(json.value) : null
+  const ids = (list?.data?.artifacts ?? []).filter(({ name }) => name === "tarballs-mac").map(({ id }) => id)
+  return ids.length > 0 ? Math.max(...ids) : null
+}
+
+export const ENVIRONMENT = "release"
+const Pending = z.array(
+  z.object({ environment: z.object({ id: z.number(), name: z.string() }), current_user_can_approve: z.boolean() }),
+)
+
+// The approval the publish job waits for, from a run's pending_deployments; null while it waits for none.
+export function pendingApproval(text: string): { environment: number; mine: boolean } | null {
+  const json = parseJson(text)
+  const list = json.ok ? Pending.safeParse(json.value) : null
+  const one = list?.data?.find(({ environment }) => environment.name === ENVIRONMENT)
+  return one ? { environment: one.environment.id, mine: one.current_user_can_approve } : null
+}
+
+const Rules = z.object({
+  protection_rules: z.array(z.looseObject({ type: z.string(), reviewers: z.array(z.unknown()).optional() })),
+})
+
+// Whether the environment the publish job runs in asks somebody first. Without that a release would go out with macOS
+// binaries nobody started, so what cannot be read counts as a no.
+export function asksFirst(text: string): boolean {
+  const json = parseJson(text)
+  const environment = json.ok ? Rules.safeParse(json.value) : null
+  return (environment?.data?.protection_rules ?? []).some(
+    ({ type, reviewers = [] }) => type === "required_reviewers" && reviewers.length > 0,
+  )
+}
+
 // What `npm view <name>@<version> version` printed.
 export const isPublished = (output: string, version: string) => output.trim() === version
 

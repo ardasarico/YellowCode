@@ -1,9 +1,12 @@
 import { expect, test } from "bun:test"
 import type { Release } from "../src/update/channels.ts"
 import {
+  asksFirst,
   assetPlan,
   betaTagProblem,
   gotNoMachine,
+  macArtifact,
+  pendingApproval,
   recordedProblem,
   stillMissing,
   SUMS,
@@ -26,6 +29,11 @@ const release = (version: string, hash: string): Release => ({
 })
 
 const ended = (conclusion: string, ...jobs: object[]) => gotNoMachine(JSON.stringify({ conclusion, jobs }))
+
+const rules = (...protection_rules: object[]) => asksFirst(JSON.stringify({ name: "release", protection_rules }))
+
+const waiting = (name: string, mine: boolean) =>
+  pendingApproval(JSON.stringify([{ environment: { id: 7, name }, current_user_can_approve: mine }]))
 
 const view = (isDraft: boolean, state: string, digest: string | null) =>
   uploadedFiles("v1.0.0", JSON.stringify({ isDraft, assets: [{ name: SUMS, state, digest }] }))
@@ -98,6 +106,30 @@ test("a release goes on by itself only when GitHub had no machine for a job", ()
   expect(ended("failure", passed, { conclusion: "cancelled", steps: [{}] })).toBe(false)
   expect(ended("cancelled", passed, noMachine)).toBe(false)
   expect(gotNoMachine("")).toBe(false)
+})
+
+test("a release needs an environment that asks a reviewer first", () => {
+  const reviewer = { type: "User", reviewer: { login: "someone" } }
+  expect(rules({ type: "branch_policy" }, { type: "required_reviewers", reviewers: [reviewer] })).toBe(true)
+  expect(rules({ type: "required_reviewers", reviewers: [] })).toBe(false)
+  expect(rules({ type: "wait_timer", wait_timer: 5 })).toBe(false)
+  expect(rules()).toBe(false)
+  expect(asksFirst("not json")).toBe(false)
+})
+
+test("only the publish job is approved, and only the newest macOS binaries count", () => {
+  expect(waiting("release", true)).toEqual({ environment: 7, mine: true })
+  expect(waiting("release", false)).toEqual({ environment: 7, mine: false })
+  expect(waiting("other", true)).toBeNull()
+  expect(pendingApproval("[]")).toBeNull()
+
+  const artifacts = [
+    { id: 3, name: "tarballs-mac" },
+    { id: 9, name: "tarballs-linux" },
+    { id: 5, name: "tarballs-mac" },
+  ]
+  expect(macArtifact(JSON.stringify({ artifacts }))).toBe(5)
+  expect(macArtifact(JSON.stringify({ artifacts: [artifacts[1]] }))).toBeNull()
 })
 
 test("a release waits for packages npm shows late, and names the ones that never come", async () => {

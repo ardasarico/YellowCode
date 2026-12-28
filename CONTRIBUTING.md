@@ -75,8 +75,12 @@ change alters them on purpose, run the tests with `UPDATE_GOLDENS=1` (Claude Cod
 ## Builds and releases
 
 `bun run build` makes the standalone binaries for macOS and Linux in `dist/`, and `bun run build:check` checks that a
-mod loads in the one for your machine. Releases are made by the maintainer with `bun run release beta` and
-`bun run release stable`.
+mod loads in the one for your machine.
+
+Releases are made by the maintainer, on a Mac, with `bun run release beta` and `bun run release stable`. The command
+runs the tests on that Mac and starts the release on GitHub, which runs the tests on Linux and builds the binaries. It
+then starts the macOS binaries on the Mac and, if they work, approves the job on GitHub that publishes everything. If it
+stops on the way, `bun run release --run <id>` goes on with the same run.
 
 ## Commits and pull requests
 

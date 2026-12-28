@@ -1,6 +1,8 @@
 // Makes a release: bun run release beta|stable [--version <version>] [--from <branch>] [--dry-run]
-// Releases run on GitHub (.github/workflows/release.yml); here the command starts that workflow and follows it, and
-// starts a job again that GitHub found no machine for. --dry-run builds and lists everything without publishing.
+// Releases run on GitHub (.github/workflows/release.yml) but for what needs a Mac, which this command does itself: it
+// runs the tests, starts the workflow, starts the macOS binaries that come out of it, and only then approves that they
+// are published (follow.ts). --run <id> goes on with a workflow that is started. --dry-run builds and lists everything
+// without publishing.
 // beta: commits the new version on top of main, builds it, pushes it with its tag, publishes a GitHub prerelease and
 // points the beta channel at it. stable: rebuilds the last beta's commit under the stable version,
 // checks that it holds the same code, and publishes it with its "## <version>" section of CHANGELOG.md as the notes.
@@ -20,12 +22,14 @@ import packageJson from "../package.json"
 import { parseJson } from "../src/json.ts"
 import { CHANNELS_FORMAT, type Channels, parseChannels, type Platform, type Release } from "../src/update/channels.ts"
 import { build, bundleHash, DIST, PLATFORMS } from "./build.ts"
+import { follow, GITHUB, macProblem, stayAwake, testHere } from "./follow.ts"
 import { thirdPartyLicenses } from "./licenses.ts"
 import { formula, writeNpmPackages } from "./packages.ts"
 import {
+  asksFirst,
   assetPlan,
   betaTagProblem,
-  gotNoMachine,
+  ENVIRONMENT,
   isPublished,
   recordedProblem,
   stillMissing,
@@ -37,7 +41,6 @@ import {
 } from "./resume.ts"
 
 const REPO = resolve(import.meta.dir, "..")
-const GITHUB = "ardasarico/YellowCode"
 const TAP = "ardasarico/homebrew-tap"
 const CHANNELS_FILE = "release/channels.json"
 const LICENSES = "THIRD_PARTY_LICENSES.txt"
@@ -259,6 +262,15 @@ function checkStableVersion(channels: Channels): void {
     fail(`a stable release takes the beta's version, ${expected}; --version ${values.version} needs --from <branch>`)
 }
 
+// The approval is what keeps a release back until its macOS binaries started on a Mac.
+function checkApproval(): void {
+  const environment = attempt(["gh", "api", `repos/${GITHUB}/environments/${ENVIRONMENT}`])
+  if (!environment.ok || !asksFirst(environment.out))
+    fail(
+      `the ${ENVIRONMENT} environment on GitHub has no required reviewer, so nothing would wait for the macOS binaries; add one in the repo's settings`,
+    )
+}
+
 // The release itself runs on GitHub from origin's code, so local commits must be pushed first.
 async function startWorkflow(): Promise<never> {
   if (git("branch", "--show-current") !== "main") fail("run it on main")
@@ -266,6 +278,11 @@ async function startWorkflow(): Promise<never> {
   if (git("rev-list", "--count", "origin/main..main") !== "0") fail("main has commits origin does not; push them first")
   const channels = readChannels()
   checkStableVersion(channels)
+  checkApproval()
+  const commit = values.from
+    ? `origin/${values.from}`
+    : ((channel === "stable" ? channels.beta?.commit : null) ?? "origin/main")
+  if (!(await testHere(git("rev-parse", commit)))) process.exit(1)
   const inputs = [`channel=${channel}`, `version=${values.version ?? suggested(channels)}`, `from=${values.from ?? ""}`]
   const since = Date.now() - 60_000
   run(
@@ -300,27 +317,6 @@ async function startWorkflow(): Promise<never> {
   process.exit(await follow(id))
 }
 
-const MAX_ATTEMPTS = 10
-
-// Follows the workflow to its end and gives its exit code.
-async function follow(id: string): Promise<number> {
-  const view = (fields: string) => attempt(["gh", "run", "view", id, "--repo", GITHUB, "--json", fields]).out
-  for (let tries = 1; ; tries++) {
-    const watch = Bun.spawn(["gh", "run", "watch", id, "--repo", GITHUB, "--exit-status", "--interval", "15"], {
-      stdio: ["inherit", "inherit", "inherit"],
-    })
-    // oxlint-disable-next-line no-await-in-loop
-    const code = await watch.exited
-    if (code === 0 || tries === MAX_ATTEMPTS || !gotNoMachine(view("conclusion,jobs"))) return code
-    console.log(`\nGitHub had no free machine for a job; starting it again (${tries + 1} of ${MAX_ATTEMPTS})\n`)
-    const before = view("attempt")
-    run(["gh", "run", "rerun", id, "--failed", "--repo", GITHUB], REPO)
-    // Until the new attempt shows, watch would answer with the end of the last one.
-    // oxlint-disable-next-line no-await-in-loop
-    for (let waits = 0; waits < 20 && view("attempt") === before; waits++) await Bun.sleep(3000)
-  }
-}
-
 function parseRuns(text: string): { databaseId: number; createdAt: string }[] {
   const parsed: unknown = JSON.parse(text)
   if (!Array.isArray(parsed)) return []
@@ -343,9 +339,17 @@ const { values, positionals } = parseArgs({
     "build-only": { type: "boolean", default: false },
     built: { type: "boolean", default: false },
     from: { type: "string" },
+    run: { type: "string" },
     version: { type: "string" },
   },
 })
+const onGitHub = process.env["GITHUB_ACTIONS"] === "true"
+if (!onGitHub && !values["dry-run"] && !values["build-only"]) {
+  const problem = macProblem()
+  if (problem !== null) fail(problem)
+  stayAwake()
+}
+if (values.run) process.exit(await follow(values.run))
 const channel = positionals[0]
 if (channel !== "beta" && channel !== "stable")
   fail("usage: bun run release beta|stable [--version <version>] [--from <branch>] [--dry-run]")
@@ -353,10 +357,10 @@ if (values.from && channel !== "stable") fail("--from is for a stable hotfix")
 const dryRun = values["dry-run"]
 const buildOnly = values["build-only"]
 const branch = values.from ?? "main"
-const onGitHub = process.env["GITHUB_ACTIONS"] === "true"
 const chosen = (question: string, fallback: string) => values.version || (onGitHub ? fallback : ask(question, fallback))
 
 if (!dryRun && !buildOnly && !onGitHub) await startWorkflow()
+if (onGitHub && values.built) checkApproval()
 
 checkRepo(branch, dryRun)
 const channels = readChannels()
