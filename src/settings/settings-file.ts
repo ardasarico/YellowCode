@@ -60,6 +60,8 @@ export type StoredSettings = {
   finishedTurns: "fold" | "show"
   // "reduced": nothing moves on its own.
   motion: "full" | "reduced"
+  // Whether a limit's number says what is left of it or what is used; its bar fills with use either way.
+  usageText: "left" | "used"
   sessionTitle: TitleSource
   editor: Editor
   notifications: NotificationSetting
@@ -94,6 +96,7 @@ export const DEFAULT_SETTINGS: StoredSettings = {
   thinking: "summarized",
   finishedTurns: "fold",
   motion: "full",
+  usageText: "left",
   sessionTitle: "yellowcode",
   editor: "default",
   notifications: "all",
@@ -170,6 +173,7 @@ const Sidebar = z.enum(["auto", "shown", "hidden"])
 const Thinking = z.enum(["summarized", "hidden"])
 const FinishedTurns = z.enum(["fold", "show"])
 const Motion = z.enum(["full", "reduced"])
+const UsageText = z.enum(["left", "used"])
 const SessionTitle = z.enum(["yellowcode", "agent"])
 const ClaudeMode = z.enum(["auto", "default", "acceptEdits", "plan", "bypassPermissions", "dontAsk"])
 const EditorSchema = z.enum(EDITORS)
@@ -324,6 +328,7 @@ function readStored(stored: Record<string, unknown>) {
   read("thinking", Thinking)
   read("finishedTurns", FinishedTurns)
   read("motion", Motion)
+  read("usageText", UsageText)
   read("sessionTitle", SessionTitle)
   read("providers", Providers)
   read("models", Models)

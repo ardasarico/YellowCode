@@ -144,6 +144,16 @@ const MOTION = stored<"motion">({
   ],
 })
 
+const USAGE_TEXT = stored<"usageText">({
+  key: "usageText",
+  section: "Appearance",
+  label: "Usage limits",
+  options: [
+    { value: "left", label: "% left" },
+    { value: "used", label: "% used" },
+  ],
+})
+
 const sessionTitle = (agentName: string) =>
   stored({
     key: "sessionTitle",
@@ -339,6 +349,8 @@ export const settingsFor = ({ id, name, caps, makesTitles }: SettingsAgent, mode
     caps.thinking && THINKING,
     FINISHED_TURNS,
     MOTION,
+    // For every provider: /usage shows the limits of the others too.
+    USAGE_TEXT,
     // An agent that titles its own sessions leaves a choice only where YellowCode can title them too.
     (caps.titles === "none" || makesTitles) && sessionTitle(name),
     modes.length > 1 && defaultMode(id, modes),

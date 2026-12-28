@@ -176,7 +176,7 @@ test("a file deleted while the app runs comes back with what the window has chan
 })
 
 // Written by 0.8.1's saveSettings.
-const FROM_0_8_1: Omit<StoredSettings, "rewindDays"> = {
+const FROM_0_8_1: Omit<StoredSettings, "rewindDays" | "usageText"> = {
   theme: "dusk",
   sidebar: "auto",
   thinking: "summarized",

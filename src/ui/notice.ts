@@ -4,6 +4,7 @@ import type { RGBA } from "@opentui/core"
 import type { ModNotice } from "../mods/mods.ts"
 import { inWords } from "../session/stops.ts"
 import type { SessionStatus, Usage, Window } from "../session/types.ts"
+import { settings } from "../settings/settings.ts"
 import { theme } from "../theme/theme.ts"
 import { hinted } from "../keys/keymap.ts"
 import { formatUntil } from "./format.ts"
@@ -121,10 +122,12 @@ function warningText(usage: Usage, now: number): Span | null {
   // Claude Code warns once a usage threshold is passed, which can be far below the limit; the sidebar shows the rest.
   const window = limitWindow(usage, warning.type)
   if (!window || window.utilization < WARN_AT) return null
-  return {
-    text: `You've used ${Math.round(window.utilization * 100)}% of your ${name} limit${resets}`,
-    fg: theme.warning,
-  }
+  const used = Math.round(window.utilization * 100)
+  const level =
+    settings.usageText === "used"
+      ? `You've used ${used}% of your ${name} limit`
+      : `You have ${Math.max(0, 100 - used)}% of your ${name} limit left`
+  return { text: `${level}${resets}`, fg: theme.warning }
 }
 
 function leftSpans(state: NoticeState): Span[] {

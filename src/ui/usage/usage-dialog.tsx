@@ -10,7 +10,7 @@ import { Dialog, panelWidth } from "../dialog/dialog.tsx"
 import { PAD_X } from "../dialog/list-view.tsx"
 import type { DialogItem } from "../dialog/list.ts"
 import { formatClock, formatSpan, formatTokens, formatUntil, modelName, pad, plural } from "../format.ts"
-import { levelColor } from "../meters.tsx"
+import { levelColor, limitText } from "../meters.tsx"
 import type { Span } from "../notice.ts"
 import { resetTime } from "../sidebar.tsx"
 
@@ -68,7 +68,7 @@ const resetDay = (resetsAt: number, now: number) =>
     ? resetTime(resetsAt, now)
     : new Date(resetsAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })
 
-// The rows of `limits` in columns they share: name, a bar of what is left, the number, and when it starts over, as a
+// The rows of `limits` in columns they share: name, a bar of what is used, the number, and when it starts over, as a
 // time of day with `clock`. A narrow dialog gives up the bar's length and the word "resets" first.
 function limitRows(limits: Limit[], now: number, room: number, clock: boolean, nameColor: RGBA) {
   const reset = ({ resetsAt }: Limit, words: boolean) => {
@@ -90,12 +90,12 @@ function limitRows(limits: Limit[], now: number, room: number, clock: boolean, n
     if (bar < 4) bar = 0
   }
   return limits.map((limit): DialogItem => {
-    const left = 100 - Math.round(limit.used * 100)
+    const percent = Math.round(limit.used * 100)
     // Full and empty only when it is so.
-    const part = Math.max(1, Math.min(bar - 1, Math.round((bar * left) / 100)))
-    const filled = left === 100 ? bar : left === 0 || bar === 0 ? 0 : part
+    const part = Math.max(1, Math.min(bar - 1, Math.round((bar * percent) / 100)))
+    const filled = percent === 100 ? bar : percent === 0 || bar === 0 ? 0 : part
     const color = levelColor(limit.used)
-    const said = `${left}% left`.padStart(number)
+    const said = limitText(limit.used).padStart(number)
     const when = reset(limit, words)
     const space = Math.max(1, room - name - bar - said.length - when.length)
     return line(
@@ -161,7 +161,7 @@ function sessionRows(usage: UsageReport | null, session: SessionUse, room: numbe
   ]
 }
 
-// What is left of the limits, of every added provider at once and of each on its own tab; for the one in use what the
+// How far the limits are, of every added provider at once and of each on its own tab; for the one in use what the
 // session used too.
 export function UsageDialog(props: {
   source: LimitsSource

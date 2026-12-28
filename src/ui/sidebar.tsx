@@ -19,7 +19,7 @@ import { theme } from "../theme/theme.ts"
 import { cutPath, formatAgo, formatClock, formatSpan, formatUntil, plural, wrapLines } from "./format.ts"
 import { cut, plain, shownText as oneRow } from "../text.ts"
 import { EDGE_GAP, SIDEBAR_GAP } from "./layout.ts"
-import { levelColor, ThirdBar } from "./meters.tsx"
+import { levelColor, limitText, ThirdBar } from "./meters.tsx"
 import { useTicker } from "./ticker.ts"
 import type { Workspace } from "./welcome.tsx"
 
@@ -360,10 +360,10 @@ function Usage(props: {
                     {row().label}
                   </text>
                   <text fg={levelColor(used())} wrapMode="none">
-                    {`${100 - Math.round(used() * 100)}% left`}
+                    {limitText(used())}
                   </text>
                 </box>
-                <ThirdBar fraction={1 - used()} width={props.width} color={levelColor(used())} />
+                <ThirdBar fraction={used()} width={props.width} color={levelColor(used())} />
                 <Show when={!over()}>
                   <text fg={theme.muted} wrapMode="none">
                     {cut(

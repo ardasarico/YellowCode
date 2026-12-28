@@ -362,6 +362,9 @@ tabs. YellowCode asks Claude Code, Codex, opencode (OpenCode Go) and Grok Build 
 and sends no prompt. If one does not answer, you see the last answer it gave since YellowCode started. Nothing is saved.
 GitHub Copilot reports its limits only in a session of its own, and Pi reports none.
 
+The bars here and in the sidebar fill up as you use a limit. The numbers say what is left, such as "34% left", and so
+does the notice when a limit is nearly used up. To read "66% used" instead, set Usage limits in `/settings` to % used.
+
 When a limit cuts your turn off, YellowCode stops there. To have it continue, set When a limit runs out in `/settings`
 to Continue after reset. It then counts down to the reset and sends the refused message again in the same session. If
 the agent had already started on it, YellowCode sends "Continue where you stopped." instead. Esc stops the wait, and so
@@ -381,6 +384,7 @@ provider's own.
 | Thinking                   | Show the agent's thinking as a summary, or hide it                                              |
 | Finished turns             | Fold a finished turn's tool rows into one line, or show them all                                |
 | Motion                     | Reduced stops animations and GIFs, the cat and the window title included                        |
+| Usage limits               | Whether YellowCode says what is left of them or what is used                                    |
 | Session title              | Who names the session. See [How it works](how-it-works.md#what-yellowcode-adds-to-your-session) |
 | Permission mode            | The mode new sessions start in. See [Starting](#starting)                                       |
 | Open files in              | The editor or app that files open in                                                            |
