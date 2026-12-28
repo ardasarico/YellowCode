@@ -4,6 +4,8 @@
 
 ### Added
 
+- [fx](https://fx.sh), Vercel's coding agent, through your own `fx` (0.0.21 or newer). fx is experimental and changes
+  often, so support for it is experimental too. It has no plan mode, `/btw` or limits here yet.
 - Usage limits in `/settings` chooses whether YellowCode says how much of a limit is left or how much is used: in the
   sidebar, in `/usage` and in the notice when one is nearly used up.
 

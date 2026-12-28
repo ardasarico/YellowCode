@@ -564,7 +564,8 @@ JSON viewer of the same name is another program, which YellowCode does not take 
 - It can't rewind a session or copy one. After a rewind, and in a copy, the chat continues in a new session, which gets the
   earlier messages as text. The old one stays in `/resume`.
 - A subagent of its own shows as one row, with only its asks and not its work.
-- It has no `/btw`, its [memories](#memory) are not tidied up by themselves, and `/usage` shows no limits.
+- It has no plan mode and no `/btw`, its [memories](#memory) are not tidied up by themselves, and `/usage` shows no
+  limits.
 - Where you said yes in fx to a project's MCP servers or hooks, and not yet to the folder in YellowCode, fx does not start
   there, as it would run them at once.
 
