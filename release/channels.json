@@ -24,25 +24,25 @@
     }
   },
   "beta": {
-    "version": "0.9.4-beta.1",
-    "commit": "f81debbd99150cd3850ee2e9118c6f82438a332f",
-    "bundle": "49cb65c5507d2d0c3822661db52929fe5045fc4a2085fa84eb815827cce3dea6",
+    "version": "0.9.4-beta.2",
+    "commit": "ace8fc90976a3c6b018e7314799f87e051949950",
+    "bundle": "fa271e8189d14db1eedf333350a3ca42034e1d77c9684978e25954e30d30b0c0",
     "assets": {
       "darwin-arm64": {
-        "url": "https://github.com/ardasarico/YellowCode/releases/download/v0.9.4-beta.1/yellowcode-darwin-arm64.tar.gz",
-        "sha256": "d3a0ce91f5e0f4ad9b0e2b0f9522eebb8f2ac4f849c178c3056a5421d17ec300"
+        "url": "https://github.com/ardasarico/YellowCode/releases/download/v0.9.4-beta.2/yellowcode-darwin-arm64.tar.gz",
+        "sha256": "de33302317c24a2981409a5bc2830f0e142906a764edae9117d669af60eb944a"
       },
       "darwin-x64": {
-        "url": "https://github.com/ardasarico/YellowCode/releases/download/v0.9.4-beta.1/yellowcode-darwin-x64.tar.gz",
-        "sha256": "2aea4a63925b45d10639665dc5f5b95fd3af5041c736cbd4620a0cc8391232a0"
+        "url": "https://github.com/ardasarico/YellowCode/releases/download/v0.9.4-beta.2/yellowcode-darwin-x64.tar.gz",
+        "sha256": "5db223545851e2423fc18af8a644972de3c97518e8d5cd3e2ad624ac59ebfd6f"
       },
       "linux-x64": {
-        "url": "https://github.com/ardasarico/YellowCode/releases/download/v0.9.4-beta.1/yellowcode-linux-x64.tar.gz",
-        "sha256": "0061c1f5f2d35b71bc0519d1a63d862bf9c1335b064c16e1033a21d3f831f6cc"
+        "url": "https://github.com/ardasarico/YellowCode/releases/download/v0.9.4-beta.2/yellowcode-linux-x64.tar.gz",
+        "sha256": "6550e94161be0a273c5e336350a20e86007522709858cbdeca483d2554979035"
       },
       "linux-arm64": {
-        "url": "https://github.com/ardasarico/YellowCode/releases/download/v0.9.4-beta.1/yellowcode-linux-arm64.tar.gz",
-        "sha256": "412e93e6e130ca853da9039b0411006a427bf60ab35b55602671c7285e5bd101"
+        "url": "https://github.com/ardasarico/YellowCode/releases/download/v0.9.4-beta.2/yellowcode-linux-arm64.tar.gz",
+        "sha256": "d2a65e298a223f9e437cd7338b83e13702763cdb133598817ec01270c25e34e4"
       }
     }
   }
