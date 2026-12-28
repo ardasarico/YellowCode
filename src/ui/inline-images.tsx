@@ -1,8 +1,17 @@
 import type { ImageRenderable, NativeImage } from "@opentui/core"
-import { createSignal, Index, Match, Show, Switch } from "solid-js"
+import { createEffect, createMemo, createSignal, Index, Match, Show, Switch } from "solid-js"
 import type { ChatImage } from "../session/types.ts"
 import { theme } from "../theme/theme.ts"
-import { createDecoded, ImageLabel, isMesh, isVideo, labelId, loadImage } from "./image-label.tsx"
+import {
+  atVersion,
+  createDecoded,
+  ImageLabel,
+  isMesh,
+  isVideo,
+  keepVersion,
+  labelId,
+  loadImage,
+} from "./image-label.tsx"
 import { blank, type Cell, cellOf, covered, createShown, sameCell, trackImage } from "./images.ts"
 import { InlineMesh } from "./inline-mesh.tsx"
 import { InlineVideo } from "./inline-video.tsx"
@@ -14,10 +23,12 @@ const MIN_SLOT = 20
 function InlineImage(props: { id?: string; image: ChatImage; width: number; selected: boolean; onOpen?: () => void }) {
   // A GIF plays while it is drawn: rows scrolled out of the chat are not.
   let drawnAt = 0
-  const pixels = createDecoded(
-    () => props.image,
-    () => !covered() && Date.now() - drawnAt < 1000,
-  )
+  const versioned = createMemo(() => atVersion(props.image))
+  createEffect(() => {
+    const { version } = versioned()
+    if (props.id !== undefined && version !== undefined) keepVersion(props.id, version)
+  })
+  const pixels = createDecoded(versioned, () => !covered() && Date.now() - drawnAt < 1000)
   const [element, setElement] = createSignal<ImageRenderable>()
   const [cell, setCell] = createSignal<Cell | null>(null, { equals: sameCell })
   const size = () => {
@@ -35,7 +46,7 @@ function InlineImage(props: { id?: string; image: ChatImage; width: number; sele
   )
   // A picture too large to decode shows a smaller copy, captioned with its own size.
   const caption = (decoded: NativeImage) => {
-    const { width, height } = loadImage(props.image)?.size ?? decoded
+    const { width, height } = loadImage(versioned())?.size ?? decoded
     return `${props.image.name} · ${width}×${height}`
   }
   return (

@@ -36,7 +36,13 @@ type Size = { width: number; height: number }
 export type ImageFile = { bytes: Uint8Array; size: Size | null; broken: boolean } | null
 
 // `size` is undefined until the bytes are first decoded.
-type Entry = { bytes: Uint8Array; size?: Size | null; shrinking: Accessor<boolean>; setShrinking: Setter<boolean> }
+type Entry = {
+  key: string
+  bytes: Uint8Array
+  size?: Size | null
+  shrinking: Accessor<boolean>
+  setShrinking: Setter<boolean>
+}
 
 // A decoded photo takes tens of MB, so only the bytes are kept here, and pixels only while shown (`createDecoded`).
 const files = new Map<string, Entry>()
@@ -68,9 +74,16 @@ function read(image: ChatImage): Uint8Array | null {
 
 const keyOf = (image: ChatImage) => image.data ?? image.path ?? ""
 
+// Agents write new pictures under a name they used before, so a path alone does not say which picture it is.
+function versionOf(image: ChatImage): string {
+  if (image.data || !image.path) return keyOf(image)
+  if (image.version && files.has(image.version)) return image.version
+  return videoFile(image.path)?.key ?? image.path
+}
+
 // Past the limits the least recently used files go.
 function entryOf(image: ChatImage): Entry | null {
-  const key = keyOf(image)
+  const key = versionOf(image)
   let entry = files.get(key)
   if (entry === undefined) {
     if (Date.now() - (missing.get(key) ?? -Infinity) < RETRY_MS) return null
@@ -82,7 +95,7 @@ function entryOf(image: ChatImage): Entry | null {
     }
     missing.delete(key)
     const [shrinking, setShrinking] = createSignal(false)
-    entry = { bytes, shrinking, setShrinking }
+    entry = { key, bytes, shrinking, setShrinking }
     cached += bytes.length
   }
   files.delete(key)
@@ -124,13 +137,25 @@ function settle(image: ChatImage, entry: Entry, decoded: NativeImage | null): vo
   void shrunk.then((copy) => {
     const pixels = copy && decodeImage(copy.bytes)
     if (copy && pixels) {
-      if (files.get(keyOf(image)) === entry) cached += copy.bytes.length - entry.bytes.length
+      if (files.get(entry.key) === entry) cached += copy.bytes.length - entry.bytes.length
       entry.bytes = copy.bytes
       entry.size = { width: copy.width, height: copy.height }
     } else entry.size = null
     pixels?.dispose()
     entry.setShrinking(false)
   })
+}
+
+// The image as its file is now, which it goes on showing after the file is written again.
+export const atVersion = (image: ChatImage): ChatImage =>
+  image.data ? image : { ...image, version: entryOf(image)?.key }
+
+// The versions the chat shows, by label id, so the large view opens the same picture.
+const shownVersions = new Map<string, string>()
+export const shownVersion = (id: string): string | undefined => shownVersions.get(id)
+export function keepVersion(id: string, version: string): void {
+  shownVersions.set(id, version)
+  onCleanup(() => shownVersions.delete(id))
 }
 
 export function loadImage(image: ChatImage): ImageFile {

@@ -8,7 +8,14 @@ import type { Rewound } from "./rewind.ts"
 
 export type ItemId = string
 
-export type ChatImage = { name: string; mediaType: string; data: string | null; path: string | null }
+// `version` names the writing of the file at `path` to show, for one that may have been written again since.
+export type ChatImage = {
+  name: string
+  mediaType: string
+  data: string | null
+  path: string | null
+  version?: string
+}
 // `queue` is "queued" from a send during a turn until the agent takes the message in, and "not sent" when the
 // agent ended before that. `uuid` is the one the message went out with, or its transcript entry's.
 export type UserMessage = {

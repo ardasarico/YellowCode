@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test"
-import { decodeImage, loadImage } from "./image-label.tsx"
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { atVersion, decodeImage, loadImage } from "./image-label.tsx"
 
 function chunk(type: string, data: Uint8Array): Buffer {
   const body = Buffer.concat([Buffer.from(type, "latin1"), data])
@@ -24,4 +27,22 @@ test("a picture with a valid header but broken pixels does not decode", () => {
 test("a file that is no picture says so, not only its name", () => {
   const image = { name: "broken.png", mediaType: "image/png", data: btoa("not a picture"), path: null }
   expect(loadImage(image)).toMatchObject({ size: null, broken: true })
+})
+
+test("a file written again under its name shows as it is now, and the picture shown before stays", () => {
+  const dir = mkdtempSync(join(tmpdir(), "yc-label-"))
+  const path = join(dir, "shot.svg")
+  const write = (side: number) =>
+    writeFileSync(path, `<svg xmlns="http://www.w3.org/2000/svg" width="${side}" height="${side}"/>`)
+  try {
+    write(10)
+    const image = { name: "shot.svg", mediaType: "", data: null, path }
+    const before = atVersion(image)
+    expect(loadImage(image)?.size).toEqual({ width: 10, height: 10 })
+    write(20)
+    expect(loadImage(image)?.size).toEqual({ width: 20, height: 20 })
+    expect(loadImage(before)?.size).toEqual({ width: 10, height: 10 })
+  } finally {
+    rmSync(dir, { recursive: true })
+  }
 })

@@ -100,7 +100,7 @@ import { FindBar } from "./find/find-bar.tsx"
 import { useFind } from "./find/use-find.ts"
 import { modelName, SAVED_NOTICE, windowTitle } from "./format.ts"
 import { HelpDialog } from "./help/help-dialog.tsx"
-import { hasImage, itemImages, labelId, labelTarget } from "./image-label.tsx"
+import { hasImage, itemImages, labelId, labelTarget, shownVersion } from "./image-label.tsx"
 import { messageFolds } from "./markdown/folds.ts"
 import { imagesBefore, isMediaPath, messageRefs, messageTargets, refId, refsEpoch, refTarget } from "./markdown/refs.ts"
 import {
@@ -1104,7 +1104,9 @@ export function App(props: AppProps) {
   const openImage = (id: string) => {
     const target = labelTarget(id)
     if (!target) return
-    const all = itemImages(props.session.byId[target.itemId], process.cwd())
+    const all = itemImages(props.session.byId[target.itemId], process.cwd()).map((image, index) =>
+      Object.assign({}, image, { version: shownVersion(labelId(target.itemId, index)) }),
+    )
     const label = all[target.index]
     if (!label || !hasImage(label)) return
     // A missing file has nothing to show, so the view skips it.
