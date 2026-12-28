@@ -282,6 +282,12 @@ async function startWorkflow(): Promise<never> {
   const commit = values.from
     ? `origin/${values.from}`
     : ((channel === "stable" ? channels.beta?.commit : null) ?? "origin/main")
+  // GitHub lets a workflow tag only commits whose workflow files are those of main.
+  const changed = git("diff", "--name-only", commit, "origin/main", "--", ".github/workflows")
+  if (changed && !taggedCommit(`v${values.version ?? suggested(channels)}`))
+    fail(
+      `GitHub would refuse the tag, as main has other workflow files than this release:\n${changed}\n${values.from ? `Bring them to ${values.from}` : "Release a new beta"} first`,
+    )
   if (!(await testHere(git("rev-parse", commit)))) process.exit(1)
   const inputs = [`channel=${channel}`, `version=${values.version ?? suggested(channels)}`, `from=${values.from ?? ""}`]
   const since = Date.now() - 60_000
