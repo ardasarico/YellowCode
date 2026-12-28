@@ -60,7 +60,8 @@ Then run `yellowcode` in your project.
 - **Updates:** it keeps itself up to date. To try new versions early, run the install script with `bash -s beta` or
   install `yellowcode@beta`. More in [Usage](docs/usage.md#updating-and-uninstalling).
 - **Differences:** some things don't work on every provider, and Pi never asks before it edits a file or runs a command.
-  See [Usage](docs/usage.md), and [GitHub Copilot and Grok Build](docs/usage.md#github-copilot-and-grok-build).
+  See [Usage](docs/usage.md), and there [GitHub Copilot and Grok Build](docs/usage.md#github-copilot-and-grok-build) and
+  [fx](docs/usage.md#fx).
 
 ## How it works
 

@@ -22,8 +22,8 @@ stays for an agent file, for a model you named with `@`, and where a rule or a h
 
 Every provider's session gets the tools to run subagents but Pi's, and Pi can run as a subagent of another session.
 
-- A subagent works in the same folder as your session. Its sessions are not saved and do not show in `/resume`. Copilot
-  can't delete one, so its own list still shows it.
+- A subagent works in the same folder as your session. Its sessions are not saved and do not show in `/resume`. YellowCode
+  can't delete one of Copilot's or fx's, so their own lists still show it.
 - It never gets a wider permission mode than your session's. If its provider has no mode as narrow as your session's, as
   with Pi (which asks for nothing), you are asked once in your chat whether it may run. The question says what was asked
   for and what the provider has instead. With your session in auto or bypass and the agent's permissions on `inherit`,
@@ -137,7 +137,7 @@ Review the changes you are given. Reply with each bug, its file and line, and wh
 - `permissions`: `read-only`, `edits`, or `inherit`, the default, which goes up to your session's mode.
 - `plugins`: `true` starts it with your plugins, hooks and MCP servers, the shared ones included, whatever
   [Providers' plugins](usage.md#plugins) says. Without it, it starts without them on Codex and Pi, and with your
-  hooks alone on Copilot. On Claude Code it keeps your hooks and MCP servers, and has your plugins only when that
+  hooks alone on Copilot and fx. On Claude Code it keeps your hooks and MCP servers, and has your plugins only when that
   setting is On. opencode and Grok have no switch for this and keep them either way.
 
 The body is the agent's instructions. An agent runs only once it has a model on a provider you added. `/agents` lists
@@ -163,8 +163,8 @@ Every provider's session can list and send but Pi's, which gets none of these to
 - A session that handles a message sent to everyone can only reply to its sender.
 
 Listing the sessions never asks for permission. On Claude Code, sending a message follows your permission rules, like
-any other tool. On Codex, GitHub Copilot and Grok Build it goes out without asking. A message to every session on the
-machine always asks.
+any other tool. On Codex, GitHub Copilot, Grok Build and fx it goes out without asking. A message to every session on
+the machine always asks.
 
 Two settings under Other sessions in `/settings` apply to the open session only:
 

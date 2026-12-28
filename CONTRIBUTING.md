@@ -60,11 +60,11 @@ recorded session that shows them.
 | opencode    | `tools/opencode/scenarios/` | `bun tools/opencode/record.ts <name>` | `fixtures/opencode/` |
 | Pi          | `tools/pi/scenarios/`       | `bun tools/pi/record.ts <name>`       | `fixtures/pi/`       |
 
-GitHub Copilot and Grok Build share `tools/acp/scenarios.ts`: record with `bun tools/acp/record.ts <copilot|grok> <name>`
-into `fixtures/acp/`.
+GitHub Copilot, Grok Build and fx share `tools/acp/scenarios.ts`: record with
+`bun tools/acp/record.ts <copilot|grok|fx> <name>` into `fixtures/acp/`.
 
 Add a scenario and record it. Claude Code runs a live `claude` on your account, and Copilot your own `copilot` login,
-where every prompt counts against its quota. Codex, opencode, Pi and Grok run your installed binary (`opencode` from
+where every prompt counts against its quota. Codex, opencode, Pi, Grok and fx run your installed binary (`opencode` from
 `~/.opencode/bin`) in a throwaway home against a local stand-in for the model API, so they need no login and cost
 nothing. With Codex, opencode and Pi, `--check` records again and compares the result with the committed one.
 

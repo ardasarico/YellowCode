@@ -664,8 +664,8 @@ A name has 1 to 32 letters, digits, `-` or `_`. `yellowcode`, `yellowcode-sessio
 `yellowcode-memory` and names that start with `mod-` are YellowCode's own, in any letter case. A project server with
 another name, or an entry YellowCode can't read, is left out, for Claude Code too. Servers with different names are
 never merged or dropped. When a shared server has the name of one of your provider's own, the shared one wins and the
-provider's own is off for the session. When Claude Code's, Codex's or Copilot's own runs another program or URL, a
-notice says so, once for each name.
+provider's own is off for the session. When Claude Code's, Codex's, Copilot's or fx's own runs another program or URL,
+a notice says so, once for each name.
 
 Providers' own MCP servers in `/settings` decides what else runs. On, the default, each provider also runs the servers
 of its own config. Off, it runs only the shared servers, the mods' and YellowCode's own tools. It applies from the next

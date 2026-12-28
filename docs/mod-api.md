@@ -822,8 +822,8 @@ so check them yourself. It returns the text the agent reads, or `{ text, isError
 
 With Claude Code and opencode, the server is added to the agent when the mod loads and removed when it stops, without a
 restart. A tool added or removed later reaches the agent too: YellowCode hands it the server again so it lists the tools
-anew. Codex, Copilot and Grok take the tools only when a session starts and keep them for that session; a change reaches
-them in the next one. Tools only work in a live session; a replay has no agent to call them.
+anew. Codex, Copilot, Grok and fx take the tools only when a session starts and keep them for that session; a change
+reaches them in the next one. Tools only work in a live session; a replay has no agent to call them.
 
 ## MCP servers in the manifest
 
@@ -851,7 +851,7 @@ it, as in `"args": ["${modDir}/server.ts"]`. It is filled in `command`, `args`, 
 
 A server runs in the project's folder once the user trusts that folder, and in the home folder until then, so that it
 picks up nothing a cloned project left for it. Do not count on the working directory. An `sse` server reaches Claude
-Code, Copilot and Grok; Codex, opencode and Pi can't connect to one, so prefer `http`.
+Code, Copilot and Grok; Codex, opencode, Pi and fx can't connect to one, so prefer `http`.
 
 With Claude Code, if a server can't connect, `/mods` shows the error on the mod's page. On an agent that takes no MCP
 servers or tools from YellowCode, a mod that adds them does not load, and `/mods` says why. Claude Code takes a mod's
