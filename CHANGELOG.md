@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.9.4
+
+### Added
+
+- Usage limits in `/settings` chooses whether YellowCode says how much of a limit is left or how much is used: in the
+  sidebar, in `/usage` and in the notice when one is nearly used up.
+
+### Changed
+
+- The bars of your limits, in the sidebar and in `/usage`, fill up as you use them. The notice when a limit is nearly
+  used up says what is left, unless you choose used.
+
+### Fixed
+
+- A picture the agent writes again under the same file name shows as it is now, not as it was the first time, and the
+  agent is told to use a new name for each.
+
 ## 0.9.3
 
 ### Added
@@ -38,8 +55,6 @@
 - Enter in the `/` list runs the command you typed in full, also where a longer one starts with the same name.
 - Claude Code's models are there sooner on a first start, without a wait for their context windows.
 - `/model`, `--model` and agent files find a model by the name YellowCode shows, such as Haiku 5.5.
-- A picture the agent writes again under the same file name shows as it is now, not as it was the first time, and the
-  agent is told to use a new name for each.
 - A broken picture, a huge SVG or a 3D file made to never end no longer stops the app. 3D models show up to 3 million
   triangles.
 - Notifications come in a tmux that does not report focus (`focus-events` off), also while you are at the window.
