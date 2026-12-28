@@ -5,7 +5,7 @@ project, it starts your agent in the same folder, sends it what you type and dra
 your own account, with your own settings, MCP servers and skills. [Its plugins](usage.md#plugins) stay off until you turn
 them on, where the agent can leave them off.
 
-On screen, Claude Code, Codex, opencode, Pi, GitHub Copilot and Grok Build are called providers. A session runs one of
+On screen, Claude Code, Codex, opencode, Pi, GitHub Copilot, Grok Build and fx are called providers. A session runs one of
 them. Subagents can run others beside it, each through its own binary or service in the same way.
 
 ## Claude Code
@@ -77,8 +77,13 @@ Grok takes its permission mode from your Claude Code settings. YellowCode turns 
 with a small plugin of its own for the wider modes, whose hook looks at those settings before each edit and command.
 What else differs in a session is in [Usage](usage.md#github-copilot-and-grok-build).
 
+fx speaks the same protocol, as `fx acp`. It gets YellowCode's text as the session's `systemPrompt`, and its permission mode
+as an option of the command, since a mode set in a session is written to your fx settings. Its diffs are made by
+YellowCode, from what the model asked for and the file itself. [Usage](usage.md#fx) has the rest.
+
 Their saved sessions are listed and read by a short run of the same command in an empty folder of `~/.yellowcode`, so
-nothing of a project runs for it. Neither keeps YellowCode's id of a message, which rewind snapshots are filed under, so
+nothing of a project runs for it. Only fx's are read in the project, as fx moves a session to the folder it opens in.
+Neither keeps YellowCode's id of a message, which rewind snapshots are filed under, so
 that is kept beside a hash of the message in `~/.yellowcode/acp-prompts`.
 
 YellowCode's own tools, such as its questions, the memory, subagents and the tools of mods, reach them from a small server
@@ -122,14 +127,14 @@ providers keep your plugins and how permissions work are in [Subagents and sessi
     it gets the skills' names and paths in the session's instructions and reads the files itself.
   - Pi gets it with `--skill`.
   - Copilot gets it in `COPILOT_SKILLS_DIRS`.
-  - Grok Build gets the skills' names and paths as a rule of the session, and reads the files itself.
+  - Grok Build and fx get the skills' names and paths with their instructions, and read the files themselves.
 - Its own question tool in place of the agent's, such as Claude Code's `AskUserQuestion`, so questions show in
   YellowCode's own dialog. Pi has no question tool, so it gets none.
 - Permission questions come to YellowCode, and you answer them there. Pi asks none.
 - Session titles. After your first message, YellowCode asks the agent for a title in a separate request, with that
   message cut to 300 characters. When no title comes, it asks again after the next one, with up to your last 12 messages.
   The title and the line under it in the sidebar then stay. A title that another open session of the project has gets a
-  number. Set Session title to your agent's name in `/settings` to turn the request off. Copilot and Grok Build title
+  number. Set Session title to your agent's name in `/settings` to turn the request off. Copilot, Grok Build and fx title
   their sessions themselves, so there is no such request. The request for each provider:
 
   | Provider    | Title request                                                                                             |
@@ -165,7 +170,7 @@ providers keep your plugins and how permissions work are in [Subagents and sessi
   - Pi gets them through a small extension of YellowCode's, loaded with `-e`, which reads them once from a file only you
     can read. The file is deleted as soon as Pi has started. With Off, on Pi 1.4 and later, Pi starts with `--no-mcp`,
     and the extension stands in for Pi's own MCP extension, with none of Pi's own servers.
-  - Copilot and Grok Build get them with the session, over the Agent Client Protocol.
+  - Copilot, Grok Build and fx get them with the session, over the Agent Client Protocol.
 - The project's [memory](usage.md#memory), unless Memory in `/settings` says otherwise: its rules and the list of
   memories, added to the agent's instructions, and three tools, `remember`, `forget` and `recall`.
   - Every provider but Pi gets the tools the same way as the mods' tools. On Claude Code they run without asking for
@@ -209,4 +214,4 @@ and rewind snapshots, which are copies of files from your projects. To bring in 
 reads them from `~/.claude/projects` once, when you say yes.
 [Usage](usage.md#files-it-writes) lists where each one lives. For `/resume`, YellowCode reads the session lists your
 providers keep: Claude Code's `~/.claude/projects`, what Codex's app-server and opencode's service list for the project,
-Pi's session files in `~/.pi/agent/sessions`, and what Copilot and Grok Build list.
+Pi's session files in `~/.pi/agent/sessions`, and what Copilot, Grok Build and fx list.

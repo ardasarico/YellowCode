@@ -1,0 +1,7 @@
+{"kind":"meta","scenario":"signed-out","fx":"0.0.21","root":"<root>"}
+{"kind":"out","c":0,"n":0,"t":3,"msg":{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{"fs":{"readTextFile":true,"writeTextFile":true},"terminal":true,"elicitation":{"form":{}}},"clientInfo":{"name":"yellowcode","version":"0"}}}}
+{"kind":"in","c":0,"t":8,"after":1,"msg":{"jsonrpc":"2.0","id":0,"result":{"protocolVersion":1,"agentCapabilities":{"loadSession":true,"promptCapabilities":{"image":true,"audio":false,"embeddedContext":true},"mcpCapabilities":{"http":true,"sse":false,"acp":false},"sessionCapabilities":{"list":{},"resume":{},"close":{},"systemPrompt":{}},"_meta":{"fx":{"steering":true,"sessionUsage":true,"historyPages":true}}},"agentInfo":{"name":"fx","title":"fx","version":"0.0.21"},"authMethods":[]}}}
+{"kind":"out","c":0,"n":1,"t":8,"msg":{"jsonrpc":"2.0","id":1,"method":"session/new","params":{"cwd":"<root>/project","mcpServers":[]}}}
+{"kind":"in","c":0,"t":8,"after":2,"msg":{"jsonrpc":"2.0","id":1,"error":{"code":-32000,"message":"fx needs access to Vercel AI Gateway. Run fx login to sign in, fx login vercel --api-key to use an API key, or set AI_GATEWAY_API_KEY."}}}
+{"kind":"out","c":0,"n":2,"t":8,"msg":{"jsonrpc":"2.0","id":2,"method":"session/list","params":{"cwd":"<root>/project"}}}
+{"kind":"in","c":0,"t":8,"after":3,"msg":{"jsonrpc":"2.0","id":2,"result":{"sessions":[]}}}

@@ -78,16 +78,17 @@ returns at once, and the result comes back later as a message, so no provider's 
 A subagent is a new session of its provider, started in your project folder, with the task as its first message. What
 differs by provider:
 
-| Provider       | Instructions                               | Not saved as                          | Your plugins, hooks and MCP servers                                |
-| -------------- | ------------------------------------------ | ------------------------------------- | ------------------------------------------------------------------ |
-| Claude Code    | Added to the system prompt                 | A session without a saved file        | Hooks and MCP servers kept; plugins as below                       |
-| Codex          | Put ahead of the task in the first message | A thread that is not kept             | Left out unless the file says `plugins: true`                      |
-| opencode       | Put ahead of the task in the first message | A session deleted when it closes      | Kept; there is no switch to leave them out                         |
-| Pi             | Put ahead of the task in the first message | A run without a session file          | Left out unless the file says `plugins: true`                      |
-| GitHub Copilot | Added to its instructions                  | A session no list of YellowCode shows | Hooks kept; the rest left out unless the file says `plugins: true` |
-| Grok Build     | Added to its rules                         | A session deleted when it closes      | Kept; there is no switch to leave them out                         |
+| Provider       | Instructions                               | Not saved as                          | Your plugins, hooks and MCP servers                                   |
+| -------------- | ------------------------------------------ | ------------------------------------- | --------------------------------------------------------------------- |
+| Claude Code    | Added to the system prompt                 | A session without a saved file        | Hooks and MCP servers kept; plugins as below                          |
+| Codex          | Put ahead of the task in the first message | A thread that is not kept             | Left out unless the file says `plugins: true`                         |
+| opencode       | Put ahead of the task in the first message | A session deleted when it closes      | Kept; there is no switch to leave them out                            |
+| Pi             | Put ahead of the task in the first message | A run without a session file          | Left out unless the file says `plugins: true`                         |
+| GitHub Copilot | Added to its instructions                  | A session no list of YellowCode shows | Hooks kept; the rest left out unless the file says `plugins: true`    |
+| Grok Build     | Added to its rules                         | A session deleted when it closes      | Kept; there is no switch to leave them out                            |
+| fx             | Added to its instructions                  | A session no list of YellowCode shows | Hooks kept; MCP servers left out unless the file says `plugins: true` |
 
-On Codex, Pi and Copilot, a subagent without `plugins: true` has neither your own MCP servers nor your
+On Codex, Pi, Copilot and fx, a subagent without `plugins: true` has neither your own MCP servers nor your
 [shared ones](usage.md#shared-mcp-servers). On Claude Code, opencode and Grok, and with `plugins: true`, it gets the
 shared servers, and your own ones as your session has them.
 
@@ -131,7 +132,7 @@ Review the changes you are given. Reply with each bug, its file and line, and wh
 ```
 
 - `description`: what the agent is for. Your agent reads it to choose one.
-- `provider`: `claude`, `codex`, `opencode`, `pi`, `copilot` or `grok`.
+- `provider`: `claude`, `codex`, `opencode`, `pi`, `copilot`, `grok` or `fx`.
 - `model`: the model's id as that provider lists it, or the full id behind it, such as `claude-sonnet-5-6` for `sonnet`.
 - `permissions`: `read-only`, `edits`, or `inherit`, the default, which goes up to your session's mode.
 - `plugins`: `true` starts it with your plugins, hooks and MCP servers, the shared ones included, whatever

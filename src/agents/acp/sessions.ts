@@ -57,6 +57,9 @@ export const readLimits = (profile: Profile, deps: Deps): Promise<AccountLimits>
     return limits
   })
 
+// The folder a saved session of the project is read in: ours, unless that would move it there.
+const readsIn = (profile: Profile, own: string) => (profile.movesWhereOpened ? process.cwd() : own)
+
 const MAX_PAGES = 10
 
 // The folder's sessions that got a message, as the agent lists them.
@@ -105,12 +108,12 @@ function textsIn(profile: Profile, updates: readonly SessionUpdate[], session: s
 
 // Why the project's sessions cannot be read now, in the words of a single line; null when they can.
 function heldShort(profile: Profile): string | null {
-  const gate = profile.opensWhereMade ? heldIn(profile, process.cwd()) : null
+  const gate = profile.opensWhereMade || profile.movesWhereOpened ? heldIn(profile, process.cwd()) : null
   if (!gate) return null
   return gate.trust === "refused" ? "stays off here · /trust changes it" : "waits for your answer · /trust asks it"
 }
 
-// Neither agent keeps its sessions in a form of theirs to read, so each one is opened in turn. One that another process
+// None of the agents keeps its sessions in a form of theirs to read, so each one is opened in turn. One that another process
 // has open is passed over.
 export async function searchSessions(
   profile: Profile,
@@ -140,7 +143,7 @@ export async function searchSessions(
           continue
         }
         updates = []
-        const params = { sessionId: ref.id, cwd, mcpServers: [] }
+        const params = { sessionId: ref.id, cwd: readsIn(profile, cwd), mcpServers: [] }
         // oxlint-disable-next-line no-await-in-loop -- one after the other, as the user may type on
         const loaded = await client.request("session/load", params).then(
           () => true,
@@ -179,7 +182,8 @@ export async function readHistory(profile: Profile, deps: Deps, id: string, held
     profile,
     deps,
     async (client, _, cwd) => {
-      const load = () => client.request("session/load", { sessionId: session, cwd, mcpServers: [] })
+      const load = () =>
+        client.request("session/load", { sessionId: session, cwd: readsIn(profile, cwd), mcpServers: [] })
       try {
         await load()
         held(false)

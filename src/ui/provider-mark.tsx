@@ -5,6 +5,7 @@ import clawdPng from "../../assets/claude-clawd.png" with { type: "file" }
 import codexPng from "../../assets/codex-mark.png" with { type: "file" }
 import copilotDarkPng from "../../assets/copilot-mark-dark.png" with { type: "file" }
 import copilotLightPng from "../../assets/copilot-mark-light.png" with { type: "file" }
+import fxPng from "../../assets/fx-mark.png" with { type: "file" }
 import grokDarkPng from "../../assets/grok-mark-dark.png" with { type: "file" }
 import grokLightPng from "../../assets/grok-mark-light.png" with { type: "file" }
 import ocDarkPng from "../../assets/opencode-mark-dark.png" with { type: "file" }
@@ -32,6 +33,7 @@ const MARKS: Record<string, { dark: NativeImage; light: NativeImage }> = {
   pi: same(piPng),
   copilot: { dark: asset(copilotDarkPng), light: asset(copilotLightPng) },
   grok: { dark: asset(grokDarkPng), light: asset(grokLightPng) },
+  fx: same(fxPng),
 }
 
 const MARK_WIDTH = 2

@@ -18,7 +18,7 @@
 </p>
 
 YellowCode is a terminal app for coding agents. Free and open source. Works with the agents and accounts you already have:
-Claude Code, Codex, opencode, Pi, GitHub Copilot and Grok Build.
+Claude Code, Codex, opencode, Pi, GitHub Copilot, Grok Build and fx.
 
 <p align="center">
   <img src="assets/demo.gif" alt="A YellowCode session: a screenshot pasted into the prompt, an edit shown as a diff, an answer with a chart and a flowchart, the window of changed files, a change rewound with its file, and the command palette">

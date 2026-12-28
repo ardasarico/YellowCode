@@ -1,4 +1,4 @@
-// The MCP servers the user set up in Copilot and in Grok themselves. Both start them in the session's folder, where a
+// The MCP servers the user set up in Copilot, Grok and fx themselves. All start them in the session's folder, where a
 // program found by name, such as with `npx`, can be the project's own. Their entries hold keys, so only the names go
 // further than this, and what each one runs.
 import { readFileSync } from "node:fs"
@@ -34,6 +34,9 @@ function serversIn(text: string | null): OwnServer[] {
 
 export const copilotServers = (env: Env = process.env, home = homedir()): OwnServer[] =>
   serversIn(read(join(env["COPILOT_HOME"] || join(home, ".copilot"), "mcp-config.json")))
+
+export const fxServers = (env: Env = process.env, home = homedir()): OwnServer[] =>
+  serversIn(read(join(env["FX_HOME"] || join(home, ".fx"), "mcp.json")))
 
 // Whether Grok's own config has a server that starts a program. Nothing of ours turns one of those off, and Grok leaves
 // its `cwd` out. A config that cannot be read counts as a yes.

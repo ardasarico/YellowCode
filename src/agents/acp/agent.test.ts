@@ -11,15 +11,16 @@ import { type Exit, type Transport } from "../shared/stdio.ts"
 import { acpKind } from "./agent.ts"
 import { BARE, type Launch, type Profile } from "./profile.ts"
 import { COPILOT } from "./profiles/copilot.ts"
+import { FX } from "./profiles/fx.ts"
 import { GROK } from "./profiles/grok.ts"
-import { listAt, stringAt } from "./wire.ts"
+import { at, listAt, stringAt } from "./wire.ts"
 import { isRecord } from "../../json.ts"
 import { createQueue } from "../shared/queue.ts"
 
 type Message = Record<string, unknown>
 
-// Neither agent's real config is read.
-for (const name of ["COPILOT_HOME", "GROK_HOME"]) process.env[name] = join(tmpdir(), "acp-no-home")
+// No agent's real config is read.
+for (const name of ["COPILOT_HOME", "GROK_HOME", "FX_HOME"]) process.env[name] = join(tmpdir(), "acp-no-home")
 
 const OFF_HERE = "Copilot runs this project's hooks whatever you answer, so it stays off here · /trust changes it"
 
@@ -741,4 +742,137 @@ test("a Grok ask says where its command runs, and a lasting yes holds for that f
     expect(await asked("rm -f ./*", cwd, {})).toBe("not asked")
   })
   await agent.close()
+})
+
+const FX_MODES = {
+  currentModeId: "ask",
+  availableModes: [{ id: "auto" }, { id: "ask" }, { id: "full-access" }],
+}
+const fxUpdate = (update: object) => ({ method: "session/update", params: { sessionId: "s1", update } })
+const fxTook = (text: string) =>
+  fxUpdate({
+    sessionUpdate: "user_message_chunk",
+    content: { type: "text", text },
+    _meta: { fx: { steering: { requestId: 3 } } },
+  })
+
+test("another fx, which views JSON, is not taken for the agent", () => {
+  expect(["0.0.21\n", "40.0.2\n", "v1.0.0"].map((printed) => FX.version(printed))).toEqual(["0.0.21", null, null])
+})
+
+// fx keeps a mode switched to in a session for the user's own sessions too, one that asks nothing among them.
+test("fx gets another mode by a new start alone, once the turn is over", async () => {
+  const run = fake(FX, {
+    "session/new": { result: { sessionId: "s1", modes: FX_MODES } },
+    "session/load": { result: { modes: { ...FX_MODES, currentModeId: "full-access" } } },
+  })
+  const agent = await run.kind.start(optionsIn(project()))
+  const events = eventsOf(agent)
+  await agent.send(promptOf("one"))
+  const switched = agent.setMode("allow-all")
+  void agent.send(promptOf("two"))
+  await settle()
+  expect(run.launches).toHaveLength(1)
+  run.end(0)
+  expect(await switched).toEqual({ ok: true, note: null })
+  await settle()
+  expect(run.launches.map(({ args }) => args.at(-1))).toEqual(["ask", "full-access"])
+  expect(events.findLast((one) => one.type === "mode")).toMatchObject({ mode: "allow-all" })
+  expect(methods(run.sent)).toContain("session/load")
+  expect(methods(run.sent)).not.toContain("session/set_mode")
+  expect(run.texts()).toEqual(["one", "two"])
+  await agent.close()
+})
+
+test("a message for fx's running turn goes into it, waits, or gets a turn of its own", async () => {
+  const run = fake(FX)
+  const agent = await run.kind.start(optionsIn(project()))
+  const events = eventsOf(agent)
+  const steps = () => events.flatMap((one) => (one.type === "turn.step" ? one.prompts : []))
+  const opened = () => events.flatMap((one) => (one.type === "turn.open" ? one.prompts : []))
+  await agent.send(promptOf("one"))
+  void agent.send(steering("two"))
+  await settle()
+  expect(steps()).toEqual([])
+  run.push(fxTook("two"))
+  await settle()
+  expect(steps()).toEqual(["two"])
+  run.end(0)
+  run.end(1)
+
+  // Dropped: it goes out after the turn.
+  await settle()
+  await agent.send(promptOf("three"))
+  void agent.send(steering("four"))
+  await settle()
+  run.end(2)
+  run.end(3)
+  await settle()
+  expect(run.texts()).toEqual(["one", "two", "three", "four", "four"])
+
+  // The turn was over by the time it came, so fx runs it as a prompt, and nothing else goes out until its end.
+  void agent.send(steering("five"))
+  await settle()
+  run.end(4)
+  void agent.send(promptOf("six"))
+  await settle()
+  expect(run.texts()).toHaveLength(6)
+  run.push(fxUpdate({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "5" } }))
+  await settle()
+  expect(opened()).toEqual(["one", "three", "four", "five"])
+  run.end(5)
+  await settle()
+  expect(opened().at(-1)).toBe("six")
+  await agent.close()
+})
+
+test("a saved fx session is read in the project, as fx moves it to the folder it opens in", async () => {
+  const run = fake(FX, { "session/load": { result: {} } })
+  await run.kind.history({ agent: "fx", id: "s1" }, null)
+  expect(run.sent.find((one) => one["method"] === "session/load")).toMatchObject({ params: { cwd: process.cwd() } })
+})
+
+test("a lasting yes for fx's edits leaves out what sets up tools", async () => {
+  const run = fake(FX)
+  const agent = await run.kind.start(optionsIn(project()))
+  const events = eventsOf(agent)
+  await agent.send(promptOf("one"))
+  const asks = () => events.flatMap((one) => (one.type === "ask.open" ? [one.ask] : []))
+  const options = ["allow_once", "allow_always", "reject_once"].map((one) => ({ optionId: one, kind: one }))
+  let made = 0
+  const writes = async (path: string) => {
+    const toolCall = { toolCallId: `c${++made}`, name: "write_file", kind: "edit", rawInput: { path, content: "x" } }
+    run.push({ id: 100 + made, method: "session/request_permission", params: { sessionId: "s1", toolCall, options } })
+    await settle()
+  }
+  await writes("a.txt")
+  await agent.answer(asks()[0]?.id ?? "", { type: "option", option: "always", note: null })
+  await writes("b.txt")
+  await writes(".git/hooks/pre-commit")
+  expect(asks().map(({ writes: [path = ""] }) => path.split("/").at(-1))).toEqual(["a.txt", "pre-commit"])
+  // fx's own would hold for the hooks as well.
+  expect(run.sent.filter((one) => "result" in one).map((one) => at(one, "result", "outcome", "optionId"))).toEqual([
+    "allow_once",
+    "allow_once",
+  ])
+  await agent.close()
+})
+
+// fx opens no session with a server it refuses, and it refuses a program without its full path.
+test("a shared server fx would refuse does not keep the session from opening", () => {
+  const command = { command: "npx", args: ["docs"], env: {} }
+  const servers = [
+    { name: "docs", ...command },
+    { name: "own", ...command, command: "/bin/docs" },
+    { name: "far", url: "http://example.com/mcp", headers: {} },
+    { name: "near", url: "http://localhost:1/mcp", headers: {} },
+    { name: "old", url: "https://example.com/sse", headers: {}, type: "sse" as const },
+  ]
+  const launch = FX.launch(project(), { ...BARE, servers })
+  expect(launch.servers.map((one) => [one.name, "url" in one ? null : (one.cwd ?? null)])).toEqual([
+    ["docs", "."],
+    ["own", null],
+    ["near", null],
+  ])
+  expect(launch.held?.map(({ name }) => name)).toEqual(["far", "old"])
 })

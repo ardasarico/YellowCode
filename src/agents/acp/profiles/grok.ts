@@ -7,11 +7,11 @@ import { agentTrusts, folderGate } from "../../../trust/agents.ts"
 import { folderTrust, folderTrusted, foldersUp } from "../../../trust/folder.ts"
 import type { AccountLimits } from "../../../agent/agent.ts"
 import type { ToolKind } from "../../../agent/tools.ts"
-import { realPath } from "../../../files.ts"
 import { RpcError } from "../../shared/json-rpc.ts"
-import type { Always, Launch, Profile, Told } from "../profile.ts"
+import { EDITS, shellAlways, toolAlways } from "../lasting.ts"
+import type { Launch, Profile, Told } from "../profile.ts"
 import { grokPlan, grokQuestions } from "../questions.ts"
-import { absolute, type Call, type Facts, type Named, pathsOf } from "../tools.ts"
+import { type Call, type Named } from "../tools.ts"
 import { at, listAt, numberAt, promptEnd, stringAt } from "../wire.ts"
 import { isRecord } from "../../../json.ts"
 import { ASK_PLUGIN, askPlugin, claudeMode } from "./grok-asks.ts"
@@ -232,34 +232,6 @@ function told(method: string, params: unknown, session: string): Told[] {
     : []
 }
 
-const EDITS = "file changes here"
-const hidden = (path: string) => path.split("/").some((part) => part.startsWith("."))
-
-// Grok's own lasting yes to a command holds for the line in every folder, so YellowCode keeps one for the folder the
-// command runs in. None for a folder outside of the project, or one nothing tells.
-function shellAlways({ command }: Facts, cwd: string, folder: string | null): Always | null {
-  const root = realPath(cwd)
-  const inside = folder === null ? null : realPath(folder)
-  if (command === null || root === null || inside === null || (inside !== root && !inside.startsWith(`${root}/`)))
-    return null
-  const subject = inside === root ? command : `${command} in ${inside.slice(root.length + 1)}`
-  return { lasts: "session", subject, key: `shell ${JSON.stringify([inside, command])}` }
-}
-
-// A yes to "always" where Grok asks because of our hook: it would ask again, so YellowCode keeps it. Files outside of
-// the project, and those that set up tools, such as .git/hooks, are asked about each time.
-function own(call: Call, facts: Facts, cwd: string): Always | null {
-  if (facts.mcp) return { lasts: "session", subject: facts.title, key: `mcp ${facts.name}` }
-  const files = pathsOf(call)
-  const root = realPath(cwd)
-  // By where a link leads, too.
-  const inside = files.every((file) => {
-    const path = realPath(absolute(file, cwd))
-    return path !== null && root !== null && path.startsWith(`${root}/`) && !hidden(path.slice(root.length))
-  })
-  return inside && files.length > 0 ? { lasts: "session", subject: EDITS, key: "edit" } : null
-}
-
 type Mode = NonNullable<Launch["mode"]>
 const REFUSES: Mode = {
   id: "dont-ask",
@@ -394,9 +366,8 @@ export const GROK: Profile = {
   branchOf: (row) => stringAt(row, "_meta", "x.ai/session", "facets", "branch"),
   capabilities: {},
   // It takes a skills folder only in its own terminal.
-  sessionMeta: ({ instructions, skills }) => ({
-    rules: [instructions, skillsAsText(skills)].filter(Boolean).join("\n\n"),
-  }),
+  sessionMeta: (_, { instructions, skills }, made) =>
+    made ? { rules: [instructions, skillsAsText(skills)].filter(Boolean).join("\n\n") } : undefined,
   opensWhereMade: true,
   gate(cwd) {
     const gate = folderGate("grok", cwd)
@@ -441,7 +412,8 @@ export const GROK: Profile = {
   always({ request, call, facts, cwd, folder }) {
     if (facts.kind === "shell") return shellAlways(facts, cwd, folder)
     const hook = stringAt(request, "_meta", "hookAsk", "hookName")
-    if (hook?.includes(ASK_PLUGIN)) return own(call, facts, cwd)
+    // It would ask again after a yes to that, so YellowCode keeps it.
+    if (hook?.includes(ASK_PLUGIN)) return toolAlways(call, facts, cwd)
     if (facts.kind === "edit" || facts.kind === "write") return { lasts: "session", subject: EDITS }
     return { lasts: "kept", subject: facts.title }
   },

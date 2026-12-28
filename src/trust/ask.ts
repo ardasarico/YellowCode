@@ -20,6 +20,7 @@ const LOADED = [
   ".pi",
   ".github/hooks",
   ".grok",
+  ".fx",
   ".yellowcode/agents",
   ".agents/skills",
   ".github/copilot",

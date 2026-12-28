@@ -1,4 +1,4 @@
-// What YellowCode reads of ACP (JSON-RPC 2.0, protocol version 1) and of the two agents' own additions to it. Loose:
+// What YellowCode reads of ACP (JSON-RPC 2.0, protocol version 1) and of the agents' own additions to it. Loose:
 // a field that is missing or of another type reads as absent, so an agent that changes one loses that part only.
 import { z } from "zod"
 import { isRecord } from "../../json.ts"
@@ -38,6 +38,8 @@ export type ToolContent = z.output<typeof toolContent>
 
 const toolCall = z.looseObject({
   toolCallId: z.string(),
+  // The tool's own name, which fx sends beside the title.
+  name: text,
   title: text,
   kind: text,
   status: text,
@@ -45,6 +47,8 @@ const toolCall = z.looseObject({
   locations: rowsOf(z.looseObject({ path: z.string() })),
   rawInput: z.unknown().optional(),
   rawOutput: z.unknown().optional(),
+  // How a command of fx ended.
+  command_result: z.unknown().optional(),
   _meta: extra,
 })
 export type ToolUpdate = z.output<typeof toolCall>

@@ -27,7 +27,10 @@ const UUID = /(?<![0-9a-f])[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a
 const TIME = /\b20\d\d-\d\d-\d\dT[\d:.]+(?:Z|\+00:00)/g
 // Copilot saves a prompt's image under a random name.
 const IMAGE = /(?:ac)?p-resource-[0-9a-f]{32}|sha256:[0-9a-f]{64}/g
-// Tool call ids, in the forms the two agents' models give them.
+// fx's name for each message, and for the file with a command's output.
+const MESSAGE = /"messageId":"[0-9a-f]{32}"/g
+const OUTPUT = /fx-command-replay-[\w-]+\.bin/g
+// Tool call ids, in the forms the agents' models give them.
 const CALL_ID = /(?:call|toolu)_[A-Za-z0-9]{16,}/g
 
 const numbered = (seen: Map<string, string>, found: string, name: (n: number) => string): string => {
@@ -40,6 +43,7 @@ export function createScrubber(context: ScrubContext): (line: unknown) => string
   const ids = new Map<string, string>()
   const calls = new Map<string, string>()
   const own = new Set<string>()
+  const messages = new Map<string, string>()
   // Grok names a project's folder after its path.
   const slug = context.root.slice(1).replace(/[^A-Za-z0-9]+/g, "-")
   const swaps: [string, string][] = [
@@ -80,10 +84,14 @@ export function createScrubber(context: ScrubContext): (line: unknown) => string
     if (typeof id === "string") own.add(id)
     let text = JSON.stringify(clean(line))
     for (const [from, to] of swaps) text = text.replaceAll(from, to)
+    // fx's sessions have short names, which no pattern tells.
+    if (context.agent === "fx") [...own].forEach((one, at) => (text = text.replaceAll(one, `session-${at + 1}`)))
     return text
       .replace(BINARY, "<copilot>")
       .replace(TIME, "2026-01-01T00:00:00.000Z")
       .replace(IMAGE, "<image>")
+      .replace(MESSAGE, (found) => numbered(messages, found, (n) => `"messageId":"message-${n}"`))
+      .replace(OUTPUT, "<output>")
       .replace(/127\.0\.0\.1:\d+/g, "127.0.0.1:<port>")
       .replace(UUID, (found) =>
         numbered(ids, found.toLowerCase(), (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`),

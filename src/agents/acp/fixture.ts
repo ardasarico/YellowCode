@@ -112,16 +112,18 @@ export function played(profile: Profile, name: string) {
     const key = `${String(at(row, "c"))}/${String(at(message, "id"))}`
     const method = stringAt(message, "method")
     if (at(row, "kind") === "out") {
-      if (method !== null) methods.set(key, method)
+      // fx takes a message into the turn as a prompt, whose reply ends no turn.
+      const late = at(message, "params", "_meta", "fx", "steer") === true
+      if (method !== null && !late) methods.set(key, method)
       if (method === "session/load") session = stringAt(message, "params", "sessionId") ?? session
       if (method === "session/cancel") tell([{ type: "interrupt", state: "asked", at: t }, ...asks.cancel(t)])
-      if (method === "session/prompt") {
+      if (method === "session/prompt" && !late) {
         const text = stringAt(listAt(message, "params", "prompt")[0], "text") ?? ""
         const id = `prompt-${++prompts}`
         store.showEarly({ prompt: id, text, images: [], to: null, history: false, cutPoint: false })
         tell(translator.open(promptOf(id, text), false, t))
       }
-      const steered = method === "_x.ai/interject" || method === "_session/steering"
+      const steered = method === "_x.ai/interject" || method === "_session/steering" || late
       if (steered && translator.running()) {
         const block = listAt(message, "params", "prompt")[0]
         const text = stringAt(message, "params", "text") ?? stringAt(block, "text") ?? ""
@@ -146,6 +148,12 @@ export function played(profile: Profile, name: string) {
     if (told.length > 0) tell(translator.told(told, t))
     if (method === "session/update") {
       const update = sessionUpdate(params)
+      const taken = update && profile.took?.(update)
+      const steer = [...steers].find(([, { text }]) => text === taken)
+      if (steer) {
+        steers.delete(steer[0])
+        tell(translator.steered(steer[1], t))
+      }
       if (update && translator.running()) tell(translator.update(update, session, t))
     } else if (at(message, "id") !== undefined) {
       const before = asked.length

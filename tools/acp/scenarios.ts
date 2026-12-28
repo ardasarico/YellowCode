@@ -1,5 +1,5 @@
 // What a recording does. With Copilot each prompt is a real request on the user's own account: keep them few and short.
-// Grok's answers come from grok-script.ts, which goes by the prompt's words.
+// Grok's and fx's answers come from grok-script.ts and fx-script.ts, which go by the prompt's words.
 import { writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { pick, text } from "../opencode/driver.ts"
@@ -21,7 +21,7 @@ export type Run = {
 
 export type Scenario = {
   name: string
-  // For the agents that have it; left out, both.
+  // For the agent that has it; left out, all.
   agent?: AgentName
   signedOut?: boolean
   steps(run: Run): Promise<void>
@@ -256,7 +256,13 @@ export const scenarios: Scenario[] = [
       const steer = () =>
         run.agent === "copilot"
           ? d.request("_session/steering", { sessionId: id, prompt: [{ type: "text", text: message }] })
-          : d.request("_x.ai/interject", { sessionId: id, text: message })
+          : run.agent === "fx"
+            ? d.request("session/prompt", {
+                sessionId: id,
+                prompt: [{ type: "text", text: message }],
+                _meta: { fx: { steer: true } },
+              })
+            : d.request("_x.ai/interject", { sessionId: id, text: message })
       await steer()
       await turn
       if (run.agent === "copilot") await steer()

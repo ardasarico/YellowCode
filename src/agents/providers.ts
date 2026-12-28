@@ -16,6 +16,7 @@ import { acpKind } from "./acp/agent.ts"
 import { startModes } from "./acp/options.ts"
 import type { Profile } from "./acp/profile.ts"
 import { COPILOT } from "./acp/profiles/copilot.ts"
+import { FX } from "./acp/profiles/fx.ts"
 import { GROK } from "./acp/profiles/grok.ts"
 import { acpProvider } from "./acp/provider.ts"
 import { claudeKind, type ClaudeKind, showPrompt } from "./claude/agent.ts"
@@ -251,4 +252,5 @@ export const createProviders = (deps: ProviderDeps): Provider[] => [
   pi(deps),
   acp(COPILOT, deps),
   acp(GROK, deps),
+  acp(FX, deps),
 ]

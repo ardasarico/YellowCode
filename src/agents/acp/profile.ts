@@ -1,15 +1,16 @@
 // What makes one ACP agent differ from another: how it starts, what it trusts, what its own additions to ACP mean. The
 // rest of this folder knows no agent by name.
-import type { AgentKindId } from "../../agent/ids.ts"
+import type { AgentKindId, ModeId } from "../../agent/ids.ts"
 import type { AccountLimits, McpLaunch, Prompt } from "../../agent/agent.ts"
 import type { Lasts } from "../../agent/ask.ts"
 import type { AgentEvent } from "../../agent/events.ts"
 import type { ModeRow } from "../../agent/lists.ts"
 import type { FolderGate } from "../../trust/agents.ts"
 import type { Call, Facts, Named } from "./tools.ts"
+import type { SaidEdit } from "./edits.ts"
 import type { Point } from "./kept.ts"
 import type { Question, TurnedDown } from "./questions.ts"
-import type { PermissionRequest, PromptEnd } from "./wire.ts"
+import type { PermissionRequest, PromptEnd, SessionUpdate } from "./wire.ts"
 
 // What a session is to start with, for the profile to say it the agent's way. `servers`: to be handed over; what is
 // `false` of the agent's own stays off, where the agent has a switch for it.
@@ -20,6 +21,8 @@ export type Wanted = {
   ownServers: boolean
   ownPlugins: boolean
   ownMemory: boolean
+  // For an agent that takes it only there, see `modeAtStart`; null for the one it asks in.
+  mode: ModeId | null
 }
 
 // For a process of ours that runs no session of the user's.
@@ -30,6 +33,7 @@ export const BARE: Wanted = {
   ownServers: false,
   ownPlugins: false,
   ownMemory: true,
+  mode: null,
 }
 
 // How one process starts. `env`: over YellowCode's own; undefined leaves a variable out.
@@ -40,6 +44,8 @@ export type Launch = {
   servers: McpLaunch[]
   // The names of the agent's own servers that one of these stands in for, and whether the two differ.
   replaced?: { name: string; different: boolean | null }[]
+  // Those of `Wanted` the agent cannot take, and why, in the user's words.
+  held?: { name: string; problem: string }[]
   // The agent's own servers that stay off while the folder has no yes.
   off?: string[]
   // The user is told this once the session is open.
@@ -127,19 +133,26 @@ export type Profile = {
   launch(cwd: string, wanted: Wanted): Launch
   // The start of a process for one answer outside of the session: no tool runs in it, whatever the user's settings or
   // an earlier yes let through. `mode`: the session has to be in it before it is asked. `hooks`: whether a message in the
-  // folder would run hooks nobody said yes to.
-  oneShot: { launch(cwd: string): Launch; mode?: string; hooks?(cwd: string): boolean }
+  // folder would run hooks nobody said yes to. Absent: the agent has no way to be started like that.
+  oneShot?: { launch(cwd: string): Launch; mode?: string; hooks?(cwd: string): boolean }
   capabilities: Record<string, unknown>
-  // Goes with a new session, for an agent that takes our instructions there.
-  sessionMeta?(wanted: Wanted): Record<string, unknown>
+  // Goes with a session, for an agent that takes our instructions there. `made`: a new one, and not a saved one.
+  sessionMeta?(cwd: string, wanted: Wanted, made: boolean): Record<string, unknown> | undefined
   // The mode that holds in a session made without what this start binds; undefined while it asks there too.
   unbound?(cwd: string): { mode: Mode; notice: string } | undefined
+  // It tells nothing of the account's limits.
+  noLimits?: true
   // Its limits start over soon enough to wait for one.
   limitsReset: boolean
   // Its own MCP servers and its plugins can stay off for a session.
   switches: boolean
   // What a session can start in, before one says it: its modes, by the names of options.ts.
   modes: readonly string[]
+  // The names of options.ts for the agent's own ids of its modes, where one of them means something else there.
+  modeNames?: Readonly<Record<string, ModeId>>
+  // A mode switched to in a session becomes the user's own default everywhere, so none is: the process starts in it, and
+  // another one takes its place for another mode.
+  modeAtStart?: true
   // Absent: a session is copied, and gone back in, as text into a new one.
   branches?: Branches
   // Stops a background command or a subagent, by its own id for it. Absent: it has no way to.
@@ -153,13 +166,20 @@ export type Profile = {
   // A saved session opens in the folder it was made in, whatever folder it is asked to open in, so what the project has
   // to run runs there.
   opensWhereMade?: true
+  // Opening a saved session moves it to the folder it is asked to open in, so it is only opened in the project's.
+  movesWhereOpened?: true
   // The subagent an update or an ask is of, by what stands beside it and the session it names; null for the main agent.
   subagentOf(meta: Record<string, unknown>, from: string, session: string): string | null
+  // A prompt of a saved session as it was sent, for an agent that adds to it.
+  sent?(text: string): string
   // Its own commands; any other it lists is a skill or a prompt of the user's.
   commands: ReadonlySet<string>
   // A message into the running turn; null for one the agent cannot take there. `taken` reads the answer.
   steer(prompt: Prompt, text: string, session: string): { method: string; params: Record<string, unknown> } | null
   taken(answer: unknown): boolean
+  // Absent: `taken` reads the answer to `steer` right away. Else that comes only as the turn ends, and this gives the text
+  // of a message as the agent tells that it took it.
+  took?(update: SessionUpdate): string | null
   // Names the session. `command`: only by a command of its own, which goes out as a prompt.
   rename(title: string, session: string): { method: string; params: Record<string, unknown> } | { command: string }
   // Its requests besides permission; null for one YellowCode has no answer to.
@@ -176,6 +196,12 @@ export type Profile = {
   countsAdd: boolean
   // `servers`: names of MCP servers, for an agent whose calls read back do not say where one ends.
   tool(call: Call, servers: readonly string[]): Named
+  // What a call changes, for an agent that shows no diff.
+  edit?(call: Call, cwd: string): SaidEdit | null
+  // What a call gave, without what the agent wraps it in for its model.
+  shown?(text: string, call: Call): string
+  // Each piece of a command's output is what came since the last one.
+  outputAdds?: true
   // The folder a shell command names, for an agent whose ask leaves it out: `folder` is null when it names none, and it
   // is null altogether when nothing tells. `session`, `agent` and `id` are the agent's own ids. Absent: the ask says it.
   shellFolder?(call: { session: string; agent: string | null; id: string; command: string }): {

@@ -10,7 +10,8 @@ import { TMP } from "../tmp.ts"
 import { isAgent } from "./env.ts"
 
 const agent = process.argv[2]
-if (!isAgent(agent)) throw new Error("usage: one-shot.ts <copilot|grok>")
+// fx has no start without its tools, so it gets no side requests.
+if (!isAgent(agent) || agent === "fx") throw new Error("usage: one-shot.ts <copilot|grok>")
 
 const root = realpathSync(mkdtempSync(`${TMP}/yc-one-shot-`))
 const project = join(root, "project")

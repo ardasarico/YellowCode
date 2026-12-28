@@ -4,15 +4,17 @@ import { join } from "node:path"
 import { played } from "./fixture.ts"
 import type { Profile } from "./profile.ts"
 import { COPILOT } from "./profiles/copilot.ts"
+import { FX } from "./profiles/fx.ts"
 import { GROK } from "./profiles/grok.ts"
 import { diffsOf, endOf, factsOf, newCall, pathsOf } from "./tools.ts"
 
 // Grok's record of a session is looked for there.
 process.env["GROK_HOME"] = join(tmpdir(), "acp-no-home")
 
-const BOTH: [string, Profile][] = [
+const ALL: [string, Profile][] = [
   ["copilot", COPILOT],
   ["grok", GROK],
+  ["fx", FX],
 ]
 const FILE = "<root>/project/hello.txt"
 const kinds = ({ items }: ReturnType<typeof played>) => items.map((item) => item.kind)
@@ -26,7 +28,7 @@ const lasting = (profile: Profile) =>
     return [always?.lasts, always?.subject]
   })
 
-test.each(BOTH)("%s reads, edits, runs a command and takes a no", (_, profile) => {
+test.each(ALL)("%s reads, edits, runs a command and takes a no", (_, profile) => {
   const run = played(profile, "turns")
   expect(run.tools.map(({ toolKind, status, summary }) => [toolKind, status, summary])).toEqual([
     ["read", "done", "hello.txt"],
@@ -36,11 +38,14 @@ test.each(BOTH)("%s reads, edits, runs a command and takes a no", (_, profile) =
   ])
   const [read, edit, shell, write] = run.tools
   expect(read?.count).toEqual({ n: 1, noun: "line" })
-  expect(edit?.patch?.[0]?.lines.slice(0, 2)).toEqual(["-the magic word is marmalade", "+the magic word is quince"])
+  // fx names the text alone; the file, which a recording does not have, tells the rest.
+  const line = profile === FX ? "" : "the magic word is "
+  expect(edit?.patch?.[0]?.lines.slice(0, 2)).toEqual([`-${line}marmalade`, `+${line}quince`])
   expect(edit?.files?.map(({ path, change }) => [path, change])).toEqual([[FILE, "update"]])
   expect(shell?.result.trimEnd()).toBe(".\n..\n.git\nhello.txt")
   expect(write?.outcome).toMatchObject({ status: "denied" })
-  expect(texts(run)).toEqual(["marmalade", "done", "done"])
+  // Only fx goes on after a no.
+  expect(texts(run)).toEqual(["marmalade", "done", "done", ...(profile === FX ? ["refused"] : [])])
   expect(run.asked.map(({ target, writes, preview }) => [target, writes, preview?.type ?? null])).toEqual([
     [FILE, [FILE], "diff"],
     ["ls -a && cp hello.txt copy.txt", [], null],
@@ -163,16 +168,21 @@ test("a lasting yes says what each agent really does with it", () => {
     [undefined, undefined],
     ["session", "file changes here"],
   ])
+  expect(lasting(FX)).toEqual([
+    ["session", "file changes here"],
+    ["session", "ls -a && cp hello.txt copy.txt"],
+    ["session", "file changes here"],
+  ])
 })
 
-test.each(BOTH)("%s: Esc stops the open call with the turn, and the next prompt runs", (_, profile) => {
+test.each(ALL)("%s: Esc stops the open call with the turn, and the next prompt runs", (_, profile) => {
   const run = played(profile, "cancel")
   expect(run.tools.map(({ status }) => status)).toEqual(["stopped"])
   expect(ends(run).map(({ interrupted }) => interrupted)).toEqual([true, false])
   expect(texts(run)).toEqual(["ok"])
 })
 
-test.each(BOTH)("%s: a server's tool shows its own name, server and arguments", (_, profile) => {
+test.each(ALL)("%s: a server's tool shows its own name, server and arguments", (_, profile) => {
   const run = played(profile, "mcp")
   const calls = run.tools.filter(({ toolKind }) => toolKind === "mcp")
   expect(calls.map(({ title, server, result }) => [title, server, result])).toEqual([
@@ -197,9 +207,9 @@ test("a subagent's text and calls go under the call that started it", () => {
   expect(texts(run)).toEqual(["done"])
 })
 
-test.each(BOTH)("%s: a question opens as one, and the answer is what the agent gets", (_, profile) => {
+test.each(ALL)("%s: a question opens as one, and the answer is what the agent gets", (_, profile) => {
   const run = played(profile, "question")
-  expect(run.asked.map(({ kind, target }) => [kind, target])).toEqual([["question", "Tea or coffee?"]])
+  expect(run.asked.map(({ kind, target }) => [kind, target.split("\n")[0]])).toEqual([["question", "Tea or coffee?"]])
   expect(run.items.flatMap((item) => (item.kind === "ask" ? [item.status, Object.values(item.answers)] : []))).toEqual([
     "answered",
     ["Tea"],
@@ -213,7 +223,7 @@ test("Grok's finished plan is an ask, without the plan's own data", () => {
   expect(ask?.plan?.text).toStartWith("# Add README")
 })
 
-test.each(BOTH)("%s: a message into the running turn shows in it", (_, profile) => {
+test.each(ALL)("%s: a message into the running turn shows in it", (_, profile) => {
   const run = played(profile, "steer")
   expect(run.items.flatMap((item) => (item.kind === "user" ? [[item.text.slice(0, 8), item.queue]] : []))).toEqual([
     ["Run `sle", null],

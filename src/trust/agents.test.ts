@@ -54,6 +54,15 @@ test("an agent's own list trusts the folder: Copilot's with the subfolders, Grok
   expect(trusts("grok")).toBe(false)
   grok(repo)
   expect(trusts("grok")).toBe(true)
+  const fx = () => agentTrusts("fx", deep, {}, home)
+  const workspace = (entry: object) => put(".fx/settings.json", JSON.stringify({ workspaces: { [repo]: entry } }))
+  workspace({ enabledMcpjsonServers: [], permission: {} })
+  expect(fx()).toBe(false)
+  workspace({ enabledMcpjsonServers: ["x"] })
+  expect(fx()).toBe(true)
+  workspace({})
+  put(".fx/hooks-trust.json", JSON.stringify({ version: 1, folders: [repo] }))
+  expect(fx()).toBe(true)
 })
 
 test("a list that cannot be read for sure counts as a yes", () => {

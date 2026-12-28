@@ -7,10 +7,31 @@ import { numberAt } from "./wire.ts"
 
 export type Options = { config: ConfigOption[]; models: Models | null; modes: Modes | null; approvesAll: boolean }
 
-export const optionsOf = (opened: Opened): Options => ({
-  config: opened.configOptions ?? [],
+type ModeNames = NonNullable<Profile["modeNames"]>
+
+// The mode option with our names in place of the agent's own ids.
+export const withModeNames = (config: ConfigOption[], names: ModeNames = {}): ConfigOption[] =>
+  config.map((option) => {
+    const now = option.currentValue
+    return option.id === MODE
+      ? {
+          ...option,
+          currentValue: typeof now === "string" ? (names[now] ?? now) : now,
+          options: option.options?.map((one) => ({ ...one, value: names[one.value] ?? one.value })),
+        }
+      : option
+  })
+
+export const optionsOf = (opened: Opened, names: ModeNames = {}): Options => ({
+  config: withModeNames(opened.configOptions ?? [], names),
   models: opened.models ?? null,
-  modes: opened.modes ?? null,
+  modes: opened.modes
+    ? {
+        ...opened.modes,
+        currentModeId: names[opened.modes.currentModeId ?? ""] ?? opened.modes.currentModeId,
+        availableModes: opened.modes.availableModes?.map((one) => ({ ...one, id: names[one.id] ?? one.id })),
+      }
+    : null,
   approvesAll: false,
 })
 
@@ -20,6 +41,7 @@ const optionAt = ({ config }: Options, id: string, category: string) =>
 const valueOf = (option: ConfigOption | undefined) =>
   typeof option?.currentValue === "string" ? option.currentValue : null
 
+const MODE = "mode"
 export const MODEL = "model"
 export const modelOf = (options: Options): string | null =>
   valueOf(optionAt(options, MODEL, "model")) ?? options.models?.currentModelId ?? null
@@ -55,8 +77,8 @@ type Mode = Omit<ModeRow, "available" | "group">
 const row = (mode: Mode): ModeRow => ({ ...mode, available: true, group: null })
 
 export const AGENT = "agent"
-const ASSISTED = "assisted"
-const ALL = "allow-all"
+export const ASSISTED = "assisted"
+export const ALL = "allow-all"
 
 // The mode they start in. It asks, so it counts as one that does; it is the usual one, so the prompt has no word for it.
 const ASKS: Mode = {
@@ -67,7 +89,20 @@ const ASKS: Mode = {
   cycle: true,
   quiet: true,
 }
+// How much is let through without an ask is an option of its own in Copilot, beside its modes, and a mode in fx.
+const APPROVALS: Record<string, Mode> = {
+  auto: {
+    id: ASSISTED,
+    label: "assisted",
+    description: "A model lets through what it finds safe and asks about the rest",
+    kind: "other",
+    cycle: false,
+  },
+  on: { id: ALL, label: "allow all", description: "Runs every tool without asking", kind: "bypass", cycle: false },
+}
 const KNOWN: Record<string, Mode> = {
+  // As a mode of its own the first is one to step to; the other is only picked by name.
+  ...Object.fromEntries(Object.values(APPROVALS).map((mode) => [mode.id, { ...mode, cycle: mode.id === ASSISTED }])),
   agent: ASKS,
   default: ASKS,
   plan: { id: "plan", label: "Plan", description: "Plans and changes nothing", kind: "plan", cycle: true },
@@ -80,19 +115,6 @@ const KNOWN: Record<string, Mode> = {
     cycle: false,
   },
 }
-// How much is let through without an ask is an option of its own in Copilot, beside its modes.
-const APPROVALS: Record<string, Mode> = {
-  auto: {
-    id: ASSISTED,
-    label: "assisted",
-    description: "A model lets through what it finds safe and asks about the rest",
-    kind: "other",
-    cycle: false,
-  },
-  on: { id: ALL, label: "allow all", description: "Runs every tool without asking", kind: "bypass", cycle: false },
-}
-
-const MODE = "mode"
 const APPROVAL = "allow_all"
 const modeOption = (options: Options) => optionAt(options, MODE, "mode")
 const approvalOption = (options: Options) => optionAt(options, APPROVAL, "permissions")
@@ -172,8 +194,9 @@ export function modeSteps(options: Options, held: Launch["mode"], mode: ModeId):
   return steps
 }
 
-export const EFFORT = "reasoning_effort"
+const EFFORT = "reasoning_effort"
 const effortOption = (options: Options) => optionAt(options, EFFORT, "thought_level")
+export const effortId = (options: Options): string => effortOption(options)?.id ?? EFFORT
 export const effortOf = (options: Options): EffortId | null => valueOf(effortOption(options))
 
 const ORDER = ["none", "minimal", "low", "medium", "high", "xhigh", "max"]

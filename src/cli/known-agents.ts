@@ -3,6 +3,7 @@ import type { Detection } from "../agent/agent.ts"
 import type { AgentKindId } from "../agent/ids.ts"
 import { detect as detectAcp } from "../agents/acp/detect.ts"
 import { COPILOT } from "../agents/acp/profiles/copilot.ts"
+import { FX } from "../agents/acp/profiles/fx.ts"
 import { GROK } from "../agents/acp/profiles/grok.ts"
 import { CLAUDE, CLAUDE_NAME } from "../agents/claude/caps.ts"
 import { detect as detectClaude } from "../agents/claude/detect.ts"
@@ -20,7 +21,7 @@ export const KNOWN_AGENTS: { id: AgentKindId; name: string; detect: () => Promis
   { id: OPENCODE, name: OPENCODE_NAME, detect: () => detectOpencode() },
   { id: CODEX, name: CODEX_NAME, detect: () => detectCodex() },
   { id: PI, name: PI_NAME, detect: () => detectPi() },
-  ...[COPILOT, GROK].map((agent) => ({ id: agent.id, name: agent.name, detect: () => detectAcp(agent) })),
+  ...[COPILOT, GROK, FX].map((agent) => ({ id: agent.id, name: agent.name, detect: () => detectAcp(agent) })),
 ]
 
 // The added providers in YellowCode's order; every one while none is added, which only happens with none installed.

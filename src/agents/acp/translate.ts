@@ -6,6 +6,7 @@ import type { Prompt } from "../../agent/agent.ts"
 import type { AgentEvent, TaskReport, EventDraft } from "../../agent/events.ts"
 import type { TaskId, ToolId } from "../../agent/ids.ts"
 import type { Todo } from "../../agent/tools.ts"
+import { changeAfter, changeAhead } from "./edits.ts"
 import type { Told, Profile } from "./profile.ts"
 import {
   absolute,
@@ -23,6 +24,7 @@ import {
   newCall,
   started,
   textOf,
+  wasStopped,
 } from "./tools.ts"
 import {
   type PromptEnd,
@@ -61,6 +63,8 @@ const STOPS: Record<string, string> = {
   max_tokens: "stopped: the answer reached the model's length limit",
   max_turn_requests: "stopped: the turn reached its limit of model requests",
   refusal: "refused to continue with this message",
+  // As fx has it.
+  refused: "refused to continue with this message",
 }
 
 // Every line of the agent gives at least one event.
@@ -101,13 +105,14 @@ const shown = (prompt: Pick<Prompt, "id" | "text" | "images">, history = false):
   cutPoint: true,
 })
 
-// What one agent writes and does, in order. `fresh`: its shell is a new one.
+// What one agent writes and does, in order. `live`: it runs now, and is not read back. `fresh`: its shell is a new one.
 function createLane(
   profile: Profile,
   cwd: string,
   named: (call: Call) => Named,
   parent: ToolId | null,
   name: string,
+  live: boolean,
   fresh = true,
 ) {
   let part: { id: string; type: "text" | "thinking"; message: string | undefined } | null = null
@@ -162,6 +167,8 @@ function createLane(
     if (tool) learn(tool, merged(tool.call, update))
     else {
       const call = newCall(update, id)
+      const said = profile.edit?.(call, cwd)
+      if (said) call.change = changeAhead(said, live)
       const facts = factsOf(call, cwd, named(call))
       tool = {
         call,
@@ -181,7 +188,7 @@ function createLane(
     if (tool.facts.command !== null)
       shell.saw(id, tool.facts.command, stringAt(update.rawOutput, "current_dir") || null)
     for (const path of newFiles(tool.call.content, cwd)) tool.created.add(path)
-    const status = ENDS[update.status ?? ""]
+    const status = wasStopped(tool.call) ? "stopped" : ENDS[update.status ?? ""]
     // Told again, a subagent's row would start over.
     if (!status || tool.facts.agent === null) events.push(...tell(tool))
     if (status) {
@@ -195,15 +202,20 @@ function createLane(
   function outputOf(tool: Tool, update: ToolUpdate): EventDraft[] {
     if (tool.facts.kind !== "shell" || update.rawInput !== undefined) return []
     const text = textOf({ content: update.content ?? [], output: update.rawOutput })
-    if (text === "" || text === tool.output) return []
-    tool.output = text
-    return [{ type: "tool.output", id: tool.call.id, text }]
+    if (text === "" || (text === tool.output && !profile.outputAdds)) return []
+    tool.output = profile.outputAdds ? tool.output + text : text
+    return [{ type: "tool.output", id: tool.call.id, text: tool.output }]
   }
 
   function endTool(tool: Tool, status: "done" | "error" | "stopped", background = false): EventDraft[] {
     tool.ended = true
     shell.ended(tool.call.id, status === "done")
-    const end = endOf(tool.call, tool.facts, status, cwd, tool, tool.refused ? DECLINED : null)
+    const { change } = tool.call
+    const said = live && status === "done" && change ? profile.edit?.(tool.call, cwd) : null
+    if (change && said) tool.call.change = changeAfter(said, change)
+    const text = textOf(tool.call)
+    const outcome = tool.refused ? DECLINED : null
+    const end = endOf(tool.call, tool.facts, status, cwd, tool, outcome, profile.shown?.(text, tool.call) ?? text)
     // What the agent tells its model of the start is not the outcome.
     return [background ? { ...end, background, result: "", exitCode: null } : end]
   }
@@ -260,15 +272,21 @@ function createLane(
 type Lane = ReturnType<typeof createLane>
 type Subagent = { id: TaskId; lane: Lane; call: ToolId; startedAt: number; background: boolean }
 
-// `servers`: names a call's title may start with, for a session read back, where nothing else tells.
-export function createTranslator(profile: Profile, cwd: string, servers: readonly string[] = OWN_SERVERS) {
+// `servers`: names a call's title may start with, for a session read back, where nothing else tells. `live`: the session
+// runs, and is not read back.
+export function createTranslator(
+  profile: Profile,
+  cwd: string,
+  servers: readonly string[] = OWN_SERVERS,
+  live = false,
+) {
   // The servers' tools behind the calls, as far as the agent told of them apart.
   const tools = new Map<ToolId, { server: string; tool: string }>()
   const named = (call: Call) => namedBy(profile, servers, call, tools.get(call.id))
   // `own`: the agent started it, for no prompt of ours.
   let turn: { startedAt: number; own: boolean } | null = null
   let counted = { input: 0, output: 0, total: 0 }
-  const main = createLane(profile, cwd, named, null, "main")
+  const main = createLane(profile, cwd, named, null, "main", live)
   // The subagents that run, by the agent's id for them.
   const subagents = new Map<string, Subagent>()
   // Ones the agent told of before it named the call that started them.
@@ -313,7 +331,7 @@ export function createTranslator(profile: Profile, cwd: string, servers: readonl
     if (!facts?.agent) return []
     const id = toolId(one.agent)
     // One that goes on has the shell it had.
-    const lane = createLane(profile, cwd, named, call, id, !seen.has(one.agent))
+    const lane = createLane(profile, cwd, named, call, id, live, !seen.has(one.agent))
     seen.add(one.agent)
     const background = one.background ?? false
     subagents.set(one.agent, { id, lane, call, startedAt: at, background })

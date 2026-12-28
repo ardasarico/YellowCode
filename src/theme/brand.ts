@@ -38,7 +38,7 @@ const GRADIENT_HEX = ["#6A4FD0", "#9A6CF5", "#C98EFF", "#F2A4DA", "#C98EFF", "#9
 
 type Brand = { dark: string; light: string; ansi: number }
 // From the makers' own brand pages and logos, on a light background darker where the color itself is hard to read.
-// Codex names no color for text, so its two are from its logo. OpenCode's and Grok's logos have no color.
+// Codex names no color for text, so its two are from its logo. OpenCode's, Grok's and fx's logos have no color.
 const PROVIDER_BRANDS: Record<string, Brand | "text"> = {
   claude: { dark: "#d97757", light: "#a84c2a", ansi: 3 },
   codex: { dark: "#789aff", light: "#3d47ff", ansi: 12 },
@@ -46,6 +46,7 @@ const PROVIDER_BRANDS: Record<string, Brand | "text"> = {
   pi: { dark: "#4d9abf", light: "#2b6c8a", ansi: 6 },
   opencode: "text",
   grok: "text",
+  fx: "text",
 }
 
 // "text": drawn in the text color. Null for a provider that is not known.

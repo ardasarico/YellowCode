@@ -180,7 +180,7 @@ uses something a later 1.x added names that version, like `"^1.2"`. See [What st
 ### Agents
 
 The API calls a provider an agent. YellowCode runs one at a time, and `agents` says which ones the mod is made for, by
-id: `"claude"`, `"codex"`, `"opencode"`, `"pi"`, `"copilot"` or `"grok"`. On an agent the list leaves out, the mod does
+id: `"claude"`, `"codex"`, `"opencode"`, `"pi"`, `"copilot"`, `"grok"` or `"fx"`. On an agent the list leaves out, the mod does
 not load at all, and `/mods` shows it as "not for this provider". A mod that uses only YellowCode's own API, such as
 commands, panes, fences or the sidebar, can say `"any"` to load with every agent, also with ones YellowCode gets later;
 YellowCode does not check that it stays out of the agent-bound parts. Those are the tools a mod gives the agent

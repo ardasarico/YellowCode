@@ -1,7 +1,7 @@
 import type { Capabilities } from "../../agent/capabilities.ts"
 import type { Profile } from "./profile.ts"
 
-// What both ACP agents have here so far. Each stage turns on only what it built, so the UI never offers what is not
+// What the ACP agents have here so far. Each stage turns on only what it built, so the UI never offers what is not
 // there yet.
 const BASE: Capabilities = {
   // What waits for the turn waits here: a second prompt would replace the first.
@@ -38,8 +38,11 @@ const BASE: Capabilities = {
 }
 
 // An agent that writes its plan to a file asks nothing about it.
-export const capsOf = (profile: Pick<Profile, "planFile" | "switches" | "limitsReset" | "stopTask">): Capabilities => ({
+export const capsOf = (
+  profile: Pick<Profile, "planFile" | "switches" | "noLimits" | "limitsReset" | "stopTask">,
+): Capabilities => ({
   ...BASE,
+  limits: profile.noLimits !== true,
   limitWait: profile.limitsReset,
   stopTask: profile.stopTask !== undefined,
   ownMcpOff: profile.switches,

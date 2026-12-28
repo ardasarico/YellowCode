@@ -28,6 +28,8 @@ const MAKING = "making-"
 const OURS: Kept = { binds: null, prompts: [], hidden: true }
 const NAME = "YellowCode side request"
 
+type Answering = Profile & { oneShot: NonNullable<Profile["oneShot"]> }
+
 export type OneShots = {
   ask: (prompt: string, cwd: string, options?: OneShotOptions) => Promise<string | null>
   // Ends the ones that still run, with their copies.
@@ -38,7 +40,7 @@ export type OneShots = {
 
 // Why no message may go out for the folder: the project's own answer, or hooks above our folder, which an agent would
 // run on the first message.
-function refusal(profile: Profile, cwd: string): string | null {
+function refusal(profile: Answering, cwd: string): string | null {
   const gate = profile.gate(cwd)
   if (gate) return waitsFor(profile, gate)
   return profile.oneShot.hooks?.(ownFolder()) ? `${profile.shortName} would run hooks in YellowCode's own folder` : null
@@ -46,7 +48,7 @@ function refusal(profile: Profile, cwd: string): string | null {
 
 // Runs one of them in the folder; `stopped` rejects when it has to end.
 async function answer(
-  profile: Profile,
+  profile: Answering,
   deps: Deps,
   { prompt, cwd, options, limitMs }: { prompt: string; cwd: string; options: OneShotOptions; limitMs: number },
   stopped: Promise<never>,
@@ -187,7 +189,7 @@ async function answer(
 
 const codeOf = (error: unknown) => (error instanceof RpcError ? { code: error.code } : errorText(error))
 
-export function createOneShots(profile: Profile, deps: Deps): OneShots {
+export function createOneShots(profile: Answering, deps: Deps): OneShots {
   const running = new Map<Promise<unknown>, (why: Error) => void>()
   return {
     async ask(prompt, cwd, options = {}) {

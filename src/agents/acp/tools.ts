@@ -7,6 +7,7 @@ import type { FileChange, Hunk, Image, SubagentCall, ToolKind } from "../../agen
 import { OWN_ASK_SERVER } from "../../own-tools/names.ts"
 import { oneLine } from "../../text.ts"
 import { diffText, hunksOf, wholeFile } from "../shared/hunks.ts"
+import type { SaidEdit } from "./edits.ts"
 import type { Profile } from "./profile.ts"
 import { at, listAt, metaOf, numberAt, stringAt, type ToolContent, type ToolUpdate } from "./wire.ts"
 import { isRecord } from "../../json.ts"
@@ -21,6 +22,8 @@ type Ended = Extract<AgentEvent, { type: "tool.end" }>
 // What is known of a call so far; each update adds to it.
 export type Call = {
   id: ToolId
+  // The tool's own name, where the agent sends one.
+  tool?: string
   title: string
   // The title of the ask about it.
   asked?: string
@@ -30,6 +33,8 @@ export type Call = {
   input: unknown
   output: unknown
   meta: Record<string, unknown>
+  // What it changes, read off its input, for an agent that shows no diff.
+  change?: FileDiff
 }
 
 // What an agent's profile knows better than the ACP kind says.
@@ -79,12 +84,13 @@ const inputOf = (before: unknown, now: unknown) =>
 
 export const merged = (call: Call, update: ToolUpdate): Call => ({
   ...call,
+  ...(update.name ? { tool: update.name } : {}),
   title: update.title || call.title,
   kind: update.kind ?? call.kind,
   content: update.content ?? call.content,
   paths: update.locations && update.locations.length > 0 ? update.locations.map(({ path }) => path) : call.paths,
   input: inputOf(call.input, update.rawInput),
-  output: update.rawOutput ?? call.output,
+  output: update.rawOutput ?? update.command_result ?? call.output,
   meta: { ...call.meta, ...metaOf(update) },
 })
 
@@ -272,7 +278,13 @@ function exitCodeOf(output: unknown): number | null {
   return numberAt(shell, "exitCode") ?? numberAt(output, "exit_code")
 }
 
-export type FileDiff = Pick<FileChange, "path" | "change" | "movedTo"> & { hunks: Hunk[] }
+// `said`: the hunks show what was asked for, but not where in the file it went.
+const SIGTERM = 15
+// fx ends a command it was told to stop with that signal, as it does one that ran out of time.
+export const wasStopped = ({ output }: Call): boolean =>
+  numberAt(output, "signal") === SIGTERM && at(output, "timed_out") !== true
+
+export type FileDiff = Pick<FileChange, "path" | "change" | "movedTo"> & { hunks: Hunk[]; said?: SaidEdit }
 
 const NOTHING = "/dev/null"
 
@@ -334,6 +346,7 @@ export function diffsOf(call: Call, cwd: string): FileDiff[] {
   const patch = stringAt(call.output, "detailedContent")
   const files = patch === null ? askedFiles(call) : patchFiles(patch, namedIn(call))
   if (files.length > 0) return files
+  if (call.change) return [call.change]
   return call.content.flatMap((part) => {
     if (part.type !== "diff") return []
     const created = part.oldText === null || part.oldText === undefined
@@ -379,12 +392,13 @@ const writtenOf = (call: Call, status: "done" | "error" | "stopped", allowed: re
 
 // `created`: the new ones among them.
 export const changesOf = (diffs: readonly FileDiff[], created: ReadonlySet<string>): FileChange[] =>
-  diffs.map(({ path, hunks, change, movedTo }) => ({
+  diffs.map(({ path, hunks, change, movedTo, said }) => ({
     path,
     change: change === "update" && created.has(path) ? "create" : change,
     movedTo,
-    patch: hunks,
-    after: null,
+    patch: said ? null : hunks,
+    after: said && "content" in said ? said.content : null,
+    ...(said && "from" in said ? { edits: [{ from: said.from, to: said.to, all: false }] } : {}),
     loose: true,
   }))
 
@@ -397,11 +411,11 @@ export function endOf(
   cwd: string,
   { created, allowed }: { created: ReadonlySet<string>; allowed: readonly FileDiff[] },
   outcome: Ended["outcome"],
+  result = textOf(call),
 ): Omit<Ended, "at"> {
   const exitCode = facts.kind === "shell" && status !== "stopped" ? exitCodeOf(call.output) : null
   const diffs = WRITES.has(facts.kind) ? writtenOf(call, status, allowed, cwd) : []
   const files = changesOf(diffs, created)
-  const result = textOf(call)
   return {
     type: "tool.end",
     id: call.id,

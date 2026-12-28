@@ -9,6 +9,7 @@ import { recorded } from "./fixture.ts"
 import { historyEvents, pastOf } from "./history.ts"
 import { identify, type Kept, keyFor, type Past, pointOf, sharedWith, writeKept } from "./kept.ts"
 import { COPILOT } from "./profiles/copilot.ts"
+import { FX } from "./profiles/fx.ts"
 import { GROK } from "./profiles/grok.ts"
 
 const NONE: Kept = { binds: null, hidden: false, prompts: [] }
@@ -16,6 +17,7 @@ const NONE: Kept = { binds: null, hidden: false, prompts: [] }
 test.each([
   ["copilot", COPILOT],
   ["grok", GROK],
+  ["fx", FX],
 ])("%s gives a session back as the chat it was", (_, profile) => {
   const { updates, session } = recorded(profile, "sessions", "session/load")
   const text = "Which colour is this image? Answer with one word."
@@ -27,7 +29,7 @@ test.each([
   expect(user).toMatchObject({ kind: "user", text, uuid: "prompt-1" })
   expect(items.findLast((item) => item.kind === "text")).toMatchObject({ markdown: "Red", streaming: false })
   // Copilot leaves the images of old prompts out.
-  expect(user?.kind === "user" && user.images.length).toBe(profile === GROK ? 1 : 0)
+  expect(user?.kind === "user" && user.images.length).toBe(profile === COPILOT ? 0 : 1)
   expect(pastOf(profile, updates, session, NONE).map(({ id }) => id)).toEqual([`${profile.id}-prompt-0`])
 })
 

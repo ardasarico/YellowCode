@@ -11,7 +11,7 @@ const MEDIA: PromptImage["mediaType"][] = ["image/png", "image/jpeg", "image/gif
 type Given = { text: string; images: PromptImage[]; hidden: boolean }
 
 // The prompts in the updates, each with the place of its first part. A prompt with an image comes in parts.
-function promptsIn(updates: readonly SessionUpdate[], session: string): Map<number, Given> {
+function promptsIn(profile: Profile, updates: readonly SessionUpdate[], session: string): Map<number, Given> {
   const given = new Map<number, Given>()
   let last: { at: number; id: unknown } | null = null
   updates.forEach(({ update, session: from, meta }, at) => {
@@ -25,11 +25,12 @@ function promptsIn(updates: readonly SessionUpdate[], session: string): Map<numb
     else if (type === "image" && data && mediaType) one.images.push({ mediaType, base64: data })
     last = { at, id: meta["messageId"] }
   })
+  for (const one of given.values()) one.text = profile.sent?.(one.text) ?? one.text
   return given
 }
 
 export function pastOf(profile: Profile, updates: readonly SessionUpdate[], session: string, kept: Kept): Past[] {
-  const given = [...promptsIn(updates, session).values()].filter(({ hidden }) => !hidden)
+  const given = [...promptsIn(profile, updates, session).values()].filter(({ hidden }) => !hidden)
   return identify(
     profile.id,
     given.map(({ text }) => text),
@@ -45,7 +46,7 @@ export function historyEvents(
   cwd: string,
 ): AgentEvent[] {
   const translator = createTranslator(profile, cwd)
-  const given = promptsIn(updates, session)
+  const given = promptsIn(profile, updates, session)
   const past = pastOf(profile, updates, session, kept)
   const events: AgentEvent[] = []
   let time = 0

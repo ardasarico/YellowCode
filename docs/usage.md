@@ -5,10 +5,11 @@
 - macOS or Linux. On Windows, run it inside WSL. Linux with musl, such as Alpine, is not supported yet.
 - At least one [supported provider](#providers), installed and signed in. For Claude Code, that means `claude` is on
   your `PATH`; for Codex, `codex`; for opencode, `opencode` 2.4.3 or newer; for Pi, `pi`; for GitHub Copilot, `copilot`
-  1.0.129 or newer; for Grok Build, `grok` 2.0.25 or newer.
+  1.0.129 or newer; for Grok Build, `grok` 2.0.25 or newer; for fx, `fx` 0.0.21
+  or newer.
 - YellowCode is tested with Claude Code 2.1.293, Codex 0.165.0, Pi 1.4.0 and newer. An older one of these still opens,
-  with a line in the chat saying how to update it. opencode, GitHub Copilot and Grok Build older than the versions
-  above do not open.
+  with a line in the chat saying how to update it. opencode, GitHub Copilot, Grok Build and fx older than the
+  versions above do not open.
 - For images, a terminal that can draw them, such as [Ghostty](https://ghostty.org) or
   [kitty](https://sw.kovidgoyal.net/kitty/). Other terminals and tmux work with images drawn as coarse blocks.
   The first time it starts in one of these, YellowCode says what else differs. `--skip-terminal-check` skips that screen.
@@ -95,7 +96,7 @@ While a folder is not trusted:
 - Codex also leaves out the project's `AGENTS.md`. The project's skills stay.
 - opencode also leaves out the project's skills, commands and agents.
 - Pi leaves out the project's `.pi` files and skills, and still reads its `AGENTS.md`.
-- Copilot and Grok Build have rules of their own, [below](#github-copilot-and-grok-build).
+- Copilot and Grok Build have rules of their own, [below](#github-copilot-and-grok-build), and so has [fx](#fx).
 
 #### Your own things in such a folder
 
@@ -111,6 +112,7 @@ A program found by name can be the project's too: in the project's folder, `npx 
 - Grok starts the servers of its own config in the project's folder, and nothing turns them off for one session. So with
   one there that starts a program, YellowCode starts Grok only once you say yes, and if you say no it stays off in that
   folder. The servers Grok takes from Claude Code and Cursor are off.
+- fx has one switch for all the servers of its own config, so with one there that starts a program they are all off.
 - YellowCode, your provider and what they start do not look for programs in entries of your `PATH` that are relative or
   in the project.
 - Hooks and plugins you set up in your provider, and your mods, still run in the project's folder. One that starts a
@@ -296,9 +298,9 @@ or leaving plan mode gives back the access you had.
 `/btw` asks a copy of the session that the agent does not keep, so the answer never enters the chat. The copy can't
 change files: Claude Code, opencode and Pi get no tools, and Codex reads only. The band under the answer takes your next
 question, which knows the ones before it. Ctrl+Y copies the last answer and Esc closes them all. On Copilot and Grok
-Build it works [a little differently](#github-copilot-and-grok-build).
+Build it works [a little differently](#github-copilot-and-grok-build), and fx does not have it.
 
-Without a name, `/rename` makes one from your messages; with Copilot and Grok Build, type it. `/export [file]` saves
+Without a name, `/rename` makes one from your messages; with Copilot, Grok Build and fx, type it. `/export [file]` saves
 straight to that file, relative to the folder you started in, and never replaces an existing one. The file has the
 messages, a line for each tool call, and your `!` commands with the end of their output.
 
@@ -329,7 +331,7 @@ except those of prompts a copy still has. Your project's files are not touched.
   `~/.claude/projects`. Claude Code's own file backups stay until it cleans up.
 - Codex, opencode and Grok Build delete it themselves. Codex keeps a session while a copy of it is there: delete the
   copy first.
-- Copilot has no way to delete a session.
+- Copilot has no way to delete a session, and fx tells YellowCode of none.
 - Pi has no command either. As its own list does, YellowCode hands the file to the `trash` command, or deletes it where
   there is none.
 
@@ -360,7 +362,7 @@ The one in use comes first. ← and → (or Tab and Shift+Tab) switch to a singl
 and, if the provider says, your plan. The one in use also shows what this session used. With one provider there are no
 tabs. YellowCode asks Claude Code, Codex, opencode (OpenCode Go) and Grok Build when `/usage` opens. That takes a moment
 and sends no prompt. If one does not answer, you see the last answer it gave since YellowCode started. Nothing is saved.
-GitHub Copilot reports its limits only in a session of its own, and Pi reports none.
+GitHub Copilot reports its limits only in a session of its own, and Pi and fx report none.
 
 The bars here and in the sidebar fill up as you use a limit. The numbers say what is left, such as "34% left", and so
 does the notice when a limit is nearly used up. To read "66% used" instead, set Usage limits in `/settings` to % used.
@@ -369,8 +371,8 @@ When a limit cuts your turn off, YellowCode stops there. To have it continue, se
 to Continue after reset. It then counts down to the reset and sends the refused message again in the same session. If
 the agent had already started on it, YellowCode sends "Continue where you stopped." instead. Esc stops the wait, and so
 does a message of your own. If the reset moves, YellowCode waits for the new time, and a computer that was asleep
-continues once it wakes up. Closing the window ends the wait, and nothing is sent after that. Pi and Copilot don't have
-this setting: Pi reports no reset time, and Copilot's limits last a month.
+continues once it wakes up. Closing the window ends the wait, and nothing is sent after that. Pi, fx and Copilot don't have
+this setting: Pi and fx report no reset time, and Copilot's limits last a month.
 
 ## Settings
 
@@ -408,7 +410,7 @@ YellowCode. `e` on a row opens the file its value comes from.
   their row.
 - Codex writes `~/.codex/config.toml` and takes the change in a new session.
 - opencode writes its global `opencode.json`. Only Shell can be changed.
-- Pi, Copilot and Grok Build have no settings here yet.
+- Pi, Copilot, Grok Build and fx have no settings here yet.
 
 **Open files in** lists Zed, VS Code and Cursor when it finds them: on macOS in `/Applications` or `~/Applications`,
 elsewhere by the commands `zed` (or `zeditor`), `code` and `cursor`. When `$VISUAL` or `$EDITOR` names a terminal editor,
@@ -483,7 +485,7 @@ listed without its lines.
 
 ## Providers
 
-Claude Code, Codex, opencode, Pi, GitHub Copilot and Grok Build are providers. The first time you run `yellowcode`, it
+Claude Code, Codex, opencode, Pi, GitHub Copilot, Grok Build and fx are providers. The first time you run `yellowcode`, it
 lists the installed ones in the terminal: space selects, Enter continues. `yellowcode providers` opens the same list
 later.
 
@@ -544,6 +546,27 @@ change nothing and run nothing there, whatever you allowed. Each one counts agai
 Copilot and Grok each keep a list of folders you trusted in them. Where that list has the folder and you have not said
 yes in YellowCode, YellowCode does not start them, as they would run the project's hooks and servers at once. Grok does
 that also when a saved session is only read, so until then its sessions are listed, but not opened or searched.
+
+### fx
+
+[fx](https://fx.sh) is Vercel's coding agent. It is experimental: every release of it can change how it works, so support
+for it here is experimental too. It runs through its own CLI and the login it has: `fx login` signs in, in a terminal. The
+JSON viewer of the same name is another program, which YellowCode does not take for it.
+
+- It asks before it edits a file or runs a command, whatever mode you saved in fx. Shift+Tab switches to assisted, where a
+  model lets through what it finds safe. fx keeps a mode switched to in a session for all your sessions, so YellowCode
+  starts it anew in the other mode instead, and your own fx stays as it is. That waits for the turn to end, and a command
+  fx left running ends with it.
+- What the `permission` rules in your own fx settings allow runs without asking here too.
+- "Always" for a command counts for that exact line in that folder, for the session. For edits it covers the project,
+  without hidden files and folders such as `.git`.
+- `/model` lists the models of the provider fx uses. Pick another provider in fx, with `/provider`.
+- It can't rewind a session or copy one. After a rewind, and in a copy, the chat continues in a new session, which gets the
+  earlier messages as text. The old one stays in `/resume`.
+- A subagent of its own shows as one row, with only its asks and not its work.
+- It has no `/btw`, its [memories](#memory) are not tidied up by themselves, and `/usage` shows no limits.
+- Where you said yes in fx to a project's MCP servers or hooks, and not yet to the folder in YellowCode, fx does not start
+  there, as it would run them at once.
 
 ## Models
 
@@ -662,9 +685,10 @@ What each provider does with them:
 | Pi             | Takes them when a session starts, through a small extension YellowCode keeps in `~/.yellowcode/pi-extensions/`. It can't connect to an SSE server. With the setting On, Pi's own server of the same name wins, and `/mcp` says so.                                                                                                                                                |
 | GitHub Copilot | Takes them when a session starts. Its own server of the same name is off, and the shared one is called `<name>-shared` there. With the setting Off, its built-in GitHub server is off too, and its plugins' servers stay on while Providers' plugins is On.                                                                                                                       |
 | Grok Build     | Takes them when a session starts. It has no switch for its own servers, so the setting is not shown there and they run beside the shared ones; of two with one name the shared one answers.                                                                                                                                                                                       |
+| fx             | Takes them when a session starts. It can't connect to an SSE server, or over plain `http` to another computer. Of two with one name the shared one answers.                                                                                                                                                                                                                       |
 
-[Subagents](subagents.md#subagents) get the shared servers when they keep the provider's own: on Codex, Pi and Copilot,
-only with `plugins: true`.
+[Subagents](subagents.md#subagents) get the shared servers when they keep the provider's own: on Codex, Pi, Copilot
+and fx, only with `plugins: true`.
 
 ### Why a server is off
 
@@ -696,6 +720,7 @@ provider loads its plugins as it does by itself. It applies from the next sessio
 | Pi             | Pi starts with `--no-extensions`. Its built-in extensions (MCP, local models, codemode and tool search) and the skills of a package stay. Needs Pi 1.4 or later.                 |
 | GitHub Copilot | Plugins are off for the session.                                                                                                                                                 |
 | Grok Build     | Nothing changes, as Grok has no switch for it. The row is not shown there.                                                                                                       |
+| fx             | Nothing changes, as fx has no plugins.                                                                                                                                           |
 
 YellowCode has no list of plugins. Install, remove and update them in the provider's own CLI, such as `claude plugin`
 or `pi install`. One installed while a session runs is left off from the next session on.
@@ -705,8 +730,8 @@ A [subagent](subagents.md#subagents) on Claude Code follows the setting unless i
 ## Skills on every provider
 
 Each provider loads skills from its own folders, and YellowCode adds nothing to that. Codex, opencode, Pi, GitHub
-Copilot and Grok Build read `.agents/skills` in your project and `~/.agents/skills`. Claude Code reads only
-`.claude/skills` and `~/.claude/skills`. To keep one copy of a skill for all six, put it in `.agents/skills` and link it
+Copilot, Grok Build and fx read `.agents/skills` in your project and `~/.agents/skills`. Claude Code reads only
+`.claude/skills` and `~/.claude/skills`. To keep one copy of a skill for all seven, put it in `.agents/skills` and link it
 for Claude Code:
 
 ```sh
@@ -802,8 +827,8 @@ somewhere else.
 | `pi-extensions/`                           | The extension that gives Pi the shared MCP servers. While Pi starts, a file with those servers is here too, which only you can read.                                                                                                                                                                                         |
 | `grok-asks/`                               | The small plugin that makes Grok Build ask. It holds the paths of your Claude Code settings files.                                                                                                                                                                                                                           |
 | `copilot-instructions/`                    | What YellowCode tells GitHub Copilot about itself, one folder for each open session.                                                                                                                                                                                                                                         |
-| `acp-prompts/`                             | One small file per GitHub Copilot or Grok Build session, for the same reason as `pi-prompts/`.                                                                                                                                                                                                                               |
-| `acp/`                                     | An empty folder in which GitHub Copilot and Grok Build list their models and answer `/btw`.                                                                                                                                                                                                                                  |
+| `acp-prompts/`                             | One small file per GitHub Copilot, Grok Build or fx session, for the same reason as `pi-prompts/`.                                                                                                                                                                                                                           |
+| `acp/`                                     | An empty folder in which GitHub Copilot, Grok Build and fx list their models, and the first two answer `/btw`.                                                                                                                                                                                                               |
 | `skills/`                                  | YellowCode's own skills: these docs and the Mod API. Each start brings them up to date and deletes any other file here, so keep your own skills [elsewhere](#skills-on-every-provider).                                                                                                                                      |
 | `cache/`                                   | The mod list and the release list. Safe to delete; they are fetched again.                                                                                                                                                                                                                                                   |
 | `update-state.json`, `update-hold.json`    | The state of the last update. `update.lock/` is there while one installs.                                                                                                                                                                                                                                                    |
@@ -823,7 +848,8 @@ MCP servers handed to Pi: both are removed when YellowCode quits, and at the nex
 path of `~/.yellowcode` is too long for a socket, the `sessions/` folder is `/tmp/yellowcode-<uid>-<hash>` instead.
 
 Your agent keeps its own sessions and settings where it always does: `~/.claude` for Claude Code, `~/.codex` for Codex,
-opencode's own service for opencode, `~/.pi/agent` for Pi, `~/.copilot` for Copilot and `~/.grok` for Grok Build.
+opencode's own service for opencode, `~/.pi/agent` for Pi, `~/.copilot` for Copilot, `~/.grok` for Grok Build and `~/.fx`
+for fx.
 `/resume` lists the sessions of every installed provider.
 
 ## Updating and uninstalling

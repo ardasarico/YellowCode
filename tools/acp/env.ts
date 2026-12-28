@@ -1,6 +1,6 @@
 // A throwaway project and a temp state folder for one run of an ACP agent. Copilot runs on the user's own login, which it
-// finds in the system keychain; Grok runs signed out, on a mock model. Sessions, settings and trust of both go to the
-// temp folder, not to the user's.
+// finds in the system keychain; Grok and fx run signed out, on a mock model. Sessions, settings and trust of all go to
+// the temp folder, not to the user's.
 import { spawnSync } from "node:child_process"
 import { mkdir, mkdtemp, readFile, realpath, writeFile } from "node:fs/promises"
 import { homedir } from "node:os"
@@ -9,15 +9,17 @@ import { parseJson } from "../../src/json.ts"
 import { pick } from "../opencode/driver.ts"
 import { TMP } from "../tmp.ts"
 
-export type AgentName = "copilot" | "grok"
+export type AgentName = "copilot" | "grok" | "fx"
 export type Root = { root: string; home: string; state: string; project: string }
 
 export const COMMANDS: Record<AgentName, string[]> = {
   copilot: ["copilot", "--acp", "--stdio"],
   grok: ["grok", "agent", "--no-leader", "stdio"],
+  fx: ["fx", "acp", "--permission-mode", "ask"],
 }
 
-export const isAgent = (name: string | undefined): name is AgentName => name === "copilot" || name === "grok"
+export const isAgent = (name: string | undefined): name is AgentName =>
+  name === "copilot" || name === "grok" || name === "fx"
 
 function git(cwd: string, ...args: string[]): void {
   const identity = ["-c", "user.name=YellowCode Test", "-c", "user.email=test@yellowcode.invalid"]
@@ -55,7 +57,7 @@ export async function accountNames(): Promise<string[]> {
   return typeof name === "string" && name.length >= 4 ? [name] : []
 }
 
-// `model` is the mock's address, for Grok; without it Grok has nobody signed in and no model. `signedOut` starts Copilot
+// `model` is the mock's address, for Grok and fx; without it they have nobody signed in and no model. `signedOut` starts Copilot
 // where it finds no login; the user's own login is not touched.
 export async function agentEnv(
   agent: AgentName,
@@ -68,6 +70,19 @@ export async function agentEnv(
     else await copilotAccount(root.state)
     return { ...env, COPILOT_HOME: root.state }
   }
+  const { PATH, TMPDIR, LANG } = process.env
+  const plain = { PATH, TMPDIR, LANG, TERM: "dumb", HOME: root.home }
+  if (agent === "fx") {
+    const mock = {
+      protocol: "openai-chat-completions",
+      base_url: options.model,
+      auth: { type: "none" },
+      model_metadata: { "mock-1": { context_window: 100_000, supports_tool_use: true, supports_vision: true } },
+    }
+    const settings = options.model ? { provider: "mock", models: { mock: "mock-1" }, providers: { mock } } : {}
+    await writeFile(join(root.state, "settings.json"), JSON.stringify(settings))
+    return { ...plain, FX_HOME: root.state, FX_DISABLE_KEYCHAIN: "1", FX_SOUND: "0" }
+  }
   const model = [
     '[models]\ndefault = "mock"',
     `[model.mock]\nmodel = "mock-1"\nname = "Mock"\nbase_url = "${options.model}"\napi_key = "mock"`,
@@ -75,6 +90,5 @@ export async function agentEnv(
   ]
   const config = ["[cli]\nauto_update = false", ...(options.model ? model : [])]
   await writeFile(join(root.state, "config.toml"), `${config.join("\n")}\n`)
-  const { PATH, TMPDIR, LANG } = process.env
-  return { PATH, TMPDIR, LANG, TERM: "dumb", HOME: root.home, GROK_HOME: root.state }
+  return { ...plain, GROK_HOME: root.state }
 }

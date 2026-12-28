@@ -14,6 +14,7 @@ export const NO_PROVIDER = [
   "  Pi           curl -fsSL https://pi.dev/install.sh | sh",
   "  Copilot      npm install -g @github/copilot",
   "  Grok Build   curl -fsSL https://x.ai/cli/install.sh | bash",
+  "  fx           curl -fsSL https://fx.sh/setup.sh | bash",
   "Sign in, then run yellowcode again.",
 ].join("\n")
 

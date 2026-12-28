@@ -143,13 +143,13 @@ test.each([COPILOT, GROK])("nothing $name asks for gets a yes, and no project fo
 })
 
 test("each starts with no tool allowed", () => {
-  const grok = GROK.oneShot.launch(ownFolder())
-  expect(grok.args.join(" ")).toContain("--deny * agent")
-  expect(grok.env).toMatchObject({ GROK_FOLDER_TRUST: "1", GROK_WORKFLOWS: "0", GROK_CLAUDE_MCPS_ENABLED: "0" })
-  const copilot = COPILOT.oneShot.launch(ownFolder())
+  const grok = GROK.oneShot?.launch(ownFolder())
+  expect(grok?.args.join(" ")).toContain("--deny * agent")
+  expect(grok?.env).toMatchObject({ GROK_FOLDER_TRUST: "1", GROK_WORKFLOWS: "0", GROK_CLAUDE_MCPS_ENABLED: "0" })
+  const copilot = COPILOT.oneShot?.launch(ownFolder())
   for (const one of ["--available-tools=view", "--excluded-tools=view", "--deny-tool=shell", "--deny-tool=write"])
-    expect(copilot.args).toContain(one)
-  expect(copilot.env).toHaveProperty("COPILOT_ALLOW_ALL", undefined)
+    expect(copilot?.args).toContain(one)
+  expect(copilot?.env).toHaveProperty("COPILOT_ALLOW_ALL", undefined)
 })
 
 const ENDS: [string, OneShotOptions, (push: Push, id: unknown) => void][] = [
