@@ -210,6 +210,9 @@ It does not open while the agent waits for your answer or another dialog is open
   your project. Its output goes to the agent with your next message, and Claude Code also reads it at once when it is
   idle. A command that still runs stops when another session starts. One you stop says `stopped`, and the agent reads that
   with its output.
+- Ctrl+Z takes back what you typed, a word at a time, and Ctrl+Shift+Z brings it back; Cmd+Z and Cmd+Shift+Z do the same.
+  They also work where you type an answer to a question. Without the kitty keyboard protocol a terminal sends
+  Ctrl+Shift+Z as Ctrl+Z, so give Redo [another key](#your-own-keys) there.
 - Ctrl+V pastes an image, a file or text. A long paste folds into one line: Ctrl+X unfolds it and Ctrl+Z folds it back.
   On Linux this needs `wl-clipboard` on Wayland or `xclip` on X11; your terminal's own paste works without them, for
   text. Over SSH it is the only way, as YellowCode can't read your computer's clipboard.

@@ -25,9 +25,7 @@ export const promptKeyBindings = (): KeyBinding[] => [
   { name: "home", shift: true, action: "select-visual-line-home" },
   { name: "end", action: "visual-line-end" },
   { name: "end", shift: true, action: "select-visual-line-end" },
-  ...(["newline", "undo", "redo"] as const).flatMap((action) =>
-    bindingsOf(action).map((binding) => Object.assign({ action }, binding)),
-  ),
+  ...bindingsOf("newline").map((binding) => Object.assign({ action: "newline" as const }, binding)),
 ]
 
 export type InputBlockProps = {

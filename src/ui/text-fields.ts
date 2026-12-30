@@ -1,12 +1,50 @@
-import { type CliRenderer, type OptimizedBuffer, Selection, TextareaRenderable } from "@opentui/core"
+import {
+  type CliRenderer,
+  InputRenderable,
+  type KeyEvent,
+  type OptimizedBuffer,
+  Selection,
+  TextareaRenderable,
+} from "@opentui/core"
 import { extend } from "@opentui/solid"
+import { stepWord } from "../input/undo.ts"
+import { pressed } from "../keys/keymap.ts"
+
+// Undo and redo go word by word, and their keys work in every field.
+function byWord<Base extends new (...args: any[]) => TextareaRenderable>(base: Base) {
+  return class extends base {
+    override handleKeyPress(key: KeyEvent): boolean {
+      if (pressed("undo", key)) return this.undo()
+      if (pressed("redo", key)) return this.redo()
+      return super.handleKeyPress(key)
+    }
+
+    override undo(): boolean {
+      stepWord(
+        this,
+        () => super.undo(),
+        () => super.redo(),
+      )
+      return true
+    }
+
+    override redo(): boolean {
+      stepWord(
+        this,
+        () => super.redo(),
+        () => super.undo(),
+      )
+      return true
+    }
+  }
+}
 
 // Where the cursor goes in the frame being drawn, when the renderer's own column for it is not the one on the screen.
 let cursor: { x: number; y: number } | null = null
 
 // OpenTUI starts a wrapped row with the space that did not fit on the row above. Such a row is drawn one column to the
 // left, which hides that space, and the cursor and the mouse follow. The text stays as typed.
-class TextField extends TextareaRenderable {
+class TextField extends byWord(TextareaRenderable) {
   private byKeys = false
 
   // The columns each row on the screen moves to the left.
@@ -64,7 +102,7 @@ class TextField extends TextareaRenderable {
 }
 
 export function extendTextFields(renderer: CliRenderer): void {
-  extend({ textarea: TextField })
+  extend({ input: byWord(InputRenderable), textarea: TextField })
   // The renderer places the cursor once the fields are drawn, so this comes after it.
   renderer.addPostProcessFn(() => {
     if (cursor) renderer.setCursorPosition(cursor.x + 1, cursor.y + 1)

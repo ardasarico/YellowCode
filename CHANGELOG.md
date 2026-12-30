@@ -2,8 +2,13 @@
 
 ## 0.9.5
 
+### Changed
+
+- Undo and redo in the prompt go a word at a time instead of a letter.
+
 ### Fixed
 
+- Ctrl+Z and Ctrl+Shift+Z also work where you type an answer, a note or a `/btw` question.
 - A line in the prompt no longer starts with a space when the word before it filled the line above.
 
 ## 0.9.4
