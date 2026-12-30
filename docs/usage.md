@@ -312,7 +312,8 @@ In `/permissions`, Del twice removes a rule. Claude Code keeps its rules in `.cl
 
 Other commands go to your agent. Each of YellowCode's own hides a command of the same name your agent may have.
 YellowCode also handles `/model [name]`, `/effort [level]` and `/plan <message>`, which sends the message in plan mode.
-With Claude Code and Codex, `/reload-skills` reloads the skills.
+With Claude Code and Codex, `/reload-skills` reloads the skills. Claude Code runs `/login`, `/logout` and `/access`, which
+shows the verification programs your account is in, only in its own terminal UI: run `claude` in a terminal for them.
 
 ### Earlier sessions
 

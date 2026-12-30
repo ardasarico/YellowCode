@@ -22,12 +22,15 @@ const SOURCE_NAMES = ["user", "project", "local", "flag", "policy"]
 const sourceNames = (sources: SettingsSource[]) =>
   SOURCE_NAMES.filter((name) => sources.some(({ source }) => source === `${name}Settings`))
 
-// claude refuses these two outside its own terminal UI. A command of the user's with the name is listed, and runs.
-const OWN_TERMINAL = new Set(["login", "logout"])
+// claude refuses these outside its own terminal UI. A command of the user's with the name is listed, and runs.
+const OWN_TERMINAL = new Set(["login", "logout", "access"])
 const refused = (name: string, commands: Command[]) =>
   OWN_TERMINAL.has(name) && !commands.some((command) => command.name === name)
-const instead = (name: string) =>
-  OWN_TERMINAL.has(name) ? `Run \`claude\` in a terminal and use /${name} there, then start YellowCode again` : null
+const instead = (name: string) => {
+  if (!OWN_TERMINAL.has(name)) return null
+  const there = `Run \`claude\` in a terminal and use /${name} there`
+  return name === "access" ? there : `${there}, then start YellowCode again`
+}
 
 // The models YellowCode knows until claude lists its own; each of these has every effort level.
 const knownClaudeModels = (): ModelRow[] =>

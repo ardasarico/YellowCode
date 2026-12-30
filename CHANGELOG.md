@@ -5,6 +5,7 @@
 ### Changed
 
 - Undo and redo in the prompt go a word at a time instead of a letter.
+- `/access` says that Claude Code shows your verification programs only in its own terminal UI.
 
 ### Fixed
 
