@@ -485,6 +485,9 @@ export const modelInfo = z.looseObject({
   description: z.string().optional(),
   // The full id an alias row stands for, such as claude-opus-5-5 for "opus".
   resolvedModel: z.string().optional(),
+  // Both left out for a model without effort levels.
+  supportsEffort: z.boolean().optional(),
+  supportedEffortLevels: z.array(z.string()).optional(),
 })
 
 // What get_settings says the session uses; the reply also holds permission rules and env, so only this is read.

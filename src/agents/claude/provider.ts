@@ -29,7 +29,7 @@ const refused = (name: string, commands: Command[]) =>
 const instead = (name: string) =>
   OWN_TERMINAL.has(name) ? `Run \`claude\` in a terminal and use /${name} there, then start YellowCode again` : null
 
-// The models YellowCode knows until claude lists its own; every Claude model has the same effort levels.
+// The models YellowCode knows until claude lists its own; each of these has every effort level.
 const knownClaudeModels = (): ModelRow[] =>
   MODELS.map((id) => ({
     ref: { provider: null, id },

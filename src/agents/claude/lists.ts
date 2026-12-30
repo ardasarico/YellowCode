@@ -8,10 +8,17 @@ export type EffortLevel = "low" | "medium" | "high" | "xhigh" | "max"
 export const EFFORT_LEVELS: EffortLevel[] = ["low", "medium", "high", "xhigh", "max"]
 
 // claude's /effort auto hands the level back to claude; its control requests take only the levels.
-export const CLAUDE_EFFORTS: EffortRow[] = [
-  ...EFFORT_LEVELS.map((id) => ({ id, label: id })),
+const effortRows = (levels: EffortLevel[]): EffortRow[] => [
+  ...levels.map((id) => ({ id, label: id })),
   { id: "auto", label: "auto", note: "Claude Code picks the level", message: "/effort auto" },
 ]
+
+export const CLAUDE_EFFORTS = effortRows(EFFORT_LEVELS)
+
+function effortsOf({ supportsEffort, supportedEffortLevels: own }: ModelInfo): EffortRow[] {
+  if (!supportsEffort) return []
+  return own ? effortRows(EFFORT_LEVELS.filter((level) => own.includes(level))) : CLAUDE_EFFORTS
+}
 
 // In the order Shift+Tab walks the cycling ones: auto, accept edits, plan. "default" is "manual" to the user.
 export const CLAUDE_MODES: ModeRow[] = [
@@ -94,12 +101,12 @@ export const toCommandRows = (commands: SlashCommand[]): CommandRow[] =>
 export const commandsOf = (rows: unknown[]): CommandRow[] => toCommandRows(rowsOf(slashCommand, rows).rows)
 
 export const toModelRows = (models: ModelInfo[]): ModelRow[] =>
-  models.map(({ value, description, resolvedModel }) => ({
-    ref: { provider: null, id: value },
-    label: value,
-    note: description ?? "",
-    resolves: resolvedModel ?? null,
-    efforts: CLAUDE_EFFORTS,
+  models.map((model) => ({
+    ref: { provider: null, id: model.value },
+    label: model.value,
+    note: model.description ?? "",
+    resolves: model.resolvedModel ?? null,
+    efforts: effortsOf(model),
     images: true,
     window: null,
   }))
