@@ -1,7 +1,8 @@
 import type { KeyEvent } from "@opentui/core"
 import { createSignal, untrack } from "solid-js"
-import type { AgentKindId, ModelRef } from "../agent/ids.ts"
+import type { AgentKindId } from "../agent/ids.ts"
 import type { ModelRow } from "../agent/lists.ts"
+import type { ModelChoice } from "../models/choices.ts"
 import {
   isModelOf,
   type PickerGroup,
@@ -18,7 +19,7 @@ import { type DialogItem, type DialogSection, jumpStep } from "./dialog/list.ts"
 import { typedChar } from "./dialog/typing.ts"
 import { modelName } from "./format.ts"
 
-export const pickerModel = (provider: AgentKindId, id: string, ref: ModelRef, rows: ModelRow[]): PickerModel => {
+export const pickerModel = (provider: AgentKindId, { id, ref, older }: ModelChoice, rows: ModelRow[]): PickerModel => {
   const row = rows.find((one) => one.ref.provider === ref.provider && one.ref.id === ref.id)
   return {
     provider,
@@ -28,6 +29,7 @@ export const pickerModel = (provider: AgentKindId, id: string, ref: ModelRef, ro
     label: ref.provider === null ? modelName(id) : `${ref.provider}/${ref.id}`,
     note: row?.note,
     resolves: row?.resolves ?? null,
+    ...(older && { older }),
   }
 }
 

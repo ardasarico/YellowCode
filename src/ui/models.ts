@@ -14,7 +14,7 @@ import {
 } from "../models/picker.ts"
 import { isFavorite, isHidden, setKnobs, pickModel, settings, pickedMode } from "../settings/settings.ts"
 import { setControlProblem } from "../session/problem.ts"
-import { setModelChoices, modelChoices, providerModelId, modelIds, effortsOf, modelRef } from "../models/choices.ts"
+import { setModelChoices, modelChoices, providerModelId, ownChoices, effortsOf, modelRef } from "../models/choices.ts"
 import type { AppProps } from "./app.tsx"
 import { pickerModel } from "./model-picker.tsx"
 import type { Mentionable, InputProvider } from "../input/provider.ts"
@@ -50,14 +50,15 @@ export type ModelSource = {
 
 const MENTION_MODELS = 6
 
-// What Shift+←→ walks: the favorites of every provider, or the running provider's models while none is a favorite.
+// What Shift+←→ walks: the favorites of every provider, or the running provider's models, without the older ones, while
+// none is a favorite.
 export function modelWalk(groups: PickerGroup[]): PickerModel[] {
   const marks = {
     favorite: (one: PickerModel) => isFavorite(one.provider, one.ref),
     hidden: (one: PickerModel) => isHidden(one.provider, one.ref),
   }
   const favorites = favoriteWalk(groups, marks)
-  return favorites.length > 0 ? favorites : (groups[0]?.models ?? []).filter((one) => !marks.hidden(one))
+  return favorites.length > 0 ? favorites : (groups[0]?.models ?? []).filter((one) => !one.older && !marks.hidden(one))
 }
 
 // Says what the agent refused; false when it did.
@@ -128,7 +129,7 @@ export function useModels(
     const running: PickerGroup = {
       provider: props.agent.id,
       name: props.agent.name,
-      models: modelIds().map((id) => pickerModel(props.agent.id, id, modelRef(id), own)),
+      models: ownChoices().map((one) => pickerModel(props.agent.id, one, own)),
     }
     return [
       running,
@@ -137,12 +138,13 @@ export function useModels(
         return {
           provider: id,
           name,
-          models: known ? modelChoices(known).map((one) => pickerModel(id, one.id, one.ref, known)) : null,
+          models: known ? modelChoices(known).map((one) => pickerModel(id, one, known)) : null,
         }
       }),
     ]
   }
-  // What `@` lists above the files: the models a subagent can run on, favorites first, then the agents.
+  // What `@` lists above the files: the models a subagent can run on, favorites first and older ones last, then the
+  // agents.
   const mentionables = (query: string): Mentionable[] => {
     const models = props.models
     if (!models || props.caps.clientTools === "none") return []
@@ -156,8 +158,9 @@ export function useModels(
       (rows ?? []).map((row) => ({ provider: { id }, row })),
     )
     const found = choices.filter(({ model }) => modelMatches(model, query))
-    const favorite = ({ model }: (typeof choices)[number]) => isFavorite(model.provider, model.ref)
-    const shown = [...found.filter(favorite), ...found.filter((one) => !favorite(one))].slice(0, MENTION_MODELS)
+    const rank = ({ model }: (typeof choices)[number]) =>
+      isFavorite(model.provider, model.ref) ? 0 : model.older ? 2 : 1
+    const shown = found.toSorted((a, b) => rank(a) - rank(b)).slice(0, MENTION_MODELS)
     const needle = query.trim().toLowerCase()
     return [
       ...shown.map((choice) => ({

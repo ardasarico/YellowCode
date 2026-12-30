@@ -78,7 +78,7 @@ export function createOpening(deps: {
     clearTimeout(slow)
     const groups = providers.map((provider) => {
       const rows = catalogOf(provider.id)
-      const models = modelChoices(rows).map((one) => pickerModel(provider.id, one.id, one.ref, rows))
+      const models = modelChoices(rows).map((one) => pickerModel(provider.id, one, rows))
       return { provider: provider.id, name: provider.name, models }
     })
     const found = modelNamed(groups, name, await openingAgent(stored))

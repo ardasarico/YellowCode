@@ -1,9 +1,11 @@
-// What /model lists: Favorites, then one group per added provider, each cut at CUT rows until expanded or searched.
+// What /model lists: Favorites, then one group per added provider, each cut until expanded or searched.
 import type { AgentKindId, ModelRef } from "../agent/ids.ts"
 import { resolveName } from "../subagents/mentions.ts"
 import { plainId } from "./named.ts"
 
 export const CUT = 20
+// For a group whose provider tells its older models apart.
+export const CUT_WITH_OLDER = 6
 
 // `id` is what the provider's knobs compare with the model it reports.
 export type PickerModel = {
@@ -13,6 +15,7 @@ export type PickerModel = {
   label: string
   resolves?: string | null
   note?: string
+  older?: boolean
 }
 
 // `models` null: the provider's list is still being looked up.
@@ -65,10 +68,11 @@ export function pickerSections(groups: PickerGroup[], view: PickerView): PickerS
       continue
     }
     const models = shown(group.models)
-    const cut = !view.query.trim() && !view.expanded.has(group.provider) && models.length > CUT
-    const past = cut ? models.slice(CUT) : []
+    const length = group.models.some((model) => model.older) ? CUT_WITH_OLDER : CUT
+    const cut = !view.query.trim() && !view.expanded.has(group.provider) && models.length > length
+    const past = cut ? models.slice(length) : []
     const kept = past.filter((model) => view.current?.(model))
-    const lines = (cut ? [...models.slice(0, CUT), ...kept] : models).map(line)
+    const lines = (cut ? [...models.slice(0, length), ...kept] : models).map(line)
     const rest = past.filter((model) => !kept.includes(model))
     const [next] = rest
     if (next) lines.push({ kind: "more", provider: group.provider, count: rest.length, next })

@@ -5,9 +5,9 @@ import type { ModelRow, EffortRow } from "../agent/lists.ts"
 // A Claude replay has no model list, so these stand in until the live process provides one.
 export const MODELS = ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-1"]
 
-// A model Shift+←→ steps to: `id` is shown and compared with what the agent reports, `ref` is the listed row that
-// switches to it.
-export type ModelChoice = { id: string; ref: ModelRef }
+// `id` is shown and compared with what the agent reports, `ref` is the listed row that switches to it. `older`: one of
+// those claude's own /model keeps under "More models".
+export type ModelChoice = { id: string; ref: ModelRef; older?: boolean }
 
 let choices: ModelChoice[] = []
 
@@ -24,22 +24,21 @@ export function modelRef(id: string): ModelRef {
 // The id the knobs keep for a model of an agent with several providers, which can list one id under two of them.
 export const providerModelId = (provider: string, id: string): string => `${provider}/${id}`
 
-// The rows up to the last family row (opus, sonnet, …), as claude's own /model shows them before "More models": a new
-// model such as claude-fable-5-2 can come among them before it has a family name. Each row goes under the id it
-// stands for; every row when there are no family rows. Rows of an agent with several providers are each a choice.
+// Each row goes under the id it stands for. The rows after the last family row (opus, sonnet, …) are the older ones: a
+// new model such as claude-fable-5-2 can come among the family rows before it has a family name. No row is older when
+// there are no family rows. Rows of an agent with several providers are each a choice.
 export function modelChoices(models: ModelRow[]): ModelChoice[] {
   if (models.some(({ ref }) => ref.provider !== null))
     return models.flatMap(({ ref }) =>
       ref.provider === null ? [] : [{ id: providerModelId(ref.provider, ref.id), ref }],
     )
   const last = models.findLastIndex(({ ref }) => !ref.id.startsWith("claude-") && ref.id !== "default")
-  const rows = last >= 0 ? models.slice(0, last + 1).filter(({ ref }) => ref.id !== "default") : models
   const seen = new Set<string>()
-  return rows.flatMap(({ ref, resolves }) => {
+  return models.flatMap(({ ref, resolves }, index) => {
     const id = resolves ?? ref.id
-    if (seen.has(id)) return []
+    if (seen.has(id) || (last >= 0 && ref.id === "default")) return []
     seen.add(id)
-    return [{ id, ref }]
+    return [last >= 0 && index > last ? { id, ref, older: true } : { id, ref }]
   })
 }
 
@@ -55,5 +54,6 @@ export function effortsOf(models: ModelRow[], model: string | null): EffortRow[]
   return (row ?? models[0])?.efforts ?? []
 }
 
-// The models /model and Shift+←→ offer, as ids.
-export const modelIds = () => (choices.length > 0 ? choices.map(({ id }) => id) : MODELS)
+// The models of the running provider.
+export const ownChoices = (): ModelChoice[] =>
+  choices.length > 0 ? choices : MODELS.map((id) => ({ id, ref: { provider: null, id } }))

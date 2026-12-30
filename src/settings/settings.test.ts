@@ -41,7 +41,7 @@ const row = (id: string, resolves: string) => ({
   window: null,
 })
 
-test("claude's models are those before its older ones, a new one without a family name too", () => {
+test("claude's models after its family rows are the older ones, a new one without a family name is not", () => {
   const listed = [
     row("default", "claude-opus-5-5"),
     row("opus", "claude-opus-5-5"),
@@ -50,11 +50,12 @@ test("claude's models are those before its older ones, a new one without a famil
     row("haiku", "claude-haiku-5-5"),
     row("claude-opus-4-8", "claude-opus-4-8"),
   ]
-  expect(modelChoices(listed).map(({ id }) => id)).toEqual([
-    "claude-opus-5-5",
-    "claude-fable-5-2",
-    "claude-fable-5-1",
-    "claude-haiku-5-5",
+  expect(modelChoices(listed).map(({ id, older }) => [id, older === true])).toEqual([
+    ["claude-opus-5-5", false],
+    ["claude-fable-5-2", false],
+    ["claude-fable-5-1", false],
+    ["claude-haiku-5-5", false],
+    ["claude-opus-4-8", true],
   ])
 })
 

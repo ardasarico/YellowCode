@@ -575,8 +575,8 @@ JSON viewer of the same name is another program, which YellowCode does not take 
 ## Models
 
 `/model` lists your favorite models first, then one group for each provider you added, the one in use first. A group
-shows 20 models, and the current one when it is further down, then `… N more`, which Enter opens. Type to search.
-opencode and Pi models carry their own provider as a prefix, as in `anthropic/claude-opus-5-5`.
+shows 20 models, Claude Code's 6, and the current one when it is further down, then `… N more`, which Enter opens. Type
+to search them all. opencode and Pi models carry their own provider as a prefix, as in `anthropic/claude-opus-5-5`.
 
 `/model <name>` picks the model with that name or full id, on the provider you are on first. When only another provider
 has it, or several models fit, the list opens with the name searched.
@@ -584,7 +584,8 @@ has it, or several models fit, the list opens with the name searched.
 - `f` adds or removes a favorite once ↑ or ↓ has moved to a model. Ctrl+F always does.
 - `h` hides a model in the same way, and `.` shows or leaves out the hidden ones.
 
-Shift+← and Shift+→ walk your favorites across providers, or the models of the provider in use while you have none.
+Shift+← and Shift+→ walk your favorites across providers, or the models of the provider in use while you have none. The
+older models of Claude Code, which its own `/model` has under "More models", are walked only as favorites.
 
 The prompt shows the model with its provider's logo, and the provider's name while you switch to another one. A terminal
 that can't draw images, tmux included, shows the name instead of the logo.

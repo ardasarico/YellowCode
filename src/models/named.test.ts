@@ -18,7 +18,7 @@ const claude = [row("sonnet", "claude-sonnet-5-6"), row("opus", "claude-opus-5-6
 const group = (provider: string, rows: ReturnType<typeof row>[]): PickerGroup => ({
   provider,
   name: provider,
-  models: modelChoices(rows).map((one) => pickerModel(provider, one.id, one.ref, rows)),
+  models: modelChoices(rows).map((one) => pickerModel(provider, one, rows)),
 })
 
 test("a full id names the alias row that resolves to it", () => {

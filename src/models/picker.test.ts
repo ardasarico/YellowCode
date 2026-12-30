@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { CUT, type PickerGroup, modelsNamed, type PickerModel, pickerSections } from "./picker.ts"
+import { CUT, CUT_WITH_OLDER, type PickerGroup, modelsNamed, type PickerModel, pickerSections } from "./picker.ts"
 
 const model = (provider: string, id: string): PickerModel => ({
   provider,
@@ -52,4 +52,16 @@ test("a name that /model takes finds its model in the list too", () => {
 test("the current model stays listed past the cut", () => {
   const cut = pickerSections(groups, { ...view, current: (one) => one.id === "m23" })
   expect(ids(cut[2]?.lines ?? [])).toEqual([...many.slice(0, CUT).map((one) => one.id), "m23", "+4"])
+})
+
+test("a group with older models is cut sooner, and a search and a name find them all", () => {
+  const models = Array.from({ length: CUT_WITH_OLDER + 2 }, (_, index) => ({
+    ...model("claude", `c${index}`),
+    ...(index > 3 && { older: true }),
+  }))
+  const list: PickerGroup[] = [{ provider: "claude", name: "Claude Code", models }]
+  const all = models.map((one) => one.id)
+  expect(ids(pickerSections(list, view)[0]?.lines ?? [])).toEqual([...all.slice(0, CUT_WITH_OLDER), "+2"])
+  expect(ids(pickerSections(list, { ...view, query: "c7" })[0]?.lines ?? [])).toEqual(["c7"])
+  expect(modelsNamed(list, "c7")).toHaveLength(1)
 })

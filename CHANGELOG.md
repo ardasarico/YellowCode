@@ -10,6 +10,7 @@
 
 - Ctrl+Z and Ctrl+Shift+Z also work where you type an answer, a note or a `/btw` question.
 - A line in the prompt no longer starts with a space when the word before it filled the line above.
+- `/model`, `/model <name>` and `--model` have all the models Claude Code lists, also those it keeps under "More models".
 
 ## 0.9.4
 
