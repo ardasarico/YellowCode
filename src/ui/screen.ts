@@ -12,6 +12,7 @@ import { watchImages } from "./images.ts"
 import { setEditorHost } from "../input/editor.ts"
 import { terminalProblem } from "./terminal-check.tsx"
 import { invertQueued } from "./invert.ts"
+import { extendTextFields } from "./text-fields.ts"
 import { noteKey } from "./ask/typing.ts"
 import { createRoot, createEffect } from "solid-js"
 import { settings } from "../settings/settings.ts"
@@ -86,6 +87,7 @@ export async function openScreen({ skipCheck, onFocus }: { skipCheck: boolean; o
   console.error = (...parts: unknown[]) => log.error("console", parts.map(String).join(" "))
   console.warn = (...parts: unknown[]) => log.warn("console", parts.map(String).join(" "))
   /* oxlint-enable no-console */
+  extendTextFields(renderer)
   takesResume(renderer)
   watchFocus(renderer)
   watchImages(renderer)

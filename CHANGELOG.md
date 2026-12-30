@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.5
+
+### Fixed
+
+- A line in the prompt no longer starts with a space when the word before it filled the line above.
+
 ## 0.9.4
 
 ### Added
