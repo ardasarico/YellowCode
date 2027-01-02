@@ -13,6 +13,7 @@
 - A line in the prompt no longer starts with a space when the word before it filled the line above.
 - `/model`, `/model <name>` and `--model` have all the models Claude Code lists, also those it keeps under "More models".
 - `/effort` offers only the levels the Claude model has.
+- When you pick several options of a question, the agent sees which option each of your notes is on.
 
 ## 0.9.4
 

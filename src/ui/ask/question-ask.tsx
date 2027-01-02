@@ -76,11 +76,15 @@ function partsFor(question: QuestionPage, state: QuestionState, index: number): 
 const answerFor = (question: QuestionPage, state: QuestionState, index: number) =>
   partsFor(question, state, index).join(", ")
 
-// Only the notes of chosen options are sent.
-function notesFor(state: QuestionState, index: number): string {
+// Only the notes of chosen options are sent. When the answer has several parts, each note names its option.
+function notesFor(question: QuestionPage, state: QuestionState, index: number): string {
+  const several = partsFor(question, state, index).length > 1
   return chosenOf(state, index)
-    .map((option) => state.notes[index]?.[option] ?? "")
-    .filter((note) => note !== "")
+    .flatMap((option) => {
+      const note = state.notes[index]?.[option]
+      if (!note) return []
+      return [several ? `${question.options[option]?.label ?? ""}: ${note}` : note]
+    })
     .join("; ")
 }
 
@@ -89,7 +93,7 @@ export function answersFrom(questions: QuestionPage[], state: QuestionState): An
   const notes: Record<string, string> = {}
   questions.forEach((question, index) => {
     values[question.key] = partsFor(question, state, index)
-    const note = notesFor(state, index)
+    const note = notesFor(question, state, index)
     if (note) notes[question.key] = note
   })
   return { values, fields: {}, notes, note: state.extra.trim() }
@@ -362,7 +366,7 @@ export function QuestionAsk(props: AskViewProps & { pages: QuestionPage[] }) {
                 <Index each={questions()}>
                   {(current, index) => {
                     const answer = () => answerFor(current(), state, index)
-                    const note = () => notesFor(state, index)
+                    const note = () => notesFor(current(), state, index)
                     return (
                       <text wrapMode="word">
                         <span style={{ fg: theme.muted }}>{`${current().header}: `}</span>

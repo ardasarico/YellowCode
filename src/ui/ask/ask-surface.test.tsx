@@ -375,7 +375,7 @@ test("an option without a label reads as words, with what a lasting one covers a
   expect(words({ lasts: "session", label: "Allow for this chat" })).toBe("Allow for this chat")
 })
 
-test("question answers keep option order, take the typed answer and send only notes of chosen options", () => {
+test("question answers keep option order, take the typed answer and send only notes of chosen options, by name", () => {
   const options = ["JSON", "TOML", "YAML"]
   const pages = [page("Where?", "Storage", options), page("Which?", "Formats", options, { multi: true })]
   const state = {
@@ -392,9 +392,11 @@ test("question answers keep option order, take the typed answer and send only no
   expect(answersFrom(pages, state)).toEqual({
     values: { "Where?": ["a shared file"], "Which?": ["JSON", "YAML", "INI"] },
     fields: {},
-    notes: { "Which?": "keep it small; strict" },
+    notes: { "Which?": "JSON: keep it small; YAML: strict" },
     note: "",
   })
+  const one = { ...state, chosen: [[], [2]], own: ["", ""] }
+  expect(answersFrom(pages, one).notes).toEqual({ "Which?": "strict" })
 })
 
 test("arrows on the own-answer row edit the text instead of switching question", async () => {
